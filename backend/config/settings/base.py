@@ -14,14 +14,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 # Django 内置应用。
 # 后续新增APP后，逐步增加到列表中
-INSTALLED_APPS = [
-    # "django.contrib.admin",   当前项目不使用 django admin
-    # "django.contrib.auth",    也不使用auth,用户模型直接继承models.Model
-    # "django.contrib.contenttypes",    目前用不到
-    # "django.contrib.sessions",    当前项目使用JWT
-    # "django.contrib.messages",    用不到
-    # "django.contrib.staticfiles", 用不到
-]
+INSTALLED_APPS = []
 
 # 中间件
 MIDDLEWARE = [
@@ -38,40 +31,11 @@ MIDDLEWARE = [
 ROOT_URLCONF = "config.urls"
 
 # 当前项目是前后端分离的 API 服务，暂不使用 Django 模板。
-TEMPLATES = [
-]
+TEMPLATES = []
 
 
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
-
-
-AUTH_PASSWORD_VALIDATORS = [
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "UserAttributeSimilarityValidator"
-        ),
-    },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "MinimumLengthValidator"
-        ),
-    },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "CommonPasswordValidator"
-        ),
-    },
-    {
-        "NAME": (
-            "django.contrib.auth.password_validation."
-            "NumericPasswordValidator"
-        ),
-    },
-]
 
 
 # 后台界面和 Django 内置提示优先使用简体中文。
@@ -82,9 +46,6 @@ TIME_ZONE = "Asia/Shanghai"
 
 USE_I18N = True
 USE_TZ = True
-
-
-STATIC_URL = "static/"
 
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
