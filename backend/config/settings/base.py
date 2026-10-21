@@ -15,42 +15,30 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # Django 内置应用。
 # 后续新增APP后，逐步增加到列表中
 INSTALLED_APPS = [
-    "django.contrib.admin",
-    "django.contrib.auth",
-    "django.contrib.contenttypes",
-    "django.contrib.sessions",
-    "django.contrib.messages",
-    "django.contrib.staticfiles",
+    # "django.contrib.admin",   当前项目不使用 django admin
+    # "django.contrib.auth",    也不使用auth,用户模型直接继承models.Model
+    # "django.contrib.contenttypes",    目前用不到
+    # "django.contrib.sessions",    当前项目使用JWT
+    # "django.contrib.messages",    用不到
+    # "django.contrib.staticfiles", 用不到
 ]
 
-
+# 中间件
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django.contrib.sessions.middleware.SessionMiddleware",
+    # "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
+    # "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
 
 ROOT_URLCONF = "config.urls"
 
-
+# 当前项目是前后端分离的 API 服务，暂不使用 Django 模板。
 TEMPLATES = [
-    {
-        "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
-        "APP_DIRS": True,
-        "OPTIONS": {
-            "context_processors": [
-                "django.template.context_processors.request",
-                "django.contrib.auth.context_processors.auth",
-                "django.contrib.messages.context_processors.messages",
-            ],
-        },
-    },
 ]
 
 

@@ -1,21 +1,15 @@
 """
 -*- coding: utf-8 -*-
-@File  : development.py.py
+@File  : development.py
 @Author: 61ackPink
-@Time : 2026/10/21 10:51
-@Desc : 
-"""
-"""
-Estrella 本地开发环境配置。
-
-该配置仅供本机开发使用，不能直接用于生产环境。
+@Time  : 2026/10/21 10:51
+@Desc  : Estrella 本地开发环境配置
 """
 
 from .base import *  # noqa: F403
 
 
-# 当前密钥只用于本地开发。
-# 后续引入环境变量配置后，再从本机 .env 文件读取。
+# 该密钥仅用于本地开发，不能用于生产环境。
 SECRET_KEY = "django-insecure-estrella-local-development-only"
 
 DEBUG = True
@@ -26,8 +20,8 @@ ALLOWED_HOSTS = [
 ]
 
 
-# 当前暂时保留 Django 默认的 SQLite 配置，只用于项目配置检查。
-# 在第一次执行数据库迁移之前，会替换为 MySQL 8 配置。
+# 暂时保留 SQLite，只用于项目配置检查。
+# 第一次迁移前必须替换为 MySQL 8。
 DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
