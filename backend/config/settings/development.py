@@ -6,13 +6,19 @@
 @Desc  : Estrella 本地开发环境配置
 """
 
+import environ
+
 from .base import *  # noqa: F403
 
 
-# 该密钥仅用于本地开发，不能用于生产环境。
-SECRET_KEY = "django-insecure-estrella-local-development-only"
+env = environ.Env()
 
-DEBUG = True
+environ.Env.read_env(BASE_DIR / ".env")  # noqa: F405
+
+
+SECRET_KEY = env("DJANGO_SECRET_KEY")
+
+DEBUG = env.bool("DJANGO_DEBUG", default=True)
 
 ALLOWED_HOSTS = [
     "127.0.0.1",
@@ -20,11 +26,16 @@ ALLOWED_HOSTS = [
 ]
 
 
-# 暂时保留 SQLite，只用于项目配置检查。
-# 第一次迁移前必须替换为 MySQL 8。
 DATABASES = {
     "default": {
-        "ENGINE": "django.db.backends.sqlite3",
-        "NAME": BASE_DIR / "db.sqlite3",  # noqa: F405
+        "ENGINE": "django.db.backends.mysql",
+        "NAME": env("DB_NAME"),
+        "USER": env("DB_USER"),
+        "PASSWORD": env("DB_PASSWORD"),
+        "HOST": env("DB_HOST", default="localhost"),
+        "PORT": env("DB_PORT", default="3306"),
+        "OPTIONS": {
+            "charset": "utf8mb4",
+        },
     }
 }
