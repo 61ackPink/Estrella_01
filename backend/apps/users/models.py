@@ -72,6 +72,15 @@ class User(AbstractBaseUser):
         blank=True,
         help_text="用于联系,邀请和密码恢复,邮箱必须唯一"
     )
+    role = models.ForeignKey(
+        "rbac.Role",
+        verbose_name="角色",
+        on_delete=models.PROTECT,
+        related_name="users",
+        null=True,
+        blank=True,
+        help_text="用户所属的主要角色。",
+    )
     status = models.CharField(
         "账号状态",
         max_length=32,

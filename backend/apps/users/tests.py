@@ -105,3 +105,13 @@ class UserModelTests(SimpleTestCase):
         self.assertTrue(first_path.startswith("users/avatars/"))
         self.assertTrue(first_path.endswith(".png"))
         self.assertNotEqual(first_path, second_path)
+
+    def test_role_field_configuration(self):
+        """用户角色字段应正确关联 RBAC 角色模型。"""
+        role_field = User._meta.get_field("role")
+
+        self.assertEqual(role_field.remote_field.model._meta.label, "rbac.Role")
+        self.assertEqual(role_field.remote_field.related_name, "users")
+        self.assertEqual(role_field.remote_field.on_delete, models.PROTECT)
+        self.assertTrue(role_field.null)
+        self.assertTrue(role_field.blank)
