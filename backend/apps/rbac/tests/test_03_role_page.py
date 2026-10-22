@@ -9,7 +9,7 @@
 from django.db import models
 from django.test import SimpleTestCase
 
-from ..models import Page, Role, RolePage
+from apps.rbac.models import Page, Role, RolePage
 
 
 class RolePageModelTests(SimpleTestCase):

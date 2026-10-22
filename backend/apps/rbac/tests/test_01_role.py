@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.test import SimpleTestCase
 
-from ..models import Role
+from apps.rbac.models import Role
 
 
 class RoleModelTests(SimpleTestCase):

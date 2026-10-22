@@ -7,19 +7,50 @@ Estrella 后端项目的公共配置。
 
 from pathlib import Path
 
-
 # base.py 位于 backend/config/settings/，因此需要向上三级找到 backend/。
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
-
 
 # Django 内置应用。
 # 后续新增APP后，逐步增加到列表中
 INSTALLED_APPS = [
+    "rest_framework",
+
     "apps.users",
     "apps.rbac",
 ]
 
 AUTH_USER_MODEL = "users.User"
+
+# 配置密码规则
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "UserAttributeSimilarityValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "MinimumLengthValidator"
+        ),
+        "OPTIONS": {
+            "min_length": 8,
+        },
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "CommonPasswordValidator"
+        ),
+    },
+    {
+        "NAME": (
+            "django.contrib.auth.password_validation."
+            "NumericPasswordValidator"
+        ),
+    },
+]
 
 # 中间件
 MIDDLEWARE = [
@@ -32,16 +63,13 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-
 ROOT_URLCONF = "config.urls"
 
 # 当前项目是前后端分离的 API 服务，暂不使用 Django 模板。
 TEMPLATES = []
 
-
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
-
 
 # 后台界面和 Django 内置提示优先使用简体中文。
 LANGUAGE_CODE = "zh-hans"
@@ -52,5 +80,12 @@ TIME_ZONE = "Asia/Shanghai"
 USE_I18N = True
 USE_TZ = True
 
-
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+REST_FRAMEWORK = {
+    # 项目不使用 Django Session 登录。
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+
+    # 权限由具体接口显式声明。
+    "DEFAULT_PERMISSION_CLASSES": [],
+}

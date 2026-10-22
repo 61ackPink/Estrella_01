@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.test import SimpleTestCase
 
-from .models import User, user_upload_avatar_path
+from apps.users.models import User, user_upload_avatar_path
 
 
 class UserModelTests(SimpleTestCase):

@@ -9,7 +9,7 @@
 from django.db import models
 from django.test import SimpleTestCase
 
-from ..models import Permission, Role, RolePermission
+from apps.rbac.models import Permission, Role, RolePermission
 
 
 class RolePermissionModelTests(SimpleTestCase):

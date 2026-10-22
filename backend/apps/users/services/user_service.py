@@ -1,0 +1,38 @@
+"""
+-*- coding: utf-8 -*-
+@File  : user_service.py
+@Author: 61ackPink
+@Time  : 2026/10/22
+@Desc  : 用户业务服务
+"""
+
+from django.contrib.auth.password_validation import validate_password
+from django.db import transaction
+
+from apps.users.models import User
+
+
+@transaction.atomic
+def create_user(*, username, password, nickname, email=None):
+    """
+    创建普通用户。
+
+    公开注册不能指定角色、账号状态或根管理员身份。
+    """
+    username = username.strip()
+    nickname = nickname.strip()
+    email = email.strip().lower() if email else None
+
+    user = User(
+        username=username,
+        nickname=nickname,
+        email=email,
+    )
+
+    validate_password(password, user=user)
+
+    user.set_password(password)
+    user.full_clean()
+    user.save()
+
+    return user
