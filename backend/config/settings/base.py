@@ -16,6 +16,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 # 后续新增APP后，逐步增加到列表中
 INSTALLED_APPS = [
     "apps.users",
+    "apps.rbac",
 ]
 
 AUTH_USER_MODEL = "users.User"
