@@ -7,6 +7,7 @@
 """
 
 import environ
+from datetime import timedelta
 
 from .base import *  # noqa: F403
 
@@ -38,4 +39,24 @@ DATABASES = {
             "NAME": "test_estrella",
         },
     }
+}
+
+JWT_CONFIG = {
+    "SECRET_KEY": env("JWT_SECRET_KEY"),
+    "ALGORITHM": env(
+        "JWT_ALGORITHM",
+        default="HS256",
+    ),
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=env.int(
+            "JWT_ACCESS_TOKEN_MINUTES",
+            default=30,
+        ),
+    ),
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        days=env.int(
+            "JWT_REFRESH_TOKEN_DAYS",
+            default=7,
+        ),
+    ),
 }
