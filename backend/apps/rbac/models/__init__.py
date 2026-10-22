@@ -7,11 +7,13 @@
 """
 
 from .page import Page
+from .permission import Permission
 from .role import Role
 from .role_page import RolePage
 
 __all__ = [
     "Page",
+    "Permission",
     "Role",
     "RolePage",
 ]
