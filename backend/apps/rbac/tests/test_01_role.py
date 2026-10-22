@@ -1,9 +1,9 @@
 """
 -*- coding: utf-8 -*-
-@File  : tests.py
+@File  : test_01_role.py
 @Author: 61ackPink
 @Time  : 2026/10/22
-@Desc  : RBAC 模块测试
+@Desc  : RBAC 角色模型测试
 """
 
 from unittest.mock import patch
@@ -12,7 +12,7 @@ from django.core.exceptions import ValidationError
 from django.db import models
 from django.test import SimpleTestCase
 
-from .models import Role
+from ..models import Role
 
 
 class RoleModelTests(SimpleTestCase):
@@ -38,11 +38,11 @@ class RoleModelTests(SimpleTestCase):
     def test_invalid_role_code_is_rejected(self):
         """不符合格式的角色编码应验证失败。"""
         invalid_codes = [
-            "Admin",          # 不允许大写字母
-            "1admin",         # 必须以小写字母开头
-            "admin-role",     # 不允许短横线
-            "管理员",         # 不允许中文
-            "a",              # 长度不足
+            "Admin",
+            "1admin",
+            "admin-role",
+            "管理员",
+            "a",
         ]
 
         for code in invalid_codes:
@@ -59,7 +59,6 @@ class RoleModelTests(SimpleTestCase):
             code="  ADMIN  ",
         )
 
-        # 只测试 save() 中的数据整理逻辑，不执行数据库写入。
         with patch.object(models.Model, "save") as mocked_save:
             role.save()
 
