@@ -1,9 +1,9 @@
 """
 -*- coding: utf-8 -*-
-@File  : models.py
+@File  : role.py
 @Author: 61ackPink
 @Time  : 2026/10/22
-@Desc  : RBAC 基础模型
+@Desc  : RBAC 角色模型
 """
 
 from django.core.validators import RegexValidator
@@ -20,6 +20,7 @@ class Role(models.Model):
             "并且必须以小写字母开头。"
         ),
     )
+
     name = models.CharField(
         "角色名称",
         max_length=50,
