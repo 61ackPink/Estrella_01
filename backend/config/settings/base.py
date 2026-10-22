@@ -83,6 +83,10 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
+    # 自定义JSON响应格式
+    "DEFAULT_RENDERER_CLASSES": [
+        "common.api.renderers.CustomJSONRenderer",
+    ],
     # 项目使用自定义JWT认证，不使用Django Session认证。
     "DEFAULT_AUTHENTICATION_CLASSES": [],
 

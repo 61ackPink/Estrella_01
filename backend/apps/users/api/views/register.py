@@ -8,10 +8,10 @@
 
 from rest_framework import status
 from rest_framework.permissions import AllowAny
-from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.users.api.serializers import UserRegisterSerializer
+from common.api.responses import CustomResponse
 
 
 class UserRegisterView(APIView):
@@ -26,10 +26,8 @@ class UserRegisterView(APIView):
         serializer.is_valid(raise_exception=True)
         serializer.save()
 
-        return Response(
-            {
-                "message": "注册成功，账号等待审核。",
-                "data": serializer.data,
-            },
+        return CustomResponse(
+            data=serializer.data,
+            message="注册成功，账号等待审核。",
             status=status.HTTP_201_CREATED,
         )
