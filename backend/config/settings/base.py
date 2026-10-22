@@ -14,7 +14,11 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 # Django 内置应用。
 # 后续新增APP后，逐步增加到列表中
-INSTALLED_APPS = []
+INSTALLED_APPS = [
+    "apps.users",
+]
+
+AUTH_USER_MODEL = "users.User"
 
 # 中间件
 MIDDLEWARE = [
