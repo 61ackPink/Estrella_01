@@ -8,8 +8,10 @@
 
 from .page import Page
 from .role import Role
+from .role_page import RolePage
 
 __all__ = [
     "Page",
     "Role",
+    "RolePage",
 ]

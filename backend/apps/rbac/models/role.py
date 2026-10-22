@@ -39,6 +39,14 @@ class Role(models.Model):
         blank=True,
         default="",
     )
+    pages = models.ManyToManyField(
+        "Page",
+        verbose_name="可访问页面",
+        through="RolePage",
+        related_name="roles",
+        blank=True,
+        help_text="该角色可以查看和访问的页面。",
+    )
     is_system = models.BooleanField(
         "系统角色",
         default=False,
