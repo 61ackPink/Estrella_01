@@ -10,10 +10,12 @@ from .page import Page
 from .permission import Permission
 from .role import Role
 from .role_page import RolePage
+from .role_permission import RolePermission
 
 __all__ = [
     "Page",
     "Permission",
     "Role",
     "RolePage",
+    "RolePermission",
 ]

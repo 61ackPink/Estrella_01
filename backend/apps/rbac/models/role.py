@@ -47,6 +47,14 @@ class Role(models.Model):
         blank=True,
         help_text="该角色可以查看和访问的页面。",
     )
+    permissions = models.ManyToManyField(
+        "Permission",
+        verbose_name="操作权限",
+        through="RolePermission",
+        related_name="roles",
+        blank=True,
+        help_text="该角色可以执行的接口操作。",
+    )
     is_system = models.BooleanField(
         "系统角色",
         default=False,
