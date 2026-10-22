@@ -6,7 +6,18 @@
 @Desc  : 用户模块 API 路由
 """
 
+from django.urls import path
+
+from apps.users.api.views import UserRegisterView
+
 
 app_name = "users"
 
-urlpatterns = []
+urlpatterns = [
+    # 注册
+    path(
+        "register/",
+        UserRegisterView.as_view(),
+        name="register",
+    ),
+]

@@ -83,9 +83,12 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 REST_FRAMEWORK = {
-    # 项目不使用 Django Session 登录。
+    # 项目使用自定义JWT认证，不使用Django Session认证。
     "DEFAULT_AUTHENTICATION_CLASSES": [],
 
     # 权限由具体接口显式声明。
     "DEFAULT_PERMISSION_CLASSES": [],
+
+    # 不加载Django默认的AnonymousUser。
+    "UNAUTHENTICATED_USER": None,
 }
