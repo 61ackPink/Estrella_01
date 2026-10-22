@@ -78,3 +78,10 @@ class RolePageModelTests(SimpleTestCase):
         created_at_field = RolePage._meta.get_field("created_at")
 
         self.assertTrue(created_at_field.auto_now_add)
+
+    def test_database_table_name(self):
+        """角色页面关联表应使用下划线分隔名称。"""
+        self.assertEqual(
+            RolePage._meta.db_table,
+            "rbac_role_page",
+        )

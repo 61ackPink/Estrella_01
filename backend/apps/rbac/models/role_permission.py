@@ -30,6 +30,7 @@ class RolePermission(models.Model):
     )
 
     class Meta:
+        db_table = "rbac_role_permission"
         verbose_name = "角色权限关联"
         verbose_name_plural = "角色权限关联"
         ordering = ["role_id", "permission_id"]

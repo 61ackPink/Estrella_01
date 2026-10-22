@@ -104,3 +104,10 @@ class RolePermissionModelTests(SimpleTestCase):
         created_at_field = RolePermission._meta.get_field("created_at")
 
         self.assertTrue(created_at_field.auto_now_add)
+
+    def test_database_table_name(self):
+        """角色权限关联表应使用下划线分隔名称。"""
+        self.assertEqual(
+            RolePermission._meta.db_table,
+            "rbac_role_permission",
+        )

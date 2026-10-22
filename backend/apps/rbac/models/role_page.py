@@ -30,6 +30,7 @@ class RolePage(models.Model):
     )
 
     class Meta:
+        db_table = "rbac_role_page"
         verbose_name = "角色页面关联"
         verbose_name_plural = "角色页面关联"
         ordering = ["role_id", "page_id"]
