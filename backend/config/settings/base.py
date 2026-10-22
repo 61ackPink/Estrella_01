@@ -96,3 +96,72 @@ REST_FRAMEWORK = {
     # 不加载Django默认的AnonymousUser。
     "UNAUTHENTICATED_USER": None,
 }
+
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "filters": {
+        "sensitive_data": {
+            "()": "common.logging.filters.SensitiveDataFilter",
+        },
+    },
+    "formatters": {
+        "color_console": {
+            "()": "common.logging.formatters.ColorConsoleFormatter",
+            "format": (
+                "%(icon)s %(levelname)-18s | "
+                "%(asctime)s | "
+                "%(name)s:%(lineno)d | "
+                "%(message)s"
+            ),
+            "datefmt": "%H:%M:%S",
+        },
+    },
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "level": "DEBUG",
+            "formatter": "color_console",
+            "filters": [
+                "sensitive_data",
+            ],
+            "stream": "ext://sys.stdout",
+        },
+    },
+    "loggers": {
+        "django": {
+            "handlers": [
+                "console",
+            ],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "django.db.backends": {
+            "handlers": [
+                "console",
+            ],
+            "level": "WARNING",
+            "propagate": False,
+        },
+        "apps": {
+            "handlers": [
+                "console",
+            ],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+        "common": {
+            "handlers": [
+                "console",
+            ],
+            "level": "DEBUG",
+            "propagate": False,
+        },
+    },
+    "root": {
+        "handlers": [
+            "console",
+        ],
+        "level": "INFO",
+    },
+}
