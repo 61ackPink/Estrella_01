@@ -14,6 +14,10 @@ from apps.users.api.serializers.user import (
 )
 from apps.users.api.serializers.token_refresh import TokenRefreshSerializer
 from apps.users.api.serializers.password_change import PasswordChangeSerializer
+from apps.users.api.serializers.user_review import (
+    UserReviewInfoSerializer,
+    UserReviewSerializer,
+)
 
 __all__ = [
     "UserInfoSerializer",
@@ -22,4 +26,7 @@ __all__ = [
     "UserRegisterSerializer",
     "TokenRefreshSerializer",
     "PasswordChangeSerializer",
+
+    "UserReviewInfoSerializer",
+    "UserReviewSerializer",
 ]

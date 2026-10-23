@@ -9,6 +9,7 @@
 import logging
 
 from django.db import transaction
+from django.utils import timezone
 
 from apps.users.exceptions import UserReviewError
 from apps.users.models import User
@@ -18,12 +19,10 @@ logger = logging.getLogger(__name__)
 
 
 @transaction.atomic
-def approve_user(*, user_id, reviewer):
-    """审核通过一个注册用户。"""
+def review_user(*, user_id, reviewer, result, reason=""):
+    """保存用户审核结果。"""
     try:
-        user = User.objects.select_for_update().get(
-            pk=user_id,
-        )
+        user = User.objects.select_for_update().get(pk=user_id)
     except User.DoesNotExist as exc:
         raise UserReviewError(
             "用户不存在。",
@@ -36,18 +35,36 @@ def approve_user(*, user_id, reviewer):
             code="user_not_pending",
         )
 
-    user.status = User.Status.ACTIVE
+    status_map = {
+        "approved": User.Status.ACTIVE,
+        "rejected": User.Status.REJECTED,
+    }
+
+    if result not in status_map:
+        raise UserReviewError(
+            "审核结果不正确。",
+            code="invalid_review_result",
+        )
+
+    user.status = status_map[result]
+    user.reviewed_at = timezone.now()
+    user.reviewed_by = reviewer
+    user.review_reason = reason.strip()
     user.save(
         update_fields=[
             "status",
+            "reviewed_at",
+            "reviewed_by",
+            "review_reason",
             "updated_at",
         ]
     )
 
     logger.info(
-        "用户审核通过，user_id=%s，reviewer_id=%s",
+        "用户审核完成，user_id=%s，reviewer_id=%s，result=%s",
         user.pk,
         reviewer.pk,
+        result,
     )
 
     return user

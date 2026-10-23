@@ -14,7 +14,7 @@ from apps.users.api.views.logout import UserLogoutView
 from apps.users.api.views.password_change import PasswordChangeView
 from apps.users.api.views.user_review import (
     PendingUserListView,
-    UserApproveView,
+    UserReviewView,
 )
 
 __all__ = [
@@ -26,5 +26,5 @@ __all__ = [
     "PasswordChangeView",
 
     "PendingUserListView",
-    "UserApproveView",
+    "UserReviewView",
 ]

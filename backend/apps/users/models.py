@@ -34,6 +34,7 @@ class User(AbstractBaseUser):
         PENDING_ACTIVATION = "pending_activation", "待激活"
         ACTIVE = "active", "正常"
         DISABLED = "disabled", "已停用"
+        REJECTED = "rejected", "审核拒绝"
 
     # 用户名验证
     username_validator = RegexValidator(
@@ -111,6 +112,26 @@ class User(AbstractBaseUser):
         "更新时间",
         auto_now=True,
     )
+    reviewed_at = models.DateTimeField(
+        "审核时间",
+        null=True,
+        blank=True,
+    )
+    reviewed_by = models.ForeignKey(
+        "self",
+        verbose_name="审核人",
+        on_delete=models.SET_NULL,
+        related_name="reviewed_users",
+        null=True,
+        blank=True,
+    )
+    review_reason = models.CharField(
+        "审核说明",
+        max_length=500,
+        blank=True,
+        default="",
+    )
+
     USERNAME_FIELD = "username"
 
     class Meta:

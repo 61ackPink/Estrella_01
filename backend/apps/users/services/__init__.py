@@ -21,7 +21,7 @@ from apps.users.services.login_service import login_user
 from apps.users.services.token_refresh_service import refresh_access_token
 from apps.users.services.logout_service import logout_user
 from apps.users.services.password_service import change_password
-from apps.users.services.review_service import approve_user
+from apps.users.services.review_service import review_user
 
 __all__ = [
     "TokenType",
@@ -37,5 +37,5 @@ __all__ = [
     "logout_user",
     "change_password",
 
-    "approve_user",
+    "review_user",
 ]

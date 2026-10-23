@@ -16,7 +16,7 @@ from apps.users.api.views import (
     UserLogoutView,
     PasswordChangeView,
     PendingUserListView,
-    UserApproveView,
+    UserReviewView,
 )
 
 app_name = "users"
@@ -43,6 +43,6 @@ urlpatterns = [
     # 查看待审核用户
     path("manage/pending/", PendingUserListView.as_view(), name="pending-user-list"),
 
-    # 审核通过用户
-    path("manage/<int:user_id>/approve/", UserApproveView.as_view(), name="approve-user"),
+    # 审核用户
+    path("manage/<int:user_id>/review/", UserReviewView.as_view(), name="review-user"),
 ]
