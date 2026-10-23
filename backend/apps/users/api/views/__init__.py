@@ -8,8 +8,10 @@
 
 from apps.users.api.views.login import UserLoginView
 from apps.users.api.views.register import UserRegisterView
+from apps.users.api.views.current_user import CurrentUserView
 
 __all__ = [
     "UserLoginView",
     "UserRegisterView",
+    "CurrentUserView",
 ]

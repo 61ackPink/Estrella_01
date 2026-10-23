@@ -8,24 +8,9 @@
 
 from rest_framework import serializers
 
+from apps.users.api.serializers.user import UserInfoSerializer
 from apps.users.exceptions import UserLoginError
 from apps.users.services import login_user
-
-
-class LoginUserSerializer(serializers.Serializer):
-    """登录成功后的用户信息。"""
-
-    id = serializers.IntegerField(read_only=True)
-    username = serializers.CharField(read_only=True)
-    nickname = serializers.CharField(read_only=True)
-    avatar = serializers.ImageField(read_only=True)
-    email = serializers.EmailField(read_only=True)
-    status = serializers.CharField(read_only=True)
-    role_id = serializers.IntegerField(
-        read_only=True,
-        allow_null=True,
-    )
-    is_root = serializers.BooleanField(read_only=True)
 
 
 class UserLoginSerializer(serializers.Serializer):
@@ -43,7 +28,7 @@ class UserLoginSerializer(serializers.Serializer):
         },
     )
 
-    user = LoginUserSerializer(read_only=True)
+    user = UserInfoSerializer(read_only=True)
     access_token = serializers.CharField(read_only=True)
     refresh_token = serializers.CharField(read_only=True)
 

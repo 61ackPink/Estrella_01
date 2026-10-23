@@ -87,8 +87,10 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "common.api.renderers.CustomJSONRenderer",
     ],
-    # 项目使用自定义JWT认证，不使用Django Session认证。
-    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    # 使用项目自定义JWT认证。
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "apps.users.authentication.JWTAuthentication",
+    ],
 
     # 权限由具体接口显式声明。
     "DEFAULT_PERMISSION_CLASSES": [],

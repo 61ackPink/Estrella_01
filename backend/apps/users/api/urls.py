@@ -11,8 +11,8 @@ from django.urls import path
 from apps.users.api.views import (
     UserLoginView,
     UserRegisterView,
+    CurrentUserView
 )
-
 
 app_name = "users"
 
@@ -29,5 +29,11 @@ urlpatterns = [
         "login/",
         UserLoginView.as_view(),
         name="login",
+    ),
+    # 当前登录用户
+    path(
+        "me/",
+        CurrentUserView.as_view(),
+        name="current-user",
     ),
 ]

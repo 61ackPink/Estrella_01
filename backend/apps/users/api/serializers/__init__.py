@@ -6,14 +6,12 @@
 @Desc  : 用户模块序列化器统一导出
 """
 
-from apps.users.api.serializers.login import (
-    LoginUserSerializer,
-    UserLoginSerializer,
-)
+from apps.users.api.serializers.login import UserLoginSerializer
 from apps.users.api.serializers.register import UserRegisterSerializer
+from apps.users.api.serializers.user import UserInfoSerializer
 
 __all__ = [
-    "LoginUserSerializer",
+    "UserInfoSerializer",
     "UserLoginSerializer",
     "UserRegisterSerializer",
 ]
