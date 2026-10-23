@@ -25,3 +25,14 @@ class PasswordChangeError(Exception):
 
         self.message = message
         self.code = code
+
+
+class UserReviewError(Exception):
+    """审核用户时出现的错误。"""
+
+    def __init__(self, message, *, code="user_review_failed"):
+        super().__init__(message)
+
+        self.message = message
+        self.code = code
+

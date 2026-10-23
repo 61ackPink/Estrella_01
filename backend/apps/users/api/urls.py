@@ -15,6 +15,8 @@ from apps.users.api.views import (
     TokenRefreshView,
     UserLogoutView,
     PasswordChangeView,
+    PendingUserListView,
+    UserApproveView,
 )
 
 app_name = "users"
@@ -37,4 +39,10 @@ urlpatterns = [
 
     # 修改密码
     path("password/change/", PasswordChangeView.as_view(), name="password-change"),
+
+    # 查看待审核用户
+    path("manage/pending/", PendingUserListView.as_view(), name="pending-user-list"),
+
+    # 审核通过用户
+    path("manage/<int:user_id>/approve/", UserApproveView.as_view(), name="approve-user"),
 ]
