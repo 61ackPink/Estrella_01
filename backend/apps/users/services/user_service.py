@@ -36,3 +36,19 @@ def create_user(*, username, password, nickname, email=None):
     user.save()
 
     return user
+
+
+@transaction.atomic
+def update_user_profile(*, user, **data):
+    """修改用户自己的资料。"""
+    update_fields = []
+
+    for field, value in data.items():
+        setattr(user, field, value)
+        update_fields.append(field)
+
+    if update_fields:
+        update_fields.append("updated_at")
+        user.save(update_fields=update_fields)
+
+    return user

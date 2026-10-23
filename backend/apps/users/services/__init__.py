@@ -13,7 +13,10 @@ from apps.users.services.token_service import (
     create_token_pair,
     decode_token,
 )
-from apps.users.services.user_service import create_user
+from apps.users.services.user_service import (
+    create_user,
+    update_user_profile
+)
 from apps.users.services.login_service import login_user
 from apps.users.services.token_refresh_service import refresh_access_token
 from apps.users.services.logout_service import logout_user
@@ -25,6 +28,7 @@ __all__ = [
     "create_refresh_token",
     "create_token_pair",
     "create_user",
+    "update_user_profile",
     "decode_token",
 
     "login_user",

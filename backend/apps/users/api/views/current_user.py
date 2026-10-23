@@ -10,7 +10,10 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.users.api.serializers import UserInfoSerializer
+from apps.users.api.serializers import (
+    UserInfoSerializer,
+    UserUpdateSerializer,
+)
 from common.api.responses import CustomResponse
 
 
@@ -31,5 +34,29 @@ class CurrentUserView(APIView):
         return CustomResponse(
             data=serializer.data,
             message="获取当前用户信息成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request):
+        """修改当前用户的资料。"""
+        serializer = UserUpdateSerializer(
+            request.user,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+            },
+        )
+        serializer.is_valid(raise_exception=True)
+        user = serializer.save()
+
+        return CustomResponse(
+            data=UserInfoSerializer(
+                user,
+                context={
+                    "request": request,
+                },
+            ).data,
+            message="个人资料修改成功。",
             status=status.HTTP_200_OK,
         )
