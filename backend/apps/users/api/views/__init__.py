@@ -11,6 +11,7 @@ from apps.users.api.views.register import UserRegisterView
 from apps.users.api.views.current_user import CurrentUserView
 from apps.users.api.views.token_refresh import TokenRefreshView
 from apps.users.api.views.logout import UserLogoutView
+from apps.users.api.views.password_change import PasswordChangeView
 
 __all__ = [
     "UserLoginView",
@@ -18,4 +19,5 @@ __all__ = [
     "CurrentUserView",
     "TokenRefreshView",
     "UserLogoutView",
+    "PasswordChangeView",
 ]

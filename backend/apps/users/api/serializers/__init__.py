@@ -10,10 +10,13 @@ from apps.users.api.serializers.login import UserLoginSerializer
 from apps.users.api.serializers.register import UserRegisterSerializer
 from apps.users.api.serializers.user import UserInfoSerializer
 from apps.users.api.serializers.token_refresh import TokenRefreshSerializer
+from apps.users.api.serializers.password_change import PasswordChangeSerializer
+
 
 __all__ = [
     "UserInfoSerializer",
     "UserLoginSerializer",
     "UserRegisterSerializer",
     "TokenRefreshSerializer",
+    "PasswordChangeSerializer",
 ]

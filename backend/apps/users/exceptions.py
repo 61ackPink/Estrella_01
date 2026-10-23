@@ -15,3 +15,13 @@ class UserLoginError(Exception):
 
         self.message = message
         self.code = code
+
+
+class PasswordChangeError(Exception):
+    """修改密码业务异常。"""
+
+    def __init__(self, message, *, code="password_change_failed"):
+        super().__init__(message)
+
+        self.message = message
+        self.code = code

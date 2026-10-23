@@ -14,40 +14,27 @@ from apps.users.api.views import (
     CurrentUserView,
     TokenRefreshView,
     UserLogoutView,
+    PasswordChangeView,
 )
 
 app_name = "users"
 
 urlpatterns = [
     # 用户注册
-    path(
-        "register/",
-        UserRegisterView.as_view(),
-        name="register",
-    ),
+    path("register/", UserRegisterView.as_view(), name="register"),
 
     # 用户登录
-    path(
-        "login/",
-        UserLoginView.as_view(),
-        name="login",
-    ),
+    path("login/", UserLoginView.as_view(), name="login"),
+
     # 当前登录用户
-    path(
-        "me/",
-        CurrentUserView.as_view(),
-        name="current-user",
-    ),
+    path("me/", CurrentUserView.as_view(), name="current-user"),
+
     # 刷新Access Token
-    path(
-        "token/refresh/",
-        TokenRefreshView.as_view(),
-        name="token-refresh",
-    ),
+    path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
+
     # 用户退出登录
-    path(
-        "logout/",
-        UserLogoutView.as_view(),
-        name="logout",
-    ),
+    path("logout/", UserLogoutView.as_view(), name="logout"),
+
+    # 修改密码
+    path("password/change/", PasswordChangeView.as_view(), name="password-change"),
 ]
