@@ -8,16 +8,26 @@
 
 from django.urls import path
 
-from apps.users.api.views import UserRegisterView
+from apps.users.api.views import (
+    UserLoginView,
+    UserRegisterView,
+)
 
 
 app_name = "users"
 
 urlpatterns = [
-    # 注册
+    # 用户注册
     path(
         "register/",
         UserRegisterView.as_view(),
         name="register",
+    ),
+
+    # 用户登录
+    path(
+        "login/",
+        UserLoginView.as_view(),
+        name="login",
     ),
 ]
