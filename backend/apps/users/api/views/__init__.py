@@ -10,10 +10,12 @@ from apps.users.api.views.login import UserLoginView
 from apps.users.api.views.register import UserRegisterView
 from apps.users.api.views.current_user import CurrentUserView
 from apps.users.api.views.token_refresh import TokenRefreshView
+from apps.users.api.views.logout import UserLogoutView
 
 __all__ = [
     "UserLoginView",
     "UserRegisterView",
     "CurrentUserView",
     "TokenRefreshView",
+    "UserLogoutView",
 ]

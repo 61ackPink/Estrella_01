@@ -13,6 +13,7 @@ from apps.users.api.views import (
     UserRegisterView,
     CurrentUserView,
     TokenRefreshView,
+    UserLogoutView,
 )
 
 app_name = "users"
@@ -42,5 +43,11 @@ urlpatterns = [
         "token/refresh/",
         TokenRefreshView.as_view(),
         name="token-refresh",
+    ),
+    # 用户退出登录
+    path(
+        "logout/",
+        UserLogoutView.as_view(),
+        name="logout",
     ),
 ]
