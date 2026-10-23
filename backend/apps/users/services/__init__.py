@@ -14,6 +14,7 @@ from apps.users.services.token_service import (
     decode_token,
 )
 from apps.users.services.user_service import create_user
+from apps.users.services.login_service import login_user
 
 __all__ = [
     "TokenType",
@@ -22,4 +23,6 @@ __all__ = [
     "create_token_pair",
     "create_user",
     "decode_token",
+
+    "login_user",
 ]

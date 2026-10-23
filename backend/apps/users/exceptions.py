@@ -1,0 +1,17 @@
+"""
+-*- coding: utf-8 -*-
+@File  : exceptions.py
+@Author: 61ackPink
+@Time  : 2026/10/23
+@Desc  : 用户模块业务异常
+"""
+
+
+class UserLoginError(Exception):
+    """用户登录业务异常。"""
+
+    def __init__(self, message, *, code="login_failed"):
+        super().__init__(message)
+
+        self.message = message
+        self.code = code
