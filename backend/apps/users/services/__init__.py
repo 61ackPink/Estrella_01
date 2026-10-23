@@ -2,12 +2,24 @@
 -*- coding: utf-8 -*-
 @File  : __init__.py
 @Author: 61ackPink
-@Time  : 2026/10/22
+@Time  : 2026/10/23
 @Desc  : 用户业务服务统一导出
 """
 
-from .user_service import create_user
+from apps.users.services.token_service import (
+    TokenType,
+    create_access_token,
+    create_refresh_token,
+    create_token_pair,
+    decode_token,
+)
+from apps.users.services.user_service import create_user
 
 __all__ = [
+    "TokenType",
+    "create_access_token",
+    "create_refresh_token",
+    "create_token_pair",
     "create_user",
+    "decode_token",
 ]
