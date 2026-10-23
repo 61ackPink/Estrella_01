@@ -11,7 +11,8 @@ from django.urls import path
 from apps.users.api.views import (
     UserLoginView,
     UserRegisterView,
-    CurrentUserView
+    CurrentUserView,
+    TokenRefreshView,
 )
 
 app_name = "users"
@@ -35,5 +36,11 @@ urlpatterns = [
         "me/",
         CurrentUserView.as_view(),
         name="current-user",
+    ),
+    # 刷新Access Token
+    path(
+        "token/refresh/",
+        TokenRefreshView.as_view(),
+        name="token-refresh",
     ),
 ]

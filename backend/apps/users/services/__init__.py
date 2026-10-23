@@ -16,6 +16,10 @@ from apps.users.services.token_service import (
 from apps.users.services.user_service import create_user
 from apps.users.services.login_service import login_user
 
+from apps.users.services.token_refresh_service import (
+    refresh_access_token,
+)
+
 __all__ = [
     "TokenType",
     "create_access_token",
@@ -25,4 +29,5 @@ __all__ = [
     "decode_token",
 
     "login_user",
+    "refresh_access_token",
 ]
