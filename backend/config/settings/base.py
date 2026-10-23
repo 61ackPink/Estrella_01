@@ -167,3 +167,8 @@ LOGGING = {
         "level": "INFO",
     },
 }
+
+# 用户上传的文件
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+
