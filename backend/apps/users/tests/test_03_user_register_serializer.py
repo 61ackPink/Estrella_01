@@ -131,12 +131,53 @@ class UserRegisterSerializerTests(TestCase):
             data=self.create_valid_data()
         )
 
-        self.assertTrue(serializer.is_valid(), serializer.errors)
-
-        with self.assertRaises(ValidationError):
-            serializer.save()
-
+        self.assertFalse(
+            serializer.is_valid()
+        )
+        self.assertIn(
+            "username",
+            serializer.errors,
+        )
         self.assertEqual(
-            User.objects.filter(username="RegisterUser").count(),
+            str(serializer.errors["username"][0]),
+            "这个用户名已经被使用。",
+        )
+        self.assertEqual(
+            User.objects.filter(
+                username="RegisterUser",
+            ).count(),
+            1,
+        )
+
+    def test_duplicate_email_is_rejected(self):
+        """已经存在的邮箱不能重复注册。"""
+        create_user(
+            username="ExistingUser",
+            nickname="已有用户",
+            email="registeruser@example.com",
+            password="SecurePassword123!",
+        )
+
+        serializer = UserRegisterSerializer(
+            data=self.create_valid_data(
+                username="AnotherUser",
+            )
+        )
+
+        self.assertFalse(
+            serializer.is_valid()
+        )
+        self.assertIn(
+            "email",
+            serializer.errors,
+        )
+        self.assertEqual(
+            str(serializer.errors["email"][0]),
+            "这个邮箱已经被使用。",
+        )
+        self.assertEqual(
+            User.objects.filter(
+                email="registeruser@example.com",
+            ).count(),
             1,
         )

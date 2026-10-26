@@ -172,3 +172,11 @@ LOGGING = {
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
+# 用户注册次数限制
+REGISTRATION_LIMIT = {
+    # 同一个IP每天最多提交的注册申请数量
+    "IP_DAILY": 20,
+
+    # 同一个浏览器每天最多提交的注册申请数量
+    "DEVICE_DAILY": 3,
+}

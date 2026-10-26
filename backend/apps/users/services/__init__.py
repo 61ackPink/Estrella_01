@@ -23,6 +23,12 @@ from apps.users.services.logout_service import logout_user
 from apps.users.services.password_service import change_password
 from apps.users.services.review_service import review_user
 
+from apps.users.services.registration_limit_service import (
+    check_registration_limit,
+    get_request_ip,
+    record_registration_attempt,
+)
+
 __all__ = [
     "TokenType",
     "create_access_token",
@@ -38,4 +44,8 @@ __all__ = [
     "change_password",
 
     "review_user",
+
+    "check_registration_limit",
+    "get_request_ip",
+    "record_registration_attempt",
 ]

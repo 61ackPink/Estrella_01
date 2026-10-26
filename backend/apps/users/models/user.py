@@ -1,9 +1,9 @@
 """
 -*- coding: utf-8 -*-
-@File  : models.py
+@File  : user.py
 @Author: 61ackPink
-@Time  : 2026/10/22
-@Desc  : 用户基础模型
+@Time  : 2026/10/26
+@Desc  : 用户模型
 """
 
 from pathlib import Path

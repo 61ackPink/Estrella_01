@@ -36,3 +36,17 @@ class UserReviewError(Exception):
         self.message = message
         self.code = code
 
+
+class RegistrationLimitError(Exception):
+    """注册次数超过限制。"""
+
+    def __init__(
+            self,
+            message,
+            *,
+            code="registration_limit_exceeded",
+    ):
+        super().__init__(message)
+
+        self.message = message
+        self.code = code

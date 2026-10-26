@@ -9,6 +9,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.users.models import User
 from apps.users.services import create_user
 
 
@@ -69,3 +70,32 @@ class UserRegisterSerializer(serializers.Serializer):
                     "non_field_errors": exc.messages,
                 }
             ) from exc
+
+    def validate_username(self, value):
+        """检查用户名有没有被使用。"""
+        value = value.strip()
+
+        if User.objects.filter(
+                username__iexact=value,
+        ).exists():
+            raise serializers.ValidationError(
+                "这个用户名已经被使用。"
+            )
+
+        return value
+
+    def validate_email(self, value):
+        """检查邮箱有没有被使用。"""
+        if not value:
+            return None
+
+        value = value.strip().lower()
+
+        if User.objects.filter(
+                email__iexact=value,
+        ).exists():
+            raise serializers.ValidationError(
+                "这个邮箱已经被使用。"
+            )
+
+        return value
