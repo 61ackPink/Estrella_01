@@ -16,38 +16,9 @@ from apps.users.api.serializers import (
     UserReviewSerializer,
 )
 from apps.users.exceptions import UserReviewError
-from apps.users.models import User
 from apps.users.permissions import IsRootUser
 from apps.users.services import review_user
 from common.api.responses import CustomResponse
-
-
-class PendingUserListView(APIView):
-    """查看待审核用户。"""
-
-    permission_classes = [
-        IsAuthenticated,
-        IsRootUser,
-    ]
-
-    def get(self, request):
-        """返回待审核用户。"""
-        users = User.objects.filter(
-            status=User.Status.PENDING_REVIEW,
-        )
-        serializer = UserReviewInfoSerializer(
-            users,
-            many=True,
-            context={
-                "request": request,
-            },
-        )
-
-        return CustomResponse(
-            data=serializer.data,
-            message="获取待审核用户成功。",
-            status=status.HTTP_200_OK,
-        )
 
 
 class UserReviewView(APIView):

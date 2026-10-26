@@ -79,7 +79,7 @@ class UserReviewTests(TestCase):
         self.use_user_token(self.root_user)
 
         response = self.client.get(
-            "/api/users/manage/pending/",
+            "/api/users/manage/?status=pending_review",
         )
 
         self.assertEqual(
@@ -89,7 +89,7 @@ class UserReviewTests(TestCase):
 
         user_ids = [
             item["id"]
-            for item in response.data
+            for item in response.data.get("results", [])
         ]
 
         self.assertIn(
@@ -179,7 +179,7 @@ class UserReviewTests(TestCase):
         self.use_user_token(self.normal_user)
 
         list_response = self.client.get(
-            "/api/users/manage/pending/",
+            "/api/users/manage/?status=pending_review",
         )
         review_response = self.client.post(
             f"/api/users/manage/{pending_user.pk}/review/",
