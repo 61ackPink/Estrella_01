@@ -2,24 +2,34 @@
 -*- coding: utf-8 -*-
 @File  : user_manage_service.py
 @Author: 61ackPink
-@Time  : 2026/10/26
-@Desc  : 修改用户状态
+@Time  : 2026/10/27
+@Desc  : 修改用户状态和角色
 """
 
 import logging
 
 from django.db import transaction
 
+from apps.rbac.models import Role
 from apps.users.exceptions import UserManageError
 from apps.users.models import User
 
 
 logger = logging.getLogger(__name__)
 
+# 用来区分“没有提交role_id”和“提交role_id为null”。
+_ROLE_NOT_PROVIDED = object()
+
 
 @transaction.atomic
-def update_user_status(*, user_id, new_status, operator):
-    """停用或恢复一个用户。"""
+def update_managed_user(
+    *,
+    user_id,
+    operator,
+    status=None,
+    role_id=_ROLE_NOT_PROVIDED,
+):
+    """修改用户状态或角色。"""
     try:
         user = User.objects.select_for_update().get(
             pk=user_id,
@@ -32,7 +42,7 @@ def update_user_status(*, user_id, new_status, operator):
 
     if user.is_root:
         raise UserManageError(
-            "不能修改根管理员的状态。",
+            "不能修改根管理员。",
             code="root_user_protected",
         )
 
@@ -43,36 +53,65 @@ def update_user_status(*, user_id, new_status, operator):
 
     if user.status not in allowed_current_statuses:
         raise UserManageError(
-            "这个用户当前不能修改状态。",
-            code="status_change_not_allowed",
+            "这个用户当前不能修改。",
+            code="user_change_not_allowed",
         )
 
-    if user.status == new_status:
+    update_fields = []
+
+    if status is not None and status != user.status:
+        user.status = status
+        update_fields.append("status")
+
+        if status == User.Status.DISABLED:
+            user.invalidate_tokens()
+            update_fields.append("token_version")
+
+    if role_id is not _ROLE_NOT_PROVIDED:
+        if role_id is None:
+            if user.role_id is not None:
+                user.role = None
+                update_fields.append("role")
+        else:
+            try:
+                role = Role.objects.get(
+                    pk=role_id,
+                )
+            except Role.DoesNotExist as exc:
+                raise UserManageError(
+                    "角色不存在。",
+                    code="role_not_found",
+                ) from exc
+
+            if not role.can_assign():
+                raise UserManageError(
+                    "这个角色已经停用，不能分配。",
+                    code="role_not_active",
+                )
+
+            if user.role_id != role.pk:
+                user.role = role
+                update_fields.append("role")
+
+    if not update_fields:
         raise UserManageError(
-            "用户已经是这个状态。",
-            code="status_not_changed",
+            "用户信息没有变化。",
+            code="user_not_changed",
         )
 
-    user.status = new_status
-
-    update_fields = [
-        "status",
-        "updated_at",
-    ]
-
-    if new_status == User.Status.DISABLED:
-        user.invalidate_tokens()
-        update_fields.append("token_version")
+    update_fields.append("updated_at")
 
     user.save(
         update_fields=update_fields,
     )
 
     logger.info(
-        "用户状态已修改，user_id=%s，operator_id=%s，status=%s",
+        "用户信息已修改，user_id=%s，operator_id=%s，"
+        "status=%s，role_id=%s",
         user.pk,
         operator.pk,
-        new_status,
+        user.status,
+        user.role_id,
     )
 
     return user

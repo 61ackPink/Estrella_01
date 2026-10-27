@@ -29,7 +29,7 @@ from apps.users.services.registration_limit_service import (
     record_registration_attempt,
 )
 from apps.users.services.user_manage_service import (
-    update_user_status,
+    update_managed_user,
 )
 
 __all__ = [
@@ -52,5 +52,5 @@ __all__ = [
     "get_request_ip",
     "record_registration_attempt",
 
-    "update_user_status",
+    "update_managed_user",
 ]

@@ -13,9 +13,9 @@ from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 
-from apps.users.api.serializers import UserStatusUpdateSerializer
+from apps.users.api.serializers import UserManageUpdateSerializer
 from apps.users.exceptions import UserManageError
-from apps.users.services import update_user_status
+from apps.users.services import update_managed_user
 from common.api.responses import CustomResponse
 
 from apps.users.api.serializers import (
@@ -98,17 +98,17 @@ class UserManageDetailView(APIView):
     ]
 
     def patch(self, request, user_id):
-        """停用或恢复用户。"""
-        serializer = UserStatusUpdateSerializer(
+        """修改用户状态或角色。"""
+        serializer = UserManageUpdateSerializer(
             data=request.data,
         )
         serializer.is_valid(raise_exception=True)
 
         try:
-            user = update_user_status(
+            user = update_managed_user(
                 user_id=user_id,
-                new_status=serializer.validated_data["status"],
                 operator=request.user,
+                **serializer.validated_data,
             )
         except UserManageError as exc:
             raise ValidationError(
@@ -125,6 +125,7 @@ class UserManageDetailView(APIView):
                     "request": request,
                 },
             ).data,
-            message="用户状态修改成功。",
+            message="用户信息修改成功。",
             status=status.HTTP_200_OK,
         )
+

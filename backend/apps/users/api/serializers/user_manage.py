@@ -55,14 +55,39 @@ class UserManageInfoSerializer(UserInfoSerializer):
     review_reason = serializers.CharField(
         read_only=True,
     )
+    role_name = serializers.CharField(
+        source="role.name",
+        read_only=True,
+        allow_null=True,
+    )
+    role_code = serializers.CharField(
+        source="role.code",
+        read_only=True,
+        allow_null=True,
+    )
 
 
-class UserStatusUpdateSerializer(serializers.Serializer):
-    """检查用户状态修改参数。"""
+class UserManageUpdateSerializer(serializers.Serializer):
+    """检查用户修改参数。"""
 
     status = serializers.ChoiceField(
         choices=[
             (User.Status.ACTIVE, "正常"),
             (User.Status.DISABLED, "已停用"),
         ],
+        required=False,
     )
+    role_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+    )
+
+    def validate(self, attrs):
+        """至少填写一个要修改的字段。"""
+        if not attrs:
+            raise serializers.ValidationError(
+                "请填写要修改的内容。"
+            )
+
+        return attrs
