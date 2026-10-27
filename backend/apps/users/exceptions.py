@@ -50,3 +50,18 @@ class RegistrationLimitError(Exception):
 
         self.message = message
         self.code = code
+
+
+class UserManageError(Exception):
+    """修改用户时出现的错误。"""
+
+    def __init__(
+            self,
+            message,
+            *,
+            code="user_manage_failed",
+    ):
+        super().__init__(message)
+
+        self.message = message
+        self.code = code

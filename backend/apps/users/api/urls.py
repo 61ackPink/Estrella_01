@@ -17,6 +17,7 @@ from apps.users.api.views import (
     PasswordChangeView,
     UserReviewView,
     UserManageListView,
+    UserManageDetailView,
 )
 
 app_name = "users"
@@ -45,4 +46,7 @@ urlpatterns = [
 
     # 审核用户
     path("manage/<int:user_id>/review/", UserReviewView.as_view(), name="review-user"),
+
+    # 修改用户信息
+    path("manage/<int:user_id>/", UserManageDetailView.as_view(), name="manage-user-detail"),
 ]

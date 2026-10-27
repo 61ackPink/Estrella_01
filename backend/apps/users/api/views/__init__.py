@@ -14,6 +14,10 @@ from apps.users.api.views.logout import UserLogoutView
 from apps.users.api.views.password_change import PasswordChangeView
 from apps.users.api.views.user_review import UserReviewView
 from apps.users.api.views.user_manage import UserManageListView
+from apps.users.api.views.user_manage import (
+    UserManageDetailView,
+    UserManageListView,
+)
 
 __all__ = [
     "UserLoginView",
@@ -25,4 +29,6 @@ __all__ = [
 
     "UserReviewView",
     "UserManageListView",
+
+    "UserManageDetailView",
 ]

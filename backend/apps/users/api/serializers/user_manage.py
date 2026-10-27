@@ -55,3 +55,14 @@ class UserManageInfoSerializer(UserInfoSerializer):
     review_reason = serializers.CharField(
         read_only=True,
     )
+
+
+class UserStatusUpdateSerializer(serializers.Serializer):
+    """检查用户状态修改参数。"""
+
+    status = serializers.ChoiceField(
+        choices=[
+            (User.Status.ACTIVE, "正常"),
+            (User.Status.DISABLED, "已停用"),
+        ],
+    )

@@ -10,6 +10,14 @@ from django.db.models import Q
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
+
+from apps.users.api.serializers import UserStatusUpdateSerializer
+from apps.users.exceptions import UserManageError
+from apps.users.services import update_user_status
+from common.api.responses import CustomResponse
+
 from apps.users.api.serializers import (
     UserManageInfoSerializer,
     UserManageQuerySerializer,
@@ -78,4 +86,45 @@ class UserManageListView(APIView):
 
         return paginator.get_paginated_response(
             serializer.data,
+        )
+
+
+class UserManageDetailView(APIView):
+    """修改用户信息。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def patch(self, request, user_id):
+        """停用或恢复用户。"""
+        serializer = UserStatusUpdateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            user = update_user_status(
+                user_id=user_id,
+                new_status=serializer.validated_data["status"],
+                operator=request.user,
+            )
+        except UserManageError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=UserManageInfoSerializer(
+                user,
+                context={
+                    "request": request,
+                },
+            ).data,
+            message="用户状态修改成功。",
+            status=status.HTTP_200_OK,
         )

@@ -22,6 +22,7 @@ from apps.users.api.serializers.user_review import (
 from apps.users.api.serializers.user_manage import (
     UserManageInfoSerializer,
     UserManageQuerySerializer,
+    UserStatusUpdateSerializer,
 )
 
 __all__ = [
@@ -37,4 +38,5 @@ __all__ = [
 
     "UserManageInfoSerializer",
     "UserManageQuerySerializer",
+    "UserStatusUpdateSerializer",
 ]

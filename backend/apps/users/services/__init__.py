@@ -28,6 +28,9 @@ from apps.users.services.registration_limit_service import (
     get_request_ip,
     record_registration_attempt,
 )
+from apps.users.services.user_manage_service import (
+    update_user_status,
+)
 
 __all__ = [
     "TokenType",
@@ -48,4 +51,6 @@ __all__ = [
     "check_registration_limit",
     "get_request_ip",
     "record_registration_attempt",
+
+    "update_user_status",
 ]
