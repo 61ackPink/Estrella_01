@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 
+import { useMessage } from '@/composables/useMessage'
+
 // ============ 登录页状态 ============
 type AuthMode = 'login' | 'request'
 type PasswordField = 'login' | 'request' | 'confirm'
 
 const mode = ref<AuthMode>('login')
+const message = useMessage()
 
 const visiblePasswords = reactive<Record<PasswordField, boolean>>({
   login: false,
@@ -29,6 +32,11 @@ function togglePassword(field: PasswordField) {
 
 function passwordType(field: PasswordField) {
   return visiblePasswords[field] ? 'text' : 'password'
+}
+
+// ============ 静态表单提示 ============
+function showPendingMessage(action: string) {
+  message.info(`${action}接口将在下一步接入`)
 }
 </script>
 
@@ -100,7 +108,7 @@ function passwordType(field: PasswordField) {
               :class="{ 'is-active': mode === 'login' }"
               :aria-hidden="mode !== 'login'"
               :inert="mode !== 'login'"
-              @submit.prevent
+              @submit.prevent="showPendingMessage('登录')"
             >
               <div class="field">
                 <div class="field-top">
@@ -159,7 +167,7 @@ function passwordType(field: PasswordField) {
               :class="{ 'is-active': mode === 'request' }"
               :aria-hidden="mode !== 'request'"
               :inert="mode !== 'request'"
-              @submit.prevent
+              @submit.prevent="showPendingMessage('申请加入')"
             >
               <div class="field">
                 <div class="field-top">

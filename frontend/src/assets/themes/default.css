@@ -11,4 +11,19 @@
   --color-accent-pink: #ec4899;
   --color-accent-green: #10b981;
   --color-accent-amber: #f59e0b;
+
+  /* ============ 公共消息颜色 ============ */
+  --color-message-text: #475569;
+  --color-message-info: #4f7ee8;
+  --color-message-info-background: #eef5ff;
+  --color-message-info-icon: #dceaff;
+  --color-message-success: #0b8f69;
+  --color-message-success-background: #ebfaf4;
+  --color-message-success-icon: #d5f5e8;
+  --color-message-warning: #b66b08;
+  --color-message-warning-background: #fff8e8;
+  --color-message-warning-icon: #ffedbd;
+  --color-message-error: #c4475b;
+  --color-message-error-background: #fff0f3;
+  --color-message-error-icon: #ffdae1;
 }
