@@ -45,3 +45,13 @@ export interface RegisterResult {
   email: string | null
   status: string
 }
+
+// ============ 刷新 JWT 参数 ============
+export interface RefreshTokenParams {
+  refresh_token: string
+}
+
+// ============ 刷新 JWT 结果 ============
+export interface RefreshTokenResult {
+  access_token: string
+}

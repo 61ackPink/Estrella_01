@@ -2,12 +2,28 @@
  * 这个文件负责：
  * 1. 配置后端请求地址；
  * 2. 给请求自动加上 Access Token；
- * 3. 后面还会在这里处理 Token 自动刷新。
+ * 3. Access Token 过期后自动刷新；
+ * 4. 刷新成功后重新发送原来的请求。
  */
+
 import axios from 'axios'
+import type {
+  AxiosError,
+  InternalAxiosRequestConfig,
+} from 'axios'
 
 import { appConfig } from '@/config/app'
-import { getAccessToken } from '@/modules/auth/token'
+import { refreshAccessToken } from '@/modules/auth/refresh'
+import {
+  clearTokens,
+  getAccessToken,
+} from '@/modules/auth/token'
+import type { ApiErrorResponse } from '@/types/api'
+
+// ============ 可以重新发送的请求 ============
+interface RetryRequestConfig extends InternalAxiosRequestConfig {
+  _retry?: boolean
+}
 
 // ============ 公共请求配置 ============
 const request = axios.create({
@@ -17,6 +33,9 @@ const request = axios.create({
     'Content-Type': 'application/json',
   },
 })
+
+// 多个请求同时过期时，共用同一个刷新任务。
+let refreshPromise: Promise<string> | null = null
 
 // ============ 请求前处理 ============
 request.interceptors.request.use(
@@ -35,13 +54,52 @@ request.interceptors.request.use(
 )
 
 // ============ 响应后处理 ============
-// Token 自动刷新和统一错误处理会在后面的阶段加入。
 request.interceptors.response.use(
   (response) => {
     return response
   },
-  (error: unknown) => {
-    return Promise.reject(error)
+
+  async (error: AxiosError<ApiErrorResponse>) => {
+    const originalRequest = error.config as
+      | RetryRequestConfig
+      | undefined
+
+    const isUnauthorized = error.response?.status === 401
+    const isRefreshRequest = originalRequest?.url?.includes(
+      '/users/token/refresh/',
+    )
+
+    // 不是 Token 过期，直接把原来的错误交给页面处理。
+    if (
+      !isUnauthorized ||
+      !originalRequest ||
+      originalRequest._retry ||
+      isRefreshRequest
+    ) {
+      return Promise.reject(error)
+    }
+
+    originalRequest._retry = true
+
+    try {
+      // 多个请求同时返回 401 时，只发送一次刷新请求。
+      if (!refreshPromise) {
+        refreshPromise = refreshAccessToken().finally(() => {
+          refreshPromise = null
+        })
+      }
+
+      const accessToken = await refreshPromise
+
+      originalRequest.headers.Authorization =
+        `Bearer ${accessToken}`
+
+      return request(originalRequest)
+    } catch (refreshError) {
+      clearTokens()
+
+      return Promise.reject(refreshError)
+    }
   },
 )
 
