@@ -11,6 +11,7 @@ import {
   register,
 } from '@/modules/auth/api'
 import { saveTokens } from '@/modules/auth/token'
+import { useCurrentUser } from '@/composables/useCurrentUser'
 
 // ============ 登录页类型 ============
 type AuthMode = 'login' | 'request'
@@ -31,6 +32,7 @@ interface RequestForm {
 // ============ 登录页状态 ============
 const mode = ref<AuthMode>('login')
 const message = useMessage()
+const currentUser = useCurrentUser()
 const isLoginSubmitting = ref(false)
 const isRequestSubmitting = ref(false)
 
@@ -113,6 +115,7 @@ async function handleLogin() {
     })
 
     saveTokens(result.data)
+    currentUser.setCurrentUser(result.data.user)
     message.success(result.message)
   } catch (error) {
     message.error(getApiErrorMessage(error))

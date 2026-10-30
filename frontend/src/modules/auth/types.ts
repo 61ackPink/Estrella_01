@@ -1,16 +1,6 @@
 // 认证数据类型
 
-// ============ 用户信息 ============
-export interface UserInfo {
-  id: number
-  username: string
-  nickname: string
-  avatar: string | null
-  email: string | null
-  status: string
-  role_id: number | null
-  is_root: boolean
-}
+import type { UserInfo } from '@/modules/user/types'
 
 // ============ 登录参数 ============
 export interface LoginParams {
