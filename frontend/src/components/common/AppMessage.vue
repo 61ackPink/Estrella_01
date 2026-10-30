@@ -24,7 +24,13 @@ const hasMessages = computed(() => message.messages.value.length > 0)
       v-for="item in message.messages.value"
       :key="item.id"
       class="message-item"
-      :class="[`is-${item.type}`, { 'is-leaving': item.leaving }]"
+      :class="[
+        `is-${item.type}`,
+        {
+          'has-title': item.title,
+          'is-leaving': item.leaving,
+        },
+      ]"
       :role="item.type === 'error' ? 'alert' : 'status'"
       :style="{ '--message-duration': `${item.duration}ms` }"
     >
@@ -33,7 +39,9 @@ const hasMessages = computed(() => message.messages.value.length > 0)
       </span>
 
       <div class="message-content">
-        <h2 class="message-title">{{ item.title }}</h2>
+        <h2 v-if="item.title" class="message-title">
+          {{ item.title }}
+        </h2>
         <p class="message-text">{{ item.text }}</p>
       </div>
 
@@ -68,7 +76,7 @@ const hasMessages = computed(() => message.messages.value.length > 0)
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: start;
+  align-items: center;
   gap: 11px;
   padding: 13px 12px 13px 14px;
   overflow: hidden;
@@ -78,6 +86,10 @@ const hasMessages = computed(() => message.messages.value.length > 0)
   box-shadow: 0 15px 36px var(--message-shadow);
   pointer-events: auto;
   animation: message-in 320ms ease-in-out both;
+}
+
+.message-item.has-title {
+  align-items: start;
 }
 
 .message-item.is-leaving {
@@ -131,7 +143,6 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 
 .message-content {
   min-width: 0;
-  padding-top: 1px;
 }
 
 .message-title {
@@ -145,9 +156,15 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 .message-text {
   margin: 0;
   color: var(--color-message-text);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.55;
   overflow-wrap: anywhere;
+}
+
+.message-item.has-title .message-text {
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .message-close {
@@ -203,6 +220,7 @@ const hasMessages = computed(() => message.messages.value.length > 0)
     opacity: 0;
     transform: translate3d(0, -18px, 0) scale(0.97);
   }
+
   to {
     opacity: 1;
     transform: translate3d(0, 0, 0) scale(1);

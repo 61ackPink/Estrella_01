@@ -7,10 +7,10 @@ const messages = ref<AppMessageItem[]>([])
 let nextMessageId = 1
 
 const defaultTitles: Record<MessageType, string> = {
-  info: '信息提示',
-  success: '操作成功',
-  warning: '请注意',
-  error: '操作失败',
+  info: '',
+  success: '',
+  warning: '',
+  error: '',
 }
 
 // ============ 新增和关闭消息 ============

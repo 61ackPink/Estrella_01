@@ -25,11 +25,22 @@ function findErrorMessage(value: unknown): string | null {
   }
 
   if (value && typeof value === 'object') {
-    for (const item of Object.values(value)) {
-      const message = findErrorMessage(item)
+    const errors = value as Record<string, unknown>
 
-      if (message) {
-        return message
+    // 后端同时返回 code 和 message 时，优先显示中文消息。
+    const message = findErrorMessage(errors.message)
+
+    if (message) {
+      return message
+    }
+
+    for (const [key, item] of Object.entries(errors)) {
+      if (key === 'code') continue
+
+      const fieldMessage = findErrorMessage(item)
+
+      if (fieldMessage) {
+        return fieldMessage
       }
     }
   }
