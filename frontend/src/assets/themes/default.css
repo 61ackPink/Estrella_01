@@ -1,0 +1,14 @@
+:root,
+[data-theme='default'] {
+  --color-primary: #6366f1;
+  --color-page-background: #f1f5f9;
+  --color-surface: #ffffff;
+  --color-heading: #1f2937;
+  --color-text: #4b5563;
+  --color-text-muted: #6b7280;
+  --color-input-background: #f5f7fb;
+  --color-border: #dfe4ec;
+  --color-accent-pink: #ec4899;
+  --color-accent-green: #10b981;
+  --color-accent-amber: #f59e0b;
+}
