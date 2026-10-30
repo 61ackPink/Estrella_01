@@ -13,14 +13,16 @@ from apps.users.models import User
 
 
 @transaction.atomic
-def create_user(*, username, password, nickname, email=None):
+def create_user(*, username, password, nickname=None, email=None):
     """
     创建普通用户。
 
     公开注册不能指定角色、账号状态或根管理员身份。
     """
     username = username.strip()
-    nickname = nickname.strip()
+    nickname = nickname.strip() if nickname else ""
+    if not nickname:
+        nickname = username
     email = email.strip().lower() if email else None
 
     user = User(

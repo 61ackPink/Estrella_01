@@ -22,6 +22,8 @@ class UserRegisterSerializer(serializers.Serializer):
     )
     nickname = serializers.CharField(
         max_length=100,
+        required=False,
+        allow_blank=True,
     )
     email = serializers.EmailField(
         required=False,

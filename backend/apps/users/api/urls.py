@@ -32,7 +32,7 @@ urlpatterns = [
     # 当前登录用户
     path("me/", CurrentUserView.as_view(), name="current-user"),
 
-    # 刷新Access Token
+    # 刷新Access Token    
     path("token/refresh/", TokenRefreshView.as_view(), name="token-refresh"),
 
     # 用户退出登录
