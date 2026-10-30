@@ -2,6 +2,9 @@
 import { computed, reactive, ref } from 'vue'
 
 import { useMessage } from '@/composables/useMessage'
+import { getApiErrorMessage } from '@/api/error'
+import { login } from '@/modules/auth/api'
+import { saveTokens } from '@/modules/auth/token'
 
 // ============ 登录页类型 ============
 type AuthMode = 'login' | 'request'
@@ -22,6 +25,7 @@ interface RequestForm {
 // ============ 登录页状态 ============
 const mode = ref<AuthMode>('login')
 const message = useMessage()
+const isLoginSubmitting = ref(false)
 
 const loginForm = reactive<LoginForm>({
   username: '',
@@ -89,10 +93,25 @@ function validateLoginForm() {
   return Object.keys(loginErrors).length === 0
 }
 
-function handleLogin() {
-  if (!validateLoginForm()) return
+// ============ 提交登录 ============
+async function handleLogin() {
+  if (!validateLoginForm() || isLoginSubmitting.value) return
 
-  message.info('登录接口将在下一步接入')
+  isLoginSubmitting.value = true
+
+  try {
+    const result = await login({
+      username: loginForm.username.trim(),
+      password: loginForm.password,
+    })
+
+    saveTokens(result.data)
+    message.success(result.message)
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isLoginSubmitting.value = false
+  }
 }
 
 // ============ 申请加入表单校验 ============
@@ -170,51 +189,29 @@ function handleRequest() {
           </header>
 
           <div class="auth-switch" role="tablist" aria-label="账号入口" :data-mode="mode">
-            <button
-              class="switch-button"
-              type="button"
-              role="tab"
-              :aria-selected="mode === 'login'"
-              @click="switchMode('login')"
-            >
+            <button class="switch-button" type="button" role="tab" :aria-selected="mode === 'login'"
+              @click="switchMode('login')">
               登录
             </button>
-            <button
-              class="switch-button"
-              type="button"
-              role="tab"
-              :aria-selected="mode === 'request'"
-              @click="switchMode('request')"
-            >
+            <button class="switch-button" type="button" role="tab" :aria-selected="mode === 'request'"
+              @click="switchMode('request')">
               申请加入
             </button>
           </div>
 
           <div class="panel-stack">
             <!-- ============ 登录表单 ============ -->
-            <form
-              class="auth-panel"
-              :class="{ 'is-active': mode === 'login' }"
-              :aria-hidden="mode !== 'login'"
-              :inert="mode !== 'login'"
-              novalidate
-              @submit.prevent="handleLogin"
-            >
+            <form class="auth-panel" :class="{ 'is-active': mode === 'login' }" :aria-hidden="mode !== 'login'"
+              :inert="mode !== 'login'" novalidate @submit.prevent="handleLogin">
               <div class="field">
                 <div class="field-top">
                   <label for="login-username">用户名</label>
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="login-username"
-                    v-model="loginForm.username"
-                    name="username"
-                    autocomplete="username"
-                    placeholder="请输入用户名"
-                    :aria-invalid="Boolean(loginErrors.username)"
-                    @input="clearLoginError('username')"
-                  />
+                  <input id="login-username" v-model="loginForm.username" name="username" autocomplete="username"
+                    placeholder="请输入用户名" :aria-invalid="Boolean(loginErrors.username)"
+                    @input="clearLoginError('username')" />
                 </div>
                 <p v-if="loginErrors.username" class="field-error">{{ loginErrors.username }}</p>
               </div>
@@ -225,62 +222,42 @@ function handleRequest() {
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="login-password"
-                    v-model="loginForm.password"
-                    name="password"
-                    :type="passwordType('login')"
-                    autocomplete="current-password"
-                    placeholder="请输入密码"
-                    :aria-invalid="Boolean(loginErrors.password)"
-                    @input="clearLoginError('password')"
-                  />
-                  <button
-                    class="eye-button"
-                    type="button"
-                    :aria-label="visiblePasswords.login ? '隐藏密码' : '显示密码'"
-                    :aria-pressed="visiblePasswords.login"
-                    @click="togglePassword('login')"
-                  >
-                    <i
-                      class="bi"
-                      :class="visiblePasswords.login ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
-                      aria-hidden="true"
-                    ></i>
+                  <input id="login-password" v-model="loginForm.password" name="password" :type="passwordType('login')"
+                    autocomplete="current-password" placeholder="请输入密码" :aria-invalid="Boolean(loginErrors.password)"
+                    @input="clearLoginError('password')" />
+                  <button class="eye-button" type="button" :aria-label="visiblePasswords.login ? '隐藏密码' : '显示密码'"
+                    :aria-pressed="visiblePasswords.login" @click="togglePassword('login')">
+                    <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                      aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
               </div>
 
-              <button class="primary-button" type="submit">
-                进入工作台 <span aria-hidden="true">→</span>
+              <button class="primary-button" type="submit" :disabled="isLoginSubmitting">
+                <template v-if="isLoginSubmitting">
+                  <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+                  正在登录
+                </template>
+
+                <template v-else>
+                  进入工作台 <span aria-hidden="true">→</span>
+                </template>
               </button>
             </form>
 
             <!-- ============ 申请加入表单 ============ -->
-            <form
-              class="auth-panel"
-              :class="{ 'is-active': mode === 'request' }"
-              :aria-hidden="mode !== 'request'"
-              :inert="mode !== 'request'"
-              novalidate
-              @submit.prevent="handleRequest"
-            >
+            <form class="auth-panel" :class="{ 'is-active': mode === 'request' }" :aria-hidden="mode !== 'request'"
+              :inert="mode !== 'request'" novalidate @submit.prevent="handleRequest">
               <div class="field">
                 <div class="field-top">
                   <label for="request-username">用户名</label>
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="request-username"
-                    v-model="requestForm.username"
-                    name="username"
-                    autocomplete="username"
-                    placeholder="请输入用户名"
-                    :aria-invalid="Boolean(requestErrors.username)"
-                    @input="clearRequestError('username')"
-                  />
+                  <input id="request-username" v-model="requestForm.username" name="username" autocomplete="username"
+                    placeholder="请输入用户名" :aria-invalid="Boolean(requestErrors.username)"
+                    @input="clearRequestError('username')" />
                 </div>
                 <p v-if="requestErrors.username" class="field-error">
                   {{ requestErrors.username }}
@@ -293,16 +270,9 @@ function handleRequest() {
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-envelope-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="request-email"
-                    v-model="requestForm.email"
-                    name="email"
-                    type="email"
-                    autocomplete="email"
-                    placeholder="请输入邮箱（选填）"
-                    :aria-invalid="Boolean(requestErrors.email)"
-                    @input="clearRequestError('email')"
-                  />
+                  <input id="request-email" v-model="requestForm.email" name="email" type="email" autocomplete="email"
+                    placeholder="请输入邮箱（选填）" :aria-invalid="Boolean(requestErrors.email)"
+                    @input="clearRequestError('email')" />
                 </div>
                 <p v-if="requestErrors.email" class="field-error">{{ requestErrors.email }}</p>
               </div>
@@ -313,28 +283,13 @@ function handleRequest() {
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="request-password"
-                    v-model="requestForm.password"
-                    name="password"
-                    :type="passwordType('request')"
-                    autocomplete="new-password"
-                    placeholder="请设置密码"
-                    :aria-invalid="Boolean(requestErrors.password)"
-                    @input="clearRequestError('password')"
-                  />
-                  <button
-                    class="eye-button"
-                    type="button"
-                    :aria-label="visiblePasswords.request ? '隐藏密码' : '显示密码'"
-                    :aria-pressed="visiblePasswords.request"
-                    @click="togglePassword('request')"
-                  >
-                    <i
-                      class="bi"
-                      :class="visiblePasswords.request ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
-                      aria-hidden="true"
-                    ></i>
+                  <input id="request-password" v-model="requestForm.password" name="password"
+                    :type="passwordType('request')" autocomplete="new-password" placeholder="请设置密码"
+                    :aria-invalid="Boolean(requestErrors.password)" @input="clearRequestError('password')" />
+                  <button class="eye-button" type="button" :aria-label="visiblePasswords.request ? '隐藏密码' : '显示密码'"
+                    :aria-pressed="visiblePasswords.request" @click="togglePassword('request')">
+                    <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                      aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="requestErrors.password" class="field-error">
@@ -348,28 +303,14 @@ function handleRequest() {
                 </div>
                 <div class="input-wrap">
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
-                  <input
-                    id="request-password-confirm"
-                    v-model="requestForm.passwordConfirm"
-                    name="password_confirm"
-                    :type="passwordType('confirm')"
-                    autocomplete="new-password"
-                    placeholder="请再次输入密码"
+                  <input id="request-password-confirm" v-model="requestForm.passwordConfirm" name="password_confirm"
+                    :type="passwordType('confirm')" autocomplete="new-password" placeholder="请再次输入密码"
                     :aria-invalid="Boolean(requestErrors.passwordConfirm)"
-                    @input="clearRequestError('passwordConfirm')"
-                  />
-                  <button
-                    class="eye-button"
-                    type="button"
-                    :aria-label="visiblePasswords.confirm ? '隐藏密码' : '显示密码'"
-                    :aria-pressed="visiblePasswords.confirm"
-                    @click="togglePassword('confirm')"
-                  >
-                    <i
-                      class="bi"
-                      :class="visiblePasswords.confirm ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
-                      aria-hidden="true"
-                    ></i>
+                    @input="clearRequestError('passwordConfirm')" />
+                  <button class="eye-button" type="button" :aria-label="visiblePasswords.confirm ? '隐藏密码' : '显示密码'"
+                    :aria-pressed="visiblePasswords.confirm" @click="togglePassword('confirm')">
+                    <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                      aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="requestErrors.passwordConfirm" class="field-error">
@@ -755,6 +696,25 @@ input:focus {
     0 10px 24px rgb(99 102 241 / 10%);
 }
 
+/* ============ 登录按钮状态 ============ */
+.primary-button:disabled {
+  cursor: wait;
+  opacity: 0.75;
+  transform: none;
+}
+
+.loading-icon {
+  font-size: 17px;
+  line-height: 1;
+  animation: loading-rotate 800ms linear infinite;
+}
+
+@keyframes loading-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ============ 字段错误样式 ============ */
 input[aria-invalid='true'] {
   background: var(--color-message-error-background);
@@ -929,6 +889,7 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

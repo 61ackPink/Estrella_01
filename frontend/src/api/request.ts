@@ -1,6 +1,13 @@
+/**
+ * 这个文件负责：
+ * 1. 配置后端请求地址；
+ * 2. 给请求自动加上 Access Token；
+ * 3. 后面还会在这里处理 Token 自动刷新。
+ */
 import axios from 'axios'
 
 import { appConfig } from '@/config/app'
+import { getAccessToken } from '@/modules/auth/token'
 
 // ============ 公共请求配置 ============
 const request = axios.create({
@@ -12,9 +19,14 @@ const request = axios.create({
 })
 
 // ============ 请求前处理 ============
-// JWT 请求头会在后面的登录阶段加入。
 request.interceptors.request.use(
   (config) => {
+    const accessToken = getAccessToken()
+
+    if (accessToken) {
+      config.headers.Authorization = `Bearer ${accessToken}`
+    }
+
     return config
   },
   (error: unknown) => {
