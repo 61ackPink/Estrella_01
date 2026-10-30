@@ -1,0 +1,41 @@
+// ============ 用户信息 ============
+export interface UserInfo {
+  id: number
+  username: string
+  nickname: string
+  avatar: string | null
+  email: string | null
+  status: string
+  role_id: number | null
+  is_root: boolean
+}
+
+// ============ 登录参数 ============
+export interface LoginParams {
+  username: string
+  password: string
+}
+
+// ============ 登录结果 ============
+export interface LoginResult {
+  user: UserInfo
+  access_token: string
+  refresh_token: string
+}
+
+// ============ 申请加入参数 ============
+export interface RegisterParams {
+  username: string
+  email?: string
+  password: string
+  password_confirm: string
+}
+
+// ============ 申请加入结果 ============
+export interface RegisterResult {
+  id: number
+  username: string
+  nickname: string
+  email: string | null
+  status: string
+}
