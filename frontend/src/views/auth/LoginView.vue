@@ -2,8 +2,14 @@
 import { computed, reactive, ref } from 'vue'
 
 import { useMessage } from '@/composables/useMessage'
-import { getApiErrorMessage } from '@/api/error'
-import { login } from '@/modules/auth/api'
+import {
+  getApiErrorMessage,
+  getApiFieldErrors,
+} from '@/api/error'
+import {
+  login,
+  register,
+} from '@/modules/auth/api'
 import { saveTokens } from '@/modules/auth/token'
 
 // ============ 登录页类型 ============
@@ -26,6 +32,7 @@ interface RequestForm {
 const mode = ref<AuthMode>('login')
 const message = useMessage()
 const isLoginSubmitting = ref(false)
+const isRequestSubmitting = ref(false)
 
 const loginForm = reactive<LoginForm>({
   username: '',
@@ -114,6 +121,21 @@ async function handleLogin() {
   }
 }
 
+// ============ 清空申请表单 ============
+function resetRequestForm() {
+  requestForm.username = ''
+  requestForm.email = ''
+  requestForm.password = ''
+  requestForm.passwordConfirm = ''
+
+  visiblePasswords.request = false
+  visiblePasswords.confirm = false
+
+  Object.keys(requestErrors).forEach((key) => {
+    delete requestErrors[key as keyof RequestForm]
+  })
+}
+
 // ============ 申请加入表单校验 ============
 function validateRequestForm() {
   Object.keys(requestErrors).forEach((key) => {
@@ -141,10 +163,62 @@ function validateRequestForm() {
   return Object.keys(requestErrors).length === 0
 }
 
-function handleRequest() {
-  if (!validateRequestForm()) return
+// ============ 提交申请加入 ============
+async function handleRequest() {
+  if (
+    !validateRequestForm() ||
+    isRequestSubmitting.value
+  ) {
+    return
+  }
 
-  message.info('申请加入接口将在下一步接入')
+  isRequestSubmitting.value = true
+
+  try {
+    const username = requestForm.username.trim()
+
+    const result = await register({
+      username,
+      email: requestForm.email.trim() || undefined,
+      password: requestForm.password,
+      password_confirm: requestForm.passwordConfirm,
+    })
+
+    // 注册成功后，把用户名带回登录表单。
+    loginForm.username = username
+    loginForm.password = ''
+
+    resetRequestForm()
+    switchMode('login')
+
+    message.success(result.message)
+  } catch (error) {
+    const fieldErrors = getApiFieldErrors(error)
+
+    if (fieldErrors.username) {
+      requestErrors.username = fieldErrors.username
+    }
+
+    if (fieldErrors.email) {
+      requestErrors.email = fieldErrors.email
+    }
+
+    if (fieldErrors.password) {
+      requestErrors.password = fieldErrors.password
+    }
+
+    if (fieldErrors.password_confirm) {
+      requestErrors.passwordConfirm =
+        fieldErrors.password_confirm
+    }
+
+    // 没有对应字段时，使用顶部公共消息提示。
+    if (Object.keys(fieldErrors).length === 0) {
+      message.error(getApiErrorMessage(error))
+    }
+  } finally {
+    isRequestSubmitting.value = false
+  }
 }
 </script>
 
@@ -318,8 +392,15 @@ function handleRequest() {
                 </p>
               </div>
 
-              <button class="primary-button" type="submit">
-                提交申请 <span aria-hidden="true">→</span>
+              <button class="primary-button" type="submit" :disabled="isRequestSubmitting">
+                <template v-if="isRequestSubmitting">
+                  <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+                  正在提交
+                </template>
+
+                <template v-else>
+                  提交申请 <span aria-hidden="true">→</span>
+                </template>
               </button>
             </form>
           </div>

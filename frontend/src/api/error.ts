@@ -64,3 +64,37 @@ export function getApiErrorMessage(error: unknown) {
     '操作失败，请稍后重试'
   )
 }
+
+// ============ 获取后端字段错误 ============
+export function getApiFieldErrors(error: unknown) {
+  const fieldErrors: Record<string, string> = {}
+
+  if (!axios.isAxiosError<ApiErrorResponse>(error)) {
+    return fieldErrors
+  }
+
+  const errors = error.response?.data.errors
+
+  if (!errors || typeof errors !== 'object' || Array.isArray(errors)) {
+    return fieldErrors
+  }
+
+  for (const [field, value] of Object.entries(errors)) {
+    // 这些是整条请求的错误，不属于某一个输入框。
+    if (
+      field === 'code' ||
+      field === 'message' ||
+      field === 'non_field_errors'
+    ) {
+      continue
+    }
+
+    const message = findErrorMessage(value)
+
+    if (message) {
+      fieldErrors[field] = message
+    }
+  }
+
+  return fieldErrors
+}
