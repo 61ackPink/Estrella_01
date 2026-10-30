@@ -9,6 +9,18 @@
 # 允许提交环境变量示例
 !.env.example
 
+# 操作系统生成文件
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# 测试和代码检查缓存
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
 
 # ============================================================
 # 项目文件
@@ -35,10 +47,21 @@ credentials/
 # Node.js 依赖
 node_modules/
 
-# Nuxt 生成文件
-.nuxt/
-.output/
+# Vue + Vite 构建产物
+dist/
+dist-ssr/
 
+# 前端测试覆盖率
+coverage/
+
+# TypeScript 增量构建缓存
+*.tsbuildinfo
+
+# ESLint 缓存
+.eslintcache
+
+# Vite 临时文件
+*.timestamp-*-*.mjs
 
 # ============================================================
 # 后端
