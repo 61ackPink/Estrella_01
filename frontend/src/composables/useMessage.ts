@@ -20,7 +20,8 @@ function show(type: MessageType, text: string, options: MessageOptions = {}) {
     type,
     title: options.title ?? defaultTitles[type],
     text,
-    duration: options.duration ?? 4600,
+    // duration 为 0 时，表示不自动关闭。
+    duration: options.duration ?? 2000,
     leaving: false,
   }
 
