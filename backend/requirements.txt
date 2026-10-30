@@ -13,3 +13,6 @@ Pillow==13.0.0
 
 # JWT
 PyJWT==2.15.1
+
+# 跨域处理
+django-cors-headers==4.9.0

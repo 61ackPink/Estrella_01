@@ -11,6 +11,8 @@ from datetime import timedelta
 
 from .base import *  # noqa: F403
 
+from corsheaders.defaults import default_headers
+
 env = environ.Env()
 
 environ.Env.read_env(BASE_DIR / ".env")  # noqa: F405
@@ -23,6 +25,18 @@ ALLOWED_HOSTS = [
     "127.0.0.1",
     "localhost",
 ]
+
+# 本地前端地址
+CORS_ALLOWED_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+]
+
+# 允许前端发送项目自定义请求头
+CORS_ALLOW_HEADERS = (
+    *default_headers,
+    "x-device-id",
+)
 
 DATABASES = {
     "default": {
