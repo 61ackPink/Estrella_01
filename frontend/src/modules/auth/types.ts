@@ -1,3 +1,5 @@
+// 认证数据类型
+
 // ============ 用户信息 ============
 export interface UserInfo {
   id: number
@@ -16,11 +18,15 @@ export interface LoginParams {
   password: string
 }
 
-// ============ 登录结果 ============
-export interface LoginResult {
-  user: UserInfo
+// ============ JWT 数据 ============
+export interface AuthTokens {
   access_token: string
   refresh_token: string
+}
+
+// ============ 登录结果 ============
+export interface LoginResult extends AuthTokens {
+  user: UserInfo
 }
 
 // ============ 申请加入参数 ============
