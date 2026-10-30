@@ -3,12 +3,40 @@ import { computed, reactive, ref } from 'vue'
 
 import { useMessage } from '@/composables/useMessage'
 
-// ============ 登录页状态 ============
+// ============ 登录页类型 ============
 type AuthMode = 'login' | 'request'
 type PasswordField = 'login' | 'request' | 'confirm'
 
+interface LoginForm {
+  username: string
+  password: string
+}
+
+interface RequestForm {
+  username: string
+  email: string
+  password: string
+  passwordConfirm: string
+}
+
+// ============ 登录页状态 ============
 const mode = ref<AuthMode>('login')
 const message = useMessage()
+
+const loginForm = reactive<LoginForm>({
+  username: '',
+  password: '',
+})
+
+const requestForm = reactive<RequestForm>({
+  username: '',
+  email: '',
+  password: '',
+  passwordConfirm: '',
+})
+
+const loginErrors = reactive<Partial<Record<keyof LoginForm, string>>>({})
+const requestErrors = reactive<Partial<Record<keyof RequestForm, string>>>({})
 
 const visiblePasswords = reactive<Record<PasswordField, boolean>>({
   login: false,
@@ -17,6 +45,7 @@ const visiblePasswords = reactive<Record<PasswordField, boolean>>({
 })
 
 const pageTitle = computed(() => (mode.value === 'login' ? '欢迎回来' : '申请加入'))
+
 const pageSubtitle = computed(() =>
   mode.value === 'login' ? '登录 Estrella 工作台' : '提交后由管理员审核',
 )
@@ -34,9 +63,69 @@ function passwordType(field: PasswordField) {
   return visiblePasswords[field] ? 'text' : 'password'
 }
 
-// ============ 静态表单提示 ============
-function showPendingMessage(action: string) {
-  message.info(`${action}接口将在下一步接入`)
+// ============ 清除字段错误 ============
+function clearLoginError(field: keyof LoginForm) {
+  delete loginErrors[field]
+}
+
+function clearRequestError(field: keyof RequestForm) {
+  delete requestErrors[field]
+}
+
+// ============ 登录表单校验 ============
+function validateLoginForm() {
+  Object.keys(loginErrors).forEach((key) => {
+    delete loginErrors[key as keyof LoginForm]
+  })
+
+  if (!loginForm.username.trim()) {
+    loginErrors.username = '请输入用户名'
+  }
+
+  if (!loginForm.password) {
+    loginErrors.password = '请输入密码'
+  }
+
+  return Object.keys(loginErrors).length === 0
+}
+
+function handleLogin() {
+  if (!validateLoginForm()) return
+
+  message.info('登录接口将在下一步接入')
+}
+
+// ============ 申请加入表单校验 ============
+function validateRequestForm() {
+  Object.keys(requestErrors).forEach((key) => {
+    delete requestErrors[key as keyof RequestForm]
+  })
+
+  if (!requestForm.username.trim()) {
+    requestErrors.username = '请输入用户名'
+  }
+
+  if (requestForm.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(requestForm.email)) {
+    requestErrors.email = '请输入正确的邮箱地址'
+  }
+
+  if (!requestForm.password) {
+    requestErrors.password = '请输入密码'
+  }
+
+  if (!requestForm.passwordConfirm) {
+    requestErrors.passwordConfirm = '请再次输入密码'
+  } else if (requestForm.passwordConfirm !== requestForm.password) {
+    requestErrors.passwordConfirm = '两次输入的密码不一致'
+  }
+
+  return Object.keys(requestErrors).length === 0
+}
+
+function handleRequest() {
+  if (!validateRequestForm()) return
+
+  message.info('申请加入接口将在下一步接入')
 }
 </script>
 
@@ -108,7 +197,8 @@ function showPendingMessage(action: string) {
               :class="{ 'is-active': mode === 'login' }"
               :aria-hidden="mode !== 'login'"
               :inert="mode !== 'login'"
-              @submit.prevent="showPendingMessage('登录')"
+              novalidate
+              @submit.prevent="handleLogin"
             >
               <div class="field">
                 <div class="field-top">
@@ -118,12 +208,15 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="login-username"
+                    v-model="loginForm.username"
                     name="username"
                     autocomplete="username"
                     placeholder="请输入用户名"
-                    required
+                    :aria-invalid="Boolean(loginErrors.username)"
+                    @input="clearLoginError('username')"
                   />
                 </div>
+                <p v-if="loginErrors.username" class="field-error">{{ loginErrors.username }}</p>
               </div>
 
               <div class="field">
@@ -134,11 +227,13 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="login-password"
+                    v-model="loginForm.password"
                     name="password"
                     :type="passwordType('login')"
                     autocomplete="current-password"
                     placeholder="请输入密码"
-                    required
+                    :aria-invalid="Boolean(loginErrors.password)"
+                    @input="clearLoginError('password')"
                   />
                   <button
                     class="eye-button"
@@ -154,6 +249,7 @@ function showPendingMessage(action: string) {
                     ></i>
                   </button>
                 </div>
+                <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
               </div>
 
               <button class="primary-button" type="submit">
@@ -167,7 +263,8 @@ function showPendingMessage(action: string) {
               :class="{ 'is-active': mode === 'request' }"
               :aria-hidden="mode !== 'request'"
               :inert="mode !== 'request'"
-              @submit.prevent="showPendingMessage('申请加入')"
+              novalidate
+              @submit.prevent="handleRequest"
             >
               <div class="field">
                 <div class="field-top">
@@ -177,12 +274,17 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="request-username"
+                    v-model="requestForm.username"
                     name="username"
                     autocomplete="username"
                     placeholder="请输入用户名"
-                    required
+                    :aria-invalid="Boolean(requestErrors.username)"
+                    @input="clearRequestError('username')"
                   />
                 </div>
+                <p v-if="requestErrors.username" class="field-error">
+                  {{ requestErrors.username }}
+                </p>
               </div>
 
               <div class="field">
@@ -193,12 +295,16 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-envelope-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="request-email"
+                    v-model="requestForm.email"
                     name="email"
                     type="email"
                     autocomplete="email"
                     placeholder="请输入邮箱（选填）"
+                    :aria-invalid="Boolean(requestErrors.email)"
+                    @input="clearRequestError('email')"
                   />
                 </div>
+                <p v-if="requestErrors.email" class="field-error">{{ requestErrors.email }}</p>
               </div>
 
               <div class="field">
@@ -209,11 +315,13 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="request-password"
+                    v-model="requestForm.password"
                     name="password"
                     :type="passwordType('request')"
                     autocomplete="new-password"
                     placeholder="请设置密码"
-                    required
+                    :aria-invalid="Boolean(requestErrors.password)"
+                    @input="clearRequestError('password')"
                   />
                   <button
                     class="eye-button"
@@ -229,6 +337,9 @@ function showPendingMessage(action: string) {
                     ></i>
                   </button>
                 </div>
+                <p v-if="requestErrors.password" class="field-error">
+                  {{ requestErrors.password }}
+                </p>
               </div>
 
               <div class="field">
@@ -239,11 +350,13 @@ function showPendingMessage(action: string) {
                   <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
                   <input
                     id="request-password-confirm"
+                    v-model="requestForm.passwordConfirm"
                     name="password_confirm"
                     :type="passwordType('confirm')"
                     autocomplete="new-password"
                     placeholder="请再次输入密码"
-                    required
+                    :aria-invalid="Boolean(requestErrors.passwordConfirm)"
+                    @input="clearRequestError('passwordConfirm')"
                   />
                   <button
                     class="eye-button"
@@ -259,6 +372,9 @@ function showPendingMessage(action: string) {
                     ></i>
                   </button>
                 </div>
+                <p v-if="requestErrors.passwordConfirm" class="field-error">
+                  {{ requestErrors.passwordConfirm }}
+                </p>
               </div>
 
               <button class="primary-button" type="submit">
@@ -637,6 +753,24 @@ input:focus {
   box-shadow:
     0 0 0 4px rgb(99 102 241 / 14%),
     0 10px 24px rgb(99 102 241 / 10%);
+}
+
+/* ============ 字段错误样式 ============ */
+input[aria-invalid='true'] {
+  background: var(--color-message-error-background);
+  box-shadow: 0 0 0 2px rgb(196 71 91 / 18%);
+}
+
+.input-wrap:has(input[aria-invalid='true']) .input-icon {
+  color: var(--color-message-error);
+}
+
+.field-error {
+  margin: 6px 4px 0;
+  color: var(--color-message-error);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .input-wrap:focus-within .input-icon {
