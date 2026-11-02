@@ -45,6 +45,16 @@ const router = createRouter({
             pageTitle: '个人资料',
           },
         },
+        {
+          path: 'users',
+          name: 'user-management',
+          component: () =>
+            import('@/views/user-management/UserManagementView.vue'),
+          meta: {
+            title: 'Estrella · 用户与权限',
+            pageTitle: '用户与权限',
+          },
+        },
       ],
     },
   ],

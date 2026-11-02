@@ -17,6 +17,7 @@ import { clearTokens } from '@/modules/auth/token'
 interface MenuItem {
   label: string
   icon: string
+  routeName?: string
   count?: number
 }
 
@@ -30,7 +31,7 @@ const workspaceMenus: MenuItem[] = [
 ]
 
 const systemMenus: MenuItem[] = [
-  { label: '用户与权限', icon: 'bi-people' },
+  { label: '用户与权限', icon: 'bi-people', routeName: 'user-management' },
   { label: '系统设置', icon: 'bi-gear' },
 ]
 
@@ -68,14 +69,26 @@ const avatarText = computed(() => {
 
 // ============ 顶部当前页面 ============
 const workspaceTitle = computed(() => {
-  return route.name === 'profile' ? '个人资料' : activeMenu.value
+  return typeof route.meta.pageTitle === 'string'
+    ? route.meta.pageTitle
+    : activeMenu.value
 })
 
 const workspaceIcon = computed(() => {
-  return route.name === 'profile' ? 'bi-person' : 'bi-grid'
+  if (route.name === 'profile') return 'bi-person'
+  if (route.name === 'user-management') return 'bi-people'
+  return 'bi-grid'
 })
 
 const isProfilePage = computed(() => route.name === 'profile')
+
+function isMenuActive(item: MenuItem) {
+  if (item.routeName) {
+    return route.name === item.routeName
+  }
+
+  return !isProfilePage.value && route.name !== 'user-management' && activeMenu.value === item.label
+}
 
 // ============ 侧边栏操作 ============
 function toggleSidebar() {
@@ -92,9 +105,16 @@ function closeMobileMenu() {
   isMobileMenuOpen.value = false
 }
 
-function selectMenu(item: MenuItem) {
+async function selectMenu(item: MenuItem) {
   activeMenu.value = item.label
   closeMobileMenu()
+
+  if (item.routeName) {
+    await router.push({
+      name: item.routeName,
+    })
+    return
+  }
 
   if (item.label !== '工作台') {
     message.info(`${item.label}页面还没接入`)
@@ -187,7 +207,7 @@ onUnmounted(() => {
       <nav aria-label="工作空间">
         <ul class="nav-list">
           <li v-for="item in workspaceMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': !isProfilePage && activeMenu === item.label }" type="button"
+            <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
               :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
@@ -201,7 +221,7 @@ onUnmounted(() => {
       <nav aria-label="系统设置">
         <ul class="nav-list">
           <li v-for="item in systemMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': !isProfilePage && activeMenu === item.label }" type="button"
+            <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
               :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
