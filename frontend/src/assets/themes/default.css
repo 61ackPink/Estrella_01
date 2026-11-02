@@ -12,6 +12,11 @@
   --color-accent-green: #10b981;
   --color-accent-amber: #f59e0b;
 
+  /* ============ 全站滚动条颜色 ============ */
+  --color-scrollbar-track: transparent;
+  --color-scrollbar-thumb: #c8cde0;
+  --color-scrollbar-thumb-hover: #9da5c8;
+
   /* ============ 公共消息颜色 ============ */
   --color-message-text: #475569;
   --color-message-info: #4f7ee8;
