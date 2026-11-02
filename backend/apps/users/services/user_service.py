@@ -44,6 +44,7 @@ def create_user(*, username, password, nickname=None, email=None):
 def update_user_profile(*, user, **data):
     """修改用户自己的资料。"""
     update_fields = []
+    old_avatar_name = user.avatar.name if user.avatar else ""
 
     for field, value in data.items():
         setattr(user, field, value)
@@ -52,5 +53,18 @@ def update_user_profile(*, user, **data):
     if update_fields:
         update_fields.append("updated_at")
         user.save(update_fields=update_fields)
+
+    new_avatar_name = user.avatar.name if user.avatar else ""
+
+    # 更换或清空头像后，删除原来的头像文件。
+    if (
+        "avatar" in data
+        and old_avatar_name
+        and old_avatar_name != new_avatar_name
+    ):
+        avatar_storage = user._meta.get_field("avatar").storage
+        transaction.on_commit(
+            lambda: avatar_storage.delete(old_avatar_name)
+        )
 
     return user
