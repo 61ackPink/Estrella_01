@@ -1,5 +1,6 @@
 @import './base.css';
 @import './themes/default.css';
+@import './transitions/index.css';
 
 #app {
   min-height: 100vh;

@@ -1,0 +1,4 @@
+/* 统一导入全项目使用的过渡动画 */
+
+@import './fade-slide.css';
+@import './list.css';

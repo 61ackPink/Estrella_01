@@ -287,7 +287,11 @@ onUnmounted(() => {
 
       <!-- ============ 后台页面内容 ============ -->
       <main class="admin-content">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <Transition name="app-fade-slide" mode="out-in">
+            <component :is="Component" :key="String(route.name)" />
+          </Transition>
+        </RouterView>
       </main>
     </div>
 

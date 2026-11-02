@@ -1,0 +1,23 @@
+/* 列表筛选、排序和位置变化 */
+
+.app-list-enter-active,
+.app-list-leave-active,
+.app-list-move {
+  transition:
+    opacity 240ms ease-in-out,
+    transform 280ms ease-in-out;
+}
+
+.app-list-enter-from,
+.app-list-leave-to {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-list-enter-active,
+  .app-list-leave-active,
+  .app-list-move {
+    transition-duration: 0.01ms !important;
+  }
+}

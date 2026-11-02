@@ -268,9 +268,9 @@ onUnmounted(() => {
     </div>
 
     <!-- ============ 用户卡片和切换过渡 ============ -->
-    <Transition name="content-panel" mode="out-in">
+    <Transition name="app-fade-slide" mode="out-in">
       <div :key="contentVersion" class="content-switch" :class="{ 'is-updating': isUpdating }">
-    <TransitionGroup v-if="!isLoading && !errorMessage && users.length" name="user-filter" tag="div"
+    <TransitionGroup v-if="!isLoading && !errorMessage && users.length" name="app-list" tag="div"
       class="user-collection" :class="`is-${viewMode}`">
       <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
         @keydown.enter="openUserDetail(user)">
@@ -361,7 +361,7 @@ onUnmounted(() => {
             @click="detailTab = 'review'">审核信息</button>
         </div>
 
-        <Transition name="detail-tab" mode="out-in">
+        <Transition name="app-fade-slide" mode="out-in">
           <dl v-if="detailTab === 'profile'" key="profile" class="detail-list">
             <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
             <div><dt>昵称</dt><dd>{{ selectedUser.nickname || '未填写' }}</dd></div>
@@ -445,13 +445,6 @@ onUnmounted(() => {
 .list-state > i { color:var(--color-primary); font-size:28px; }.list-state .error-icon { color:var(--color-message-error); }.list-state span { font-size:12px; }.list-state button { margin-top:4px; padding:8px 14px; border:0; border-radius:9px; color:white; background:var(--color-primary); cursor:pointer; }
 .loading-icon { animation:loading-rotate 800ms linear infinite; } @keyframes loading-rotate { to { transform:rotate(360deg); } }
 .pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:20px; padding:0 2px; color:#7b8495; font-size:12px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
-
-/* ============ 切换动画 ============ */
-.user-filter-enter-active,.user-filter-leave-active,.user-filter-move { transition:opacity 240ms ease-in-out,transform 280ms ease-in-out; }.user-filter-enter-from,.user-filter-leave-to { opacity:0; transform:scale(.97); }
-.content-panel-enter-active,.content-panel-leave-active { transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
-.content-panel-enter-from { opacity:0; transform:translateX(10px); }
-.content-panel-leave-to { opacity:0; transform:translateX(-8px); }
-.detail-tab-enter-active,.detail-tab-leave-active { transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }.detail-tab-enter-from { opacity:0; transform:translateX(8px); }.detail-tab-leave-to { opacity:0; transform:translateX(-7px); }
 
 /* ============ 用户详情抽屉 ============ */
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:12px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:10px; font-style:normal; font-weight:700; }

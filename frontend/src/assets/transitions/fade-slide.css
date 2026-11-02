@@ -1,0 +1,25 @@
+/* 页面和 Tab 内容淡入滑动 */
+
+.app-fade-slide-enter-active,
+.app-fade-slide-leave-active {
+  transition:
+    opacity 180ms ease-in-out,
+    transform 180ms ease-in-out;
+}
+
+.app-fade-slide-enter-from {
+  opacity: 0;
+  transform: translateX(10px);
+}
+
+.app-fade-slide-leave-to {
+  opacity: 0;
+  transform: translateX(-8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-fade-slide-enter-active,
+  .app-fade-slide-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}

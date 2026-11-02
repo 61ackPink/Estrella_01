@@ -419,7 +419,7 @@ onUnmounted(() => {
 
             <!-- ============ 右侧设置内容 ============ -->
             <section class="profile-panel">
-                <Transition name="settings-panel" mode="out-in">
+                <Transition name="app-fade-slide" mode="out-in">
                 <!-- ============ 个人资料表单 ============ -->
                 <form v-if="activeTab === 'profile'" key="profile" class="settings-form" novalidate
                     @submit.prevent="handleProfileSave">
@@ -1117,24 +1117,6 @@ onUnmounted(() => {
     border: 0;
     border-radius: 0;
     box-shadow: none;
-}
-
-/* ============ 表单切换过渡 ============ */
-.settings-panel-enter-active,
-.settings-panel-leave-active {
-    transition:
-        opacity 180ms ease-in-out,
-        transform 180ms ease-in-out;
-}
-
-.settings-panel-enter-from {
-    opacity: 0;
-    transform: translateX(10px);
-}
-
-.settings-panel-leave-to {
-    opacity: 0;
-    transform: translateX(-8px);
 }
 
 .settings-form {
