@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   RouterView,
+  useRoute,
   useRouter,
 } from 'vue-router'
 
@@ -41,6 +42,7 @@ const isAccountMenuOpen = ref(false)
 const activeMenu = ref('工作台')
 
 const message = useMessage()
+const route = useRoute()
 const router = useRouter()
 
 const {
@@ -63,6 +65,17 @@ const roleName = computed(() => {
 const avatarText = computed(() => {
   return displayName.value.trim().slice(0, 2).toUpperCase() || 'ES'
 })
+
+// ============ 顶部当前页面 ============
+const workspaceTitle = computed(() => {
+  return route.name === 'profile' ? '个人资料' : activeMenu.value
+})
+
+const workspaceIcon = computed(() => {
+  return route.name === 'profile' ? 'bi-person-fill' : 'bi-grid-fill'
+})
+
+const isProfilePage = computed(() => route.name === 'profile')
 
 // ============ 侧边栏操作 ============
 function toggleSidebar() {
@@ -96,6 +109,15 @@ function toggleAccountMenu() {
 function showPendingFeature(name: string) {
   isAccountMenuOpen.value = false
   message.info(`${name}功能还没接入`)
+}
+
+// ============ 打开个人资料 ============
+async function openProfile() {
+  isAccountMenuOpen.value = false
+
+  await router.push({
+    name: 'profile',
+  })
 }
 
 function handleEscape(event: KeyboardEvent) {
@@ -165,7 +187,7 @@ onUnmounted(() => {
       <nav aria-label="工作空间">
         <ul class="nav-list">
           <li v-for="item in workspaceMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': activeMenu === item.label }" type="button"
+            <button class="nav-link" :class="{ 'is-active': !isProfilePage && activeMenu === item.label }" type="button"
               :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
@@ -179,7 +201,7 @@ onUnmounted(() => {
       <nav aria-label="系统设置">
         <ul class="nav-list">
           <li v-for="item in systemMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': activeMenu === item.label }" type="button"
+            <button class="nav-link" :class="{ 'is-active': !isProfilePage && activeMenu === item.label }" type="button"
               :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
@@ -207,8 +229,8 @@ onUnmounted(() => {
 
         <div class="tab-strip" aria-label="已打开页面">
           <div class="workspace-tab is-active">
-            <i class="bi bi-grid-fill" aria-hidden="true"></i>
-            <span>工作台</span>
+            <i class="bi" :class="workspaceIcon" aria-hidden="true"></i>
+            <span>{{ workspaceTitle }}</span>
           </div>
         </div>
 
@@ -225,7 +247,7 @@ onUnmounted(() => {
           </button>
 
           <div v-if="isAccountMenuOpen" class="account-menu" role="menu">
-            <button type="button" role="menuitem" @click="showPendingFeature('个人资料')">
+            <button type="button" role="menuitem" @click="openProfile">
               <i class="bi bi-person-fill" aria-hidden="true"></i>
               个人资料
             </button>

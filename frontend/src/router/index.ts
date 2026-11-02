@@ -34,6 +34,18 @@ const router = createRouter({
         title: 'Estrella · 后台管理',
         requiresAuth: true,
       },
+      children: [
+        {
+          path: 'profile',
+          name: 'profile',
+          component: () =>
+            import('@/views/user/ProfileView.vue'),
+          meta: {
+            title: 'Estrella · 个人资料',
+            pageTitle: '个人资料',
+          },
+        },
+      ],
     },
   ],
 })
