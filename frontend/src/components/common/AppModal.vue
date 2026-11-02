@@ -8,17 +8,20 @@ import {
 } from 'vue'
 
 type ModalSize = 'small' | 'medium' | 'large' | 'wide'
+type ModalPlacement = 'center' | 'right'
 
 interface Props {
   modelValue: boolean
   title?: string
   size?: ModalSize
+  placement?: ModalPlacement
   closeOnOverlay?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
   title: '',
   size: 'medium',
+  placement: 'center',
   closeOnOverlay: true,
 })
 
@@ -77,7 +80,7 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="modelValue" class="modal-overlay" @mousedown.self="handleOverlayClick">
+      <div v-if="modelValue" class="modal-overlay" :class="`is-${placement}`" @mousedown.self="handleOverlayClick">
         <section class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true"
           :aria-label="title || '弹出层'">
           <!-- ============ 弹出层顶部 ============ -->
@@ -120,6 +123,11 @@ onUnmounted(() => {
   place-items: center;
 }
 
+.modal-overlay.is-right {
+  padding: 0;
+  place-items: stretch end;
+}
+
 /* ============ 弹出层主体 ============ */
 .modal-panel {
   width: 100%;
@@ -145,6 +153,34 @@ onUnmounted(() => {
 
 .modal-wide {
   max-width: 1080px;
+}
+
+.is-right .modal-panel {
+  height: 100dvh;
+  max-height: none;
+  border-block: 0;
+  border-right: 0;
+  border-radius: 18px 0 0 18px;
+}
+
+.is-right .modal-small {
+  max-width: 400px;
+}
+
+.is-right .modal-medium {
+  max-width: 480px;
+}
+
+.is-right .modal-large {
+  max-width: 640px;
+}
+
+.is-right .modal-wide {
+  max-width: 820px;
+}
+
+.is-right .modal-body {
+  max-height: calc(100dvh - 137px);
 }
 
 /* ============ 弹出层顶部 ============ */
@@ -231,6 +267,11 @@ onUnmounted(() => {
   transform: translateY(12px) scale(0.98);
 }
 
+.modal-fade-enter-from.is-right .modal-panel,
+.modal-fade-leave-to.is-right .modal-panel {
+  transform: translateX(100%);
+}
+
 /* ============ 手机样式 ============ */
 @media (max-width: 640px) {
   .modal-overlay {
@@ -241,6 +282,18 @@ onUnmounted(() => {
   .modal-panel {
     max-height: calc(100dvh - 24px);
     border-radius: 16px;
+  }
+
+
+  .modal-overlay.is-right {
+    align-items: stretch;
+    padding: 0;
+  }
+
+  .is-right .modal-panel {
+    width: min(92vw, 480px);
+    max-height: 100dvh;
+    border-radius: 16px 0 0 16px;
   }
 
   .modal-header {

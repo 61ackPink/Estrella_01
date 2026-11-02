@@ -1,11 +1,13 @@
 <script setup lang="ts">
-// 用户与权限页面，负责用户列表、搜索、状态筛选、分页和用户详情
+// 用户与权限页面，负责用户统计、搜索筛选、分页和详情查看
 
 import {
   computed,
   onMounted,
+  onUnmounted,
   reactive,
   ref,
+  watch,
 } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
@@ -13,53 +15,89 @@ import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import { appConfig } from '@/config/app'
 import { getUserList } from '@/modules/user-management/api'
-import type {
-  ManagedUser,
-  UserStatus,
-} from '@/modules/user-management/types'
+import type { ManagedUser, UserStatus } from '@/modules/user-management/types'
 
-// ============ 列表状态 ============
+type ViewMode = 'grid' | 'list'
+type DetailTab = 'profile' | 'review'
+
 const users = ref<ManagedUser[]>([])
 const isLoading = ref(false)
+const isUpdating = ref(false)
+const hasLoaded = ref(false)
 const errorMessage = ref('')
+const viewMode = ref<ViewMode>('grid')
 const selectedUser = ref<ManagedUser | null>(null)
 const isDetailOpen = ref(false)
+const detailTab = ref<DetailTab>('profile')
+const contentVersion = ref(0)
 
 const filters = reactive({
   keyword: '',
   status: '' as UserStatus | '',
   page: 1,
-  pageSize: 10,
+  pageSize: 12,
 })
 
-const pagination = reactive({
-  count: 0,
-  totalPages: 1,
-})
+const pagination = reactive({ count: 0, totalPages: 1 })
+const stats = reactive({ total: 0, active: 0, pending: 0 })
 
-let latestRequestId = 0
-
-const statusOptions = [
-  { label: '全部状态', value: '' },
+const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
+  { label: '全部用户', value: '' },
+  { label: '正常', value: 'active' },
   { label: '待审核', value: 'pending_review' },
   { label: '待激活', value: 'pending_activation' },
-  { label: '正常', value: 'active' },
   { label: '已停用', value: 'disabled' },
 ]
 
+const pageSizeOptions = [
+  { label: '每页 8 条', value: '8' },
+  { label: '每页 12 条', value: '12' },
+  { label: '每页 20 条', value: '20' },
+]
+
+let latestRequestId = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+const activeTabIndex = computed(() => {
+  return Math.max(statusTabs.findIndex((item) => item.value === filters.status), 0)
+})
+
 const pageDescription = computed(() => {
   if (pagination.count === 0) return '共 0 位用户'
-
   const start = (filters.page - 1) * filters.pageSize + 1
   const end = Math.min(filters.page * filters.pageSize, pagination.count)
-
   return `显示 ${start}-${end}，共 ${pagination.count} 位用户`
 })
+
+// ============ 获取用户统计 ============
+async function loadStats() {
+  try {
+    const [all, active, review, activation] = await Promise.all([
+      getUserList({ page: 1, page_size: 1 }),
+      getUserList({ status: 'active', page: 1, page_size: 1 }),
+      getUserList({ status: 'pending_review', page: 1, page_size: 1 }),
+      getUserList({ status: 'pending_activation', page: 1, page_size: 1 }),
+    ])
+
+    stats.total = all.data.count
+    stats.active = active.data.count
+    stats.pending = review.data.count + activation.data.count
+  } catch {
+    // 统计失败不影响用户列表正常使用。
+  }
+}
 
 // ============ 获取用户列表 ============
 async function loadUsers() {
   const requestId = ++latestRequestId
-  isLoading.value = true
+  const isFirstLoad = !hasLoaded.value
+
+  if (isFirstLoad) {
+    isLoading.value = true
+  } else {
+    isUpdating.value = true
+  }
+
   errorMessage.value = ''
 
   try {
@@ -71,76 +109,71 @@ async function loadUsers() {
     })
 
     if (requestId !== latestRequestId) return
-
     users.value = result.data.results
     filters.page = result.data.page
-    filters.pageSize = result.data.page_size
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
+    contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-
     users.value = []
     errorMessage.value = getApiErrorMessage(error)
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
+      isUpdating.value = false
+      hasLoaded.value = true
     }
   }
 }
 
-// ============ 搜索和筛选 ============
+// ============ 搜索、Tab 和分页 ============
 function handleSearch() {
+  if (searchTimer) clearTimeout(searchTimer)
   filters.page = 1
   loadUsers()
 }
 
-function handleStatusChange() {
-  filters.page = 1
-  loadUsers()
-}
-
-function handleStatusSelect(value: string) {
-  filters.status = value as UserStatus | ''
-  handleStatusChange()
-}
-
-function clearFilters() {
+function clearSearch() {
   filters.keyword = ''
-  filters.status = ''
+}
+
+function selectStatus(status: UserStatus | '') {
+  if (filters.status === status) return
+  filters.status = status
   filters.page = 1
   loadUsers()
 }
 
-// ============ 切换分页 ============
-function changePage(page: number) {
-  if (
-    page < 1 ||
-    page > pagination.totalPages ||
-    page === filters.page ||
-    isLoading.value
-  ) {
-    return
-  }
+function changePageSize(value: string) {
+  filters.pageSize = Number(value)
+  filters.page = 1
+  loadUsers()
+}
 
+function changePage(page: number) {
+  if (page < 1 || page > pagination.totalPages || page === filters.page || isLoading.value) return
   filters.page = page
   loadUsers()
 }
 
-// ============ 查看用户详情 ============
+// ============ 用户详情侧边弹出层 ============
 function openUserDetail(user: ManagedUser) {
   selectedUser.value = user
+  detailTab.value = 'profile'
+  isDetailOpen.value = true
+}
+
+function handleUserAction(action: string, user: ManagedUser) {
+  selectedUser.value = user
+  detailTab.value = action === 'review' ? 'review' : 'profile'
   isDetailOpen.value = true
 }
 
 // ============ 页面显示工具 ============
 function getAvatarUrl(avatar: string | null) {
   if (!avatar) return ''
-
-  if (avatar.startsWith('http://') || avatar.startsWith('https://')) {
-    return avatar
-  }
-
+  if (avatar.startsWith('http://') || avatar.startsWith('https://')) return avatar
   return `${appConfig.apiBaseUrl}${avatar.startsWith('/') ? avatar : `/${avatar}`}`
 }
 
@@ -148,596 +181,284 @@ function getInitials(user: ManagedUser) {
   return (user.nickname || user.username).trim().slice(0, 2).toUpperCase()
 }
 
-function formatDate(value: string | null) {
+function getRoleName(user: ManagedUser) {
+  if (user.is_root) return '超级管理员'
+  return user.role_name || '待分配'
+}
+
+function formatDate(value: string | null, short = false) {
   if (!value) return '暂无记录'
 
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).format(new Date(value))
+  return new Intl.DateTimeFormat('zh-CN', short
+    ? { month: '2-digit', day: '2-digit' }
+    : { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  ).format(new Date(value))
 }
 
 onMounted(() => {
   loadUsers()
+  loadStats()
+})
+
+watch(
+  () => filters.keyword,
+  () => {
+    if (searchTimer) clearTimeout(searchTimer)
+
+    searchTimer = setTimeout(() => {
+      filters.page = 1
+      loadUsers()
+    }, 300)
+  },
+)
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
 })
 </script>
 
 <template>
   <section class="user-page">
-    <!-- ============ 页面顶部 ============ -->
+    <!-- ============ 统计和搜索 ============ -->
     <header class="page-header">
-      <div>
-        <h1>用户与权限</h1>
-        <p>查看系统用户，按账号状态筛选并管理用户信息。</p>
+      <div class="stats">
+        <article class="stat-card">
+          <span class="stat-icon stat-all"><i class="bi bi-people" aria-hidden="true"></i></span>
+          <span><small>总用户数</small><strong>{{ stats.total }}</strong></span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-icon stat-active"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
+          <span><small>正常账号</small><strong>{{ stats.active }}</strong></span>
+        </article>
+        <article class="stat-card">
+          <span class="stat-icon stat-pending"><i class="bi bi-clock" aria-hidden="true"></i></span>
+          <span><small>待处理</small><strong>{{ stats.pending }}</strong></span>
+        </article>
       </div>
 
-      <span class="user-total">
-        <i class="bi bi-people" aria-hidden="true"></i>
-        {{ pagination.count }} 位用户
-      </span>
+      <form class="search-box" @submit.prevent="handleSearch">
+        <i class="bi bi-search" aria-hidden="true"></i>
+        <input v-model="filters.keyword" type="search" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户" />
+        <button v-if="filters.keyword" type="button" aria-label="清空搜索" @click="clearSearch">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </form>
     </header>
 
-    <div class="user-panel">
-      <!-- ============ 搜索和筛选 ============ -->
-      <div class="filter-bar">
-        <form class="search-box" @submit.prevent="handleSearch">
-          <i class="bi bi-search" aria-hidden="true"></i>
-          <input v-model="filters.keyword" type="search" placeholder="搜索用户名、昵称或邮箱" aria-label="搜索用户" />
-          <button type="submit">搜索</button>
-        </form>
-
-        <div class="filter-actions">
-          <AppSelect :model-value="filters.status" :options="statusOptions" aria-label="筛选用户状态"
-            @update:model-value="handleStatusSelect" />
-
-          <button v-if="filters.keyword || filters.status" class="clear-button" type="button" @click="clearFilters">
-            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
-            清空筛选
-          </button>
-        </div>
+    <!-- ============ 状态 Tab 和视图切换 ============ -->
+    <div class="toolbar">
+      <div class="status-tabs" :style="{ '--tab-index': activeTabIndex }">
+        <span class="tab-indicator" aria-hidden="true"></span>
+        <button v-for="tab in statusTabs" :key="tab.value || 'all'" type="button"
+          :class="{ 'is-active': filters.status === tab.value }" @click="selectStatus(tab.value)">
+          {{ tab.label }}
+        </button>
       </div>
 
-      <!-- ============ 用户列表 ============ -->
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>用户</th>
-              <th>状态</th>
-              <th>角色</th>
-              <th>最近登录</th>
-              <th>注册时间</th>
-              <th><span class="sr-only">操作</span></th>
-            </tr>
-          </thead>
-
-          <tbody v-if="!isLoading && users.length">
-            <tr v-for="user in users" :key="user.id">
-              <td>
-                <div class="user-cell">
-                  <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" />
-                  <span v-else class="user-avatar">{{ getInitials(user) }}</span>
-                  <div>
-                    <strong>{{ user.nickname || user.username }}</strong>
-                    <span>{{ user.username }} · {{ user.email || '未填写邮箱' }}</span>
-                  </div>
-                </div>
-              </td>
-              <td>
-                <span class="status-badge" :class="`status-${user.status}`">
-                  {{ user.status_label }}
-                </span>
-              </td>
-              <td>{{ user.is_root ? '超级管理员' : user.role_name || '未分配' }}</td>
-              <td>{{ formatDate(user.last_login) }}</td>
-              <td>{{ formatDate(user.created_at) }}</td>
-              <td class="action-cell">
-                <button type="button" aria-label="查看用户详情" @click="openUserDetail(user)">
-                  <i class="bi bi-chevron-right" aria-hidden="true"></i>
-                </button>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-
-        <div v-if="isLoading" class="list-state">
-          <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          <span>正在加载用户...</span>
-        </div>
-
-        <div v-else-if="errorMessage" class="list-state error-state">
-          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-          <strong>用户列表加载失败</strong>
-          <span>{{ errorMessage }}</span>
-          <button type="button" @click="loadUsers">重新加载</button>
-        </div>
-
-        <div v-else-if="users.length === 0" class="list-state">
-          <i class="bi bi-person-x" aria-hidden="true"></i>
-          <strong>没有找到符合条件的用户</strong>
-          <span>可以调整搜索内容或清空筛选条件。</span>
+      <div class="view-actions">
+        <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
+          @update:model-value="changePageSize" />
+        <div class="view-switch" aria-label="列表显示方式">
+          <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
+            @click="viewMode = 'grid'"><i class="bi bi-grid" aria-hidden="true"></i></button>
+          <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
+            @click="viewMode = 'list'"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
         </div>
       </div>
-
-      <!-- ============ 分页 ============ -->
-      <footer class="pagination-bar">
-        <span>{{ pageDescription }}</span>
-
-        <div class="pagination-buttons">
-          <button type="button" :disabled="filters.page <= 1 || isLoading" @click="changePage(filters.page - 1)">
-            <i class="bi bi-chevron-left" aria-hidden="true"></i>
-            上一页
-          </button>
-
-          <span>第 {{ filters.page }} / {{ pagination.totalPages }} 页</span>
-
-          <button type="button" :disabled="filters.page >= pagination.totalPages || isLoading"
-            @click="changePage(filters.page + 1)">
-            下一页
-            <i class="bi bi-chevron-right" aria-hidden="true"></i>
-          </button>
-        </div>
-      </footer>
     </div>
 
-    <!-- ============ 用户详情弹出层 ============ -->
+    <!-- ============ 用户卡片和切换过渡 ============ -->
+    <Transition name="content-panel" mode="out-in">
+      <div :key="contentVersion" class="content-switch" :class="{ 'is-updating': isUpdating }">
+    <TransitionGroup v-if="!isLoading && !errorMessage && users.length" name="user-filter" tag="div"
+      class="user-collection" :class="`is-${viewMode}`">
+      <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
+        @keydown.enter="openUserDetail(user)">
+        <div class="card-top">
+          <span class="avatar-wrap">
+            <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" />
+            <span v-else class="user-avatar">{{ getInitials(user) }}</span>
+            <span class="status-dot" :class="`status-${user.status}`"></span>
+          </span>
+          <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="[
+            { label: '查看用户资料', value: 'detail' },
+            { label: '查看审核信息', value: 'review' },
+          ]" @click.stop @update:model-value="handleUserAction($event, user)">
+            <template #trigger>
+              <i class="bi bi-three-dots" aria-hidden="true"></i>
+            </template>
+          </AppSelect>
+        </div>
+
+        <div class="user-info">
+          <h2>{{ user.nickname || user.username }}</h2>
+          <p>{{ user.email || '未填写邮箱' }}</p>
+        </div>
+        <span class="role-badge">{{ getRoleName(user) }}</span>
+
+        <div class="card-facts">
+          <span><small>账号状态</small><strong>{{ user.status_label }}</strong></span>
+          <span><small>用户名</small><strong>{{ user.username }}</strong></span>
+        </div>
+
+        <footer class="card-footer">
+          <span><i class="bi bi-clock" aria-hidden="true"></i>{{ formatDate(user.last_login, true) }}</span>
+          <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
+        </footer>
+      </article>
+    </TransitionGroup>
+
+    <!-- ============ 加载、错误和空数据 ============ -->
+    <div v-else class="list-state">
+      <template v-if="isLoading">
+        <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i><span>正在加载用户...</span>
+      </template>
+      <template v-else-if="errorMessage">
+        <i class="bi bi-exclamation-circle error-icon" aria-hidden="true"></i>
+        <strong>用户列表加载失败</strong><span>{{ errorMessage }}</span>
+        <button type="button" @click="loadUsers">重新加载</button>
+      </template>
+      <template v-else>
+        <i class="bi bi-person-x" aria-hidden="true"></i>
+        <strong>没有符合条件的用户</strong><span>可以切换状态或调整搜索内容。</span>
+      </template>
+    </div>
+      </div>
+    </Transition>
+
+    <!-- ============ 分页 ============ -->
+    <footer class="pagination-bar">
+      <span>{{ pageDescription }}</span>
+      <div>
+        <button type="button" :disabled="filters.page <= 1 || isLoading" @click="changePage(filters.page - 1)">
+          <i class="bi bi-chevron-left" aria-hidden="true"></i>
+        </button>
+        <strong>{{ filters.page }} / {{ pagination.totalPages }}</strong>
+        <button type="button" :disabled="filters.page >= pagination.totalPages || isLoading"
+          @click="changePage(filters.page + 1)">
+          <i class="bi bi-chevron-right" aria-hidden="true"></i>
+        </button>
+      </div>
+    </footer>
+
+    <!-- ============ 用户详情侧边弹出层 ============ -->
     <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
       <div v-if="selectedUser" class="detail-content">
-        <div class="detail-user">
+        <div class="detail-profile">
           <img v-if="selectedUser.avatar" :src="getAvatarUrl(selectedUser.avatar)" alt="当前用户头像" />
-          <span v-else class="detail-avatar">{{ getInitials(selectedUser) }}</span>
+          <span v-else>{{ getInitials(selectedUser) }}</span>
           <div>
             <h3>{{ selectedUser.nickname || selectedUser.username }}</h3>
             <p>{{ selectedUser.email || '未填写邮箱' }}</p>
+            <em>{{ getRoleName(selectedUser) }}</em>
           </div>
         </div>
 
-        <dl class="detail-list">
-          <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
-          <div><dt>账号状态</dt><dd>{{ selectedUser.status_label }}</dd></div>
-          <div><dt>用户角色</dt><dd>{{ selectedUser.is_root ? '超级管理员' : selectedUser.role_name || '未分配' }}</dd></div>
-          <div><dt>注册时间</dt><dd>{{ formatDate(selectedUser.created_at) }}</dd></div>
-          <div><dt>最近登录</dt><dd>{{ formatDate(selectedUser.last_login) }}</dd></div>
-          <div><dt>审核说明</dt><dd>{{ selectedUser.review_reason || '无' }}</dd></div>
-        </dl>
+        <div class="detail-tabs">
+          <button type="button" :class="{ 'is-active': detailTab === 'profile' }"
+            @click="detailTab = 'profile'">用户资料</button>
+          <button type="button" :class="{ 'is-active': detailTab === 'review' }"
+            @click="detailTab = 'review'">审核信息</button>
+        </div>
+
+        <Transition name="detail-tab" mode="out-in">
+          <dl v-if="detailTab === 'profile'" key="profile" class="detail-list">
+            <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
+            <div><dt>昵称</dt><dd>{{ selectedUser.nickname || '未填写' }}</dd></div>
+            <div><dt>邮箱</dt><dd>{{ selectedUser.email || '未填写' }}</dd></div>
+            <div><dt>账号状态</dt><dd>{{ selectedUser.status_label }}</dd></div>
+            <div><dt>用户角色</dt><dd>{{ getRoleName(selectedUser) }}</dd></div>
+            <div><dt>最近登录</dt><dd>{{ formatDate(selectedUser.last_login) }}</dd></div>
+            <div><dt>注册时间</dt><dd>{{ formatDate(selectedUser.created_at) }}</dd></div>
+          </dl>
+          <dl v-else key="review" class="detail-list">
+            <div><dt>审核时间</dt><dd>{{ formatDate(selectedUser.reviewed_at) }}</dd></div>
+            <div><dt>审核人 ID</dt><dd>{{ selectedUser.reviewed_by_id || '暂无记录' }}</dd></div>
+            <div class="detail-full"><dt>审核说明</dt><dd>{{ selectedUser.review_reason || '暂无说明' }}</dd></div>
+          </dl>
+        </Transition>
       </div>
     </AppModal>
   </section>
 </template>
 
 <style scoped>
-/* ============ 页面整体 ============ */
-.user-page {
-  width: min(1380px, 100%);
-  margin: 0 auto;
-}
+/* ============ 页面、统计和搜索 ============ */
+.user-page { width:100%; margin:0 auto; }
+.page-header { display:flex; align-items:center; justify-content:space-between; gap:26px; margin-bottom:22px; padding-top:6px; }
+.stats { display:flex; flex-wrap:wrap; gap:12px; }
+.stat-card { display:flex; align-items:center; min-width:150px; min-height:64px; gap:12px; padding:10px 18px 10px 10px; border:1px solid rgb(226 232 240 / 65%); border-radius:17px; background:white; box-shadow:0 9px 25px rgb(71 85 105 / 6%); }
+.stat-icon { display:grid; width:42px; height:42px; border-radius:50%; font-size:18px; place-items:center; }
+.stat-all { color:var(--color-primary); background:#eeeeff; }
+.stat-active { color:#168667; background:#eaf8f3; }
+.stat-pending { color:#a66c13; background:#fff4df; }
+.stat-card small { display:block; color:#778399; font-size:12px; }
+.stat-card strong { display:block; margin-top:2px; color:var(--color-heading); font-size:20px; line-height:1.2; }
+.search-box { display:flex; align-items:center; width:min(330px,100%); min-height:44px; padding:0 13px; border:1px solid rgb(226 232 240 / 80%); border-radius:22px; background:white; box-shadow:0 9px 24px rgb(71 85 105 / 6%); }
+.search-box > i { color:#8a94a6; }
+.search-box input { min-width:0; flex:1; padding:9px 11px; border:0; outline:0; background:transparent; }
+.search-box button { display:grid; width:30px; height:30px; border:0; border-radius:50%; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
 
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 20px;
-  padding: 6px 2px 0;
-}
+/* ============ Tab 和视图切换 ============ */
+.toolbar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:18px; }
+.status-tabs { position:relative; display:grid; grid-template-columns:repeat(5,minmax(88px,1fr)); gap:5px; padding:5px; overflow:hidden; border:1px solid rgb(226 232 240 / 65%); border-radius:15px; background:white; box-shadow:0 8px 22px rgb(71 85 105 / 5%); }
+.tab-indicator { position:absolute; z-index:0; top:5px; left:5px; width:calc((100% - 30px) / 5); height:36px; border-radius:11px; background:#eeeeff; box-shadow:0 6px 15px rgb(99 102 241 / 10%); transform:translateX(calc(var(--tab-index) * (100% + 5px))); transition:transform 300ms ease-in-out; }
+.status-tabs button { position:relative; z-index:1; min-height:36px; padding:0 14px; border:0; border-radius:11px; color:#7a8597; background:transparent; cursor:pointer; font-size:13px; font-weight:600; transition:color 220ms ease-in-out; }
+.status-tabs button:hover,.status-tabs button.is-active { color:var(--color-primary); }
+.view-actions,.view-switch { display:flex; align-items:center; gap:7px; }
+.view-switch button { display:grid; width:40px; height:40px; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
+.view-switch button:hover,.view-switch button.is-active { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
 
-.page-header h1 {
-  margin: 0;
-  color: var(--color-heading);
-  font-size: 25px;
-}
+/* ============ 用户卡片 ============ */
+.user-collection.is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
+.content-switch { min-height:0; transition:opacity 160ms ease-in-out; }
+.content-switch.is-updating { opacity:.58; pointer-events:none; }
+.user-card { min-width:0; padding:21px; border:1px solid transparent; border-radius:20px; outline:0; background:white; box-shadow:0 12px 32px rgb(71 85 105 / 7%); cursor:pointer; transition:border-color 240ms ease-in-out,box-shadow 240ms ease-in-out,transform 240ms ease-in-out; }
+.user-card:hover,.user-card:focus-visible { border-color:rgb(99 102 241 / 14%); box-shadow:0 19px 44px rgb(99 102 241 / 13%); transform:translateY(-3px); }
+.card-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+.avatar-wrap { position:relative; display:block; width:54px; height:54px; }
+.avatar-wrap img,.user-avatar { display:grid; width:54px; height:54px; border-radius:50%; object-fit:cover; place-items:center; }
+.user-avatar { color:#5d63b6; background:#eeeeff; font-size:16px; font-weight:700; }
+.status-dot { position:absolute; right:0; bottom:0; width:13px; height:13px; border:3px solid white; border-radius:50%; }
+.status-active { background:#16a37b; }.status-pending_review { background:#d39831; }.status-pending_activation { background:#5c83d5; }.status-disabled { background:#9b7a84; }
+.card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
+.user-info { margin-top:14px; }
+.user-info h2 { margin:0; overflow:hidden; color:var(--color-heading); font-size:17px; text-overflow:ellipsis; white-space:nowrap; }
+.user-info p { margin:4px 0 0; overflow:hidden; color:#6f7b8f; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.role-badge { display:inline-flex; min-height:25px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; color:#555bb2; background:#eeeeff; font-size:11px; font-weight:700; }
+.card-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }
+.card-facts small { display:block; color:#7f8a9d; font-size:10px; }
+.card-facts strong { display:block; margin-top:3px; overflow:hidden; color:#465368; font-size:12px; text-overflow:ellipsis; white-space:nowrap; }
+.card-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:15px; padding-top:13px; border-top:1px solid #edf0f5; }
+.card-footer span { display:flex; align-items:center; gap:5px; color:#7f899b; font-size:10px; }
+.card-footer strong { display:flex; align-items:center; gap:5px; color:var(--color-primary); font-size:10px; opacity:0; transform:translateX(-4px); transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
+.user-card:hover .card-footer strong,.user-card:focus-visible .card-footer strong { opacity:1; transform:none; }
 
-.page-header p {
-  margin: 6px 0 0;
-  color: var(--color-text-muted);
-  font-size: 13px;
-}
+/* ============ 列表视图 ============ */
+.user-collection.is-list { display:grid; gap:10px; }
+.is-list .user-card { display:grid; grid-template-columns:60px minmax(170px,1.2fr) minmax(110px,.6fr) minmax(230px,1fr) 34px; align-items:center; gap:14px; padding:13px 16px; }
+.is-list .card-top { display:contents; }.is-list .avatar-wrap { grid-column:1; width:46px; height:46px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:46px; height:46px; }
+.is-list .card-top > .app-select { grid-column:5; grid-row:1; }.is-list .user-info { grid-column:2; grid-row:1; margin:0; }.is-list .role-badge { grid-column:3; grid-row:1; justify-self:start; margin:0; }.is-list .card-facts { grid-column:4; grid-row:1; margin:0; padding:0; border:0; }.is-list .card-footer { display:none; }
 
-.user-total {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 9%);
-  font-size: 13px;
-  font-weight: 600;
-}
+/* ============ 状态和分页 ============ */
+.list-state { display:flex; min-height:260px; align-items:center; justify-content:center; gap:9px; color:var(--color-text-muted); flex-direction:column; text-align:center; }
+.list-state > i { color:var(--color-primary); font-size:28px; }.list-state .error-icon { color:var(--color-message-error); }.list-state span { font-size:12px; }.list-state button { margin-top:4px; padding:8px 14px; border:0; border-radius:9px; color:white; background:var(--color-primary); cursor:pointer; }
+.loading-icon { animation:loading-rotate 800ms linear infinite; } @keyframes loading-rotate { to { transform:rotate(360deg); } }
+.pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:20px; padding:0 2px; color:#7b8495; font-size:12px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
 
-.user-panel {
-  overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 90%);
-  border-radius: 18px;
-  background: var(--color-surface);
-  box-shadow: 0 12px 34px rgb(71 85 105 / 7%);
-}
+/* ============ 切换动画 ============ */
+.user-filter-enter-active,.user-filter-leave-active,.user-filter-move { transition:opacity 240ms ease-in-out,transform 280ms ease-in-out; }.user-filter-enter-from,.user-filter-leave-to { opacity:0; transform:scale(.97); }
+.content-panel-enter-active,.content-panel-leave-active { transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
+.content-panel-enter-from { opacity:0; transform:translateX(10px); }
+.content-panel-leave-to { opacity:0; transform:translateX(-8px); }
+.detail-tab-enter-active,.detail-tab-leave-active { transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }.detail-tab-enter-from { opacity:0; transform:translateX(8px); }.detail-tab-leave-to { opacity:0; transform:translateX(-7px); }
 
-/* ============ 搜索筛选 ============ */
-.filter-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  padding: 20px 22px;
-  border-bottom: 1px solid var(--color-border);
-}
+/* ============ 用户详情抽屉 ============ */
+.detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:12px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:10px; font-style:normal; font-weight:700; }
+.detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
+.detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:11px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:13px; overflow-wrap:anywhere; }
 
-.search-box {
-  display: flex;
-  align-items: center;
-  width: min(480px, 100%);
-  min-height: 44px;
-  overflow: hidden;
-  border: 1px solid #dfe4ee;
-  border-radius: 11px;
-  background: #fafbfe;
-}
-
-.search-box > i {
-  margin-left: 14px;
-  color: #8b94a5;
-}
-
-.search-box input {
-  min-width: 0;
-  flex: 1;
-  padding: 10px 12px;
-  border: 0;
-  outline: none;
-  background: transparent;
-}
-
-.search-box button {
-  align-self: stretch;
-  padding: 0 18px;
-  border: 0;
-  color: white;
-  background: var(--color-primary);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.filter-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.clear-button {
-  min-height: 42px;
-  padding: 8px 13px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: white;
-}
-
-.clear-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  cursor: pointer;
-}
-
-/* ============ 用户表格 ============ */
-.table-wrap {
-  min-height: 430px;
-  overflow-x: auto;
-}
-
-table {
-  width: 100%;
-  border-collapse: collapse;
-  white-space: nowrap;
-}
-
-th,
-td {
-  padding: 14px 18px;
-  border-bottom: 1px solid #edf0f5;
-  text-align: left;
-}
-
-th {
-  color: #7b8495;
-  background: #fafbfe;
-  font-size: 12px;
-  font-weight: 600;
-}
-
-td {
-  color: #596274;
-  font-size: 13px;
-}
-
-tbody tr {
-  transition: background 160ms ease-in-out;
-}
-
-tbody tr:hover {
-  background: #fafbff;
-}
-
-.user-cell {
-  display: flex;
-  align-items: center;
-  min-width: 250px;
-  gap: 11px;
-}
-
-.user-cell img,
-.user-avatar {
-  display: grid;
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  object-fit: cover;
-  place-items: center;
-}
-
-.user-avatar {
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
-  font-size: 11px;
-  font-weight: 700;
-}
-
-.user-cell strong,
-.user-cell span {
-  display: block;
-  max-width: 260px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.user-cell strong {
-  color: var(--color-heading);
-  font-size: 13px;
-}
-
-.user-cell span {
-  margin-top: 2px;
-  color: #8b94a5;
-  font-size: 11px;
-}
-
-.status-badge {
-  display: inline-flex;
-  padding: 4px 9px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.status-active {
-  color: #16805b;
-  background: #e9f8f1;
-}
-
-.status-pending_review,
-.status-pending_activation {
-  color: #9a6410;
-  background: #fff6df;
-}
-
-.status-disabled {
-  color: #b44759;
-  background: #fff0f2;
-}
-
-.action-cell {
-  width: 54px;
-  text-align: right;
-}
-
-.action-cell button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  margin-left: auto;
-  border: 0;
-  border-radius: 9px;
-  color: #7b8495;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.action-cell button:hover {
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 8%);
-}
-
-/* ============ 加载和空数据 ============ */
-.list-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 330px;
-  gap: 9px;
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center;
-}
-
-.list-state > i {
-  color: var(--color-primary);
-  font-size: 28px;
-}
-
-.list-state strong {
-  color: var(--color-heading);
-}
-
-.list-state span {
-  font-size: 12px;
-}
-
-.list-state button {
-  margin-top: 5px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 9px;
-  color: white;
-  background: var(--color-primary);
-  cursor: pointer;
-}
-
-.error-state > i {
-  color: var(--color-message-error);
-}
-
-.loading-icon {
-  animation: loading-rotate 800ms linear infinite;
-}
-
-@keyframes loading-rotate {
-  to { transform: rotate(360deg); }
-}
-
-/* ============ 分页 ============ */
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  min-height: 68px;
-  gap: 18px;
-  padding: 12px 20px;
-  color: #7b8495;
-  font-size: 12px;
-}
-
-.pagination-buttons {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.pagination-buttons button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  gap: 6px;
-  padding: 7px 11px;
-  border: 1px solid #dfe4ee;
-  border-radius: 9px;
-  color: #596274;
-  background: white;
-  cursor: pointer;
-}
-
-.pagination-buttons button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-/* ============ 用户详情 ============ */
-.detail-user {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-bottom: 22px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.detail-user img,
-.detail-avatar {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  object-fit: cover;
-  place-items: center;
-}
-
-.detail-avatar {
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
-  font-weight: 700;
-}
-
-.detail-user h3,
-.detail-user p {
-  margin: 0;
-}
-
-.detail-user h3 {
-  color: var(--color-heading);
-  font-size: 18px;
-}
-
-.detail-user p {
-  margin-top: 4px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-}
-
-.detail-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 26px;
-  margin: 10px 0 0;
-}
-
-.detail-list div {
-  padding: 14px 0;
-  border-bottom: 1px solid #edf0f5;
-}
-
-.detail-list dt {
-  color: #8b94a5;
-  font-size: 11px;
-}
-
-.detail-list dd {
-  margin: 4px 0 0;
-  color: var(--color-heading);
-  font-size: 13px;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  overflow: hidden;
-  clip: rect(0, 0, 0, 0);
-  white-space: nowrap;
-  border: 0;
-}
-
-@media (max-width: 760px) {
-  .page-header,
-  .filter-bar,
-  .pagination-bar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .page-header {
-    gap: 12px;
-  }
-
-  .user-total {
-    align-self: flex-start;
-  }
-
-  .filter-actions {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .pagination-buttons {
-    justify-content: space-between;
-  }
-
-  .detail-list {
-    grid-template-columns: 1fr;
-  }
-}
+@media (max-width:1180px) { .user-collection.is-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+@media (max-width:900px) { .page-header { align-items:stretch; flex-direction:column; }.search-box { width:100%; }.user-collection.is-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.toolbar { align-items:stretch; flex-direction:column; }.status-tabs { overflow-x:auto; }.view-actions { justify-content:space-between; } }
+@media (max-width:620px) { .stats { display:grid; grid-template-columns:1fr 1fr; }.stat-card { min-width:0; }.stat-card:first-child { grid-column:1 / -1; }.status-tabs { grid-template-columns:repeat(5,100px); }.tab-indicator { display:none; }.status-tabs button.is-active { background:#eeeeff; }.user-collection.is-grid { grid-template-columns:1fr; }.is-list .user-card { display:block; }.is-list .card-top { display:flex; }.is-list .avatar-wrap { width:54px; height:54px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:54px; height:54px; }.is-list .user-info { margin-top:14px; }.is-list .role-badge { margin-top:11px; }.is-list .card-facts { display:grid; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }.is-list .card-footer { display:flex; }.pagination-bar { align-items:flex-start; flex-direction:column; }.detail-list { grid-template-columns:1fr; }.detail-list .detail-full { grid-column:auto; } }
 </style>

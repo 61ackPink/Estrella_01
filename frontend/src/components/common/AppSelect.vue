@@ -21,12 +21,14 @@ interface Props {
   placeholder?: string
   ariaLabel?: string
   disabled?: boolean
+  variant?: 'default' | 'icon'
 }
 
 const props = withDefaults(defineProps<Props>(), {
   placeholder: '请选择',
   ariaLabel: '请选择',
   disabled: false,
+  variant: 'default',
 })
 
 const emit = defineEmits<{
@@ -128,15 +130,18 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div ref="selectRoot" class="app-select" :class="{ 'is-open': isOpen, 'is-disabled': disabled }"
+  <div ref="selectRoot" class="app-select"
+    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon' }"
     @keydown="handleKeydown">
     <!-- ============ 下拉框按钮 ============ -->
     <button class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel" aria-haspopup="listbox"
       :aria-expanded="isOpen" @click="toggleSelect">
-      <span :class="{ 'is-placeholder': !selectedOption }">
-        {{ selectedOption?.label || placeholder }}
-      </span>
-      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+      <slot name="trigger" :selected-option="selectedOption">
+        <span :class="{ 'is-placeholder': !selectedOption }">
+          {{ selectedOption?.label || placeholder }}
+        </span>
+        <i class="bi bi-chevron-down" aria-hidden="true"></i>
+      </slot>
     </button>
 
     <!-- ============ 下拉选项 ============ -->
@@ -214,6 +219,27 @@ onUnmounted(() => {
 
 .app-select.is-disabled {
   opacity: 0.55;
+}
+
+.app-select.is-icon {
+  min-width: 0;
+}
+
+.is-icon .select-trigger {
+  width: 34px;
+  min-height: 34px;
+  justify-content: center;
+  gap: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: #f7f8fa;
+}
+
+.is-icon .select-menu {
+  right: 0;
+  left: auto;
+  width: 180px;
 }
 
 /* ============ 下拉选项 ============ */
