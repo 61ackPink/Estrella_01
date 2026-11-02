@@ -1,0 +1,782 @@
+<script setup lang="ts">
+// 后台页面共用的侧边栏、顶部栏和内容区域
+
+import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { RouterView } from 'vue-router'
+
+import { useCurrentUser } from '@/composables/useCurrentUser'
+import { useMessage } from '@/composables/useMessage'
+
+interface MenuItem {
+  label: string
+  icon: string
+  count?: number
+}
+
+// ============ 后台菜单 ============
+const workspaceMenus: MenuItem[] = [
+  { label: '工作台', icon: 'bi-grid-fill' },
+  { label: '商品', icon: 'bi-box-seam-fill' },
+  { label: '库存', icon: 'bi-archive-fill' },
+  { label: '订单', icon: 'bi-bag-fill' },
+  { label: '财务', icon: 'bi-bar-chart-fill' },
+]
+
+const systemMenus: MenuItem[] = [
+  { label: '用户与权限', icon: 'bi-people-fill' },
+  { label: '系统设置', icon: 'bi-gear-fill' },
+]
+
+// ============ 布局状态 ============
+const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
+const isSidebarCollapsed = ref(false)
+const isMobileMenuOpen = ref(false)
+const isAccountMenuOpen = ref(false)
+const activeMenu = ref('工作台')
+
+const message = useMessage()
+const { currentUser } = useCurrentUser()
+
+const displayName = computed(() => {
+  return currentUser.value?.nickname || currentUser.value?.username || 'Estrella 用户'
+})
+
+const roleName = computed(() => {
+  if (currentUser.value?.is_root) return '超级管理员'
+  if (currentUser.value?.role_id) return '系统用户'
+  return '普通用户'
+})
+
+const avatarText = computed(() => {
+  return displayName.value.trim().slice(0, 2).toUpperCase() || 'ES'
+})
+
+// ============ 侧边栏操作 ============
+function toggleSidebar() {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value
+  localStorage.setItem(SIDEBAR_KEY, String(isSidebarCollapsed.value))
+}
+
+function toggleMobileMenu() {
+  isMobileMenuOpen.value = !isMobileMenuOpen.value
+  isAccountMenuOpen.value = false
+}
+
+function closeMobileMenu() {
+  isMobileMenuOpen.value = false
+}
+
+function selectMenu(item: MenuItem) {
+  activeMenu.value = item.label
+  closeMobileMenu()
+
+  if (item.label !== '工作台') {
+    message.info(`${item.label}页面还没接入`)
+  }
+}
+
+// ============ 账号菜单操作 ============
+function toggleAccountMenu() {
+  isAccountMenuOpen.value = !isAccountMenuOpen.value
+}
+
+function showPendingFeature(name: string) {
+  isAccountMenuOpen.value = false
+  message.info(`${name}功能还没接入`)
+}
+
+function handleEscape(event: KeyboardEvent) {
+  if (event.key !== 'Escape') return
+
+  isMobileMenuOpen.value = false
+  isAccountMenuOpen.value = false
+}
+
+onMounted(() => {
+  isSidebarCollapsed.value = localStorage.getItem(SIDEBAR_KEY) === 'true'
+  window.addEventListener('keydown', handleEscape)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('keydown', handleEscape)
+})
+</script>
+
+<template>
+  <div
+    class="admin-layout"
+    :class="{
+      'is-sidebar-collapsed': isSidebarCollapsed,
+      'is-mobile-menu-open': isMobileMenuOpen,
+    }"
+  >
+    <!-- ============ 后台左侧菜单 ============ -->
+    <aside class="admin-sidebar" aria-label="主导航">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <i class="bi bi-stars"></i>
+        </span>
+        <span class="brand-name">Estrella</span>
+      </div>
+
+      <span class="nav-label">工作空间</span>
+      <nav aria-label="工作空间">
+        <ul class="nav-list">
+          <li v-for="item in workspaceMenus" :key="item.label">
+            <button
+              class="nav-link"
+              :class="{ 'is-active': activeMenu === item.label }"
+              type="button"
+              :title="isSidebarCollapsed ? item.label : undefined"
+              @click="selectMenu(item)"
+            >
+              <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+              <span class="nav-text">{{ item.label }}</span>
+              <span v-if="item.count" class="nav-count">{{ item.count }}</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <span class="nav-label">系统</span>
+      <nav aria-label="系统设置">
+        <ul class="nav-list">
+          <li v-for="item in systemMenus" :key="item.label">
+            <button
+              class="nav-link"
+              :class="{ 'is-active': activeMenu === item.label }"
+              type="button"
+              :title="isSidebarCollapsed ? item.label : undefined"
+              @click="selectMenu(item)"
+            >
+              <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+              <span class="nav-text">{{ item.label }}</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="sidebar-bottom">
+        <span class="sidebar-version">Estrella · 内部系统</span>
+        <button
+          class="sidebar-collapse"
+          type="button"
+          :aria-label="isSidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+          :aria-expanded="!isSidebarCollapsed"
+          @click="toggleSidebar"
+        >
+          <i
+            class="bi"
+            :class="isSidebarCollapsed ? 'bi-chevron-right' : 'bi-chevron-left'"
+            aria-hidden="true"
+          ></i>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ============ 后台右侧区域 ============ -->
+    <div class="admin-main">
+      <header class="workspace-bar">
+        <button
+          class="mobile-menu-button"
+          type="button"
+          :aria-label="isMobileMenuOpen ? '关闭导航' : '打开导航'"
+          :aria-expanded="isMobileMenuOpen"
+          @click="toggleMobileMenu"
+        >
+          <i class="bi bi-list" aria-hidden="true"></i>
+        </button>
+
+        <div class="tab-strip" aria-label="已打开页面">
+          <div class="workspace-tab is-active">
+            <i class="bi bi-grid-fill" aria-hidden="true"></i>
+            <span>工作台</span>
+          </div>
+        </div>
+
+        <div class="account-area">
+          <button
+            class="account-button"
+            type="button"
+            aria-haspopup="menu"
+            :aria-expanded="isAccountMenuOpen"
+            @click="toggleAccountMenu"
+          >
+            <span class="account-avatar">{{ avatarText }}</span>
+            <span class="account-copy">
+              <span class="account-name">{{ displayName }}</span>
+              <span class="account-role">{{ roleName }}</span>
+            </span>
+            <i
+              class="bi bi-chevron-down account-chevron"
+              :class="{ 'is-open': isAccountMenuOpen }"
+              aria-hidden="true"
+            ></i>
+          </button>
+
+          <div v-if="isAccountMenuOpen" class="account-menu" role="menu">
+            <button type="button" role="menuitem" @click="showPendingFeature('个人资料')">
+              <i class="bi bi-person-fill" aria-hidden="true"></i>
+              个人资料
+            </button>
+            <button type="button" role="menuitem" @click="showPendingFeature('退出登录')">
+              <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
+              退出登录
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <!-- ============ 后台页面内容 ============ -->
+      <main class="admin-content">
+        <RouterView />
+      </main>
+    </div>
+
+    <button
+      v-if="isMobileMenuOpen"
+      class="mobile-overlay"
+      type="button"
+      aria-label="关闭导航"
+      @click="closeMobileMenu"
+    ></button>
+  </div>
+</template>
+
+<style scoped>
+/* ============ 后台整体布局 ============ */
+.admin-layout {
+  display: grid;
+  grid-template-columns: 208px minmax(0, 1fr);
+  min-width: 320px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  color: var(--color-text);
+  background: var(--color-page-background);
+  font-size: 14px;
+  line-height: 1.6;
+  transition: grid-template-columns 300ms ease-in-out;
+}
+
+.admin-layout.is-sidebar-collapsed {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+
+button {
+  font: inherit;
+}
+
+/* ============ 左侧菜单样式 ============ */
+.admin-sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  flex-direction: column;
+  padding: 20px 12px;
+  overflow: hidden;
+  background: var(--color-surface);
+  box-shadow: 12px 0 34px rgb(99 102 241 / 6%);
+  transition:
+    padding 300ms ease-in-out,
+    transform 300ms ease-in-out;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 12px;
+  padding: 0 10px 24px;
+  overflow: hidden;
+  color: var(--color-heading);
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.025em;
+}
+
+.brand-mark {
+  display: grid;
+  flex: 0 0 auto;
+  width: 42px;
+  height: 42px;
+  border-radius: 15px;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: 0 10px 24px rgb(99 102 241 / 18%);
+  place-items: center;
+}
+
+.brand-mark i {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.brand-name,
+.nav-text {
+  max-width: 132px;
+  overflow: hidden;
+  opacity: 1;
+  white-space: nowrap;
+  transition:
+    max-width 260ms ease-in-out,
+    opacity 180ms ease-in-out,
+    transform 260ms ease-in-out;
+}
+
+.nav-label {
+  max-height: 24px;
+  margin: 10px 12px 8px;
+  overflow: hidden;
+  color: #8a92a2;
+  font-size: 12px;
+  opacity: 1;
+  white-space: nowrap;
+  transition:
+    max-height 240ms ease-in-out,
+    margin 240ms ease-in-out,
+    opacity 160ms ease-in-out;
+}
+
+.nav-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nav-link {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 46px;
+  gap: 12px;
+  padding: 10px 13px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 16px;
+  color: #596274;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 600;
+  text-align: left;
+  transition:
+    color 200ms ease-in-out,
+    background 200ms ease-in-out,
+    transform 200ms ease-in-out,
+    box-shadow 200ms ease-in-out,
+    gap 300ms ease-in-out,
+    padding 300ms ease-in-out;
+}
+
+.nav-icon {
+  flex: 0 0 auto;
+  width: 20px;
+  font-size: 19px;
+  line-height: 1;
+  text-align: center;
+}
+
+.nav-link:hover,
+.nav-link.is-active {
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 10%);
+  box-shadow: 0 9px 22px rgb(99 102 241 / 10%);
+}
+
+.nav-link:hover {
+  transform: translateY(-1px);
+}
+
+.nav-link:active {
+  box-shadow: inset 0 3px 7px rgb(99 102 241 / 10%);
+  transform: scale(0.98);
+}
+
+.nav-count {
+  min-width: 22px;
+  margin-left: auto;
+  padding: 1px 7px;
+  border-radius: 9999px;
+  color: #9a6410;
+  background: rgb(245 158 11 / 13%);
+  font-size: 11px;
+  text-align: center;
+}
+
+.sidebar-bottom {
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 20px;
+}
+
+.sidebar-version {
+  max-height: 38px;
+  padding: 10px 12px;
+  overflow: hidden;
+  color: #9aa1af;
+  font-size: 10px;
+  opacity: 1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.sidebar-collapse {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 9%);
+  box-shadow: 0 9px 22px rgb(99 102 241 / 12%);
+  cursor: pointer;
+  place-items: center;
+  transition:
+    background 200ms ease-in-out,
+    box-shadow 200ms ease-in-out,
+    transform 200ms ease-in-out;
+}
+
+.sidebar-collapse:hover {
+  background: rgb(99 102 241 / 13%);
+  box-shadow: 0 14px 28px rgb(99 102 241 / 18%);
+  transform: translateY(-2px);
+}
+
+/* ============ 折叠菜单样式 ============ */
+.is-sidebar-collapsed .admin-sidebar {
+  padding-inline: 10px;
+}
+
+.is-sidebar-collapsed .brand {
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+
+.is-sidebar-collapsed .brand-name,
+.is-sidebar-collapsed .nav-text {
+  max-width: 0;
+  opacity: 0;
+  transform: translateX(-8px);
+}
+
+.is-sidebar-collapsed .nav-label,
+.is-sidebar-collapsed .sidebar-version {
+  max-height: 0;
+  margin-block: 0;
+  padding-block: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.is-sidebar-collapsed .nav-link {
+  justify-content: center;
+  gap: 0;
+  padding-inline: 0;
+}
+
+.is-sidebar-collapsed .nav-count {
+  display: none;
+}
+
+/* ============ 顶部工作区样式 ============ */
+.admin-main {
+  min-width: 0;
+}
+
+.workspace-bar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 62px;
+  gap: 18px;
+  padding: 9px 20px;
+  background: rgb(255 255 255 / 94%);
+  box-shadow: 0 8px 26px rgb(99 102 241 / 6%);
+  backdrop-filter: blur(12px);
+}
+
+.tab-strip {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 7px;
+}
+
+.workspace-tab {
+  display: inline-flex;
+  align-items: center;
+  min-height: 42px;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 14px;
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 10%);
+  box-shadow: 0 8px 20px rgb(99 102 241 / 10%);
+  font-weight: 600;
+}
+
+.mobile-menu-button {
+  display: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 15px;
+  color: #596274;
+  background: var(--color-surface);
+  box-shadow: 0 8px 20px rgb(71 85 105 / 7%);
+  cursor: pointer;
+  place-items: center;
+}
+
+.mobile-menu-button i {
+  font-size: 24px;
+  line-height: 1;
+}
+
+/* ============ 顶部账号菜单 ============ */
+.account-area {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.account-button {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  gap: 10px;
+  padding: 5px 8px 5px 6px;
+  border: 0;
+  border-radius: 16px;
+  color: var(--color-text);
+  background: #f7f8fc;
+  cursor: pointer;
+  transition:
+    box-shadow 200ms ease-in-out,
+    transform 200ms ease-in-out;
+}
+
+.account-button:hover {
+  box-shadow: 0 10px 24px rgb(99 102 241 / 13%);
+  transform: translateY(-1px);
+}
+
+.account-avatar {
+  display: grid;
+  flex: 0 0 auto;
+  width: 34px;
+  height: 34px;
+  border-radius: 9999px;
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 12%);
+  font-size: 12px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.account-copy {
+  min-width: 0;
+  text-align: left;
+}
+
+.account-name,
+.account-role {
+  display: block;
+  max-width: 130px;
+  overflow: hidden;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-name {
+  color: var(--color-heading);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.account-role {
+  color: var(--color-text-muted);
+  font-size: 10px;
+}
+
+.account-chevron {
+  color: #8a92a2;
+  font-size: 13px;
+  transition: transform 200ms ease-in-out;
+}
+
+.account-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.account-menu {
+  position: absolute;
+  top: calc(100% + 9px);
+  right: 0;
+  display: grid;
+  width: 168px;
+  gap: 4px;
+  padding: 7px;
+  border: 1px solid rgb(233 237 245 / 80%);
+  border-radius: 16px;
+  background: var(--color-surface);
+  box-shadow: 0 18px 42px rgb(71 85 105 / 14%);
+}
+
+.account-menu button {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  gap: 10px;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 12px;
+  color: #596274;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+}
+
+.account-menu button:hover {
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 8%);
+}
+
+/* ============ 后台内容区域 ============ */
+.admin-content {
+  min-height: calc(100dvh - 62px);
+  padding: 18px 20px 32px;
+}
+
+.mobile-overlay {
+  position: fixed;
+  z-index: 25;
+  inset: 0;
+  border: 0;
+  background: rgb(31 41 55 / 22%);
+}
+
+button:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 5px rgb(99 102 241 / 17%);
+}
+
+/* ============ 手机和平板样式 ============ */
+@media (max-width: 820px) {
+  .admin-layout,
+  .admin-layout.is-sidebar-collapsed {
+    display: block;
+  }
+
+  .admin-sidebar,
+  .is-sidebar-collapsed .admin-sidebar {
+    position: fixed;
+    left: 0;
+    width: min(78vw, 280px);
+    padding: 20px 12px;
+    box-shadow: 18px 0 42px rgb(31 41 55 / 16%);
+    transform: translateX(-105%);
+  }
+
+  .is-mobile-menu-open .admin-sidebar {
+    transform: translateX(0);
+  }
+
+  .is-sidebar-collapsed .brand {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 0 10px 24px;
+  }
+
+  .is-sidebar-collapsed .brand-name,
+  .is-sidebar-collapsed .nav-text {
+    max-width: 132px;
+    opacity: 1;
+    transform: none;
+  }
+
+  .is-sidebar-collapsed .nav-label,
+  .is-sidebar-collapsed .sidebar-version {
+    max-height: 38px;
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .is-sidebar-collapsed .nav-label {
+    margin: 10px 12px 8px;
+  }
+
+  .is-sidebar-collapsed .sidebar-version {
+    padding: 10px 12px;
+  }
+
+  .is-sidebar-collapsed .nav-link {
+    justify-content: flex-start;
+    gap: 12px;
+    padding: 10px 13px;
+  }
+
+  .sidebar-collapse {
+    display: none;
+  }
+
+  .workspace-bar {
+    min-height: 60px;
+    padding: 8px 14px;
+  }
+
+  .mobile-menu-button {
+    display: grid;
+  }
+
+  .tab-strip {
+    display: none;
+  }
+
+  .account-copy,
+  .account-chevron {
+    display: none;
+  }
+
+  .account-button {
+    padding: 5px;
+    border-radius: 50%;
+  }
+
+  .admin-content {
+    min-height: calc(100dvh - 60px);
+    padding: 15px 14px 28px;
+  }
+}
+
+@media (max-width: 380px) {
+  .workspace-bar {
+    padding-inline: 10px;
+  }
+
+  .admin-content {
+    padding-inline: 10px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
+</style>
