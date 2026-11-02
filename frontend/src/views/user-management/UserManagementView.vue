@@ -10,6 +10,7 @@ import {
 
 import { getApiErrorMessage } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
+import AppSelect from '@/components/common/AppSelect.vue'
 import { appConfig } from '@/config/app'
 import { getUserList } from '@/modules/user-management/api'
 import type {
@@ -37,6 +38,14 @@ const pagination = reactive({
 })
 
 let latestRequestId = 0
+
+const statusOptions = [
+  { label: '全部状态', value: '' },
+  { label: '待审核', value: 'pending_review' },
+  { label: '待激活', value: 'pending_activation' },
+  { label: '正常', value: 'active' },
+  { label: '已停用', value: 'disabled' },
+]
 
 const pageDescription = computed(() => {
   if (pagination.count === 0) return '共 0 位用户'
@@ -89,6 +98,11 @@ function handleSearch() {
 function handleStatusChange() {
   filters.page = 1
   loadUsers()
+}
+
+function handleStatusSelect(value: string) {
+  filters.status = value as UserStatus | ''
+  handleStatusChange()
 }
 
 function clearFilters() {
@@ -176,13 +190,8 @@ onMounted(() => {
         </form>
 
         <div class="filter-actions">
-          <select v-model="filters.status" aria-label="筛选用户状态" @change="handleStatusChange">
-            <option value="">全部状态</option>
-            <option value="pending_review">待审核</option>
-            <option value="pending_activation">待激活</option>
-            <option value="active">正常</option>
-            <option value="disabled">已停用</option>
-          </select>
+          <AppSelect :model-value="filters.status" :options="statusOptions" aria-label="筛选用户状态"
+            @update:model-value="handleStatusSelect" />
 
           <button v-if="filters.keyword || filters.status" class="clear-button" type="button" @click="clearFilters">
             <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i>
@@ -398,7 +407,6 @@ onMounted(() => {
   gap: 10px;
 }
 
-.filter-actions select,
 .clear-button {
   min-height: 42px;
   padding: 8px 13px;

@@ -1,0 +1,298 @@
+<script setup lang="ts">
+// 全项目共用的下拉框，负责选项展示、键盘操作和关闭逻辑
+
+import {
+  computed,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+} from 'vue'
+
+export interface SelectOption {
+  label: string
+  value: string
+  disabled?: boolean
+}
+
+interface Props {
+  modelValue: string
+  options: SelectOption[]
+  placeholder?: string
+  ariaLabel?: string
+  disabled?: boolean
+}
+
+const props = withDefaults(defineProps<Props>(), {
+  placeholder: '请选择',
+  ariaLabel: '请选择',
+  disabled: false,
+})
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  change: [value: string]
+}>()
+
+const selectRoot = ref<HTMLElement | null>(null)
+const optionElements = ref<HTMLButtonElement[]>([])
+const isOpen = ref(false)
+const activeIndex = ref(-1)
+
+const selectedOption = computed(() => {
+  return props.options.find((option) => option.value === props.modelValue)
+})
+
+// ============ 打开和关闭下拉框 ============
+function openSelect() {
+  if (props.disabled) return
+
+  isOpen.value = true
+  activeIndex.value = Math.max(
+    props.options.findIndex((option) => option.value === props.modelValue),
+    0,
+  )
+
+  nextTick(() => {
+    optionElements.value[activeIndex.value]?.focus()
+  })
+}
+
+function closeSelect() {
+  isOpen.value = false
+  activeIndex.value = -1
+}
+
+function toggleSelect() {
+  if (isOpen.value) {
+    closeSelect()
+    return
+  }
+
+  openSelect()
+}
+
+// ============ 选择选项 ============
+function selectOption(option: SelectOption) {
+  if (option.disabled) return
+
+  emit('update:modelValue', option.value)
+  emit('change', option.value)
+  closeSelect()
+}
+
+function moveActive(direction: 1 | -1) {
+  if (!isOpen.value) {
+    openSelect()
+    return
+  }
+
+  let nextIndex = activeIndex.value
+
+  for (let count = 0; count < props.options.length; count += 1) {
+    nextIndex = (nextIndex + direction + props.options.length) % props.options.length
+
+    if (!props.options[nextIndex]?.disabled) {
+      activeIndex.value = nextIndex
+      optionElements.value[nextIndex]?.focus()
+      break
+    }
+  }
+}
+
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'ArrowDown') {
+    event.preventDefault()
+    moveActive(1)
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault()
+    moveActive(-1)
+  } else if (event.key === 'Escape') {
+    closeSelect()
+  }
+}
+
+function handleOutsideClick(event: MouseEvent) {
+  if (!selectRoot.value?.contains(event.target as Node)) {
+    closeSelect()
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('mousedown', handleOutsideClick)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('mousedown', handleOutsideClick)
+})
+</script>
+
+<template>
+  <div ref="selectRoot" class="app-select" :class="{ 'is-open': isOpen, 'is-disabled': disabled }"
+    @keydown="handleKeydown">
+    <!-- ============ 下拉框按钮 ============ -->
+    <button class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel" aria-haspopup="listbox"
+      :aria-expanded="isOpen" @click="toggleSelect">
+      <span :class="{ 'is-placeholder': !selectedOption }">
+        {{ selectedOption?.label || placeholder }}
+      </span>
+      <i class="bi bi-chevron-down" aria-hidden="true"></i>
+    </button>
+
+    <!-- ============ 下拉选项 ============ -->
+    <Transition name="select-options">
+      <div v-if="isOpen" class="select-menu" role="listbox" :aria-label="ariaLabel">
+        <button v-for="(option, index) in options" :key="option.value"
+          :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
+          role="option" :disabled="option.disabled" :aria-selected="option.value === modelValue"
+          :class="{ 'is-selected': option.value === modelValue }" @click="selectOption(option)">
+          <span>{{ option.label }}</span>
+          <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+    </Transition>
+  </div>
+</template>
+
+<style scoped>
+/* ============ 下拉框主体 ============ */
+.app-select {
+  position: relative;
+  min-width: 150px;
+}
+
+.select-trigger {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 42px;
+  gap: 18px;
+  padding: 9px 12px 9px 14px;
+  border: 1px solid #dfe4ee;
+  border-radius: 10px;
+  outline: none;
+  color: #596274;
+  background: white;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+  transition:
+    border-color 180ms ease-in-out,
+    box-shadow 180ms ease-in-out,
+    background 180ms ease-in-out;
+}
+
+.select-trigger:hover,
+.app-select.is-open .select-trigger {
+  border-color: rgb(99 102 241 / 45%);
+  background: #fcfcff;
+}
+
+.app-select.is-open .select-trigger {
+  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%);
+}
+
+.select-trigger:focus-visible {
+  border-color: rgb(99 102 241 / 45%);
+  box-shadow: 0 0 0 4px rgb(99 102 241 / 12%);
+}
+
+.select-trigger .is-placeholder {
+  color: #9aa2b1;
+}
+
+.select-trigger i {
+  color: #8b94a5;
+  font-size: 12px;
+  transition: transform 180ms ease-in-out;
+}
+
+.app-select.is-open .select-trigger i {
+  transform: rotate(180deg);
+}
+
+.app-select.is-disabled {
+  opacity: 0.55;
+}
+
+/* ============ 下拉选项 ============ */
+.select-menu {
+  position: absolute;
+  z-index: 80;
+  top: calc(100% + 7px);
+  right: 0;
+  left: 0;
+  display: grid;
+  gap: 3px;
+  min-width: 180px;
+  padding: 6px;
+  border: 1px solid rgb(226 232 240 / 95%);
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 16px 38px rgb(15 23 42 / 13%);
+}
+
+.select-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 38px;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  color: #596274;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  text-align: left;
+}
+
+.select-menu button:hover,
+.select-menu button:focus-visible {
+  outline: none;
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 8%);
+}
+
+.select-menu button.is-selected {
+  color: var(--color-primary);
+  background: rgb(99 102 241 / 10%);
+  font-weight: 600;
+}
+
+.select-menu button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.select-menu button i {
+  font-size: 14px;
+}
+
+/* ============ 展开动画 ============ */
+.select-options-enter-active,
+.select-options-leave-active {
+  transition:
+    opacity 150ms ease-in-out,
+    transform 150ms ease-in-out;
+  transform-origin: top;
+}
+
+.select-options-enter-from,
+.select-options-leave-to {
+  opacity: 0;
+  transform: translateY(-5px) scale(0.98);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .select-trigger,
+  .select-trigger i,
+  .select-options-enter-active,
+  .select-options-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}
+</style>
