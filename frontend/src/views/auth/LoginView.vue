@@ -1,5 +1,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
+import {
+  useRoute,
+  useRouter,
+} from 'vue-router'
 
 import { useMessage } from '@/composables/useMessage'
 import {
@@ -33,6 +37,8 @@ interface RequestForm {
 const mode = ref<AuthMode>('login')
 const message = useMessage()
 const currentUser = useCurrentUser()
+const route = useRoute()
+const router = useRouter()
 const isLoginSubmitting = ref(false)
 const isRequestSubmitting = ref(false)
 
@@ -102,6 +108,22 @@ function validateLoginForm() {
   return Object.keys(loginErrors).length === 0
 }
 
+// ============ 获取登录后的跳转地址 ============
+function getLoginRedirect() {
+  const redirect = route.query.redirect
+
+  // 只允许跳转到当前网站内部，不能跳转外部网址。
+  if (
+    typeof redirect === 'string' &&
+    redirect.startsWith('/') &&
+    !redirect.startsWith('//')
+  ) {
+    return redirect
+  }
+
+  return '/admin'
+}
+
 // ============ 提交登录 ============
 async function handleLogin() {
   if (!validateLoginForm() || isLoginSubmitting.value) return
@@ -117,6 +139,8 @@ async function handleLogin() {
     saveTokens(result.data)
     currentUser.setCurrentUser(result.data.user)
     message.success(result.message)
+
+    await router.replace(getLoginRedirect())
   } catch (error) {
     message.error(getApiErrorMessage(error))
   } finally {

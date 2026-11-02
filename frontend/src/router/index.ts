@@ -1,14 +1,21 @@
-import { createRouter, createWebHistory } from 'vue-router'
+// 配置页面地址，并控制哪些页面需要登录
 
-import LoginView from '@/views/auth/LoginView.vue'
+import {
+  createRouter,
+  createWebHistory,
+} from 'vue-router'
+
+import { useCurrentUser } from '@/composables/useCurrentUser'
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import LoginView from '@/views/auth/LoginView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
+
   routes: [
     {
       path: '/',
-      redirect: '/login',
+      redirect: '/admin',
     },
     {
       path: '/login',
@@ -16,6 +23,7 @@ const router = createRouter({
       component: LoginView,
       meta: {
         title: 'Estrella · 登录与申请加入',
+        guestOnly: true,
       },
     },
     {
@@ -24,14 +32,53 @@ const router = createRouter({
       component: AdminLayout,
       meta: {
         title: 'Estrella · 后台管理',
+        requiresAuth: true,
       },
     },
   ],
 })
 
+// ============ 登录状态检查 ============
+router.beforeEach(async (to) => {
+  const currentUser = useCurrentUser()
+
+  // 刷新页面时，先根据本地 JWT 恢复当前用户。
+  if (!currentUser.isLoaded.value) {
+    await currentUser.loadCurrentUser()
+  }
+
+  // 没登录时，不能进入后台页面。
+  if (
+    to.meta.requiresAuth &&
+    !currentUser.isAuthenticated.value
+  ) {
+    return {
+      name: 'login',
+      query: {
+        redirect: to.fullPath,
+      },
+    }
+  }
+
+  // 已经登录时，不需要再次进入登录页。
+  if (
+    to.meta.guestOnly &&
+    currentUser.isAuthenticated.value
+  ) {
+    return {
+      name: 'admin',
+    }
+  }
+
+  return true
+})
+
 // ============ 切换页面标题 ============
 router.afterEach((to) => {
-  document.title = typeof to.meta.title === 'string' ? to.meta.title : 'Estrella'
+  document.title =
+    typeof to.meta.title === 'string'
+      ? to.meta.title
+      : 'Estrella'
 })
 
 export default router
