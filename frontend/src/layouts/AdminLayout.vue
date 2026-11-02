@@ -2,10 +2,16 @@
 // 后台页面共用的侧边栏、顶部栏和内容区域
 
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { RouterView } from 'vue-router'
+import {
+  RouterView,
+  useRouter,
+} from 'vue-router'
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
+
+import { logout } from '@/modules/auth/api'
+import { clearTokens } from '@/modules/auth/token'
 
 interface MenuItem {
   label: string
@@ -35,7 +41,14 @@ const isAccountMenuOpen = ref(false)
 const activeMenu = ref('工作台')
 
 const message = useMessage()
-const { currentUser } = useCurrentUser()
+const router = useRouter()
+
+const {
+  currentUser,
+  clearCurrentUser,
+} = useCurrentUser()
+
+const isLoggingOut = ref(false)
 
 const displayName = computed(() => {
   return currentUser.value?.nickname || currentUser.value?.username || 'Estrella 用户'
@@ -92,6 +105,38 @@ function handleEscape(event: KeyboardEvent) {
   isAccountMenuOpen.value = false
 }
 
+// ============ 退出登录 ============
+async function handleLogout() {
+  if (isLoggingOut.value) return
+
+  isLoggingOut.value = true
+  isAccountMenuOpen.value = false
+
+  let logoutSucceeded = true
+
+  try {
+    await logout()
+  } catch {
+    logoutSucceeded = false
+  } finally {
+    // 即使后端暂时没有响应，也要退出当前浏览器的登录状态。
+    clearTokens()
+    clearCurrentUser()
+
+    await router.replace({
+      name: 'login',
+    })
+
+    isLoggingOut.value = false
+  }
+
+  if (logoutSucceeded) {
+    message.success('已退出登录')
+  } else {
+    message.warning('本地登录已退出，但服务器暂时没有响应')
+  }
+}
+
 onMounted(() => {
   isSidebarCollapsed.value = localStorage.getItem(SIDEBAR_KEY) === 'true'
   window.addEventListener('keydown', handleEscape)
@@ -103,13 +148,10 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div
-    class="admin-layout"
-    :class="{
-      'is-sidebar-collapsed': isSidebarCollapsed,
-      'is-mobile-menu-open': isMobileMenuOpen,
-    }"
-  >
+  <div class="admin-layout" :class="{
+    'is-sidebar-collapsed': isSidebarCollapsed,
+    'is-mobile-menu-open': isMobileMenuOpen,
+  }">
     <!-- ============ 后台左侧菜单 ============ -->
     <aside class="admin-sidebar" aria-label="主导航">
       <div class="brand">
@@ -123,13 +165,8 @@ onUnmounted(() => {
       <nav aria-label="工作空间">
         <ul class="nav-list">
           <li v-for="item in workspaceMenus" :key="item.label">
-            <button
-              class="nav-link"
-              :class="{ 'is-active': activeMenu === item.label }"
-              type="button"
-              :title="isSidebarCollapsed ? item.label : undefined"
-              @click="selectMenu(item)"
-            >
+            <button class="nav-link" :class="{ 'is-active': activeMenu === item.label }" type="button"
+              :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
               <span v-if="item.count" class="nav-count">{{ item.count }}</span>
@@ -142,13 +179,8 @@ onUnmounted(() => {
       <nav aria-label="系统设置">
         <ul class="nav-list">
           <li v-for="item in systemMenus" :key="item.label">
-            <button
-              class="nav-link"
-              :class="{ 'is-active': activeMenu === item.label }"
-              type="button"
-              :title="isSidebarCollapsed ? item.label : undefined"
-              @click="selectMenu(item)"
-            >
+            <button class="nav-link" :class="{ 'is-active': activeMenu === item.label }" type="button"
+              :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
             </button>
@@ -158,18 +190,9 @@ onUnmounted(() => {
 
       <div class="sidebar-bottom">
         <span class="sidebar-version">Estrella · 内部系统</span>
-        <button
-          class="sidebar-collapse"
-          type="button"
-          :aria-label="isSidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
-          :aria-expanded="!isSidebarCollapsed"
-          @click="toggleSidebar"
-        >
-          <i
-            class="bi"
-            :class="isSidebarCollapsed ? 'bi-chevron-right' : 'bi-chevron-left'"
-            aria-hidden="true"
-          ></i>
+        <button class="sidebar-collapse" type="button" :aria-label="isSidebarCollapsed ? '展开侧边栏' : '折叠侧边栏'"
+          :aria-expanded="!isSidebarCollapsed" @click="toggleSidebar">
+          <i class="bi" :class="isSidebarCollapsed ? 'bi-chevron-right' : 'bi-chevron-left'" aria-hidden="true"></i>
         </button>
       </div>
     </aside>
@@ -177,13 +200,8 @@ onUnmounted(() => {
     <!-- ============ 后台右侧区域 ============ -->
     <div class="admin-main">
       <header class="workspace-bar">
-        <button
-          class="mobile-menu-button"
-          type="button"
-          :aria-label="isMobileMenuOpen ? '关闭导航' : '打开导航'"
-          :aria-expanded="isMobileMenuOpen"
-          @click="toggleMobileMenu"
-        >
+        <button class="mobile-menu-button" type="button" :aria-label="isMobileMenuOpen ? '关闭导航' : '打开导航'"
+          :aria-expanded="isMobileMenuOpen" @click="toggleMobileMenu">
           <i class="bi bi-list" aria-hidden="true"></i>
         </button>
 
@@ -195,23 +213,15 @@ onUnmounted(() => {
         </div>
 
         <div class="account-area">
-          <button
-            class="account-button"
-            type="button"
-            aria-haspopup="menu"
-            :aria-expanded="isAccountMenuOpen"
-            @click="toggleAccountMenu"
-          >
+          <button class="account-button" type="button" aria-haspopup="menu" :aria-expanded="isAccountMenuOpen"
+            @click="toggleAccountMenu">
             <span class="account-avatar">{{ avatarText }}</span>
             <span class="account-copy">
               <span class="account-name">{{ displayName }}</span>
               <span class="account-role">{{ roleName }}</span>
             </span>
-            <i
-              class="bi bi-chevron-down account-chevron"
-              :class="{ 'is-open': isAccountMenuOpen }"
-              aria-hidden="true"
-            ></i>
+            <i class="bi bi-chevron-down account-chevron" :class="{ 'is-open': isAccountMenuOpen }"
+              aria-hidden="true"></i>
           </button>
 
           <div v-if="isAccountMenuOpen" class="account-menu" role="menu">
@@ -219,9 +229,13 @@ onUnmounted(() => {
               <i class="bi bi-person-fill" aria-hidden="true"></i>
               个人资料
             </button>
-            <button type="button" role="menuitem" @click="showPendingFeature('退出登录')">
-              <i class="bi bi-box-arrow-right" aria-hidden="true"></i>
-              退出登录
+            <button type="button" role="menuitem" :disabled="isLoggingOut" @click="handleLogout">
+              <i class="bi" :class="isLoggingOut
+                ? 'bi-arrow-repeat logout-loading'
+                : 'bi-box-arrow-right'
+                " aria-hidden="true"></i>
+
+              {{ isLoggingOut ? '正在退出' : '退出登录' }}
             </button>
           </div>
         </div>
@@ -233,13 +247,8 @@ onUnmounted(() => {
       </main>
     </div>
 
-    <button
-      v-if="isMobileMenuOpen"
-      class="mobile-overlay"
-      type="button"
-      aria-label="关闭导航"
-      @click="closeMobileMenu"
-    ></button>
+    <button v-if="isMobileMenuOpen" class="mobile-overlay" type="button" aria-label="关闭导航"
+      @click="closeMobileMenu"></button>
   </div>
 </template>
 
@@ -654,6 +663,21 @@ button {
   background: rgb(99 102 241 / 8%);
 }
 
+.account-menu button:disabled {
+  cursor: wait;
+  opacity: 0.65;
+}
+
+.logout-loading {
+  animation: logout-rotate 800ms linear infinite;
+}
+
+@keyframes logout-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ============ 后台内容区域 ============ */
 .admin-content {
   min-height: calc(100dvh - 62px);
@@ -675,6 +699,7 @@ button:focus-visible {
 
 /* ============ 手机和平板样式 ============ */
 @media (max-width: 820px) {
+
   .admin-layout,
   .admin-layout.is-sidebar-collapsed {
     display: block;
@@ -772,6 +797,7 @@ button:focus-visible {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

@@ -34,3 +34,12 @@ export async function register(params: RegisterParams) {
 
   return response.data
 }
+
+// ============ 退出登录 ============
+export async function logout() {
+  const response = await request.post<ApiResponse<null>>(
+    '/users/logout/',
+  )
+
+  return response.data
+}
