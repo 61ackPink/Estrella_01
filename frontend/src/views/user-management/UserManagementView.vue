@@ -113,7 +113,10 @@ async function loadUsers() {
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
-    contentVersion.value += 1
+    // 第一次进入页面直接显示数据，避免路由动画结束后再播放一次内容动画。
+    if (!isFirstLoad) {
+      contentVersion.value += 1
+    }
   } catch (error) {
     if (requestId !== latestRequestId) return
     users.value = []
@@ -256,6 +259,11 @@ onUnmounted(() => {
       </div>
 
       <div class="view-actions">
+        <span v-if="isUpdating" class="update-status">
+          <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+          更新中
+        </span>
+
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
         <div class="view-switch" aria-label="列表显示方式">
@@ -269,7 +277,7 @@ onUnmounted(() => {
 
     <!-- ============ 用户卡片和切换过渡 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
-      <div :key="contentVersion" class="content-switch" :class="{ 'is-updating': isUpdating }">
+      <div :key="contentVersion" class="content-switch">
     <TransitionGroup v-if="!isLoading && !errorMessage && users.length" name="app-list" tag="div"
       class="user-collection" :class="`is-${viewMode}`">
       <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
@@ -406,13 +414,14 @@ onUnmounted(() => {
 .status-tabs button { position:relative; z-index:1; min-height:36px; padding:0 14px; border:0; border-radius:11px; color:#7a8597; background:transparent; cursor:pointer; font-size:13px; font-weight:600; transition:color 220ms ease-in-out; }
 .status-tabs button:hover,.status-tabs button.is-active { color:var(--color-primary); }
 .view-actions,.view-switch { display:flex; align-items:center; gap:7px; }
+.update-status { display:inline-flex; align-items:center; gap:6px; color:#7b8495; font-size:11px; }
+.update-status i { color:var(--color-primary); animation:loading-rotate 800ms linear infinite; }
 .view-switch button { display:grid; width:40px; height:40px; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
 .view-switch button:hover,.view-switch button.is-active { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
 
 /* ============ 用户卡片 ============ */
 .user-collection.is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
-.content-switch { min-height:0; transition:opacity 160ms ease-in-out; }
-.content-switch.is-updating { opacity:.58; pointer-events:none; }
+.content-switch { min-height:0; }
 .user-card { min-width:0; padding:21px; border:1px solid transparent; border-radius:20px; outline:0; background:white; box-shadow:0 12px 32px rgb(71 85 105 / 7%); cursor:pointer; transition:border-color 240ms ease-in-out,box-shadow 240ms ease-in-out,transform 240ms ease-in-out; }
 .user-card:hover,.user-card:focus-visible { border-color:rgb(99 102 241 / 14%); box-shadow:0 19px 44px rgb(99 102 241 / 13%); transform:translateY(-3px); }
 .card-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }

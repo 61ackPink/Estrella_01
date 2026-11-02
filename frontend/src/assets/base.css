@@ -10,6 +10,11 @@ body {
   min-height: 100%;
 }
 
+/* 页面高度变化时保留滚动条位置，避免切换页面左右跳动。 */
+html {
+  scrollbar-gutter: stable;
+}
+
 body {
   min-width: 320px;
   min-height: 100vh;
