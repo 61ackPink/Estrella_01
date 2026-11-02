@@ -6,6 +6,7 @@ import {
   ref,
 } from 'vue'
 
+import { appConfig } from '@/config/app'
 import { getCurrentUser } from '@/modules/user/api'
 import type { UserInfo } from '@/modules/user/types'
 import { hasTokens } from '@/modules/auth/token'
@@ -21,9 +22,32 @@ const isAuthenticated = computed(() => {
   return Boolean(currentUser.value)
 })
 
+// ============ 补全头像地址 ============
+function getFullAvatarUrl(avatar: string | null) {
+  if (!avatar) return null
+
+  if (
+    avatar.startsWith('http://') ||
+    avatar.startsWith('https://') ||
+    avatar.startsWith('blob:') ||
+    avatar.startsWith('data:')
+  ) {
+    return avatar
+  }
+
+  const avatarPath = avatar.startsWith('/')
+    ? avatar
+    : `/${avatar}`
+
+  return `${appConfig.apiBaseUrl}${avatarPath}`
+}
+
 // ============ 保存当前用户 ============
 function setCurrentUser(user: UserInfo) {
-  currentUser.value = user
+  currentUser.value = {
+    ...user,
+    avatar: getFullAvatarUrl(user.avatar),
+  }
   isLoaded.value = true
 }
 

@@ -29,9 +29,6 @@ interface RetryRequestConfig extends InternalAxiosRequestConfig {
 const request = axios.create({
   baseURL: `${appConfig.apiBaseUrl}/api`,
   timeout: 15_000,
-  headers: {
-    'Content-Type': 'application/json',
-  },
 })
 
 // 多个请求同时过期时，共用同一个刷新任务。

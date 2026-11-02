@@ -237,7 +237,9 @@ onUnmounted(() => {
         <div class="account-area">
           <button class="account-button" type="button" aria-haspopup="menu" :aria-expanded="isAccountMenuOpen"
             @click="toggleAccountMenu">
-            <span class="account-avatar">{{ avatarText }}</span>
+            <img v-if="currentUser?.avatar" class="account-avatar account-avatar-image" :src="currentUser.avatar"
+              alt="当前用户头像" />
+            <span v-else class="account-avatar">{{ avatarText }}</span>
             <span class="account-copy">
               <span class="account-name">{{ displayName }}</span>
               <span class="account-role">{{ roleName }}</span>
@@ -614,6 +616,11 @@ button {
   font-size: 12px;
   font-weight: 700;
   place-items: center;
+}
+
+.account-avatar-image {
+  display: block;
+  object-fit: cover;
 }
 
 .account-copy {

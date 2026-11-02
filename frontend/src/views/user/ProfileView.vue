@@ -40,6 +40,12 @@ const activeTab = ref<ProfileTab>('profile')
 const isProfileSaving = ref(false)
 const isPasswordSaving = ref(false)
 
+const passwordVisibility = reactive({
+    oldPassword: false,
+    newPassword: false,
+    confirmPassword: false,
+})
+
 const avatarInput = ref<HTMLInputElement | null>(null)
 const selectedAvatar = ref<File | null>(null)
 const avatarPreviewUrl = ref('')
@@ -98,6 +104,17 @@ const avatarUrl = computed(() => {
     )
 })
 
+const hasProfileChanges = computed(() => {
+    const nickname = currentUser.value?.nickname || ''
+    const email = currentUser.value?.email || ''
+
+    return (
+        profileForm.nickname.trim() !== nickname ||
+        profileForm.email.trim() !== email ||
+        Boolean(selectedAvatar.value)
+    )
+})
+
 // 当前用户恢复后，把资料填进表单。
 watch(
     currentUser,
@@ -128,6 +145,13 @@ function clearPasswordError(
     field: keyof PasswordForm,
 ) {
     delete passwordErrors[field]
+}
+
+// ============ 查看或隐藏密码 ============
+function togglePasswordVisibility(
+    field: keyof typeof passwordVisibility,
+) {
+    passwordVisibility[field] = !passwordVisibility[field]
 }
 
 // ============ 选择头像 ============
@@ -201,6 +225,11 @@ async function handleProfileSave() {
         !validateProfileForm() ||
         isProfileSaving.value
     ) {
+        return
+    }
+
+    if (!hasProfileChanges.value) {
+        message.info('个人资料没有变更')
         return
     }
 
@@ -465,9 +494,20 @@ onUnmounted(() => {
                 <div class="field">
                     <label for="old-password">当前密码</label>
 
-                    <input id="old-password" v-model="passwordForm.oldPassword" type="password"
-                        autocomplete="current-password" placeholder="请输入当前密码" :aria-invalid="Boolean(passwordErrors.oldPassword)
-                            " @input="clearPasswordError('oldPassword')" />
+                    <div class="password-input">
+                        <input id="old-password" v-model="passwordForm.oldPassword"
+                            :type="passwordVisibility.oldPassword ? 'text' : 'password'"
+                            autocomplete="current-password" placeholder="请输入当前密码"
+                            :aria-invalid="Boolean(passwordErrors.oldPassword)"
+                            @input="clearPasswordError('oldPassword')" />
+
+                        <button type="button"
+                            :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
+                            @click="togglePasswordVisibility('oldPassword')">
+                            <i class="bi" :class="passwordVisibility.oldPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                                aria-hidden="true"></i>
+                        </button>
+                    </div>
 
                     <p v-if="passwordErrors.oldPassword" class="field-error">
                         {{ passwordErrors.oldPassword }}
@@ -477,9 +517,19 @@ onUnmounted(() => {
                 <div class="field">
                     <label for="new-password">新密码</label>
 
-                    <input id="new-password" v-model="passwordForm.newPassword" type="password"
-                        autocomplete="new-password" placeholder="请输入新密码" :aria-invalid="Boolean(passwordErrors.newPassword)
-                            " @input="clearPasswordError('newPassword')" />
+                    <div class="password-input">
+                        <input id="new-password" v-model="passwordForm.newPassword"
+                            :type="passwordVisibility.newPassword ? 'text' : 'password'" autocomplete="new-password"
+                            placeholder="请输入新密码" :aria-invalid="Boolean(passwordErrors.newPassword)"
+                            @input="clearPasswordError('newPassword')" />
+
+                        <button type="button"
+                            :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
+                            @click="togglePasswordVisibility('newPassword')">
+                            <i class="bi" :class="passwordVisibility.newPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                                aria-hidden="true"></i>
+                        </button>
+                    </div>
 
                     <p v-if="passwordErrors.newPassword" class="field-error">
                         {{ passwordErrors.newPassword }}
@@ -491,11 +541,20 @@ onUnmounted(() => {
                         确认新密码
                     </label>
 
-                    <input id="confirm-password" v-model="passwordForm.confirmPassword" type="password"
-                        autocomplete="new-password" placeholder="请再次输入新密码" :aria-invalid="Boolean(passwordErrors.confirmPassword)
-                            " @input="
-                clearPasswordError('confirmPassword')
-                " />
+                    <div class="password-input">
+                        <input id="confirm-password" v-model="passwordForm.confirmPassword"
+                            :type="passwordVisibility.confirmPassword ? 'text' : 'password'" autocomplete="new-password"
+                            placeholder="请再次输入新密码" :aria-invalid="Boolean(passwordErrors.confirmPassword)"
+                            @input="clearPasswordError('confirmPassword')" />
+
+                        <button type="button"
+                            :aria-label="passwordVisibility.confirmPassword ? '隐藏确认密码' : '显示确认密码'"
+                            @click="togglePasswordVisibility('confirmPassword')">
+                            <i class="bi"
+                                :class="passwordVisibility.confirmPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                                aria-hidden="true"></i>
+                        </button>
+                    </div>
 
                     <p v-if="passwordErrors.confirmPassword" class="field-error">
                         {{ passwordErrors.confirmPassword }}
@@ -1133,6 +1192,47 @@ onUnmounted(() => {
 
 .field input:disabled {
     background: #f0f2f6;
+}
+
+/* ============ 密码输入框 ============ */
+.password-input {
+    position: relative;
+}
+
+.password-input input {
+    padding-right: 48px;
+}
+
+.password-input button {
+    position: absolute;
+    top: 50%;
+    right: 8px;
+    display: grid;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    border: 0;
+    border-radius: 9px;
+    color: #7b8495;
+    background: transparent;
+    cursor: pointer;
+    transform: translateY(-50%);
+    place-items: center;
+}
+
+.password-input button:hover {
+    color: var(--color-primary);
+    background: rgb(99 102 241 / 8%);
+}
+
+.password-input button:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px rgb(99 102 241 / 14%);
+}
+
+.password-input button i {
+    font-size: 17px;
+    line-height: 1;
 }
 
 .field-help,
