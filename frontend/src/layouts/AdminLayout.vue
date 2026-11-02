@@ -22,16 +22,16 @@ interface MenuItem {
 
 // ============ 后台菜单 ============
 const workspaceMenus: MenuItem[] = [
-  { label: '工作台', icon: 'bi-grid-fill' },
-  { label: '商品', icon: 'bi-box-seam-fill' },
-  { label: '库存', icon: 'bi-archive-fill' },
-  { label: '订单', icon: 'bi-bag-fill' },
-  { label: '财务', icon: 'bi-bar-chart-fill' },
+  { label: '工作台', icon: 'bi-grid' },
+  { label: '商品', icon: 'bi-box-seam' },
+  { label: '库存', icon: 'bi-archive' },
+  { label: '订单', icon: 'bi-bag' },
+  { label: '财务', icon: 'bi-bar-chart' },
 ]
 
 const systemMenus: MenuItem[] = [
-  { label: '用户与权限', icon: 'bi-people-fill' },
-  { label: '系统设置', icon: 'bi-gear-fill' },
+  { label: '用户与权限', icon: 'bi-people' },
+  { label: '系统设置', icon: 'bi-gear' },
 ]
 
 // ============ 布局状态 ============
@@ -72,7 +72,7 @@ const workspaceTitle = computed(() => {
 })
 
 const workspaceIcon = computed(() => {
-  return route.name === 'profile' ? 'bi-person-fill' : 'bi-grid-fill'
+  return route.name === 'profile' ? 'bi-person' : 'bi-grid'
 })
 
 const isProfilePage = computed(() => route.name === 'profile')
@@ -250,7 +250,7 @@ onUnmounted(() => {
 
           <div v-if="isAccountMenuOpen" class="account-menu" role="menu">
             <button type="button" role="menuitem" @click="openProfile">
-              <i class="bi bi-person-fill" aria-hidden="true"></i>
+              <i class="bi bi-person" aria-hidden="true"></i>
               个人资料
             </button>
             <button type="button" role="menuitem" :disabled="isLoggingOut" @click="handleLogout">

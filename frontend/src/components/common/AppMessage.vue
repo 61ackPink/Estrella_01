@@ -8,10 +8,10 @@ const message = useMessage()
 
 // ============ 不同消息使用的图标 ============
 const messageIcons: Record<MessageType, string> = {
-  info: 'bi-info-circle-fill',
-  success: 'bi-check-circle-fill',
-  warning: 'bi-exclamation-triangle-fill',
-  error: 'bi-x-circle-fill',
+  info: 'bi-info-circle',
+  success: 'bi-check-circle',
+  warning: 'bi-exclamation-triangle',
+  error: 'bi-x-circle',
 }
 
 const hasMessages = computed(() => message.messages.value.length > 0)

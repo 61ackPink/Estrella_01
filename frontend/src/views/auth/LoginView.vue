@@ -266,7 +266,7 @@ async function handleRequest() {
           <span class="orbit orbit-two"></span>
           <span class="orbit orbit-three"></span>
           <span class="star-core">
-            <i class="bi bi-star-fill"></i>
+            <i class="bi bi-star"></i>
           </span>
           <span class="planet planet-pink"></span>
           <span class="planet planet-green"></span>
@@ -309,7 +309,7 @@ async function handleRequest() {
                   <label for="login-username">用户名</label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-person input-icon" aria-hidden="true"></i>
                   <input id="login-username" v-model="loginForm.username" name="username" autocomplete="username"
                     placeholder="请输入用户名" :aria-invalid="Boolean(loginErrors.username)"
                     @input="clearLoginError('username')" />
@@ -322,13 +322,13 @@ async function handleRequest() {
                   <label for="login-password">密码</label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="login-password" v-model="loginForm.password" name="password" :type="passwordType('login')"
                     autocomplete="current-password" placeholder="请输入密码" :aria-invalid="Boolean(loginErrors.password)"
                     @input="clearLoginError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.login ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.login" @click="togglePassword('login')">
-                    <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                    <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash' : 'bi-eye'"
                       aria-hidden="true"></i>
                   </button>
                 </div>
@@ -355,7 +355,7 @@ async function handleRequest() {
                   <label for="request-username">用户名</label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-person-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-person input-icon" aria-hidden="true"></i>
                   <input id="request-username" v-model="requestForm.username" name="username" autocomplete="username"
                     placeholder="请输入用户名" :aria-invalid="Boolean(requestErrors.username)"
                     @input="clearRequestError('username')" />
@@ -370,7 +370,7 @@ async function handleRequest() {
                   <label for="request-email">邮箱 <span class="optional">选填</span></label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-envelope-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-envelope input-icon" aria-hidden="true"></i>
                   <input id="request-email" v-model="requestForm.email" name="email" type="email" autocomplete="email"
                     placeholder="请输入邮箱（选填）" :aria-invalid="Boolean(requestErrors.email)"
                     @input="clearRequestError('email')" />
@@ -383,13 +383,13 @@ async function handleRequest() {
                   <label for="request-password">密码</label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="request-password" v-model="requestForm.password" name="password"
                     :type="passwordType('request')" autocomplete="new-password" placeholder="请设置密码"
                     :aria-invalid="Boolean(requestErrors.password)" @input="clearRequestError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.request ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.request" @click="togglePassword('request')">
-                    <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                    <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash' : 'bi-eye'"
                       aria-hidden="true"></i>
                   </button>
                 </div>
@@ -403,14 +403,14 @@ async function handleRequest() {
                   <label for="request-password-confirm">确认密码</label>
                 </div>
                 <div class="input-wrap">
-                  <i class="bi bi-lock-fill input-icon" aria-hidden="true"></i>
+                  <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="request-password-confirm" v-model="requestForm.passwordConfirm" name="password_confirm"
                     :type="passwordType('confirm')" autocomplete="new-password" placeholder="请再次输入密码"
                     :aria-invalid="Boolean(requestErrors.passwordConfirm)"
                     @input="clearRequestError('passwordConfirm')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.confirm ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.confirm" @click="togglePassword('confirm')">
-                    <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                    <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash' : 'bi-eye'"
                       aria-hidden="true"></i>
                   </button>
                 </div>

@@ -376,7 +376,7 @@ onUnmounted(() => {
                         </span>
 
                         <span class="avatar-button" aria-hidden="true">
-                            <i class="bi bi-camera-fill" aria-hidden="true"></i>
+                            <i class="bi bi-camera" aria-hidden="true"></i>
                         </span>
 
                     </button>
@@ -403,14 +403,14 @@ onUnmounted(() => {
                 <div class="profile-tabs" role="tablist" aria-label="账号设置">
                     <button type="button" role="tab" :aria-selected="activeTab === 'profile'"
                         :class="{ 'is-active': activeTab === 'profile' }" @click="switchTab('profile')">
-                        <i class="bi bi-person-fill" aria-hidden="true"></i>
+                        <i class="bi bi-person" aria-hidden="true"></i>
                         <span>个人资料</span>
                         <i class="bi bi-chevron-right tab-arrow" aria-hidden="true"></i>
                     </button>
 
                     <button type="button" role="tab" :aria-selected="activeTab === 'security'"
                         :class="{ 'is-active': activeTab === 'security' }" @click="switchTab('security')">
-                        <i class="bi bi-shield-lock-fill" aria-hidden="true"></i>
+                        <i class="bi bi-shield-lock" aria-hidden="true"></i>
                         <span>安全设置</span>
                         <i class="bi bi-chevron-right tab-arrow" aria-hidden="true"></i>
                     </button>
@@ -425,7 +425,7 @@ onUnmounted(() => {
                     @submit.prevent="handleProfileSave">
                     <header class="form-heading">
                         <span class="heading-icon" aria-hidden="true">
-                            <i class="bi bi-person-fill"></i>
+                            <i class="bi bi-person"></i>
                         </span>
                         <div>
                             <h2>个人资料</h2>
@@ -483,7 +483,7 @@ onUnmounted(() => {
                 <form v-else key="security" class="settings-form" novalidate @submit.prevent="handlePasswordSave">
                     <header class="form-heading">
                         <span class="heading-icon" aria-hidden="true">
-                            <i class="bi bi-shield-lock-fill"></i>
+                            <i class="bi bi-shield-lock"></i>
                         </span>
                         <div>
                             <h2>安全设置</h2>
@@ -504,7 +504,7 @@ onUnmounted(() => {
                         <button type="button"
                             :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
                             @click="togglePasswordVisibility('oldPassword')">
-                            <i class="bi" :class="passwordVisibility.oldPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                            <i class="bi" :class="passwordVisibility.oldPassword ? 'bi-eye-slash' : 'bi-eye'"
                                 aria-hidden="true"></i>
                         </button>
                     </div>
@@ -526,7 +526,7 @@ onUnmounted(() => {
                         <button type="button"
                             :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
                             @click="togglePasswordVisibility('newPassword')">
-                            <i class="bi" :class="passwordVisibility.newPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                            <i class="bi" :class="passwordVisibility.newPassword ? 'bi-eye-slash' : 'bi-eye'"
                                 aria-hidden="true"></i>
                         </button>
                     </div>
@@ -551,7 +551,7 @@ onUnmounted(() => {
                             :aria-label="passwordVisibility.confirmPassword ? '隐藏确认密码' : '显示确认密码'"
                             @click="togglePasswordVisibility('confirmPassword')">
                             <i class="bi"
-                                :class="passwordVisibility.confirmPassword ? 'bi-eye-slash-fill' : 'bi-eye-fill'"
+                                :class="passwordVisibility.confirmPassword ? 'bi-eye-slash' : 'bi-eye'"
                                 aria-hidden="true"></i>
                         </button>
                     </div>
@@ -562,7 +562,7 @@ onUnmounted(() => {
                 </div>
 
                     <div class="security-tip">
-                        <i class="bi bi-info-circle-fill" aria-hidden="true"></i>
+                        <i class="bi bi-info-circle" aria-hidden="true"></i>
                         <span>修改成功后，当前登录会退出，需要使用新密码重新登录。</span>
                     </div>
 
