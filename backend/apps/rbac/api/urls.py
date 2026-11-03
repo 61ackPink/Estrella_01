@@ -3,16 +3,17 @@
 @File  : urls.py
 @Author: 61ackPink
 @Time  : 2026/10/22
-@Desc  : RBAC 模块 API 路由
+@Desc  : RBAC模块API路由
 """
 
 from django.urls import path
 
-from apps.rbac.api.views import RoleListView
+from apps.rbac.api.views import RoleListCreateView
+
 
 app_name = "rbac"
 
 urlpatterns = [
-    # 查看角色列表
-    path("roles/", RoleListView.as_view(), name="role-list"),
+    # 查看和创建角色
+    path("roles/", RoleListCreateView.as_view(), name="role-list-create",),
 ]

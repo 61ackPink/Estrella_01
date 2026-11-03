@@ -3,15 +3,17 @@
 @File  : __init__.py
 @Author: 61ackPink
 @Time  : 2026/11/03
-@Desc  : RBAC 序列化器统一导出
+@Desc  : RBAC序列化器统一导出
 """
 
 from apps.rbac.api.serializers.role import (
+    RoleCreateSerializer,
     RoleInfoSerializer,
     RoleQuerySerializer,
 )
 
 __all__ = [
+    "RoleCreateSerializer",
     "RoleInfoSerializer",
     "RoleQuerySerializer",
 ]

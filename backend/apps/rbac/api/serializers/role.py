@@ -6,7 +6,11 @@
 @Desc  : 角色列表参数和角色信息
 """
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
+
+from apps.rbac.models import Role
+from apps.rbac.services import create_role
 
 
 class RoleQuerySerializer(serializers.Serializer):
@@ -20,7 +24,79 @@ class RoleQuerySerializer(serializers.Serializer):
     )
     is_active = serializers.BooleanField(
         required=False,
+        allow_null=True,
+        default=None,
     )
+
+
+class RoleCreateSerializer(serializers.Serializer):
+    """检查创建角色参数。"""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(
+        max_length=50,
+    )
+    code = serializers.CharField(
+        max_length=50,
+    )
+    description = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        default="",
+    )
+    is_active = serializers.BooleanField(
+        required=False,
+        default=True,
+    )
+
+    def validate_name(self, value):
+        """检查角色名称有没有被使用。"""
+        value = value.strip()
+
+        if Role.objects.filter(
+                name__iexact=value,
+        ).exists():
+            raise serializers.ValidationError(
+                "这个角色名称已经被使用。"
+            )
+
+        return value
+
+    def validate_code(self, value):
+        """检查角色编码格式和重复情况。"""
+        value = value.strip().lower()
+
+        try:
+            Role.code_validator(value)
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(
+                exc.messages
+            ) from exc
+
+        if Role.objects.filter(
+                code__iexact=value,
+        ).exists():
+            raise serializers.ValidationError(
+                "这个角色编码已经被使用。"
+            )
+
+        return value
+
+    def create(self, validated_data):
+        """调用角色服务创建角色。"""
+        try:
+            return create_role(**validated_data)
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {
+                    "non_field_errors": exc.messages,
+                }
+            ) from exc
 
 
 class RoleInfoSerializer(serializers.Serializer):

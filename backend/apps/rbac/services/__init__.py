@@ -1,0 +1,13 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/03
+@Desc  : RBAC业务统一导出
+"""
+
+from apps.rbac.services.role_service import create_role
+
+__all__ = [
+    "create_role",
+]

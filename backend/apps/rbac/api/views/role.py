@@ -7,20 +7,23 @@
 """
 
 from django.db.models import Count, Q
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.rbac.api.serializers import (
+    RoleCreateSerializer,
     RoleInfoSerializer,
     RoleQuerySerializer,
 )
 from apps.rbac.models import Role
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
+from common.api.responses import CustomResponse
 
 
-class RoleListView(APIView):
-    """查看角色列表。"""
+class RoleListCreateView(APIView):
+    """查看和创建角色。"""
 
     permission_classes = [
         IsAuthenticated,
@@ -36,6 +39,9 @@ class RoleListView(APIView):
 
         roles = Role.objects.annotate(
             user_count=Count("users"),
+        ).order_by(
+            "name",
+            "id",
         )
 
         keyword = query_serializer.validated_data.get(
@@ -69,4 +75,22 @@ class RoleListView(APIView):
 
         return paginator.get_paginated_response(
             serializer.data,
+        )
+
+    def post(self, request):
+        """创建角色。"""
+        serializer = RoleCreateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        role = serializer.save()
+
+        # 新创建的角色还没有关联用户。
+        role.user_count = 0
+
+        return CustomResponse(
+            data=RoleInfoSerializer(role).data,
+            message="角色创建成功。",
+            status=status.HTTP_201_CREATED,
         )
