@@ -6,8 +6,12 @@
 @Desc  : RBAC业务统一导出
 """
 
-from apps.rbac.services.role_service import create_role
+from apps.rbac.services.role_service import (
+    create_role,
+    update_role,
+)
 
 __all__ = [
     "create_role",
+    "update_role",
 ]

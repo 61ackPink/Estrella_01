@@ -10,10 +10,12 @@ from apps.rbac.api.serializers.role import (
     RoleCreateSerializer,
     RoleInfoSerializer,
     RoleQuerySerializer,
+    RoleUpdateSerializer,
 )
 
 __all__ = [
     "RoleCreateSerializer",
     "RoleInfoSerializer",
     "RoleQuerySerializer",
+    "RoleUpdateSerializer",
 ]

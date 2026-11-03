@@ -8,12 +8,18 @@
 
 from django.urls import path
 
-from apps.rbac.api.views import RoleListCreateView
+from apps.rbac.api.views import (
+    RoleDetailView,
+    RoleListCreateView,
+)
 
 
 app_name = "rbac"
 
 urlpatterns = [
     # 查看和创建角色
-    path("roles/", RoleListCreateView.as_view(), name="role-list-create",),
+    path("roles/", RoleListCreateView.as_view(), name="role-list-create"),
+
+    # 查看和修改角色
+    path("roles/<int:role_id>/", RoleDetailView.as_view(), name="role-detail"),
 ]

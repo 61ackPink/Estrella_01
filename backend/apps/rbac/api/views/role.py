@@ -7,6 +7,7 @@
 """
 
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -15,6 +16,7 @@ from apps.rbac.api.serializers import (
     RoleCreateSerializer,
     RoleInfoSerializer,
     RoleQuerySerializer,
+    RoleUpdateSerializer,
 )
 from apps.rbac.models import Role
 from apps.users.permissions import IsRootUser
@@ -93,4 +95,51 @@ class RoleListCreateView(APIView):
             data=RoleInfoSerializer(role).data,
             message="角色创建成功。",
             status=status.HTTP_201_CREATED,
+        )
+
+
+class RoleDetailView(APIView):
+    """查看和修改角色。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def get(self, request, role_id):
+        """查看角色详情。"""
+        role = get_object_or_404(
+            Role.objects.annotate(
+                user_count=Count("users"),
+            ),
+            pk=role_id,
+        )
+
+        return CustomResponse(
+            data=RoleInfoSerializer(role).data,
+            message="获取角色成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request, role_id):
+        """修改角色。"""
+        role = get_object_or_404(
+            Role,
+            pk=role_id,
+        )
+
+        serializer = RoleUpdateSerializer(
+            role,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        updated_role = serializer.save()
+        updated_role.user_count = updated_role.users.count()
+
+        return CustomResponse(
+            data=RoleInfoSerializer(updated_role).data,
+            message="角色修改成功。",
+            status=status.HTTP_200_OK,
         )

@@ -6,8 +6,12 @@
 @Desc  : RBAC视图统一导出
 """
 
-from apps.rbac.api.views.role import RoleListCreateView
+from apps.rbac.api.views.role import (
+    RoleDetailView,
+    RoleListCreateView,
+)
 
 __all__ = [
+    "RoleDetailView",
     "RoleListCreateView",
 ]
