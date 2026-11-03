@@ -355,7 +355,7 @@ onUnmounted(() => {
       </div>
 
       <div class="view-actions">
-        <span v-if="isUpdating" class="update-status">
+        <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
           <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
           更新中
         </span>
@@ -564,7 +564,8 @@ onUnmounted(() => {
 .status-tabs button { position:relative; z-index:1; min-height:36px; padding:0 14px; border:0; border-radius:11px; color:#7a8597; background:transparent; cursor:pointer; font-size:13px; font-weight:600; transition:color 220ms ease-in-out; }
 .status-tabs button:hover,.status-tabs button.is-active { color:var(--color-primary); }
 .view-actions,.view-switch { display:flex; align-items:center; gap:7px; }
-.update-status { display:inline-flex; align-items:center; gap:6px; color:#7b8495; font-size:12px; }
+.update-status { display:inline-flex; width:54px; align-items:center; justify-content:flex-end; gap:6px; color:#7b8495; font-size:12px; opacity:0; visibility:hidden; transition:opacity 160ms ease-in-out,visibility 160ms ease-in-out; }
+.update-status.is-visible { opacity:1; visibility:visible; }
 .update-status i { color:var(--color-primary); animation:loading-rotate 800ms linear infinite; }
 .view-switch button { display:grid; width:40px; height:40px; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
 .view-switch button:hover,.view-switch button.is-active { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
@@ -774,6 +775,18 @@ onUnmounted(() => {
 
   .pagination-bar strong {
     min-width:44px;
+  }
+
+  /* ============ 手机端更新提示不占位置 ============ */
+  .view-actions {
+    position:relative;
+  }
+
+  .update-status {
+    position:absolute;
+    top:-22px;
+    right:2px;
+    width:auto;
   }
 }
 </style>
