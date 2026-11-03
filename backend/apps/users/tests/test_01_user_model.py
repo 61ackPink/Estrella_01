@@ -79,9 +79,6 @@ class UserModelTests(SimpleTestCase):
         user.status = User.Status.PENDING_REVIEW
         self.assertFalse(user.can_login())
 
-        user.status = User.Status.PENDING_ACTIVATION
-        self.assertFalse(user.can_login())
-
         user.status = User.Status.ACTIVE
         self.assertTrue(user.can_login())
 

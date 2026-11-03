@@ -112,7 +112,6 @@ class UserLoginTests(TestCase):
         """非正常状态用户不能登录。"""
         unavailable_statuses = [
             User.Status.PENDING_REVIEW,
-            User.Status.PENDING_ACTIVATION,
             User.Status.DISABLED,
         ]
 

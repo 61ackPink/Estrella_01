@@ -30,7 +30,6 @@ def _raise_status_error(user):
     """根据用户状态抛出对应的登录异常。"""
     status_messages = {
         User.Status.PENDING_REVIEW: "账号正在等待审核。",
-        User.Status.PENDING_ACTIVATION: "账号尚未激活。",
         User.Status.DISABLED: "账号已被停用。",
     }
 

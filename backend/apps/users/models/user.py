@@ -31,7 +31,6 @@ class User(AbstractBaseUser):
     class Status(models.TextChoices):
         """用户账号状态。"""
         PENDING_REVIEW = "pending_review", "待审核"
-        PENDING_ACTIVATION = "pending_activation", "待激活"
         ACTIVE = "active", "正常"
         DISABLED = "disabled", "已停用"
         REJECTED = "rejected", "审核拒绝"
