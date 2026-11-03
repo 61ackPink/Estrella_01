@@ -12,6 +12,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.rbac.api.serializers import (
+    PageCreateSerializer,
     PageInfoSerializer,
     PageQuerySerializer,
     PageTreeSerializer,
@@ -23,8 +24,8 @@ from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
 
-class PageListView(APIView):
-    """查看页面列表。"""
+class PageListCreateView(APIView):
+    """查看和创建页面。"""
 
     permission_classes = [
         IsAuthenticated,
@@ -88,6 +89,22 @@ class PageListView(APIView):
 
         return paginator.get_paginated_response(
             serializer.data,
+        )
+
+    def post(self, request):
+        """创建目录或页面。"""
+        serializer = PageCreateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        page = serializer.save()
+        page.children_count = 0
+
+        return CustomResponse(
+            data=PageInfoSerializer(page).data,
+            message="页面创建成功。",
+            status=status.HTTP_201_CREATED,
         )
 
 

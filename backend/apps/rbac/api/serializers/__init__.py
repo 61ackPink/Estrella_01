@@ -7,6 +7,7 @@
 """
 
 from apps.rbac.api.serializers.page import (
+    PageCreateSerializer,
     PageInfoSerializer,
     PageQuerySerializer,
     PageTreeSerializer,
@@ -19,6 +20,7 @@ from apps.rbac.api.serializers.role import (
 )
 
 __all__ = [
+    "PageCreateSerializer",
     "PageInfoSerializer",
     "PageQuerySerializer",
     "PageTreeSerializer",

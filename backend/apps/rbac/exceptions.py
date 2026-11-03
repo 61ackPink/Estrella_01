@@ -14,3 +14,12 @@ class RoleManageError(Exception):
         self.message = message
         self.code = code
         super().__init__(message)
+
+
+class PageManageError(Exception):
+    """页面管理错误。"""
+
+    def __init__(self, message, code="page_manage_error"):
+        self.message = message
+        self.code = code
+        super().__init__(message)
