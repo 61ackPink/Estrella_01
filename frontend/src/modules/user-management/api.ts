@@ -2,6 +2,7 @@
 
 import request from '@/api/request'
 import type {
+  ReviewUserParams,
   UserListData,
   UserListParams,
 } from '@/modules/user-management/types'
@@ -14,6 +15,19 @@ export async function getUserList(params: UserListParams) {
     {
       params,
     },
+  )
+
+  return response.data
+}
+
+// ============ 审核用户 ============
+export async function reviewUser(
+  userId: number,
+  params: ReviewUserParams,
+) {
+  const response = await request.post<ApiResponse<unknown>>(
+    `/users/manage/${userId}/review/`,
+    params,
   )
 
   return response.data

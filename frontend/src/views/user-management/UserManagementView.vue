@@ -10,12 +10,23 @@ import {
   watch,
 } from 'vue'
 
-import { getApiErrorMessage } from '@/api/error'
+import {
+  getApiErrorMessage,
+  getApiFieldErrors,
+} from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
+import { useMessage } from '@/composables/useMessage'
 import { appConfig } from '@/config/app'
-import { getUserList } from '@/modules/user-management/api'
-import type { ManagedUser, UserStatus } from '@/modules/user-management/types'
+import {
+  getUserList,
+  reviewUser,
+} from '@/modules/user-management/api'
+import type {
+  ManagedUser,
+  UserReviewResult,
+  UserStatus,
+} from '@/modules/user-management/types'
 
 type ViewMode = 'grid' | 'list'
 type DetailTab = 'profile' | 'review'
@@ -30,6 +41,14 @@ const selectedUser = ref<ManagedUser | null>(null)
 const isDetailOpen = ref(false)
 const detailTab = ref<DetailTab>('profile')
 const contentVersion = ref(0)
+const isReviewOpen = ref(false)
+const reviewTarget = ref<ManagedUser | null>(null)
+const reviewResult = ref<UserReviewResult>('approved')
+const reviewReason = ref('')
+const reviewError = ref('')
+const isReviewSubmitting = ref(false)
+
+const message = useMessage()
 
 const filters = reactive({
   keyword: '',
@@ -172,9 +191,76 @@ function openUserDetail(user: ManagedUser) {
 }
 
 function handleUserAction(action: string, user: ManagedUser) {
+  if (action === 'audit') {
+    openReviewModal(user)
+    return
+  }
+
   selectedUser.value = user
-  detailTab.value = action === 'review' ? 'review' : 'profile'
+  detailTab.value = action === 'review-info' ? 'review' : 'profile'
   isDetailOpen.value = true
+}
+
+function getUserActions(user: ManagedUser) {
+  const actions = [
+    { label: '查看用户资料', value: 'detail' },
+    { label: '查看审核信息', value: 'review-info' },
+  ]
+
+  if (user.status === 'pending_review') {
+    actions.unshift({ label: '审核用户', value: 'audit' })
+  }
+
+  return actions
+}
+
+// ============ 审核用户 ============
+function openReviewModal(user: ManagedUser) {
+  reviewTarget.value = user
+  reviewResult.value = 'approved'
+  reviewReason.value = ''
+  reviewError.value = ''
+  isReviewOpen.value = true
+}
+
+function selectReviewResult(result: UserReviewResult) {
+  reviewResult.value = result
+  reviewError.value = ''
+}
+
+async function submitReview() {
+  if (!reviewTarget.value || isReviewSubmitting.value) return
+
+  const reason = reviewReason.value.trim()
+
+  if (reviewResult.value === 'rejected' && !reason) {
+    reviewError.value = '拒绝申请时必须填写原因'
+    return
+  }
+
+  isReviewSubmitting.value = true
+  reviewError.value = ''
+
+  try {
+    const result = await reviewUser(reviewTarget.value.id, {
+      result: reviewResult.value,
+      reason: reviewResult.value === 'rejected' ? reason : '',
+    })
+
+    isReviewOpen.value = false
+    message.success(result.message)
+
+    await Promise.all([
+      loadUsers(),
+      loadStats(),
+    ])
+  } catch (error) {
+    const fieldErrors = getApiFieldErrors(error)
+
+    reviewError.value = fieldErrors.reason || getApiErrorMessage(error)
+  } finally {
+    isReviewSubmitting.value = false
+  }
 }
 
 // ============ 页面显示工具 ============
@@ -299,10 +385,8 @@ onUnmounted(() => {
             <span v-else class="user-avatar">{{ getInitials(user) }}</span>
             <span class="status-dot" :class="`dot-${user.status}`"></span>
           </span>
-          <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="[
-            { label: '查看用户资料', value: 'detail' },
-            { label: '查看审核信息', value: 'review' },
-          ]" @click.stop @update:model-value="handleUserAction($event, user)">
+          <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="getUserActions(user)"
+            @click.stop @update:model-value="handleUserAction($event, user)">
             <template #trigger>
               <i class="bi bi-three-dots" aria-hidden="true"></i>
             </template>
@@ -400,6 +484,56 @@ onUnmounted(() => {
         </Transition>
       </div>
     </AppModal>
+
+    <!-- ============ 用户审核弹出层 ============ -->
+    <AppModal v-model="isReviewOpen" title="审核用户" size="small">
+      <div v-if="reviewTarget" class="review-content">
+        <div class="review-user">
+          <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像" />
+          <span v-else>{{ getInitials(reviewTarget) }}</span>
+          <div>
+            <h3>{{ reviewTarget.nickname || reviewTarget.username }}</h3>
+            <p>{{ reviewTarget.username }} · {{ reviewTarget.email || '未填写邮箱' }}</p>
+          </div>
+        </div>
+
+        <div class="review-choice" role="radiogroup" aria-label="审核结果">
+          <button type="button" role="radio" :aria-checked="reviewResult === 'approved'"
+            :class="{ 'is-active is-approved': reviewResult === 'approved' }"
+            @click="selectReviewResult('approved')">
+            <i class="bi bi-check-circle" aria-hidden="true"></i>
+            <span><strong>审核通过</strong><small>用户可以正常登录和使用系统</small></span>
+          </button>
+
+          <button type="button" role="radio" :aria-checked="reviewResult === 'rejected'"
+            :class="{ 'is-active is-rejected': reviewResult === 'rejected' }"
+            @click="selectReviewResult('rejected')">
+            <i class="bi bi-x-circle" aria-hidden="true"></i>
+            <span><strong>审核拒绝</strong><small>保留申请记录并禁止登录</small></span>
+          </button>
+        </div>
+
+        <Transition name="app-fade-slide" mode="out-in">
+          <div v-if="reviewResult === 'rejected'" class="reason-field">
+            <label for="review-reason">拒绝原因</label>
+            <textarea id="review-reason" v-model="reviewReason" maxlength="500" rows="4"
+              placeholder="请填写拒绝申请的原因" @input="reviewError = ''"></textarea>
+            <span>{{ reviewReason.length }} / 500</span>
+          </div>
+        </Transition>
+
+        <p v-if="reviewError" class="review-error">{{ reviewError }}</p>
+      </div>
+
+      <template #footer>
+        <button class="modal-secondary-button" type="button" :disabled="isReviewSubmitting"
+          @click="isReviewOpen = false">取消</button>
+        <button class="modal-primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
+          <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+          {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
+        </button>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -483,6 +617,20 @@ onUnmounted(() => {
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
 .detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
 .detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
+
+/* ============ 用户审核弹出层 ============ */
+.review-user { display:flex; align-items:center; gap:13px; padding-bottom:20px; border-bottom:1px solid var(--color-border); }
+.review-user > img,.review-user > span { display:grid; flex:0 0 auto; width:52px; height:52px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-size:13px; font-weight:700; place-items:center; }
+.review-user h3,.review-user p { margin:0; }.review-user h3 { color:var(--color-heading); font-size:17px; }.review-user p { margin-top:3px; color:var(--color-text-muted); font-size:12px; }
+.review-choice { display:grid; gap:10px; margin-top:20px; }
+.review-choice button { display:grid; grid-template-columns:24px 1fr; align-items:center; min-height:64px; gap:10px; padding:11px 13px; border:1px solid #e1e5ed; border-radius:11px; color:#697487; background:white; cursor:pointer; text-align:left; transition:border-color 180ms ease-in-out,background 180ms ease-in-out,box-shadow 180ms ease-in-out; }
+.review-choice button > i { font-size:19px; }.review-choice strong,.review-choice small { display:block; }.review-choice strong { color:var(--color-heading); font-size:14px; }.review-choice small { margin-top:2px; font-size:12px; }
+.review-choice button.is-approved { border-color:rgb(22 134 103 / 32%); color:#168667; background:#f2fbf7; box-shadow:0 0 0 3px rgb(22 134 103 / 7%); }
+.review-choice button.is-rejected { border-color:rgb(196 79 102 / 30%); color:#c44f66; background:#fff5f7; box-shadow:0 0 0 3px rgb(196 79 102 / 7%); }
+.reason-field { position:relative; margin-top:18px; }.reason-field label { display:block; margin-bottom:7px; color:var(--color-heading); font-size:13px; font-weight:600; }.reason-field textarea { width:100%; min-height:104px; padding:11px 12px 26px; resize:vertical; border:1px solid #dfe4ee; border-radius:11px; outline:0; color:var(--color-heading); background:#fafbfe; line-height:1.6; }.reason-field textarea:focus { border-color:rgb(99 102 241 / 45%); background:white; box-shadow:0 0 0 4px rgb(99 102 241 / 10%); }.reason-field > span { position:absolute; right:10px; bottom:8px; color:#9aa2b1; font-size:11px; }
+.review-error { margin:10px 0 0; color:var(--color-message-error); font-size:12px; font-weight:600; }
+.modal-secondary-button,.modal-primary-button { min-width:88px; min-height:40px; padding:8px 15px; border:0; border-radius:10px; cursor:pointer; font-weight:600; }
+.modal-secondary-button { color:#596274; background:#edf0f5; }.modal-primary-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; color:white; background:var(--color-primary); box-shadow:0 7px 17px rgb(99 102 241 / 20%); }.modal-secondary-button:disabled,.modal-primary-button:disabled { cursor:wait; opacity:.65; }
 
 @media (max-width:1180px) { .user-collection.is-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:900px) { .page-header { align-items:stretch; flex-direction:column; }.search-box { width:100%; }.user-collection.is-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.toolbar { align-items:stretch; flex-direction:column; }.status-tabs { overflow-x:auto; }.view-actions { justify-content:space-between; } }

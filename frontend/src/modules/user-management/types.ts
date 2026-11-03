@@ -40,3 +40,11 @@ export interface UserListData {
   total_pages: number
   results: ManagedUser[]
 }
+
+// ============ 用户审核 ============
+export type UserReviewResult = 'approved' | 'rejected'
+
+export interface ReviewUserParams {
+  result: UserReviewResult
+  reason?: string
+}
