@@ -51,6 +51,22 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
+  font-size: 15px;
+  font-family:
+    'Nunito Sans',
+    'HarmonyOS Sans SC',
+    'Noto Sans SC',
+    'Microsoft YaHei UI',
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+/* 输入内容仍然允许选择，方便正常编辑。 */
+input,
+textarea,
+[contenteditable='true'] {
+  user-select: text;
 }
 
 button,

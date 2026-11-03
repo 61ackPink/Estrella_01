@@ -40,6 +40,7 @@ const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
 const isSidebarCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
 const isAccountMenuOpen = ref(false)
+const accountArea = ref<HTMLElement | null>(null)
 const activeMenu = ref('工作台')
 
 const message = useMessage()
@@ -147,6 +148,15 @@ function handleEscape(event: KeyboardEvent) {
   isAccountMenuOpen.value = false
 }
 
+function handleOutsideAccountClick(event: MouseEvent) {
+  if (
+    isAccountMenuOpen.value &&
+    !accountArea.value?.contains(event.target as Node)
+  ) {
+    isAccountMenuOpen.value = false
+  }
+}
+
 // ============ 退出登录 ============
 async function handleLogout() {
   if (isLoggingOut.value) return
@@ -182,10 +192,12 @@ async function handleLogout() {
 onMounted(() => {
   isSidebarCollapsed.value = localStorage.getItem(SIDEBAR_KEY) === 'true'
   window.addEventListener('keydown', handleEscape)
+  document.addEventListener('mousedown', handleOutsideAccountClick)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleEscape)
+  document.removeEventListener('mousedown', handleOutsideAccountClick)
 })
 </script>
 
@@ -254,7 +266,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="account-area">
+        <div ref="accountArea" class="account-area">
           <button class="account-button" type="button" aria-haspopup="menu" :aria-expanded="isAccountMenuOpen"
             @click="toggleAccountMenu">
             <img v-if="currentUser?.avatar" class="account-avatar account-avatar-image" :src="currentUser.avatar"
@@ -388,7 +400,7 @@ button {
   margin: 10px 12px 8px;
   overflow: hidden;
   color: #8a92a2;
-  font-size: 12px;
+  font-size: 13px;
   opacity: 1;
   white-space: nowrap;
   transition:
@@ -460,7 +472,7 @@ button {
   border-radius: 9999px;
   color: #9a6410;
   background: rgb(245 158 11 / 13%);
-  font-size: 11px;
+  font-size: 12px;
   text-align: center;
 }
 
@@ -478,7 +490,7 @@ button {
   padding: 10px 12px;
   overflow: hidden;
   color: #9aa1af;
-  font-size: 10px;
+  font-size: 12px;
   opacity: 1;
   text-align: center;
   white-space: nowrap;
@@ -637,7 +649,7 @@ button {
   border-radius: 9999px;
   color: var(--color-primary);
   background: rgb(99 102 241 / 12%);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
   place-items: center;
 }
@@ -664,13 +676,13 @@ button {
 
 .account-name {
   color: var(--color-heading);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
 }
 
 .account-role {
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .account-chevron {

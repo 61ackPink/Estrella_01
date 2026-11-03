@@ -843,7 +843,7 @@ onUnmounted(() => {
 .field-help,
 .field-error {
     margin: 6px 0 0;
-    font-size: 11px;
+    font-size: 12px;
     line-height: 1.5;
 }
 
@@ -1038,12 +1038,12 @@ onUnmounted(() => {
 
 .avatar-help {
     margin-top: 18px;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 .avatar-error {
     margin: 9px 0 0;
-    font-size: 11px;
+    font-size: 12px;
 }
 
 /* ============ 左侧设置导航 ============ */
@@ -1219,7 +1219,7 @@ onUnmounted(() => {
 
 .field-help,
 .field-error {
-    font-size: 12px;
+    font-size: 13px;
 }
 
 .security-tip {
@@ -1232,7 +1232,7 @@ onUnmounted(() => {
     border-radius: 11px;
     color: #596274;
     background: #f5f7fb;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 1.6;
 }
 
