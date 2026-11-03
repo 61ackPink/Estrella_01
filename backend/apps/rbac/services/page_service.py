@@ -7,6 +7,7 @@
 """
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 
 from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
@@ -158,6 +159,46 @@ def update_page(
     page.save(update_fields=update_fields)
 
     return page
+
+
+@transaction.atomic
+def delete_page(*, page_id):
+    """删除没有被使用的页面。"""
+    try:
+        page = Page.objects.select_for_update().get(
+            pk=page_id,
+        )
+    except Page.DoesNotExist as exc:
+        raise PageManageError(
+            "页面不存在。",
+            code="page_not_found",
+        ) from exc
+
+    if page.children.exists():
+        raise PageManageError(
+            "这个页面还有下级页面，不能删除。",
+            code="page_has_children",
+        )
+
+    if page.role_relations.exists():
+        raise PageManageError(
+            "这个页面已经分配给角色，不能删除。",
+            code="page_in_use_by_role",
+        )
+
+    if page.permissions.exists():
+        raise PageManageError(
+            "这个页面已经关联操作权限，不能删除。",
+            code="page_has_permissions",
+        )
+
+    try:
+        page.delete()
+    except ProtectedError as exc:
+        raise PageManageError(
+            "这个页面正在被其他数据使用，不能删除。",
+            code="page_delete_protected",
+        ) from exc
 
 
 def get_page_tree():

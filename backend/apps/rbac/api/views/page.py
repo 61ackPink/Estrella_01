@@ -9,6 +9,7 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -19,8 +20,12 @@ from apps.rbac.api.serializers import (
     PageTreeSerializer,
     PageUpdateSerializer,
 )
+from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
-from apps.rbac.services import get_page_tree
+from apps.rbac.services import (
+    delete_page,
+    get_page_tree,
+)
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -179,5 +184,30 @@ class PageDetailView(APIView):
         return CustomResponse(
             data=PageInfoSerializer(updated_page).data,
             message="页面修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, page_id):
+        """删除页面。"""
+        get_object_or_404(
+            Page,
+            pk=page_id,
+        )
+
+        try:
+            delete_page(
+                page_id=page_id,
+            )
+        except PageManageError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=None,
+            message="页面删除成功。",
             status=status.HTTP_200_OK,
         )

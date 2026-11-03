@@ -8,6 +8,7 @@
 
 from apps.rbac.services.page_service import (
     create_page,
+    delete_page,
     get_page_tree,
     update_page,
 )
@@ -20,6 +21,7 @@ from apps.rbac.services.role_service import (
 __all__ = [
     "create_role",
     "create_page",
+    "delete_page",
     "delete_role",
     "get_page_tree",
     "update_page",
