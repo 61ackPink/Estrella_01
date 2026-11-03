@@ -7,6 +7,9 @@ from django.urls import include, path
 urlpatterns = [
     # 用户模块
     path("api/users/", include("apps.users.api.urls")),
+
+    # 权限管理模块
+    path("api/rbac/", include("apps.rbac.api.urls")),
 ]
 
 # 本地开发时可以直接访问上传的文件

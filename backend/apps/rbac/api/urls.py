@@ -6,7 +6,13 @@
 @Desc  : RBAC 模块 API 路由
 """
 
+from django.urls import path
+
+from apps.rbac.api.views import RoleListView
 
 app_name = "rbac"
 
-urlpatterns = []
+urlpatterns = [
+    # 查看角色列表
+    path("roles/", RoleListView.as_view(), name="role-list"),
+]
