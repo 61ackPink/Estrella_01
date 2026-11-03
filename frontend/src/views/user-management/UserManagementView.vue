@@ -154,6 +154,11 @@ function changePageSize(value: string) {
   loadUsers()
 }
 
+function changeView(mode: ViewMode) {
+  if (viewMode.value === mode) return
+  viewMode.value = mode
+}
+
 function changePage(page: number) {
   if (page < 1 || page > pagination.totalPages || page === filters.page || isLoading.value) return
   filters.page = page
@@ -211,7 +216,7 @@ watch(
     searchTimer = setTimeout(() => {
       filters.page = 1
       loadUsers()
-    }, 300)
+    }, 150)
   },
 )
 
@@ -268,9 +273,9 @@ onUnmounted(() => {
           @update:model-value="changePageSize" />
         <div class="view-switch" aria-label="列表显示方式">
           <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-            @click="viewMode = 'grid'"><i class="bi bi-grid" aria-hidden="true"></i></button>
+            @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
           <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-            @click="viewMode = 'list'"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+            @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
         </div>
       </div>
     </div>
@@ -278,7 +283,8 @@ onUnmounted(() => {
     <!-- ============ 用户卡片和切换过渡 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="contentVersion" class="content-switch">
-    <TransitionGroup v-if="!isLoading && !errorMessage && users.length" name="app-list" tag="div"
+    <Transition name="app-fade" mode="out-in">
+    <div v-if="!isLoading && !errorMessage && users.length" :key="viewMode"
       class="user-collection" :class="`is-${viewMode}`">
       <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
         @keydown.enter="openUserDetail(user)">
@@ -314,7 +320,7 @@ onUnmounted(() => {
           <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
         </footer>
       </article>
-    </TransitionGroup>
+    </div>
 
     <!-- ============ 加载、错误和空数据 ============ -->
     <div v-else class="list-state">
@@ -331,6 +337,7 @@ onUnmounted(() => {
         <strong>没有符合条件的用户</strong><span>可以切换状态或调整搜索内容。</span>
       </template>
     </div>
+    </Transition>
       </div>
     </Transition>
 

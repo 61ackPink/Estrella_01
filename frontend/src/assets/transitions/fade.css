@@ -1,0 +1,18 @@
+/* 内容模式切换时使用的轻量淡入淡出 */
+
+.app-fade-enter-active,
+.app-fade-leave-active {
+  transition: opacity 130ms ease-in-out;
+}
+
+.app-fade-enter-from,
+.app-fade-leave-to {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-fade-enter-active,
+  .app-fade-leave-active {
+    transition-duration: 0.01ms !important;
+  }
+}
