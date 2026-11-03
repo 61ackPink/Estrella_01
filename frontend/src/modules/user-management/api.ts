@@ -3,6 +3,7 @@
 import request from '@/api/request'
 import type {
   ReviewUserParams,
+  UpdateManagedUserParams,
   UserListData,
   UserListParams,
 } from '@/modules/user-management/types'
@@ -15,6 +16,19 @@ export async function getUserList(params: UserListParams) {
     {
       params,
     },
+  )
+
+  return response.data
+}
+
+// ============ 修改用户状态或角色 ============
+export async function updateManagedUser(
+  userId: number,
+  params: UpdateManagedUserParams,
+) {
+  const response = await request.patch<ApiResponse<unknown>>(
+    `/users/manage/${userId}/`,
+    params,
   )
 
   return response.data

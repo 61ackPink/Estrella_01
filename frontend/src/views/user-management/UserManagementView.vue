@@ -17,10 +17,12 @@ import {
 import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useCurrentUser } from '@/composables/useCurrentUser'
 import { appConfig } from '@/config/app'
 import {
   getUserList,
   reviewUser,
+  updateManagedUser,
 } from '@/modules/user-management/api'
 import type {
   ManagedUser,
@@ -30,6 +32,7 @@ import type {
 
 type ViewMode = 'grid' | 'list'
 type DetailTab = 'profile' | 'review'
+type StatusAction = 'disable' | 'restore'
 
 const users = ref<ManagedUser[]>([])
 const isLoading = ref(false)
@@ -47,8 +50,13 @@ const reviewResult = ref<UserReviewResult>('approved')
 const reviewReason = ref('')
 const reviewError = ref('')
 const isReviewSubmitting = ref(false)
+const isStatusModalOpen = ref(false)
+const statusAction = ref<StatusAction>('disable')
+const statusTarget = ref<ManagedUser | null>(null)
+const isStatusSubmitting = ref(false)
 
 const message = useMessage()
+const { currentUser } = useCurrentUser()
 
 const filters = reactive({
   keyword: '',
@@ -196,6 +204,11 @@ function handleUserAction(action: string, user: ManagedUser) {
     return
   }
 
+  if (action === 'disable' || action === 'restore') {
+    openStatusModal(user, action)
+    return
+  }
+
   selectedUser.value = user
   detailTab.value = action === 'review-info' ? 'review' : 'profile'
   isDetailOpen.value = true
@@ -211,7 +224,47 @@ function getUserActions(user: ManagedUser) {
     actions.unshift({ label: '审核用户', value: 'audit' })
   }
 
+  const canChangeStatus = !user.is_root && user.id !== currentUser.value?.id
+
+  if (canChangeStatus && user.status === 'active') {
+    actions.push({ label: '停用账号', value: 'disable' })
+  }
+
+  if (canChangeStatus && user.status === 'disabled') {
+    actions.push({ label: '恢复账号', value: 'restore' })
+  }
+
   return actions
+}
+
+// ============ 停用和恢复用户 ============
+function openStatusModal(user: ManagedUser, action: StatusAction) {
+  statusTarget.value = user
+  statusAction.value = action
+  isStatusModalOpen.value = true
+}
+
+async function submitStatusAction() {
+  if (!statusTarget.value || isStatusSubmitting.value) return
+
+  isStatusSubmitting.value = true
+
+  try {
+    const nextStatus = statusAction.value === 'disable' ? 'disabled' : 'active'
+    const result = await updateManagedUser(statusTarget.value.id, { status: nextStatus })
+
+    isStatusModalOpen.value = false
+    message.success(result.message)
+
+    await Promise.all([
+      loadUsers(),
+      loadStats(),
+    ])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isStatusSubmitting.value = false
+  }
 }
 
 // ============ 审核用户 ============
@@ -522,6 +575,30 @@ onUnmounted(() => {
       </div>
     </AppModal>
 
+    <!-- ============ 停用和恢复确认弹出层 ============ -->
+    <AppModal v-model="isStatusModalOpen" :title="statusAction === 'disable' ? '停用账号' : '恢复账号'" size="small">
+      <div v-if="statusTarget" class="status-confirm">
+        <span class="status-confirm-icon" :class="`is-${statusAction}`">
+          <i :class="statusAction === 'disable' ? 'bi bi-person-x' : 'bi bi-person-check'" aria-hidden="true"></i>
+        </span>
+        <h3>{{ statusAction === 'disable' ? '确认停用这个账号？' : '确认恢复这个账号？' }}</h3>
+        <p>
+          <strong>{{ statusTarget.nickname || statusTarget.username }}</strong>
+          {{ statusAction === 'disable' ? '停用后将无法继续登录和使用系统。' : '恢复后可以重新登录和使用系统。' }}
+        </p>
+      </div>
+
+      <template #footer>
+        <button class="modal-secondary-button" type="button" :disabled="isStatusSubmitting"
+          @click="isStatusModalOpen = false">取消</button>
+        <button class="modal-primary-button" :class="{ 'is-danger': statusAction === 'disable' }" type="button"
+          :disabled="isStatusSubmitting" @click="submitStatusAction">
+          <i v-if="isStatusSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+          {{ isStatusSubmitting ? '正在处理' : statusAction === 'disable' ? '确认停用' : '确认恢复' }}
+        </button>
+      </template>
+    </AppModal>
+
     <!-- ============ 用户审核弹出层 ============ -->
     <AppModal v-model="isReviewOpen" title="审核用户" size="small">
       <div v-if="reviewTarget" class="review-content">
@@ -666,6 +743,17 @@ onUnmounted(() => {
 .detail-profile em.role-unassigned { color:#9b6715; background:#fff5df; }
 .detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
 .detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
+
+/* ============ 停用和恢复确认弹出层 ============ */
+.status-confirm { padding:8px 4px 4px; text-align:center; }
+.status-confirm-icon { display:grid; width:58px; height:58px; margin:0 auto 15px; border-radius:18px; font-size:25px; place-items:center; }
+.status-confirm-icon.is-disable { color:#c44f66; background:#fff0f3; }
+.status-confirm-icon.is-restore { color:#168667; background:#eaf8f3; }
+.status-confirm h3,.status-confirm p { margin:0; }
+.status-confirm h3 { color:var(--color-heading); font-size:18px; }
+.status-confirm p { max-width:330px; margin:8px auto 0; color:#778399; font-size:13px; line-height:1.7; }
+.status-confirm p strong { color:var(--color-heading); }
+.modal-primary-button.is-danger { background:#c44f66; box-shadow:0 7px 17px rgb(196 79 102 / 20%); }
 
 /* ============ 用户审核弹出层 ============ */
 .review-content { min-height:min(400px,calc(100dvh - 190px)); }

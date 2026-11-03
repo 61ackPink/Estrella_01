@@ -42,6 +42,11 @@ export interface UserListData {
   results: ManagedUser[]
 }
 
+export interface UpdateManagedUserParams {
+  status?: Extract<UserStatus, 'active' | 'disabled'>
+  role_id?: number | null
+}
+
 // ============ 用户审核 ============
 export type UserReviewResult = 'approved' | 'rejected'
 
