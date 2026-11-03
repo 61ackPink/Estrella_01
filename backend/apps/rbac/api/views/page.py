@@ -1,0 +1,87 @@
+"""
+-*- coding: utf-8 -*-
+@File  : page.py
+@Author: 61ackPink
+@Time  : 2026/11/03
+@Desc  : 页面管理接口
+"""
+
+from django.db.models import Count, Q
+from rest_framework.permissions import IsAuthenticated
+from rest_framework.views import APIView
+
+from apps.rbac.api.serializers import (
+    PageInfoSerializer,
+    PageQuerySerializer,
+)
+from apps.rbac.models import Page
+from apps.users.permissions import IsRootUser
+from common.api.pagination import StandardPageNumberPagination
+
+
+class PageListView(APIView):
+    """查看页面列表。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def get(self, request):
+        """查询、筛选并分页返回页面。"""
+        query_serializer = PageQuerySerializer(
+            data=request.query_params,
+        )
+        query_serializer.is_valid(raise_exception=True)
+
+        pages = Page.objects.select_related(
+            "parent",
+        ).annotate(
+            children_count=Count("children"),
+        ).order_by(
+            "sort_order",
+            "id",
+        )
+
+        keyword = query_serializer.validated_data.get(
+            "keyword",
+            "",
+        )
+        page_type = query_serializer.validated_data.get(
+            "page_type",
+        )
+        is_active = query_serializer.validated_data.get(
+            "is_active",
+        )
+
+        if keyword:
+            pages = pages.filter(
+                Q(name__icontains=keyword)
+                | Q(code__icontains=keyword)
+            )
+
+        if page_type:
+            pages = pages.filter(
+                page_type=page_type,
+            )
+
+        if is_active is not None:
+            pages = pages.filter(
+                is_active=is_active,
+            )
+
+        paginator = StandardPageNumberPagination()
+        page_data = paginator.paginate_queryset(
+            pages,
+            request,
+            view=self,
+        )
+
+        serializer = PageInfoSerializer(
+            page_data,
+            many=True,
+        )
+
+        return paginator.get_paginated_response(
+            serializer.data,
+        )

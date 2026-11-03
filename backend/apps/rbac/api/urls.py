@@ -9,6 +9,7 @@
 from django.urls import path
 
 from apps.rbac.api.views import (
+    PageListView,
     RoleDetailView,
     RoleListCreateView,
 )
@@ -22,4 +23,7 @@ urlpatterns = [
 
     # 查看和修改角色
     path("roles/<int:role_id>/", RoleDetailView.as_view(), name="role-detail"),
+
+    # 查看页面列表
+    path("pages/", PageListView.as_view(), name="page-list"),
 ]
