@@ -394,7 +394,10 @@ onUnmounted(() => {
         </div>
 
         <div class="user-info">
-          <h2>{{ user.nickname || user.username }}</h2>
+          <h2>
+            <span>{{ user.nickname || user.username }}</span>
+            <span class="mobile-list-role role-badge" :class="getRoleClass(user)">{{ getRoleName(user) }}</span>
+          </h2>
           <p>{{ user.email || '未填写邮箱' }}</p>
         </div>
         <span class="role-badge" :class="getRoleClass(user)">{{ getRoleName(user) }}</span>
@@ -513,7 +516,7 @@ onUnmounted(() => {
           </button>
         </div>
 
-        <Transition name="app-fade-slide" mode="out-in">
+        <Transition name="app-fade">
           <div v-if="reviewResult === 'rejected'" class="reason-field">
             <label for="review-reason">拒绝原因</label>
             <textarea id="review-reason" v-model="reviewReason" maxlength="500" rows="4"
@@ -583,6 +586,7 @@ onUnmounted(() => {
 .card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
 .user-info { margin-top:14px; }
 .user-info h2 { margin:0; overflow:hidden; color:var(--color-heading); font-size:17px; text-overflow:ellipsis; white-space:nowrap; }
+.role-badge.mobile-list-role { display:none; }
 .user-info p { margin:4px 0 0; overflow:hidden; color:#6f7b8f; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 .role-badge { display:inline-flex; min-height:26px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; font-size:12px; font-weight:700; }
 .role-root { color:#555bb2; background:#eeeeff; }
@@ -613,12 +617,14 @@ onUnmounted(() => {
 .loading-icon { animation:loading-rotate 800ms linear infinite; } @keyframes loading-rotate { to { transform:rotate(360deg); } }
 .pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:auto; padding:20px 2px 0; color:#7b8495; font-size:13px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
 
-/* ============ 用户详情抽屉 ============ */
+/* ============ 用户详情弹出层 ============ */
+.detail-content { min-height:min(400px,calc(100dvh - 190px)); }
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
 .detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
 .detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
 
 /* ============ 用户审核弹出层 ============ */
+.review-content { min-height:min(400px,calc(100dvh - 190px)); }
 .review-user { display:flex; align-items:center; gap:13px; padding-bottom:20px; border-bottom:1px solid var(--color-border); }
 .review-user > img,.review-user > span { display:grid; flex:0 0 auto; width:52px; height:52px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-size:13px; font-weight:700; place-items:center; }
 .review-user h3,.review-user p { margin:0; }.review-user h3 { color:var(--color-heading); font-size:17px; }.review-user p { margin-top:3px; color:var(--color-text-muted); font-size:12px; }
@@ -635,4 +641,139 @@ onUnmounted(() => {
 @media (max-width:1180px) { .user-collection.is-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
 @media (max-width:900px) { .page-header { align-items:stretch; flex-direction:column; }.search-box { width:100%; }.user-collection.is-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.toolbar { align-items:stretch; flex-direction:column; }.status-tabs { overflow-x:auto; }.view-actions { justify-content:space-between; } }
 @media (max-width:620px) { .stats { display:grid; grid-template-columns:1fr 1fr; }.stat-card { min-width:0; }.stat-card:first-child { grid-column:1 / -1; }.status-tabs { grid-template-columns:repeat(5,100px); }.tab-indicator { display:none; }.status-tabs button.is-active { background:#eeeeff; }.user-collection.is-grid { grid-template-columns:1fr; }.is-list .user-card { display:block; }.is-list .card-top { display:flex; }.is-list .avatar-wrap { width:54px; height:54px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:54px; height:54px; }.is-list .user-info { margin-top:14px; }.is-list .role-badge { margin-top:11px; }.is-list .card-facts { display:grid; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }.is-list .card-footer { display:flex; }.pagination-bar { align-items:flex-start; flex-direction:column; }.detail-list { grid-template-columns:1fr; }.detail-list .detail-full { grid-column:auto; } }
+
+/* ============ 手机端状态 Tab ============ */
+@media (max-width:620px) {
+  .status-tabs {
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    width:100%;
+    overflow:visible;
+  }
+
+  .status-tabs button {
+    min-width:0;
+    padding-inline:8px;
+    white-space:nowrap;
+  }
+
+  /* ============ 手机端紧凑列表视图 ============ */
+  .user-collection.is-list {
+    gap:8px;
+  }
+
+  .is-list .user-card {
+    display:grid;
+    grid-template-columns:48px minmax(0,1fr) 34px;
+    grid-template-rows:auto auto;
+    align-items:center;
+    gap:3px 11px;
+    padding:12px 13px;
+    border-radius:14px;
+  }
+
+  .is-list .card-top {
+    display:contents;
+  }
+
+  .is-list .avatar-wrap {
+    grid-column:1;
+    grid-row:1 / span 2;
+    width:44px;
+    height:44px;
+  }
+
+  .is-list .avatar-wrap img,
+  .is-list .user-avatar {
+    width:44px;
+    height:44px;
+  }
+
+  .is-list .card-top > .app-select {
+    grid-column:3;
+    grid-row:1 / span 2;
+    align-self:center;
+  }
+
+  .is-list .user-info {
+    grid-column:2;
+    grid-row:1;
+    margin:0;
+  }
+
+  .is-list .user-info h2 {
+    display:flex;
+    min-width:0;
+    align-items:center;
+    gap:7px;
+    font-size:15px;
+  }
+
+  .is-list .user-info h2 > span {
+    min-width:0;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+
+  .is-list .mobile-list-role {
+    display:inline-flex;
+    flex:0 0 auto;
+    min-height:20px;
+    align-items:center;
+    padding:0 7px;
+    border-radius:6px;
+    font-size:10px;
+    font-weight:700;
+  }
+
+  .is-list > .user-card > .role-badge {
+    display:none;
+  }
+
+  .is-list .user-info p {
+    margin-top:1px;
+    font-size:12px;
+  }
+
+  .is-list .role-badge {
+    grid-column:2;
+    grid-row:2;
+    justify-self:start;
+    min-height:22px;
+    margin:2px 0 0;
+    font-size:11px;
+  }
+
+  .is-list .card-facts,
+  .is-list .card-footer {
+    display:none;
+  }
+
+  /* ============ 手机端分页 ============ */
+  .pagination-bar {
+    width:100%;
+    align-items:center;
+    justify-content:space-between;
+    gap:10px;
+    flex-direction:row;
+  }
+
+  .pagination-bar > span {
+    min-width:0;
+    white-space:nowrap;
+  }
+
+  .pagination-bar > div {
+    flex:0 0 auto;
+    gap:6px;
+  }
+
+  .pagination-bar button {
+    width:32px;
+    height:32px;
+  }
+
+  .pagination-bar strong {
+    min-width:44px;
+  }
+}
 </style>
