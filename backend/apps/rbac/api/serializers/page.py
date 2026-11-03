@@ -59,3 +59,30 @@ class PageInfoSerializer(serializers.Serializer):
     children_count = serializers.IntegerField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
     updated_at = serializers.DateTimeField(read_only=True)
+
+
+class PageTreeSerializer(serializers.Serializer):
+    """树形页面信息。"""
+
+    id = serializers.IntegerField(read_only=True)
+    name = serializers.CharField(read_only=True)
+    code = serializers.CharField(read_only=True)
+    page_type = serializers.CharField(read_only=True)
+    page_type_label = serializers.CharField(read_only=True)
+    parent_id = serializers.IntegerField(
+        read_only=True,
+        allow_null=True,
+    )
+    route_path = serializers.CharField(read_only=True)
+    icon = serializers.CharField(read_only=True)
+    sort_order = serializers.IntegerField(read_only=True)
+    is_visible = serializers.BooleanField(read_only=True)
+    is_active = serializers.BooleanField(read_only=True)
+    children = serializers.SerializerMethodField()
+
+    def get_children(self, obj):
+        """递归返回当前页面的下级页面。"""
+        return PageTreeSerializer(
+            obj["children"],
+            many=True,
+        ).data

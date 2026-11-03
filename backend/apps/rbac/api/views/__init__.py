@@ -6,7 +6,10 @@
 @Desc  : RBAC视图统一导出
 """
 
-from apps.rbac.api.views.page import PageListView
+from apps.rbac.api.views.page import (
+    PageListView,
+    PageTreeView,
+)
 from apps.rbac.api.views.role import (
     RoleDetailView,
     RoleListCreateView,
@@ -14,6 +17,7 @@ from apps.rbac.api.views.role import (
 
 __all__ = [
     "PageListView",
+    "PageTreeView",
     "RoleDetailView",
     "RoleListCreateView",
 ]

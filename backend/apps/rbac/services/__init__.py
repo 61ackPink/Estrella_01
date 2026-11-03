@@ -6,6 +6,7 @@
 @Desc  : RBAC业务统一导出
 """
 
+from apps.rbac.services.page_service import get_page_tree
 from apps.rbac.services.role_service import (
     create_role,
     delete_role,
@@ -15,5 +16,6 @@ from apps.rbac.services.role_service import (
 __all__ = [
     "create_role",
     "delete_role",
+    "get_page_tree",
     "update_role",
 ]

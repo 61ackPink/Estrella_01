@@ -7,16 +7,20 @@
 """
 
 from django.db.models import Count, Q
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.rbac.api.serializers import (
     PageInfoSerializer,
     PageQuerySerializer,
+    PageTreeSerializer,
 )
 from apps.rbac.models import Page
+from apps.rbac.services import get_page_tree
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
+from common.api.responses import CustomResponse
 
 
 class PageListView(APIView):
@@ -84,4 +88,26 @@ class PageListView(APIView):
 
         return paginator.get_paginated_response(
             serializer.data,
+        )
+
+
+class PageTreeView(APIView):
+    """查看页面树。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def get(self, request):
+        """返回完整的页面树。"""
+        page_tree = get_page_tree()
+
+        return CustomResponse(
+            data=PageTreeSerializer(
+                page_tree,
+                many=True,
+            ).data,
+            message="获取页面树成功。",
+            status=status.HTTP_200_OK,
         )
