@@ -194,6 +194,12 @@ function getRoleName(user: ManagedUser) {
   return user.role_name || '待分配'
 }
 
+function getRoleClass(user: ManagedUser) {
+  if (user.is_root) return 'role-root'
+  if (!user.role_id) return 'role-unassigned'
+  return 'role-assigned'
+}
+
 function formatDate(value: string | null, short = false) {
   if (!value) return '暂无记录'
 
@@ -292,7 +298,7 @@ onUnmounted(() => {
           <span class="avatar-wrap">
             <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" />
             <span v-else class="user-avatar">{{ getInitials(user) }}</span>
-            <span class="status-dot" :class="`status-${user.status}`"></span>
+            <span class="status-dot" :class="`dot-${user.status}`"></span>
           </span>
           <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="[
             { label: '查看用户资料', value: 'detail' },
@@ -308,10 +314,11 @@ onUnmounted(() => {
           <h2>{{ user.nickname || user.username }}</h2>
           <p>{{ user.email || '未填写邮箱' }}</p>
         </div>
-        <span class="role-badge">{{ getRoleName(user) }}</span>
+        <span class="role-badge" :class="getRoleClass(user)">{{ getRoleName(user) }}</span>
 
         <div class="card-facts">
-          <span><small>账号状态</small><strong>{{ user.status_label }}</strong></span>
+          <span><small>账号状态</small><strong class="status-text" :class="`text-${user.status}`">{{
+            user.status_label }}</strong></span>
           <span><small>用户名</small><strong>{{ user.username }}</strong></span>
         </div>
 
@@ -435,16 +442,29 @@ onUnmounted(() => {
 .avatar-wrap { position:relative; display:block; width:54px; height:54px; }
 .avatar-wrap img,.user-avatar { display:grid; width:54px; height:54px; border-radius:50%; object-fit:cover; place-items:center; }
 .user-avatar { color:#5d63b6; background:#eeeeff; font-size:16px; font-weight:700; }
-.status-dot { position:absolute; right:0; bottom:0; width:13px; height:13px; border:3px solid white; border-radius:50%; }
-.status-active { background:#16a37b; }.status-pending_review { background:#d39831; }.status-pending_activation { background:#5c83d5; }.status-disabled { background:#9b7a84; }
+.status-dot { position:absolute; right:-1px; bottom:-1px; width:15px; height:15px; border:3px solid white; border-radius:50%; }
+.dot-active { background:#16a37b; box-shadow:0 0 0 2px rgb(22 163 123 / 13%),0 0 8px rgb(22 163 123 / 24%); }
+.dot-pending_review { background:#d39831; box-shadow:0 0 0 2px rgb(211 152 49 / 14%),0 0 8px rgb(211 152 49 / 20%); }
+.dot-pending_activation { background:#5c83d5; box-shadow:0 0 0 2px rgb(92 131 213 / 13%),0 0 8px rgb(92 131 213 / 20%); }
+.dot-disabled { background:#9b7a84; box-shadow:0 0 0 2px rgb(155 122 132 / 12%); }
+.dot-rejected { background:#c44f66; box-shadow:0 0 0 2px rgb(196 79 102 / 13%),0 0 8px rgb(196 79 102 / 20%); }
 .card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
 .user-info { margin-top:14px; }
 .user-info h2 { margin:0; overflow:hidden; color:var(--color-heading); font-size:17px; text-overflow:ellipsis; white-space:nowrap; }
 .user-info p { margin:4px 0 0; overflow:hidden; color:#6f7b8f; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
-.role-badge { display:inline-flex; min-height:26px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; color:#555bb2; background:#eeeeff; font-size:12px; font-weight:700; }
+.role-badge { display:inline-flex; min-height:26px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; font-size:12px; font-weight:700; }
+.role-root { color:#555bb2; background:#eeeeff; }
+.role-assigned { color:#157b62; background:#eaf8f3; }
+.role-unassigned { color:#9b6715; background:#fff5df; }
 .card-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }
 .card-facts small { display:block; color:#7f8a9d; font-size:12px; }
 .card-facts strong { display:block; margin-top:3px; overflow:hidden; color:#465368; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
+.card-facts .status-text { font-weight:700; }
+.card-facts .text-active { color:#16805b; }
+.card-facts .text-pending_review { color:#a66c13; }
+.card-facts .text-pending_activation { color:#4f73bf; }
+.card-facts .text-disabled { color:#a14d5e; }
+.card-facts .text-rejected { color:#c44f66; }
 .card-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:15px; padding-top:13px; border-top:1px solid #edf0f5; }
 .card-footer span { display:flex; align-items:center; gap:5px; color:#7f899b; font-size:12px; }
 .card-footer strong { display:flex; align-items:center; gap:5px; color:var(--color-primary); font-size:12px; opacity:0; transform:translateX(-4px); transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }

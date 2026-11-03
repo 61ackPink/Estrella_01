@@ -5,6 +5,7 @@ export type UserStatus =
   | 'pending_activation'
   | 'active'
   | 'disabled'
+  | 'rejected'
 
 export interface ManagedUser {
   id: number
