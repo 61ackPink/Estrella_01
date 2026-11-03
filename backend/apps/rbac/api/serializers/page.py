@@ -13,7 +13,10 @@ from rest_framework import serializers
 
 from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
-from apps.rbac.services import create_page
+from apps.rbac.services import (
+    create_page,
+    update_page,
+)
 
 
 PAGE_CODE_PATTERN = re.compile(
@@ -150,6 +153,122 @@ class PageCreateSerializer(serializers.Serializer):
         """调用页面服务创建页面。"""
         try:
             return create_page(**validated_data)
+        except PageManageError as exc:
+            raise serializers.ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {
+                    "non_field_errors": exc.messages,
+                }
+            ) from exc
+
+
+class PageUpdateSerializer(serializers.Serializer):
+    """检查修改页面参数。"""
+
+    name = serializers.CharField(
+        max_length=50,
+        required=False,
+    )
+    code = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+    page_type = serializers.ChoiceField(
+        choices=Page.Type.choices,
+        required=False,
+    )
+    parent_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        min_value=1,
+    )
+    route_path = serializers.CharField(
+        max_length=255,
+        required=False,
+        allow_blank=True,
+    )
+    icon = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+    )
+    sort_order = serializers.IntegerField(
+        required=False,
+        min_value=0,
+    )
+    is_visible = serializers.BooleanField(
+        required=False,
+    )
+    is_active = serializers.BooleanField(
+        required=False,
+    )
+
+    def validate_name(self, value):
+        """清理页面名称。"""
+        return value.strip()
+
+    def validate_code(self, value):
+        """检查页面编码格式和重复情况。"""
+        value = value.strip().lower()
+
+        if not PAGE_CODE_PATTERN.fullmatch(value):
+            raise serializers.ValidationError(
+                "页面编码长度必须为2～100个字符，"
+                "只能包含小写字母、数字和下划线，"
+                "并且必须以小写字母开头。"
+            )
+
+        code_exists = Page.objects.filter(
+            code__iexact=value,
+        ).exclude(
+            pk=self.instance.pk,
+        ).exists()
+
+        if code_exists:
+            raise serializers.ValidationError(
+                "这个页面编码已经被使用。"
+            )
+
+        return value
+
+    def validate_route_path(self, value):
+        """路由不为空时必须以斜杠开头。"""
+        value = value.strip()
+
+        if value and not value.startswith("/"):
+            raise serializers.ValidationError(
+                "路由路径必须以/开头。"
+            )
+
+        return value
+
+    def validate(self, attrs):
+        """至少填写一个要修改的字段。"""
+        if not attrs:
+            raise serializers.ValidationError(
+                "请填写要修改的页面信息。"
+            )
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        """调用页面服务修改页面。"""
+        try:
+            return update_page(
+                page_id=instance.pk,
+                **validated_data,
+            )
         except PageManageError as exc:
             raise serializers.ValidationError(
                 {

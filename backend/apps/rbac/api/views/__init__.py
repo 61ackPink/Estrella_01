@@ -7,6 +7,7 @@
 """
 
 from apps.rbac.api.views.page import (
+    PageDetailView,
     PageListCreateView,
     PageTreeView,
 )
@@ -16,6 +17,7 @@ from apps.rbac.api.views.role import (
 )
 
 __all__ = [
+    "PageDetailView",
     "PageListCreateView",
     "PageTreeView",
     "RoleDetailView",

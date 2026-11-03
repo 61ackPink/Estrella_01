@@ -9,6 +9,7 @@
 from apps.rbac.services.page_service import (
     create_page,
     get_page_tree,
+    update_page,
 )
 from apps.rbac.services.role_service import (
     create_role,
@@ -21,5 +22,6 @@ __all__ = [
     "create_page",
     "delete_role",
     "get_page_tree",
+    "update_page",
     "update_role",
 ]

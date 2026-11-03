@@ -11,6 +11,7 @@ from apps.rbac.api.serializers.page import (
     PageInfoSerializer,
     PageQuerySerializer,
     PageTreeSerializer,
+    PageUpdateSerializer,
 )
 from apps.rbac.api.serializers.role import (
     RoleCreateSerializer,
@@ -24,6 +25,7 @@ __all__ = [
     "PageInfoSerializer",
     "PageQuerySerializer",
     "PageTreeSerializer",
+    "PageUpdateSerializer",
     "RoleCreateSerializer",
     "RoleInfoSerializer",
     "RoleQuerySerializer",

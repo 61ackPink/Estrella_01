@@ -9,6 +9,7 @@
 from django.urls import path
 
 from apps.rbac.api.views import (
+    PageDetailView,
     PageListCreateView,
     PageTreeView,
     RoleDetailView,
@@ -30,4 +31,7 @@ urlpatterns = [
 
     # 查看页面树
     path("pages/tree/", PageTreeView.as_view(), name="page-tree"),
+
+    # 查看和修改页面
+    path("pages/<int:page_id>/", PageDetailView.as_view(), name="page-detail"),
 ]

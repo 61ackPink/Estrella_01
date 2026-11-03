@@ -7,6 +7,7 @@
 """
 
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -16,6 +17,7 @@ from apps.rbac.api.serializers import (
     PageInfoSerializer,
     PageQuerySerializer,
     PageTreeSerializer,
+    PageUpdateSerializer,
 )
 from apps.rbac.models import Page
 from apps.rbac.services import get_page_tree
@@ -126,5 +128,56 @@ class PageTreeView(APIView):
                 many=True,
             ).data,
             message="获取页面树成功。",
+            status=status.HTTP_200_OK,
+        )
+
+
+class PageDetailView(APIView):
+    """查看和修改页面。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def get(self, request, page_id):
+        """查看页面详情。"""
+        page = get_object_or_404(
+            Page.objects.select_related(
+                "parent",
+            ).annotate(
+                children_count=Count("children"),
+            ),
+            pk=page_id,
+        )
+
+        return CustomResponse(
+            data=PageInfoSerializer(page).data,
+            message="获取页面成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request, page_id):
+        """修改页面。"""
+        page = get_object_or_404(
+            Page,
+            pk=page_id,
+        )
+
+        serializer = PageUpdateSerializer(
+            page,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        updated_page = serializer.save()
+        updated_page.children_count = (
+            updated_page.children.count()
+        )
+
+        return CustomResponse(
+            data=PageInfoSerializer(updated_page).data,
+            message="页面修改成功。",
             status=status.HTTP_200_OK,
         )

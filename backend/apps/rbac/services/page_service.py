@@ -12,6 +12,9 @@ from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
 
 
+_PARENT_NOT_PROVIDED = object()
+
+
 @transaction.atomic
 def create_page(
     *,
@@ -57,6 +60,102 @@ def create_page(
 
     page.full_clean()
     page.save()
+
+    return page
+
+
+@transaction.atomic
+def update_page(
+    *,
+    page_id,
+    parent_id=_PARENT_NOT_PROVIDED,
+    **data,
+):
+    """修改目录或页面。"""
+    try:
+        page = Page.objects.select_for_update().get(
+            pk=page_id,
+        )
+    except Page.DoesNotExist as exc:
+        raise PageManageError(
+            "页面不存在。",
+            code="page_not_found",
+        ) from exc
+
+    new_page_type = data.get(
+        "page_type",
+        page.page_type,
+    )
+
+    if (
+        new_page_type == Page.Type.PAGE
+        and page.children.exists()
+    ):
+        raise PageManageError(
+            "这个目录还有下级页面，不能改成普通页面。",
+            code="page_has_children",
+        )
+
+    parent = None
+
+    if parent_id is not _PARENT_NOT_PROVIDED:
+        if parent_id is not None:
+            try:
+                parent = Page.objects.get(
+                    pk=parent_id,
+                )
+            except Page.DoesNotExist as exc:
+                raise PageManageError(
+                    "上级页面不存在。",
+                    code="parent_page_not_found",
+                ) from exc
+
+            if parent.pk == page.pk:
+                raise PageManageError(
+                    "不能把页面自己设置为上级目录。",
+                    code="page_parent_self",
+                )
+
+            if parent.page_type != Page.Type.DIRECTORY:
+                raise PageManageError(
+                    "上级页面必须是目录。",
+                    code="parent_must_be_directory",
+                )
+
+            current_parent = parent
+
+            while current_parent is not None:
+                if current_parent.pk == page.pk:
+                    raise PageManageError(
+                        "不能把下级页面设置为上级目录。",
+                        code="page_parent_cycle",
+                    )
+
+                current_parent = current_parent.parent
+
+    update_fields = []
+
+    for field, value in data.items():
+        if getattr(page, field) != value:
+            setattr(page, field, value)
+            update_fields.append(field)
+
+    if (
+        parent_id is not _PARENT_NOT_PROVIDED
+        and page.parent_id != parent_id
+    ):
+        page.parent = parent
+        update_fields.append("parent")
+
+    if not update_fields:
+        raise PageManageError(
+            "页面信息没有变化。",
+            code="page_not_changed",
+        )
+
+    page.full_clean()
+    update_fields.append("updated_at")
+    page.save(update_fields=update_fields)
 
     return page
 
