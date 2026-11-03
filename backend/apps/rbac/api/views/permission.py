@@ -9,6 +9,7 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -18,7 +19,9 @@ from apps.rbac.api.serializers import (
     PermissionQuerySerializer,
     PermissionUpdateSerializer,
 )
+from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Permission
+from apps.rbac.services import delete_permission
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -161,5 +164,30 @@ class PermissionDetailView(APIView):
                 updated_permission,
             ).data,
             message="操作权限修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, permission_id):
+        """删除操作权限。"""
+        get_object_or_404(
+            Permission,
+            pk=permission_id,
+        )
+
+        try:
+            delete_permission(
+                permission_id=permission_id,
+            )
+        except PermissionManageError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=None,
+            message="操作权限删除成功。",
             status=status.HTTP_200_OK,
         )

@@ -7,6 +7,7 @@
 """
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 
 from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Page, Permission
@@ -131,3 +132,37 @@ def update_permission(
     permission.save(update_fields=update_fields)
 
     return permission
+
+
+@transaction.atomic
+def delete_permission(*, permission_id):
+    """删除没有被角色使用的普通权限。"""
+    try:
+        permission = Permission.objects.select_for_update().get(
+            pk=permission_id,
+        )
+    except Permission.DoesNotExist as exc:
+        raise PermissionManageError(
+            "操作权限不存在。",
+            code="permission_not_found",
+        ) from exc
+
+    if permission.is_system:
+        raise PermissionManageError(
+            "系统权限不能删除。",
+            code="system_permission_delete_protected",
+        )
+
+    if permission.role_relations.exists():
+        raise PermissionManageError(
+            "这个权限已经分配给角色，不能删除。",
+            code="permission_in_use_by_role",
+        )
+
+    try:
+        permission.delete()
+    except ProtectedError as exc:
+        raise PermissionManageError(
+            "这个权限正在被其他数据使用，不能删除。",
+            code="permission_delete_protected",
+        ) from exc
