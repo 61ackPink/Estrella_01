@@ -45,7 +45,7 @@ const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
   { label: '全部用户', value: '' },
   { label: '正常', value: 'active' },
   { label: '待审核', value: 'pending_review' },
-  { label: '待激活', value: 'pending_activation' },
+  { label: '审核拒绝', value: 'rejected' },
   { label: '已停用', value: 'disabled' },
 ]
 
@@ -72,16 +72,15 @@ const pageDescription = computed(() => {
 // ============ 获取用户统计 ============
 async function loadStats() {
   try {
-    const [all, active, review, activation] = await Promise.all([
+    const [all, active, review] = await Promise.all([
       getUserList({ page: 1, page_size: 1 }),
       getUserList({ status: 'active', page: 1, page_size: 1 }),
       getUserList({ status: 'pending_review', page: 1, page_size: 1 }),
-      getUserList({ status: 'pending_activation', page: 1, page_size: 1 }),
     ])
 
     stats.total = all.data.count
     stats.active = active.data.count
-    stats.pending = review.data.count + activation.data.count
+    stats.pending = review.data.count
   } catch {
     // 统计失败不影响用户列表正常使用。
   }
@@ -246,7 +245,7 @@ onUnmounted(() => {
         </article>
         <article class="stat-card">
           <span class="stat-icon stat-pending"><i class="bi bi-clock" aria-hidden="true"></i></span>
-          <span><small>待处理</small><strong>{{ stats.pending }}</strong></span>
+          <span><small>待审核</small><strong>{{ stats.pending }}</strong></span>
         </article>
       </div>
 
@@ -445,7 +444,6 @@ onUnmounted(() => {
 .status-dot { position:absolute; right:-1px; bottom:-1px; width:15px; height:15px; border:3px solid white; border-radius:50%; }
 .dot-active { background:#16a37b; box-shadow:0 0 0 2px rgb(22 163 123 / 13%),0 0 8px rgb(22 163 123 / 24%); }
 .dot-pending_review { background:#d39831; box-shadow:0 0 0 2px rgb(211 152 49 / 14%),0 0 8px rgb(211 152 49 / 20%); }
-.dot-pending_activation { background:#5c83d5; box-shadow:0 0 0 2px rgb(92 131 213 / 13%),0 0 8px rgb(92 131 213 / 20%); }
 .dot-disabled { background:#9b7a84; box-shadow:0 0 0 2px rgb(155 122 132 / 12%); }
 .dot-rejected { background:#c44f66; box-shadow:0 0 0 2px rgb(196 79 102 / 13%),0 0 8px rgb(196 79 102 / 20%); }
 .card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
@@ -462,7 +460,6 @@ onUnmounted(() => {
 .card-facts .status-text { font-weight:700; }
 .card-facts .text-active { color:#16805b; }
 .card-facts .text-pending_review { color:#a66c13; }
-.card-facts .text-pending_activation { color:#4f73bf; }
 .card-facts .text-disabled { color:#a14d5e; }
 .card-facts .text-rejected { color:#c44f66; }
 .card-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:15px; padding-top:13px; border-top:1px solid #edf0f5; }

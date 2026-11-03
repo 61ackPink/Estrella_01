@@ -2,7 +2,6 @@
 
 export type UserStatus =
   | 'pending_review'
-  | 'pending_activation'
   | 'active'
   | 'disabled'
   | 'rejected'
