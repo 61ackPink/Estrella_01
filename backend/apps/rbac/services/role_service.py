@@ -7,6 +7,7 @@
 """
 
 from django.db import transaction
+from django.db.models.deletion import ProtectedError
 
 from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
@@ -75,3 +76,37 @@ def update_role(*, role_id, **data):
     role.save(update_fields=update_fields)
 
     return role
+
+
+@transaction.atomic
+def delete_role(*, role_id):
+    """删除没有用户使用的普通角色。"""
+    try:
+        role = Role.objects.select_for_update().get(
+            pk=role_id,
+        )
+    except Role.DoesNotExist as exc:
+        raise RoleManageError(
+            "角色不存在。",
+            code="role_not_found",
+        ) from exc
+
+    if role.is_system:
+        raise RoleManageError(
+            "系统角色不能删除。",
+            code="system_role_delete_protected",
+        )
+
+    if role.users.exists():
+        raise RoleManageError(
+            "这个角色正在被用户使用，不能删除。",
+            code="role_in_use",
+        )
+
+    try:
+        role.delete()
+    except ProtectedError as exc:
+        raise RoleManageError(
+            "这个角色正在被其他数据使用，不能删除。",
+            code="role_delete_protected",
+        ) from exc

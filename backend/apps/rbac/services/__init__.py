@@ -8,10 +8,12 @@
 
 from apps.rbac.services.role_service import (
     create_role,
+    delete_role,
     update_role,
 )
 
 __all__ = [
     "create_role",
+    "delete_role",
     "update_role",
 ]

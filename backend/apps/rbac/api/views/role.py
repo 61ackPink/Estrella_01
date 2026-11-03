@@ -9,6 +9,7 @@
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -18,7 +19,9 @@ from apps.rbac.api.serializers import (
     RoleQuerySerializer,
     RoleUpdateSerializer,
 )
+from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
+from apps.rbac.services import delete_role
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -141,5 +144,30 @@ class RoleDetailView(APIView):
         return CustomResponse(
             data=RoleInfoSerializer(updated_role).data,
             message="角色修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, role_id):
+        """删除角色。"""
+        get_object_or_404(
+            Role,
+            pk=role_id,
+        )
+
+        try:
+            delete_role(
+                role_id=role_id,
+            )
+        except RoleManageError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=None,
+            message="角色删除成功。",
             status=status.HTTP_200_OK,
         )
