@@ -185,6 +185,15 @@ function changeView(mode: ViewMode) {
   viewMode.value = mode
 }
 
+async function refreshData() {
+  if (isLoading.value || isUpdating.value) return
+
+  await Promise.all([
+    loadUsers(),
+    loadStats(),
+  ])
+}
+
 function changePage(page: number) {
   if (page < 1 || page > pagination.totalPages || page === filters.page || isLoading.value) return
   filters.page = page
@@ -439,11 +448,17 @@ onUnmounted(() => {
 
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
-        <div class="view-switch" aria-label="列表显示方式">
-          <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-            @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
-          <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-            @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+        <div class="view-controls">
+          <button class="refresh-button" type="button" aria-label="刷新用户数据"
+            :disabled="isLoading || isUpdating" @click="refreshData">
+            <i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }" aria-hidden="true"></i>
+          </button>
+          <div class="view-switch" aria-label="列表显示方式">
+            <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
+              @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
+            <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
+              @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+          </div>
         </div>
       </div>
     </div>
@@ -477,9 +492,9 @@ onUnmounted(() => {
           </h2>
           <p>{{ user.email || '未填写邮箱' }}</p>
         </div>
-        <span class="role-badge" :class="getRoleClass(user)">{{ getRoleName(user) }}</span>
-
         <div class="card-facts">
+          <span><small>权限状态</small><strong class="role-badge" :class="getRoleClass(user)">{{
+            getRoleName(user) }}</strong></span>
           <span><small>账号状态</small><strong class="status-text" :class="`text-${user.status}`">{{
             user.status_label }}</strong></span>
           <span><small>用户名</small><strong>{{ user.username }}</strong></span>
@@ -527,16 +542,7 @@ onUnmounted(() => {
     </footer>
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
-    <AppModal v-model="isDetailOpen" size="medium">
-      <template #header>
-        <div class="detail-modal-title">
-          <span><i class="bi bi-person" aria-hidden="true"></i></span>
-          <div>
-            <h2>用户详情</h2>
-            <p>查看用户资料和审核记录</p>
-          </div>
-        </div>
-      </template>
+    <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
       <div v-if="selectedUser" class="detail-content">
         <div class="detail-profile">
           <img v-if="selectedUser.avatar" :src="getAvatarUrl(selectedUser.avatar)" alt="当前用户头像"
@@ -561,8 +567,10 @@ onUnmounted(() => {
             <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
             <div><dt>昵称</dt><dd>{{ selectedUser.nickname || '未填写' }}</dd></div>
             <div><dt>邮箱</dt><dd>{{ selectedUser.email || '未填写' }}</dd></div>
-            <div><dt>账号状态</dt><dd>{{ selectedUser.status_label }}</dd></div>
-            <div><dt>用户角色</dt><dd>{{ getRoleName(selectedUser) }}</dd></div>
+            <div><dt>账号状态</dt><dd><span class="detail-status" :class="`text-${selectedUser.status}`">{{
+              selectedUser.status_label }}</span></dd></div>
+            <div><dt>权限状态</dt><dd><span class="detail-status" :class="getRoleClass(selectedUser)">{{
+              getRoleName(selectedUser) }}</span></dd></div>
             <div><dt>最近登录</dt><dd>{{ formatDate(selectedUser.last_login) }}</dd></div>
             <div><dt>注册时间</dt><dd>{{ formatDate(selectedUser.created_at) }}</dd></div>
           </dl>
@@ -675,12 +683,16 @@ onUnmounted(() => {
 .tab-indicator { position:absolute; z-index:0; top:5px; left:5px; width:calc((100% - 30px) / 5); height:36px; border-radius:11px; background:#eeeeff; box-shadow:0 6px 15px rgb(99 102 241 / 10%); transform:translateX(calc(var(--tab-index) * (100% + 5px))); transition:transform 300ms ease-in-out; }
 .status-tabs button { position:relative; z-index:1; min-height:36px; padding:0 14px; border:0; border-radius:11px; color:#7a8597; background:transparent; cursor:pointer; font-size:13px; font-weight:600; transition:color 220ms ease-in-out; }
 .status-tabs button:hover,.status-tabs button.is-active { color:var(--color-primary); }
-.view-actions,.view-switch { display:flex; align-items:center; gap:7px; }
+.view-actions,.view-controls,.view-switch { display:flex; align-items:center; gap:7px; }
 .update-status { display:inline-flex; width:54px; align-items:center; justify-content:flex-end; gap:6px; color:#7b8495; font-size:12px; opacity:0; visibility:hidden; transition:opacity 160ms ease-in-out,visibility 160ms ease-in-out; }
 .update-status.is-visible { opacity:1; visibility:visible; }
 .update-status i { color:var(--color-primary); animation:loading-rotate 800ms linear infinite; }
 .view-switch button { display:grid; width:40px; height:40px; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
 .view-switch button:hover,.view-switch button.is-active { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
+.refresh-button { display:grid; flex:0 0 auto; width:40px; height:40px; padding:0; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
+.refresh-button:hover { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
+.refresh-button:disabled { cursor:wait; opacity:.7; }
+.refresh-button .is-spinning { animation:loading-rotate 800ms linear infinite; }
 
 /* ============ 用户卡片 ============ */
 .user-collection.is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
@@ -705,14 +717,17 @@ onUnmounted(() => {
 .role-root { color:#555bb2; background:#eeeeff; }
 .role-assigned { color:#157b62; background:#eaf8f3; }
 .role-unassigned { color:#9b6715; background:#fff5df; }
-.card-facts { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }
+.card-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }
 .card-facts small { display:block; color:#7f8a9d; font-size:12px; }
 .card-facts strong { display:block; margin-top:3px; overflow:hidden; color:#465368; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
-.card-facts .status-text { font-weight:700; }
-.card-facts .text-active { color:#16805b; }
-.card-facts .text-pending_review { color:#a66c13; }
-.card-facts .text-disabled { color:#a14d5e; }
-.card-facts .text-rejected { color:#c44f66; }
+.card-facts .role-badge,.card-facts .status-text { display:inline-flex; min-height:23px; align-items:center; margin-top:3px; padding:0 8px; border-radius:7px; font-size:12px; font-weight:700; }
+.card-facts .role-root { color:#555bb2; background:#eeeeff; }
+.card-facts .role-assigned { color:#157b62; background:#eaf8f3; }
+.card-facts .role-unassigned { color:#9b6715; background:#fff5df; }
+.card-facts .text-active { color:#16805b; background:#eaf8f3; }
+.card-facts .text-pending_review { color:#a66c13; background:#fff5df; }
+.card-facts .text-disabled { color:#a14d5e; background:#fbeef1; }
+.card-facts .text-rejected { color:#c44f66; background:#fff0f3; }
 .card-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:15px; padding-top:13px; border-top:1px solid #edf0f5; }
 .card-footer span { display:flex; align-items:center; gap:5px; color:#7f899b; font-size:12px; }
 .card-footer strong { display:flex; align-items:center; gap:5px; color:var(--color-primary); font-size:12px; opacity:0; transform:translateX(-4px); transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
@@ -720,9 +735,9 @@ onUnmounted(() => {
 
 /* ============ 列表视图 ============ */
 .user-collection.is-list { display:grid; gap:10px; }
-.is-list .user-card { display:grid; grid-template-columns:60px minmax(170px,1.2fr) minmax(110px,.6fr) minmax(230px,1fr) 34px; align-items:center; gap:14px; padding:13px 16px; }
+.is-list .user-card { display:grid; grid-template-columns:60px minmax(190px,1fr) minmax(0,1.4fr) 34px; align-items:center; gap:14px; padding:13px 16px; }
 .is-list .card-top { display:contents; }.is-list .avatar-wrap { grid-column:1; width:46px; height:46px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:46px; height:46px; }
-.is-list .card-top > .app-select { grid-column:5; grid-row:1; }.is-list .user-info { grid-column:2; grid-row:1; margin:0; }.is-list .role-badge { grid-column:3; grid-row:1; justify-self:start; margin:0; }.is-list .card-facts { grid-column:4; grid-row:1; margin:0; padding:0; border:0; }.is-list .card-footer { display:none; }
+.is-list .card-top > .app-select { grid-column:4; grid-row:1; }.is-list .user-info { grid-column:2; grid-row:1; margin:0; }.is-list .card-facts { grid-column:3; grid-row:1; margin:0; padding:0; border:0; }.is-list .card-footer { display:none; }
 
 /* ============ 状态和分页 ============ */
 .list-state { display:flex; min-height:260px; align-items:center; justify-content:center; gap:9px; color:var(--color-text-muted); flex-direction:column; text-align:center; }
@@ -731,11 +746,6 @@ onUnmounted(() => {
 .pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:auto; padding:20px 2px 0; color:#7b8495; font-size:13px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
 
 /* ============ 用户详情弹出层 ============ */
-.detail-modal-title { display:flex; align-items:center; gap:11px; }
-.detail-modal-title > span { display:grid; width:36px; height:36px; border-radius:10px; color:var(--color-primary); background:#eeeeff; font-size:17px; place-items:center; }
-.detail-modal-title h2,.detail-modal-title p { margin:0; }
-.detail-modal-title h2 { color:var(--color-heading); font-size:17px; font-weight:700; letter-spacing:.01em; line-height:1.35; }
-.detail-modal-title p { margin-top:2px; color:#8a94a6; font-size:11px; line-height:1.35; }
 .detail-content { min-height:min(400px,calc(100dvh - 190px)); }
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
 .detail-profile em.role-root { color:#555bb2; background:#eeeeff; }
@@ -743,6 +753,12 @@ onUnmounted(() => {
 .detail-profile em.role-unassigned { color:#9b6715; background:#fff5df; }
 .detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
 .detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
+.detail-status { display:inline-flex; min-height:24px; align-items:center; padding:0 8px; border-radius:7px; font-size:12px; font-weight:700; }
+.detail-status.role-root { color:#555bb2; background:#eeeeff; }
+.detail-status.role-assigned,.detail-status.text-active { color:#157b62; background:#eaf8f3; }
+.detail-status.role-unassigned,.detail-status.text-pending_review { color:#9b6715; background:#fff5df; }
+.detail-status.text-disabled { color:#a14d5e; background:#fbeef1; }
+.detail-status.text-rejected { color:#c44f66; background:#fff0f3; }
 
 /* ============ 停用和恢复确认弹出层 ============ */
 .status-confirm { padding:8px 4px 4px; text-align:center; }
@@ -765,7 +781,7 @@ onUnmounted(() => {
 .review-choice button > i { font-size:19px; }.review-choice strong,.review-choice small { display:block; }.review-choice strong { color:var(--color-heading); font-size:14px; }.review-choice small { margin-top:2px; font-size:12px; }
 .review-choice button.is-approved { border-color:rgb(22 134 103 / 32%); color:#168667; background:#f2fbf7; box-shadow:0 0 0 3px rgb(22 134 103 / 7%); }
 .review-choice button.is-rejected { border-color:rgb(196 79 102 / 30%); color:#c44f66; background:#fff5f7; box-shadow:0 0 0 3px rgb(196 79 102 / 7%); }
-.reason-field { position:relative; margin-top:18px; }.reason-field label { display:block; margin-bottom:7px; color:var(--color-heading); font-size:13px; font-weight:600; }.reason-field textarea { width:100%; min-height:104px; padding:11px 12px 26px; resize:vertical; border:1px solid #dfe4ee; border-radius:11px; outline:0; color:var(--color-heading); background:#fafbfe; line-height:1.6; }.reason-field textarea:focus { border-color:rgb(99 102 241 / 45%); background:white; box-shadow:0 0 0 4px rgb(99 102 241 / 10%); }.reason-field > span { position:absolute; right:10px; bottom:8px; color:#9aa2b1; font-size:11px; }
+.reason-field { position:relative; margin-top:18px; }.reason-field label { display:block; margin-bottom:7px; color:var(--color-heading); font-size:13px; font-weight:600; }.reason-field textarea { width:100%; min-height:104px; padding:11px 12px 26px; resize:vertical; border:1px solid #dfe4ee; border-radius:11px; outline:0; color:var(--color-heading); background:#fafbfe; font-size:13px; line-height:1.6; }.reason-field textarea::placeholder { color:#929cad; font-size:13px; }.reason-field textarea:focus { border-color:rgb(99 102 241 / 45%); background:white; box-shadow:0 0 0 4px rgb(99 102 241 / 10%); }.reason-field > span { position:absolute; right:10px; bottom:8px; color:#9aa2b1; font-size:11px; }
 .review-error { margin:10px 0 0; color:var(--color-message-error); font-size:12px; font-weight:600; }
 .modal-secondary-button,.modal-primary-button { min-width:88px; min-height:40px; padding:8px 15px; border:0; border-radius:10px; cursor:pointer; font-weight:600; }
 .modal-secondary-button { color:#596274; background:#edf0f5; }.modal-primary-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; color:white; background:var(--color-primary); box-shadow:0 7px 17px rgb(99 102 241 / 20%); }.modal-secondary-button:disabled,.modal-primary-button:disabled { cursor:wait; opacity:.65; }
@@ -855,10 +871,6 @@ onUnmounted(() => {
     border-radius:6px;
     font-size:10px;
     font-weight:700;
-  }
-
-  .is-list > .user-card > .role-badge {
-    display:none;
   }
 
   .is-list .user-info p {
