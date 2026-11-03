@@ -17,6 +17,7 @@ from apps.rbac.api.serializers.permission import (
     PermissionCreateSerializer,
     PermissionInfoSerializer,
     PermissionQuerySerializer,
+    PermissionUpdateSerializer,
 )
 from apps.rbac.api.serializers.role import (
     RoleCreateSerializer,
@@ -34,6 +35,7 @@ __all__ = [
     "PermissionCreateSerializer",
     "PermissionInfoSerializer",
     "PermissionQuerySerializer",
+    "PermissionUpdateSerializer",
     "RoleCreateSerializer",
     "RoleInfoSerializer",
     "RoleQuerySerializer",

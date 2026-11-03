@@ -12,6 +12,7 @@ from apps.rbac.api.views import (
     PageDetailView,
     PageListCreateView,
     PageTreeView,
+    PermissionDetailView,
     PermissionListCreateView,
     RoleDetailView,
     RoleListCreateView,
@@ -38,4 +39,7 @@ urlpatterns = [
 
     # 查看操作权限列表
     path("permissions/", PermissionListCreateView.as_view(), name="permission-list-create"),
+
+    # 查看和修改操作权限
+    path("permissions/<int:permission_id>/", PermissionDetailView.as_view(), name="permission-detail"),
 ]

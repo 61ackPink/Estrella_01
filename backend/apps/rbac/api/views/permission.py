@@ -7,6 +7,7 @@
 """
 
 from django.db.models import Count, Q
+from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
@@ -15,6 +16,7 @@ from apps.rbac.api.serializers import (
     PermissionCreateSerializer,
     PermissionInfoSerializer,
     PermissionQuerySerializer,
+    PermissionUpdateSerializer,
 )
 from apps.rbac.models import Permission
 from apps.users.permissions import IsRootUser
@@ -105,4 +107,59 @@ class PermissionListCreateView(APIView):
             ).data,
             message="操作权限创建成功。",
             status=status.HTTP_201_CREATED,
+        )
+
+
+class PermissionDetailView(APIView):
+    """查看和修改操作权限。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        IsRootUser,
+    ]
+
+    def get(self, request, permission_id):
+        """查看操作权限详情。"""
+        permission = get_object_or_404(
+            Permission.objects.select_related(
+                "page",
+            ).annotate(
+                role_count=Count("roles"),
+            ),
+            pk=permission_id,
+        )
+
+        return CustomResponse(
+            data=PermissionInfoSerializer(
+                permission,
+            ).data,
+            message="获取操作权限成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request, permission_id):
+        """修改操作权限。"""
+        permission = get_object_or_404(
+            Permission,
+            pk=permission_id,
+        )
+
+        serializer = PermissionUpdateSerializer(
+            permission,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        updated_permission = serializer.save()
+        updated_permission.role_count = (
+            updated_permission.roles.count()
+        )
+
+        return CustomResponse(
+            data=PermissionInfoSerializer(
+                updated_permission,
+            ).data,
+            message="操作权限修改成功。",
+            status=status.HTTP_200_OK,
         )
