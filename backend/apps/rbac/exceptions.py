@@ -23,3 +23,16 @@ class PageManageError(Exception):
         self.message = message
         self.code = code
         super().__init__(message)
+
+
+class PermissionManageError(Exception):
+    """操作权限管理错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="permission_manage_error",
+    ):
+        self.message = message
+        self.code = code
+        super().__init__(message)

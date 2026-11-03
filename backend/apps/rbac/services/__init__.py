@@ -12,6 +12,7 @@ from apps.rbac.services.page_service import (
     get_page_tree,
     update_page,
 )
+from apps.rbac.services.permission_service import create_permission
 from apps.rbac.services.role_service import (
     create_role,
     delete_role,
@@ -21,6 +22,7 @@ from apps.rbac.services.role_service import (
 __all__ = [
     "create_role",
     "create_page",
+    "create_permission",
     "delete_page",
     "delete_role",
     "get_page_tree",

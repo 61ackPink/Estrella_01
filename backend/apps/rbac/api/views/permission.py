@@ -7,20 +7,23 @@
 """
 
 from django.db.models import Count, Q
+from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.rbac.api.serializers import (
+    PermissionCreateSerializer,
     PermissionInfoSerializer,
     PermissionQuerySerializer,
 )
 from apps.rbac.models import Permission
 from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
+from common.api.responses import CustomResponse
 
 
-class PermissionListView(APIView):
-    """查看操作权限列表。"""
+class PermissionListCreateView(APIView):
+    """查看和创建操作权限。"""
 
     permission_classes = [
         IsAuthenticated,
@@ -84,4 +87,22 @@ class PermissionListView(APIView):
 
         return paginator.get_paginated_response(
             serializer.data,
+        )
+
+    def post(self, request):
+        """创建操作权限。"""
+        serializer = PermissionCreateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        permission = serializer.save()
+        permission.role_count = 0
+
+        return CustomResponse(
+            data=PermissionInfoSerializer(
+                permission,
+            ).data,
+            message="操作权限创建成功。",
+            status=status.HTTP_201_CREATED,
         )
