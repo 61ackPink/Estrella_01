@@ -274,6 +274,10 @@ function getInitials(user: ManagedUser) {
   return (user.nickname || user.username).trim().slice(0, 2).toUpperCase()
 }
 
+function handleAvatarError(user: ManagedUser) {
+  user.avatar = null
+}
+
 function getRoleName(user: ManagedUser) {
   if (user.is_root) return '超级管理员'
   return user.role_name || '待分配'
@@ -285,13 +289,33 @@ function getRoleClass(user: ManagedUser) {
   return 'role-assigned'
 }
 
-function formatDate(value: string | null, short = false) {
+function formatDate(value: string | null) {
   if (!value) return '暂无记录'
 
-  return new Intl.DateTimeFormat('zh-CN', short
-    ? { month: '2-digit', day: '2-digit' }
-    : { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
+  return new Intl.DateTimeFormat('zh-CN',
+    { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' },
   ).format(new Date(value))
+}
+
+function formatRelativeTime(value: string | null) {
+  if (!value) return '暂无登录'
+
+  const elapsed = Date.now() - new Date(value).getTime()
+  if (!Number.isFinite(elapsed) || elapsed < 60_000) return '刚刚'
+
+  const minutes = Math.floor(elapsed / 60_000)
+  if (minutes < 60) return `${minutes}分钟前`
+
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return `${hours}小时前`
+
+  const days = Math.floor(hours / 24)
+  if (days < 30) return `${days}天前`
+
+  return new Intl.DateTimeFormat('zh-CN', {
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(value))
 }
 
 onMounted(() => {
@@ -381,7 +405,7 @@ onUnmounted(() => {
         @keydown.enter="openUserDetail(user)">
         <div class="card-top">
           <span class="avatar-wrap">
-            <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" />
+            <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" @error="handleAvatarError(user)" />
             <span v-else class="user-avatar">{{ getInitials(user) }}</span>
             <span class="status-dot" :class="`dot-${user.status}`"></span>
           </span>
@@ -409,7 +433,7 @@ onUnmounted(() => {
         </div>
 
         <footer class="card-footer">
-          <span><i class="bi bi-clock" aria-hidden="true"></i>{{ formatDate(user.last_login, true) }}</span>
+          <span><i class="bi bi-clock" aria-hidden="true"></i>{{ formatRelativeTime(user.last_login) }}</span>
           <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
         </footer>
       </article>
@@ -450,15 +474,25 @@ onUnmounted(() => {
     </footer>
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
-    <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
+    <AppModal v-model="isDetailOpen" size="medium">
+      <template #header>
+        <div class="detail-modal-title">
+          <span><i class="bi bi-person" aria-hidden="true"></i></span>
+          <div>
+            <h2>用户详情</h2>
+            <p>查看用户资料和审核记录</p>
+          </div>
+        </div>
+      </template>
       <div v-if="selectedUser" class="detail-content">
         <div class="detail-profile">
-          <img v-if="selectedUser.avatar" :src="getAvatarUrl(selectedUser.avatar)" alt="当前用户头像" />
+          <img v-if="selectedUser.avatar" :src="getAvatarUrl(selectedUser.avatar)" alt="当前用户头像"
+            @error="handleAvatarError(selectedUser)" />
           <span v-else>{{ getInitials(selectedUser) }}</span>
           <div>
             <h3>{{ selectedUser.nickname || selectedUser.username }}</h3>
             <p>{{ selectedUser.email || '未填写邮箱' }}</p>
-            <em>{{ getRoleName(selectedUser) }}</em>
+            <em :class="getRoleClass(selectedUser)">{{ getRoleName(selectedUser) }}</em>
           </div>
         </div>
 
@@ -481,7 +515,7 @@ onUnmounted(() => {
           </dl>
           <dl v-else key="review" class="detail-list">
             <div><dt>审核时间</dt><dd>{{ formatDate(selectedUser.reviewed_at) }}</dd></div>
-            <div><dt>审核人 ID</dt><dd>{{ selectedUser.reviewed_by_id || '暂无记录' }}</dd></div>
+            <div><dt>审核人</dt><dd>{{ selectedUser.reviewed_by_name || '暂无记录' }}</dd></div>
             <div class="detail-full"><dt>审核说明</dt><dd>{{ selectedUser.review_reason || '暂无说明' }}</dd></div>
           </dl>
         </Transition>
@@ -492,7 +526,8 @@ onUnmounted(() => {
     <AppModal v-model="isReviewOpen" title="审核用户" size="small">
       <div v-if="reviewTarget" class="review-content">
         <div class="review-user">
-          <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像" />
+          <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像"
+            @error="handleAvatarError(reviewTarget)" />
           <span v-else>{{ getInitials(reviewTarget) }}</span>
           <div>
             <h3>{{ reviewTarget.nickname || reviewTarget.username }}</h3>
@@ -619,8 +654,16 @@ onUnmounted(() => {
 .pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:auto; padding:20px 2px 0; color:#7b8495; font-size:13px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
 
 /* ============ 用户详情弹出层 ============ */
+.detail-modal-title { display:flex; align-items:center; gap:11px; }
+.detail-modal-title > span { display:grid; width:36px; height:36px; border-radius:10px; color:var(--color-primary); background:#eeeeff; font-size:17px; place-items:center; }
+.detail-modal-title h2,.detail-modal-title p { margin:0; }
+.detail-modal-title h2 { color:var(--color-heading); font-size:17px; font-weight:700; letter-spacing:.01em; line-height:1.35; }
+.detail-modal-title p { margin-top:2px; color:#8a94a6; font-size:11px; line-height:1.35; }
 .detail-content { min-height:min(400px,calc(100dvh - 190px)); }
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
+.detail-profile em.role-root { color:#555bb2; background:#eeeeff; }
+.detail-profile em.role-assigned { color:#157b62; background:#eaf8f3; }
+.detail-profile em.role-unassigned { color:#9b6715; background:#fff5df; }
 .detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
 .detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
 

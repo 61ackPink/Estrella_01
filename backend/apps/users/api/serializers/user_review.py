@@ -43,6 +43,8 @@ class UserReviewSerializer(serializers.Serializer):
 class UserReviewInfoSerializer(UserInfoSerializer):
     """用户审核页面显示的信息。"""
 
+    reviewed_by_name = serializers.SerializerMethodField()
+
     reviewed_at = serializers.DateTimeField(
         read_only=True,
         allow_null=True,
@@ -52,3 +54,10 @@ class UserReviewInfoSerializer(UserInfoSerializer):
         allow_null=True,
     )
     review_reason = serializers.CharField(read_only=True)
+
+    def get_reviewed_by_name(self, obj):
+        """审核人优先显示昵称，没有昵称就显示用户名。"""
+        if not obj.reviewed_by:
+            return None
+
+        return obj.reviewed_by.nickname or obj.reviewed_by.username

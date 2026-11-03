@@ -30,6 +30,8 @@ class UserManageQuerySerializer(serializers.Serializer):
 class UserManageInfoSerializer(UserInfoSerializer):
     """用户管理列表显示的信息。"""
 
+    reviewed_by_name = serializers.SerializerMethodField()
+
     status_label = serializers.CharField(
         source="get_status_display",
         read_only=True,
@@ -65,6 +67,13 @@ class UserManageInfoSerializer(UserInfoSerializer):
         read_only=True,
         allow_null=True,
     )
+
+    def get_reviewed_by_name(self, obj):
+        """审核人优先显示昵称，没有昵称就显示用户名。"""
+        if not obj.reviewed_by:
+            return None
+
+        return obj.reviewed_by.nickname or obj.reviewed_by.username
 
 
 class UserManageUpdateSerializer(serializers.Serializer):

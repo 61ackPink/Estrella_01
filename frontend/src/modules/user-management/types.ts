@@ -23,6 +23,7 @@ export interface ManagedUser {
   updated_at: string
   reviewed_at: string | null
   reviewed_by_id: number | null
+  reviewed_by_name: string | null
   review_reason: string
 }
 
