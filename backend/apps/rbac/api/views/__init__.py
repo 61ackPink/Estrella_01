@@ -11,6 +11,7 @@ from apps.rbac.api.views.page import (
     PageListCreateView,
     PageTreeView,
 )
+from apps.rbac.api.views.permission import PermissionListView
 from apps.rbac.api.views.role import (
     RoleDetailView,
     RoleListCreateView,
@@ -20,6 +21,7 @@ __all__ = [
     "PageDetailView",
     "PageListCreateView",
     "PageTreeView",
+    "PermissionListView",
     "RoleDetailView",
     "RoleListCreateView",
 ]
