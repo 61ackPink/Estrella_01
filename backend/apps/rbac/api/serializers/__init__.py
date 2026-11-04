@@ -27,6 +27,7 @@ from apps.rbac.api.serializers.role import (
 )
 from apps.rbac.api.serializers.role_authorization import (
     RoleAuthorizationInfoSerializer,
+    RoleAuthorizationUpdateSerializer,
 )
 
 __all__ = [
@@ -44,4 +45,5 @@ __all__ = [
     "RoleQuerySerializer",
     "RoleUpdateSerializer",
     "RoleAuthorizationInfoSerializer",
+    "RoleAuthorizationUpdateSerializer",
 ]

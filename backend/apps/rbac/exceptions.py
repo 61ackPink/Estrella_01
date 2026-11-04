@@ -36,3 +36,16 @@ class PermissionManageError(Exception):
         self.message = message
         self.code = code
         super().__init__(message)
+
+
+class RoleAuthorizationError(Exception):
+    """角色授权错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="role_authorization_error",
+    ):
+        self.message = message
+        self.code = code
+        super().__init__(message)

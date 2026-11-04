@@ -22,6 +22,10 @@ from apps.rbac.services.role_service import (
     delete_role,
     update_role,
 )
+from apps.rbac.services.role_authorization_service import (
+    get_role_authorization_data,
+    update_role_authorization,
+)
 
 __all__ = [
     "create_role",
@@ -31,7 +35,9 @@ __all__ = [
     "delete_permission",
     "delete_role",
     "get_page_tree",
+    "get_role_authorization_data",
     "update_page",
     "update_permission",
     "update_role",
+    "update_role_authorization",
 ]

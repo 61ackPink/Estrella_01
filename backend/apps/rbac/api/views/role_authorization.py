@@ -8,13 +8,20 @@
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.rbac.api.serializers import (
     RoleAuthorizationInfoSerializer,
+    RoleAuthorizationUpdateSerializer,
 )
+from apps.rbac.exceptions import RoleAuthorizationError
 from apps.rbac.models import Role
+from apps.rbac.services import (
+    get_role_authorization_data,
+    update_role_authorization,
+)
 from apps.users.permissions import IsRootUser
 from common.api.responses import CustomResponse
 
@@ -37,34 +44,41 @@ class RoleAuthorizationView(APIView):
             pk=role_id,
         )
 
-        authorization_data = {
-            "role_id": role.pk,
-            "role_name": role.name,
-            "role_code": role.code,
-            "page_ids": list(
-                role.pages.order_by(
-                    "sort_order",
-                    "id",
-                ).values_list(
-                    "id",
-                    flat=True,
-                )
-            ),
-            "permission_ids": list(
-                role.permissions.order_by(
-                    "code",
-                    "id",
-                ).values_list(
-                    "id",
-                    flat=True,
-                )
-            ),
-        }
+        authorization_data = get_role_authorization_data(role)
 
         return CustomResponse(
             data=RoleAuthorizationInfoSerializer(
                 authorization_data,
             ).data,
             message="获取角色授权成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def put(self, request, role_id):
+        """完整替换角色的页面和操作权限。"""
+        serializer = RoleAuthorizationUpdateSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            role = update_role_authorization(
+                role_id=role_id,
+                operator=request.user,
+                **serializer.validated_data,
+            )
+        except RoleAuthorizationError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=RoleAuthorizationInfoSerializer(
+                get_role_authorization_data(role),
+            ).data,
+            message="角色授权保存成功。",
             status=status.HTTP_200_OK,
         )
