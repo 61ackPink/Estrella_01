@@ -22,11 +22,11 @@ from apps.rbac.api.serializers import (
 )
 from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
+from apps.rbac.permissions import HasRBACPermission
 from apps.rbac.services import (
     delete_page,
     get_page_tree,
 )
-from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
@@ -36,8 +36,12 @@ class PageListCreateView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "pages.view",
+        "POST": "pages.create",
+    }
 
     def get(self, request):
         """查询、筛选并分页返回页面。"""
@@ -120,8 +124,11 @@ class PageTreeView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "pages.view",
+    }
 
     def get(self, request):
         """返回完整的页面树。"""
@@ -142,8 +149,13 @@ class PageDetailView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "pages.view",
+        "PATCH": "pages.update",
+        "DELETE": "pages.delete",
+    }
 
     def get(self, request, page_id):
         """查看页面详情。"""

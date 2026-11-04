@@ -18,11 +18,11 @@ from apps.rbac.api.serializers import (
 )
 from apps.rbac.exceptions import RoleAuthorizationError
 from apps.rbac.models import Role
+from apps.rbac.permissions import HasRBACPermission
 from apps.rbac.services import (
     get_role_authorization_data,
     update_role_authorization,
 )
-from apps.users.permissions import IsRootUser
 from common.api.responses import CustomResponse
 
 
@@ -31,8 +31,12 @@ class RoleAuthorizationView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "roles.authorize",
+        "PUT": "roles.authorize",
+    }
 
     def get(self, request, role_id):
         """返回角色当前拥有的页面和操作权限编号。"""

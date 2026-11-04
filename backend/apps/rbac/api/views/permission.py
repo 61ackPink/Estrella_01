@@ -21,8 +21,8 @@ from apps.rbac.api.serializers import (
 )
 from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Permission
+from apps.rbac.permissions import HasRBACPermission
 from apps.rbac.services import delete_permission
-from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
@@ -32,8 +32,12 @@ class PermissionListCreateView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "permissions.view",
+        "POST": "permissions.create",
+    }
 
     def get(self, request):
         """查询、筛选并分页返回操作权限。"""
@@ -118,8 +122,13 @@ class PermissionDetailView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "permissions.view",
+        "PATCH": "permissions.update",
+        "DELETE": "permissions.delete",
+    }
 
     def get(self, request, permission_id):
         """查看操作权限详情。"""

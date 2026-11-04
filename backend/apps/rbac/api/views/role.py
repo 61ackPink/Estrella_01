@@ -21,8 +21,8 @@ from apps.rbac.api.serializers import (
 )
 from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
+from apps.rbac.permissions import HasRBACPermission
 from apps.rbac.services import delete_role
-from apps.users.permissions import IsRootUser
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
@@ -32,8 +32,12 @@ class RoleListCreateView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "roles.view",
+        "POST": "roles.create",
+    }
 
     def get(self, request):
         """查询、筛选并分页返回角色。"""
@@ -106,8 +110,13 @@ class RoleDetailView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "roles.view",
+        "PATCH": "roles.update",
+        "DELETE": "roles.delete",
+    }
 
     def get(self, request, role_id):
         """查看角色详情。"""
