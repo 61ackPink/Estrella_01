@@ -17,12 +17,16 @@ from apps.rbac.api.views import (
     RoleDetailView,
     RoleListCreateView,
     RoleAuthorizationView,
+    UserAccessView,
 )
 
 
 app_name = "rbac"
 
 urlpatterns = [
+    # 查看当前用户的页面和操作权限
+    path("access/", UserAccessView.as_view(), name="user-access"),
+
     # 查看和创建角色
     path("roles/", RoleListCreateView.as_view(), name="role-list-create"),
 

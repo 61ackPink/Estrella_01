@@ -22,6 +22,7 @@ from apps.rbac.api.views.role import (
 from apps.rbac.api.views.role_authorization import (
     RoleAuthorizationView,
 )
+from apps.rbac.api.views.user_access import UserAccessView
 
 __all__ = [
     "PageDetailView",
@@ -32,4 +33,5 @@ __all__ = [
     "RoleDetailView",
     "RoleListCreateView",
     "RoleAuthorizationView",
+    "UserAccessView",
 ]

@@ -201,13 +201,9 @@ def delete_page(*, page_id):
         ) from exc
 
 
-def get_page_tree():
-    """把页面数据整理成树形结构。"""
-    pages = Page.objects.all().order_by(
-        "sort_order",
-        "id",
-    )
-
+def build_page_tree(pages):
+    """把指定页面整理成树形结构。"""
+    pages = list(pages)
     page_nodes = {}
 
     for page in pages:
@@ -240,3 +236,13 @@ def get_page_tree():
             root_pages.append(current_node)
 
     return root_pages
+
+
+def get_page_tree():
+    """返回后台管理使用的完整页面树。"""
+    pages = Page.objects.all().order_by(
+        "sort_order",
+        "id",
+    )
+
+    return build_page_tree(pages)

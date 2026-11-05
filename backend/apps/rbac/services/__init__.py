@@ -7,6 +7,7 @@
 """
 
 from apps.rbac.services.page_service import (
+    build_page_tree,
     create_page,
     delete_page,
     get_page_tree,
@@ -26,8 +27,12 @@ from apps.rbac.services.role_authorization_service import (
     get_role_authorization_data,
     update_role_authorization,
 )
+from apps.rbac.services.user_access_service import (
+    get_user_access_data,
+)
 
 __all__ = [
+    "build_page_tree",
     "create_role",
     "create_page",
     "create_permission",
@@ -36,6 +41,7 @@ __all__ = [
     "delete_role",
     "get_page_tree",
     "get_role_authorization_data",
+    "get_user_access_data",
     "update_page",
     "update_permission",
     "update_role",
