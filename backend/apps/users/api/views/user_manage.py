@@ -14,8 +14,12 @@ from rest_framework import status
 from rest_framework.exceptions import ValidationError
 
 from apps.users.api.serializers import UserManageUpdateSerializer
+from apps.rbac.permissions import HasRBACPermission
 from apps.users.exceptions import UserManageError
-from apps.users.services import update_managed_user
+from apps.users.services import (
+    delete_managed_user,
+    update_managed_user,
+)
 from common.api.responses import CustomResponse
 
 from apps.users.api.serializers import (
@@ -23,7 +27,6 @@ from apps.users.api.serializers import (
     UserManageQuerySerializer,
 )
 from apps.users.models import User
-from apps.users.permissions import IsRootUser
 from common.api.pagination import (
     StandardPageNumberPagination,
 )
@@ -34,8 +37,11 @@ class UserManageListView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "GET": "users.view",
+    }
 
     def get(self, request):
         """查询、筛选并分页返回用户。"""
@@ -90,12 +96,16 @@ class UserManageListView(APIView):
 
 
 class UserManageDetailView(APIView):
-    """修改用户信息。"""
+    """修改或删除用户。"""
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "PATCH": "users.update",
+        "DELETE": "users.delete",
+    }
 
     def patch(self, request, user_id):
         """修改用户状态或角色。"""
@@ -126,6 +136,27 @@ class UserManageDetailView(APIView):
                 },
             ).data,
             message="用户信息修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, user_id):
+        """删除待审核或审核拒绝的用户。"""
+        try:
+            delete_managed_user(
+                user_id=user_id,
+                operator=request.user,
+            )
+        except UserManageError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+
+        return CustomResponse(
+            data=None,
+            message="用户删除成功。",
             status=status.HTTP_200_OK,
         )
 

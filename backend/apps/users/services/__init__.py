@@ -29,6 +29,7 @@ from apps.users.services.registration_limit_service import (
     record_registration_attempt,
 )
 from apps.users.services.user_manage_service import (
+    delete_managed_user,
     update_managed_user,
 )
 
@@ -53,4 +54,5 @@ __all__ = [
     "record_registration_attempt",
 
     "update_managed_user",
+    "delete_managed_user",
 ]

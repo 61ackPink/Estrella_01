@@ -78,6 +78,26 @@ SYSTEM_PERMISSIONS = [
         "code": "permissions.delete",
         "description": "删除没有分配给角色的操作权限。",
     },
+    {
+        "name": "查看用户",
+        "code": "users.view",
+        "description": "查看用户列表。",
+    },
+    {
+        "name": "审核用户",
+        "code": "users.review",
+        "description": "审核用户的注册申请。",
+    },
+    {
+        "name": "修改用户",
+        "code": "users.update",
+        "description": "修改用户的状态和角色。",
+    },
+    {
+        "name": "删除用户",
+        "code": "users.delete",
+        "description": "删除待审核或审核拒绝的用户。",
+    },
 ]
 
 

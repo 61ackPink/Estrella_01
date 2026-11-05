@@ -47,6 +47,6 @@ urlpatterns = [
     # 审核用户
     path("manage/<int:user_id>/review/", UserReviewView.as_view(), name="review-user"),
 
-    # 修改用户信息
+    # 修改或删除用户
     path("manage/<int:user_id>/", UserManageDetailView.as_view(), name="manage-user-detail"),
 ]

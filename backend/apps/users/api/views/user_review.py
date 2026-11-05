@@ -11,12 +11,12 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.rbac.permissions import HasRBACPermission
 from apps.users.api.serializers import (
     UserReviewInfoSerializer,
     UserReviewSerializer,
 )
 from apps.users.exceptions import UserReviewError
-from apps.users.permissions import IsRootUser
 from apps.users.services import review_user
 from common.api.responses import CustomResponse
 
@@ -26,8 +26,11 @@ class UserReviewView(APIView):
 
     permission_classes = [
         IsAuthenticated,
-        IsRootUser,
+        HasRBACPermission,
     ]
+    permission_map = {
+        "POST": "users.review",
+    }
 
     def post(self, request, user_id):
         """保存通过或拒绝结果。"""

@@ -115,3 +115,51 @@ def update_managed_user(
     )
 
     return user
+
+
+@transaction.atomic
+def delete_managed_user(*, user_id, operator):
+    """删除待审核或审核拒绝的用户。"""
+    try:
+        user = User.objects.select_for_update().get(
+            pk=user_id,
+        )
+    except User.DoesNotExist as exc:
+        raise UserManageError(
+            "用户不存在。",
+            code="user_not_found",
+        ) from exc
+
+    if user.is_root:
+        raise UserManageError(
+            "不能删除根管理员。",
+            code="root_user_protected",
+        )
+
+    deletable_statuses = {
+        User.Status.PENDING_REVIEW,
+        User.Status.REJECTED,
+    }
+
+    if user.status not in deletable_statuses:
+        raise UserManageError(
+            "只能删除待审核或审核拒绝的用户。",
+            code="user_delete_not_allowed",
+        )
+
+    deleted_user_id = user.pk
+    avatar_name = user.avatar.name if user.avatar else ""
+    avatar_storage = user.avatar.storage if user.avatar else None
+
+    user.delete()
+
+    if avatar_name and avatar_storage:
+        transaction.on_commit(
+            lambda: avatar_storage.delete(avatar_name)
+        )
+
+    logger.info(
+        "用户已删除，user_id=%s，operator_id=%s",
+        deleted_user_id,
+        operator.pk,
+    )
