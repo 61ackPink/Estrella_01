@@ -124,6 +124,7 @@ const workspaceTitle = computed(() => {
 const workspaceIcon = computed(() => {
   if (route.name === 'profile') return 'bi-person'
   if (route.name === 'user-management') return 'bi-people'
+  if (route.name === 'role-management') return 'bi-person-badge'
   return 'bi-grid'
 })
 

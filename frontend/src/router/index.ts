@@ -59,6 +59,18 @@ const router = createRouter({
             permissionCode: 'users.view',
           },
         },
+        {
+          path: 'roles',
+          name: 'role-management',
+          component: () =>
+            import('@/views/rbac/RoleManagementView.vue'),
+          meta: {
+            title: 'Estrella · 角色管理',
+            pageTitle: '角色管理',
+            pageCode: 'system_role',
+            permissionCode: 'roles.view',
+          },
+        },
       ],
     },
   ],

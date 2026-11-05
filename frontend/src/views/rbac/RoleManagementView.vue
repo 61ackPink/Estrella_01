@@ -1,0 +1,710 @@
+<script setup lang="ts">
+// 角色管理页面，负责角色查询、创建、修改、状态、删除和授权
+
+import {
+  computed,
+  onMounted,
+  onUnmounted,
+  reactive,
+  ref,
+  watch,
+} from 'vue'
+
+import {
+  getApiErrorMessage,
+  getApiFieldErrors,
+} from '@/api/error'
+import AppModal from '@/components/common/AppModal.vue'
+import AppSelect from '@/components/common/AppSelect.vue'
+import { useMessage } from '@/composables/useMessage'
+import {
+  createRole,
+  deleteRole,
+  getPageTree,
+  getPermissionList,
+  getRoleAuthorization,
+  getRoleList,
+  updateRole,
+  updateRoleAuthorization,
+} from '@/modules/rbac/api'
+import type {
+  PageNode,
+  PermissionItem,
+  RoleItem,
+} from '@/modules/rbac/types'
+import { usePermissionStore } from '@/stores/permission'
+
+type RoleStatusFilter = 'all' | 'active' | 'disabled'
+type RoleFormMode = 'create' | 'edit'
+type ViewMode = 'grid' | 'list'
+
+interface FlatPage extends PageNode {
+  depth: number
+}
+
+const roles = ref<RoleItem[]>([])
+const isLoading = ref(false)
+const isUpdating = ref(false)
+const hasLoaded = ref(false)
+const errorMessage = ref('')
+const searchKeyword = ref('')
+const statusFilter = ref<RoleStatusFilter>('all')
+const page = ref(1)
+const pageSize = ref(12)
+const count = ref(0)
+const totalPages = ref(1)
+const contentVersion = ref(0)
+const viewMode = ref<ViewMode>('grid')
+const stats = reactive({ total: 0, active: 0, disabled: 0 })
+
+const message = useMessage()
+const permissionStore = usePermissionStore()
+
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+let latestRequestId = 0
+
+const pageDescription = computed(() => {
+  if (!count.value) return '共 0 个角色'
+  const start = (page.value - 1) * pageSize.value + 1
+  const end = Math.min(page.value * pageSize.value, count.value)
+  return `显示 ${start}-${end}，共 ${count.value} 个角色`
+})
+
+const pageSizeOptions = [
+  { label: '每页 8 条', value: '8' },
+  { label: '每页 12 条', value: '12' },
+  { label: '每页 20 条', value: '20' },
+]
+
+const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
+  { label: '全部角色', value: 'all' },
+  { label: '正常', value: 'active' },
+  { label: '已停用', value: 'disabled' },
+]
+
+const activeStatusIndex = computed(() => {
+  return Math.max(statusTabs.findIndex((tab) => tab.value === statusFilter.value), 0)
+})
+
+const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
+const canAuthorize = computed(() => (
+  permissionStore.hasPermission('roles.authorize') &&
+  permissionStore.hasPermission('pages.view') &&
+  permissionStore.hasPermission('permissions.view')
+))
+
+// ============ 获取角色列表和统计 ============
+async function loadStats() {
+  try {
+    const [all, active, disabled] = await Promise.all([
+      getRoleList({ page: 1, page_size: 1 }),
+      getRoleList({ is_active: true, page: 1, page_size: 1 }),
+      getRoleList({ is_active: false, page: 1, page_size: 1 }),
+    ])
+    stats.total = all.data.count
+    stats.active = active.data.count
+    stats.disabled = disabled.data.count
+  } catch {
+    // 统计失败不影响角色列表继续使用。
+  }
+}
+
+async function loadRoles() {
+  const requestId = ++latestRequestId
+  const firstLoad = !hasLoaded.value
+
+  if (firstLoad) isLoading.value = true
+  else isUpdating.value = true
+
+  errorMessage.value = ''
+
+  try {
+    const result = await getRoleList({
+      keyword: searchKeyword.value.trim() || undefined,
+      is_active: statusFilter.value === 'all'
+        ? undefined
+        : statusFilter.value === 'active',
+      page: page.value,
+      page_size: pageSize.value,
+    })
+
+    if (requestId !== latestRequestId) return
+    roles.value = result.data.results
+    count.value = result.data.count
+    page.value = result.data.page
+    totalPages.value = Math.max(result.data.total_pages, 1)
+    if (!firstLoad) contentVersion.value += 1
+  } catch (error) {
+    if (requestId !== latestRequestId) return
+    roles.value = []
+    errorMessage.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestRequestId) {
+      isLoading.value = false
+      isUpdating.value = false
+      hasLoaded.value = true
+    }
+  }
+}
+
+function selectStatus(value: RoleStatusFilter) {
+  if (statusFilter.value === value) return
+  statusFilter.value = value
+  page.value = 1
+  loadRoles()
+}
+
+function changePageSize(value: string) {
+  pageSize.value = Number(value)
+  page.value = 1
+  loadRoles()
+}
+
+function changePage(nextPage: number) {
+  if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
+  page.value = nextPage
+  loadRoles()
+}
+
+async function refreshData() {
+  if (isLoading.value || isUpdating.value) return
+  await Promise.all([loadRoles(), loadStats()])
+}
+
+watch(searchKeyword, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(() => {
+    page.value = 1
+    loadRoles()
+  }, 150)
+})
+
+// ============ 新建和编辑角色 ============
+const isFormOpen = ref(false)
+const formMode = ref<RoleFormMode>('create')
+const formTarget = ref<RoleItem | null>(null)
+const isFormSubmitting = ref(false)
+const formError = ref('')
+const formErrors = reactive<Record<string, string>>({})
+const roleForm = reactive({
+  name: '',
+  code: '',
+  description: '',
+  isActive: true,
+})
+
+function resetFormErrors() {
+  formError.value = ''
+  Object.keys(formErrors).forEach((key) => delete formErrors[key])
+}
+
+function openCreateModal() {
+  formMode.value = 'create'
+  formTarget.value = null
+  roleForm.name = ''
+  roleForm.code = ''
+  roleForm.description = ''
+  roleForm.isActive = true
+  resetFormErrors()
+  isFormOpen.value = true
+}
+
+function openEditModal(role: RoleItem) {
+  formMode.value = 'edit'
+  formTarget.value = role
+  roleForm.name = role.name
+  roleForm.code = role.code
+  roleForm.description = role.description
+  roleForm.isActive = role.is_active
+  resetFormErrors()
+  isFormOpen.value = true
+}
+
+function validateRoleForm() {
+  resetFormErrors()
+  const name = roleForm.name.trim()
+  const code = roleForm.code.trim()
+
+  if (name.length < 2) formErrors.name = '角色名称至少需要 2 个字符'
+  if (formMode.value === 'create' && !/^[a-z][a-z0-9_]*$/.test(code)) {
+    formErrors.code = '编码必须以小写字母开头，只能包含小写字母、数字和下划线'
+  }
+
+  return !Object.keys(formErrors).length
+}
+
+async function submitRoleForm() {
+  if (!validateRoleForm() || isFormSubmitting.value) return
+  isFormSubmitting.value = true
+
+  try {
+    const params = {
+      name: roleForm.name.trim(),
+      description: roleForm.description.trim(),
+      is_active: roleForm.isActive,
+    }
+    const result = formMode.value === 'create'
+      ? await createRole({ ...params, code: roleForm.code.trim() })
+      : await updateRole(formTarget.value!.id, params)
+
+    isFormOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadRoles(), loadStats()])
+  } catch (error) {
+    Object.assign(formErrors, getApiFieldErrors(error))
+    formError.value = getApiErrorMessage(error)
+  } finally {
+    isFormSubmitting.value = false
+  }
+}
+
+// ============ 状态修改和删除确认 ============
+const statusTarget = ref<RoleItem | null>(null)
+const isStatusOpen = ref(false)
+const isStatusSubmitting = ref(false)
+const deleteTarget = ref<RoleItem | null>(null)
+const isDeleteOpen = ref(false)
+const isDeleteSubmitting = ref(false)
+
+function openStatusModal(role: RoleItem) {
+  statusTarget.value = role
+  isStatusOpen.value = true
+}
+
+async function submitStatusChange() {
+  if (!statusTarget.value || isStatusSubmitting.value) return
+  isStatusSubmitting.value = true
+
+  try {
+    const role = statusTarget.value
+    const result = await updateRole(role.id, {
+      name: role.name,
+      description: role.description,
+      is_active: !role.is_active,
+    })
+    isStatusOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadRoles(), loadStats()])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isStatusSubmitting.value = false
+  }
+}
+
+function openDeleteModal(role: RoleItem) {
+  deleteTarget.value = role
+  isDeleteOpen.value = true
+}
+
+async function submitDeleteRole() {
+  if (!deleteTarget.value || deleteTarget.value.user_count > 0 || isDeleteSubmitting.value) return
+  isDeleteSubmitting.value = true
+
+  try {
+    const result = await deleteRole(deleteTarget.value.id)
+    isDeleteOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadRoles(), loadStats()])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isDeleteSubmitting.value = false
+  }
+}
+
+function getRoleActions(role: RoleItem) {
+  const actions: Array<{ label: string; value: string; disabled?: boolean }> = []
+  if (permissionStore.hasPermission('roles.update')) {
+    actions.push({ label: '编辑角色', value: 'edit' })
+  }
+  if (canAuthorize.value) {
+    actions.push({ label: '配置权限', value: 'authorize' })
+  }
+  if (permissionStore.hasPermission('roles.update')) {
+    actions.push({ label: role.is_active ? '停用角色' : '启用角色', value: 'toggle' })
+  }
+  if (permissionStore.hasPermission('roles.delete')) {
+    actions.push({ label: '删除角色', value: 'delete', disabled: role.is_system })
+  }
+  return actions
+}
+
+function handleRoleAction(action: string, role: RoleItem) {
+  if (action === 'edit') openEditModal(role)
+  if (action === 'authorize') openAuthorizationModal(role)
+  if (action === 'toggle') openStatusModal(role)
+  if (action === 'delete') openDeleteModal(role)
+}
+
+// ============ 角色授权 ============
+const isAuthorizationOpen = ref(false)
+const authorizationTarget = ref<RoleItem | null>(null)
+const authorizationPages = ref<PageNode[]>([])
+const authorizationPermissions = ref<PermissionItem[]>([])
+const selectedPageIds = ref(new Set<number>())
+const selectedPermissionIds = ref(new Set<number>())
+const initialPageIds = ref<number[]>([])
+const initialPermissionIds = ref<number[]>([])
+const activePageId = ref<number | null>(null)
+const isAuthorizationLoading = ref(false)
+const isAuthorizationSaving = ref(false)
+const authorizationError = ref('')
+
+function flattenPages(nodes: PageNode[], depth = 0): FlatPage[] {
+  return nodes.flatMap((node) => [
+    { ...node, depth },
+    ...flattenPages(node.children, depth + 1),
+  ])
+}
+
+const flatPages = computed(() => flattenPages(authorizationPages.value))
+const hasBackendPermissions = computed(() => (
+  authorizationPermissions.value.some((permission) => permission.page_id === null)
+))
+const currentPage = computed(() => (
+  flatPages.value.find((item) => item.id === activePageId.value) || null
+))
+const currentPermissions = computed(() => (
+  authorizationPermissions.value.filter((permission) => (
+    permission.page_id === activePageId.value && permission.is_active
+  ))
+))
+const isCurrentPageSelected = computed(() => (
+  activePageId.value !== null && selectedPageIds.value.has(activePageId.value)
+))
+const isAuthorizationDirty = computed(() => {
+  const pages = [...selectedPageIds.value].sort((a, b) => a - b)
+  const permissions = [...selectedPermissionIds.value].sort((a, b) => a - b)
+  return pages.join(',') !== [...initialPageIds.value].sort((a, b) => a - b).join(',') ||
+    permissions.join(',') !== [...initialPermissionIds.value].sort((a, b) => a - b).join(',')
+})
+
+function getAncestorIds(pageId: number) {
+  const ids: number[] = []
+  let pageItem = flatPages.value.find((item) => item.id === pageId)
+  while (pageItem?.parent_id) {
+    ids.push(pageItem.parent_id)
+    pageItem = flatPages.value.find((item) => item.id === pageItem?.parent_id)
+  }
+  return ids
+}
+
+function getDescendantIds(pageId: number) {
+  const ids: number[] = []
+  const walk = (parentId: number) => {
+    flatPages.value.filter((item) => item.parent_id === parentId).forEach((item) => {
+      ids.push(item.id)
+      walk(item.id)
+    })
+  }
+  walk(pageId)
+  return ids
+}
+
+function togglePage(pageId: number) {
+  const next = new Set(selectedPageIds.value)
+  if (next.has(pageId)) {
+    const removedIds = [pageId, ...getDescendantIds(pageId)]
+    removedIds.forEach((id) => next.delete(id))
+    const permissions = new Set(selectedPermissionIds.value)
+    authorizationPermissions.value.forEach((permission) => {
+      if (permission.page_id !== null && removedIds.includes(permission.page_id)) {
+        permissions.delete(permission.id)
+      }
+    })
+    selectedPermissionIds.value = permissions
+  } else {
+    next.add(pageId)
+    getAncestorIds(pageId).forEach((id) => next.add(id))
+  }
+  selectedPageIds.value = next
+}
+
+function togglePermission(permission: PermissionItem) {
+  const next = new Set(selectedPermissionIds.value)
+  if (next.has(permission.id)) next.delete(permission.id)
+  else {
+    next.add(permission.id)
+    if (permission.page_id !== null) {
+      const pages = new Set(selectedPageIds.value)
+      pages.add(permission.page_id)
+      getAncestorIds(permission.page_id).forEach((id) => pages.add(id))
+      selectedPageIds.value = pages
+    }
+  }
+  selectedPermissionIds.value = next
+}
+
+function selectAllCurrentPermissions() {
+  const next = new Set(selectedPermissionIds.value)
+  currentPermissions.value.forEach((permission) => next.add(permission.id))
+  selectedPermissionIds.value = next
+  if (activePageId.value !== null) {
+    const pages = new Set(selectedPageIds.value)
+    pages.add(activePageId.value)
+    getAncestorIds(activePageId.value).forEach((id) => pages.add(id))
+    selectedPageIds.value = pages
+  }
+}
+
+function clearCurrentPermissions() {
+  const next = new Set(selectedPermissionIds.value)
+  currentPermissions.value.forEach((permission) => next.delete(permission.id))
+  selectedPermissionIds.value = next
+}
+
+async function openAuthorizationModal(role: RoleItem) {
+  authorizationTarget.value = role
+  authorizationError.value = ''
+  isAuthorizationOpen.value = true
+  isAuthorizationLoading.value = true
+
+  try {
+    const [pageResult, permissionResult, authorizationResult] = await Promise.all([
+      getPageTree(),
+      getPermissionList({ page: 1, page_size: 100 }),
+      getRoleAuthorization(role.id),
+    ])
+    authorizationPages.value = pageResult.data
+    authorizationPermissions.value = permissionResult.data.results
+    initialPageIds.value = authorizationResult.data.page_ids
+    initialPermissionIds.value = authorizationResult.data.permission_ids
+    selectedPageIds.value = new Set(initialPageIds.value)
+    selectedPermissionIds.value = new Set(initialPermissionIds.value)
+    const firstPageWithPermissions = flattenPages(pageResult.data).find((pageItem) => (
+      permissionResult.data.results.some((permission) => permission.page_id === pageItem.id)
+    ))
+    activePageId.value = firstPageWithPermissions?.id ?? null
+  } catch (error) {
+    authorizationError.value = getApiErrorMessage(error)
+  } finally {
+    isAuthorizationLoading.value = false
+  }
+}
+
+async function saveAuthorization() {
+  if (!authorizationTarget.value || isAuthorizationSaving.value) return
+  isAuthorizationSaving.value = true
+
+  try {
+    const result = await updateRoleAuthorization(authorizationTarget.value.id, {
+      page_ids: [...selectedPageIds.value],
+      permission_ids: [...selectedPermissionIds.value],
+    })
+    initialPageIds.value = result.data.page_ids
+    initialPermissionIds.value = result.data.permission_ids
+    isAuthorizationOpen.value = false
+    message.success(result.message)
+  } catch (error) {
+    authorizationError.value = getApiErrorMessage(error)
+  } finally {
+    isAuthorizationSaving.value = false
+  }
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(value))
+}
+
+function getRoleCardStyle(role: RoleItem) {
+  if (!role.is_active) {
+    return {
+      '--role-accent': '#b46a79',
+      '--role-soft': '#fbeef1',
+    }
+  }
+
+  if (role.is_system) {
+    return {
+      '--role-accent': '#6366f1',
+      '--role-soft': '#eeeeff',
+    }
+  }
+
+  return {
+    '--role-accent': '#168667',
+    '--role-soft': '#eaf8f3',
+  }
+}
+
+onMounted(() => {
+  loadRoles()
+  loadStats()
+})
+
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+})
+</script>
+
+<template>
+  <section class="role-page">
+    <!-- ============ 统计、搜索和新建角色 ============ -->
+    <header class="role-page-header">
+      <div class="role-stats">
+        <article><span class="stat-icon is-total"><i class="bi bi-person-badge"></i></span><span><small>角色总数</small><strong>{{ stats.total }}</strong></span></article>
+        <article><span class="stat-icon is-active"><i class="bi bi-check-circle"></i></span><span><small>正常角色</small><strong>{{ stats.active }}</strong></span></article>
+        <article><span class="stat-icon is-disabled"><i class="bi bi-pause-circle"></i></span><span><small>已停用</small><strong>{{ stats.disabled }}</strong></span></article>
+      </div>
+      <div class="role-header-actions">
+        <label class="role-search">
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input v-model="searchKeyword" type="search" placeholder="搜索角色名称或编码" />
+          <button v-if="searchKeyword" type="button" aria-label="清空搜索" @click="searchKeyword = ''"><i class="bi bi-x-lg"></i></button>
+        </label>
+        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal">
+          <i class="bi bi-plus-lg" aria-hidden="true"></i>新建角色
+        </button>
+      </div>
+    </header>
+
+    <!-- ============ 状态和视图切换 ============ -->
+    <div class="role-toolbar">
+      <div class="status-tabs" :style="{ '--tab-index': activeStatusIndex }">
+        <span class="tab-indicator" aria-hidden="true"></span>
+        <button v-for="tab in statusTabs" :key="tab.value" type="button"
+          :class="{ 'is-active': statusFilter === tab.value }" @click="selectStatus(tab.value)">{{ tab.label }}</button>
+      </div>
+      <div class="toolbar-right">
+        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量" @update:model-value="changePageSize" />
+        <button class="refresh-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新角色数据" @click="refreshData">
+          <i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i>
+        </button>
+        <div class="view-switch" aria-label="角色显示方式">
+          <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }" @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
+          <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 角色卡片 ============ -->
+    <Transition name="app-fade-slide" mode="out-in">
+      <div :key="`${contentVersion}-${viewMode}`" class="role-content">
+        <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection" :class="`is-${viewMode}`">
+          <article v-for="role in roles" :key="role.id" class="role-card"
+            :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
+            :style="getRoleCardStyle(role)">
+        <div class="card-top">
+          <span class="role-mark">{{ role.name.trim().slice(0, 1).toUpperCase() }}</span>
+          <div class="role-identity"><h2>{{ role.name }}</h2><code>{{ role.code }}</code></div>
+        </div>
+        <p class="role-description"><small class="list-field-label">角色说明</small><span>{{ role.description || '暂未填写角色说明' }}</span></p>
+        <div class="role-badges">
+          <div><small class="list-field-label">角色类型</small><span :class="role.is_system ? 'is-system' : 'is-custom'">{{ role.is_system ? '系统角色' : '普通角色' }}</span></div>
+          <div><small class="list-field-label">角色状态</small><span :class="role.is_active ? 'is-on' : 'is-off'">{{ role.is_active ? '正常' : '已停用' }}</span></div>
+        </div>
+        <footer class="card-footer">
+          <span><small class="list-field-label">关联用户</small><span class="user-count"><i class="bi bi-people" aria-hidden="true"></i><strong>{{ role.user_count }}</strong> 名用户</span></span>
+          <span><small>最近更新</small><strong>{{ formatDate(role.updated_at) }}</strong></span>
+        </footer>
+        <AppSelect v-if="getRoleActions(role).length" class="role-actions" model-value="" variant="icon" aria-label="角色快捷操作"
+          :options="getRoleActions(role)" @update:model-value="handleRoleAction($event, role)">
+          <template #trigger><i class="bi bi-three-dots" aria-hidden="true"></i></template>
+        </AppSelect>
+          </article>
+        </div>
+
+        <div v-else class="role-state">
+          <template v-if="isLoading"><i class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载角色</strong><span>正在获取最新角色信息。</span></template>
+          <template v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>角色列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadRoles">重新加载</button></template>
+          <template v-else><i class="bi bi-person-badge"></i><strong>没有符合条件的角色</strong><span>可以调整搜索内容或状态筛选。</span></template>
+        </div>
+      </div>
+    </Transition>
+
+    <!-- ============ 分页 ============ -->
+    <footer class="pagination-bar">
+      <span>{{ pageDescription }}</span>
+      <div><button type="button" :disabled="page <= 1" @click="changePage(page - 1)"><i class="bi bi-chevron-left"></i></button><strong>{{ page }} / {{ totalPages }}</strong><button type="button" :disabled="page >= totalPages" @click="changePage(page + 1)"><i class="bi bi-chevron-right"></i></button></div>
+    </footer>
+
+    <!-- ============ 新建和编辑角色弹窗 ============ -->
+    <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建角色' : '编辑角色'" size="medium">
+      <form class="role-form" @submit.prevent="submitRoleForm">
+        <label><span>角色名称 <em>*</em></span><input v-model="roleForm.name" type="text" maxlength="50" placeholder="例如：订单专员" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label>
+        <label><span>角色编码 <em v-if="formMode === 'create'">*</em></span><input v-model="roleForm.code" type="text" maxlength="50" placeholder="例如：order_specialist" :disabled="formMode === 'edit'" /><small>{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label>
+        <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4" placeholder="说明职责范围及适用人员"></textarea></label>
+        <div class="switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small>{{ roleForm.isActive ? '当前角色可以正常分配和使用' : '停用后不能分配给新用户' }}</small></span><button type="button" role="switch" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }" @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
+        <p v-if="formError" class="modal-error">{{ formError }}</p>
+      </form>
+      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting" class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' : '保存修改' }}</button></template>
+    </AppModal>
+
+    <!-- ============ 状态确认弹窗 ============ -->
+    <AppModal v-model="isStatusOpen" :title="statusTarget?.is_active ? '停用角色' : '启用角色'" size="small">
+      <div v-if="statusTarget" class="confirm-content"><span :class="statusTarget.is_active ? 'is-danger' : 'is-success'"><i :class="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"></i></span><h3>{{ statusTarget.is_active ? '确认停用这个角色？' : '确认启用这个角色？' }}</h3><p><strong>{{ statusTarget.name }}</strong> 当前关联 {{ statusTarget.user_count }} 名用户。{{ statusTarget.is_active ? '停用后该角色不能继续分配给新用户。' : '启用后可以重新分配给用户。' }}</p></div>
+      <template #footer><button class="secondary-button" type="button" :disabled="isStatusSubmitting" @click="isStatusOpen = false">取消</button><button class="primary-button" type="button" :class="{ 'danger-button': statusTarget?.is_active }" :disabled="isStatusSubmitting" @click="submitStatusChange">{{ isStatusSubmitting ? '正在处理' : statusTarget?.is_active ? '确认停用' : '确认启用' }}</button></template>
+    </AppModal>
+
+    <!-- ============ 删除角色弹窗 ============ -->
+    <AppModal v-model="isDeleteOpen" title="删除角色" size="small">
+      <div v-if="deleteTarget" class="delete-content"><div><span><i class="bi bi-trash"></i></span><p><strong>{{ deleteTarget.name }}</strong><small>当前关联 {{ deleteTarget.user_count }} 名用户</small></p></div><p :class="{ 'is-blocked': deleteTarget.user_count > 0 }">{{ deleteTarget.user_count > 0 ? '该角色仍分配给用户，暂时不能删除。请先为相关用户更换角色。' : '删除后角色资料和授权配置将被移除，此操作不可撤销。' }}</p></div>
+      <template #footer><button class="secondary-button" type="button" :disabled="isDeleteSubmitting" @click="isDeleteOpen = false">取消</button><button class="primary-button danger-button" type="button" :disabled="isDeleteSubmitting || Boolean(deleteTarget?.user_count)" @click="submitDeleteRole">{{ isDeleteSubmitting ? '正在删除' : '确认删除' }}</button></template>
+    </AppModal>
+
+    <!-- ============ 角色授权弹窗 ============ -->
+    <AppModal v-model="isAuthorizationOpen" title="角色授权" size="wide" :close-on-overlay="false">
+      <div v-if="authorizationTarget" class="authorization">
+        <header><span><strong>{{ authorizationTarget.name }}</strong><code>{{ authorizationTarget.code }}</code></span><div><span>已选页面 <b>{{ selectedPageIds.size }}</b></span><span>操作权限 <b>{{ selectedPermissionIds.size }}</b></span></div></header>
+        <div v-if="isAuthorizationLoading" class="authorization-state"><i class="bi bi-arrow-repeat loading-icon"></i><span>正在加载授权信息...</span></div>
+        <div v-else-if="authorizationError" class="authorization-state is-error"><i class="bi bi-exclamation-circle"></i><span>{{ authorizationError }}</span></div>
+        <div v-else class="authorization-layout">
+          <nav class="page-tree" aria-label="页面权限">
+            <p>页面权限</p>
+            <button v-for="pageItem in flatPages" :key="pageItem.id" type="button"
+              :class="{ 'is-active': activePageId === pageItem.id }"
+              :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
+              <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+              <span><strong>{{ pageItem.name }}</strong><small>{{ pageItem.page_type_label }}</small></span>
+              <span class="page-granted" :class="{ 'is-selected': selectedPageIds.has(pageItem.id) }">{{ selectedPageIds.has(pageItem.id) ? '已授权' : '未授权' }}</span>
+            </button>
+            <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }" @click="activePageId = null"><span class="page-type-icon"><i class="bi bi-hdd-network"></i></span><span><strong>后端权限</strong><small>不属于页面</small></span><span class="page-granted is-backend">独立权限</span></button>
+          </nav>
+          <section class="permission-panel">
+            <h3>{{ currentPage?.name || '后端权限' }}</h3>
+            <p>{{ currentPage ? '选择页面访问权限和这个页面内允许执行的操作。' : '选择不属于具体页面的后台操作权限。' }}</p>
+            <div v-if="currentPage" class="page-access" :class="{ 'is-selected': isCurrentPageSelected }">
+              <span><i :class="isCurrentPageSelected ? 'bi bi-unlock' : 'bi bi-lock'"></i></span>
+              <div><strong>允许访问这个页面</strong><small>{{ isCurrentPageSelected ? '当前角色可以在菜单中看到并进入这个页面。' : '开启后，当前角色才能访问这个页面。' }}</small></div>
+              <button type="button" role="switch" :aria-checked="isCurrentPageSelected" :class="{ 'is-on': isCurrentPageSelected }" @click="togglePage(currentPage.id)"><span></span></button>
+            </div>
+            <div class="permission-heading"><span><strong>操作权限</strong><small>选择进入页面后允许执行的功能。</small></span><div class="permission-quick"><button type="button" @click="selectAllCurrentPermissions">全选</button><button type="button" @click="clearCurrentPermissions">清空</button></div></div>
+            <div v-if="currentPermissions.length" class="permission-grid">
+              <button v-for="permission in currentPermissions" :key="permission.id" type="button" :class="{ 'is-selected': selectedPermissionIds.has(permission.id) }" @click="togglePermission(permission)"><span><i class="bi bi-check-lg"></i></span><span><strong>{{ permission.name }}</strong><code>{{ permission.code }}</code><small>{{ permission.description || '允许执行此项操作' }}</small></span></button>
+            </div>
+            <div v-else class="permission-empty">当前分组还没有可配置的操作权限。</div>
+          </section>
+        </div>
+      </div>
+      <template #footer><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button class="secondary-button" type="button" :disabled="isAuthorizationSaving" @click="isAuthorizationOpen = false">取消</button><button class="primary-button" type="button" :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)" @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{ isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+    </AppModal>
+  </section>
+</template>
+
+<style scoped>
+.role-page{display:flex;min-height:calc(100dvh - 112px);font-family:inherit;font-size:15px;flex-direction:column}.role-page code{font-family:inherit}.primary-button,.secondary-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:7px;padding:0 16px;border:0;border-radius:11px;cursor:pointer;font-weight:600}.primary-button{color:#fff;background:var(--color-primary);box-shadow:0 8px 20px rgb(99 102 241 / 20%)}.secondary-button{color:#596274;background:#edf0f5}.primary-button:disabled,.secondary-button:disabled{cursor:not-allowed;opacity:.55}.danger-button{background:#c44f66;box-shadow:0 8px 20px rgb(196 79 102 / 18%)}
+.role-page-header{display:flex;align-items:center;justify-content:space-between;gap:26px;margin-bottom:22px;padding-top:6px}.role-stats{display:flex;flex-wrap:wrap;gap:12px}.role-stats article{display:flex;min-width:150px;min-height:64px;align-items:center;gap:12px;padding:10px 18px 10px 10px;border:1px solid rgb(226 232 240 / 65%);border-radius:17px;background:#fff;box-shadow:0 9px 25px rgb(71 85 105 / 6%)}.stat-icon{display:grid;width:42px;height:42px;flex:0 0 auto;border-radius:50%;font-size:18px;place-items:center}.stat-icon.is-total{color:var(--color-primary);background:#eeeeff}.stat-icon.is-active{color:#168667;background:#eaf8f3}.stat-icon.is-disabled{color:#a14d5e;background:#fbeef1}.role-stats small,.role-stats strong{display:block}.role-stats small{color:#778399;font-size:13px}.role-stats strong{margin-top:2px;color:var(--color-heading);font-size:20px;line-height:1.2}.role-header-actions{display:flex;align-items:center;justify-content:flex-end;gap:10px}.role-search{display:flex;width:min(330px,32vw);align-items:center;gap:8px;padding:0 12px;border-radius:999px;background:#fff;box-shadow:0 8px 22px rgb(71 85 105 / 5%)}.role-search>i{color:#8a94a6}.role-search input{min-width:0;flex:1;min-height:44px;border:0;outline:0;background:transparent}.role-search button{display:grid;width:28px;height:28px;border:0;border-radius:50%;color:#8a94a6;background:transparent;place-items:center}
+.role-toolbar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-bottom:18px}.status-tabs{position:relative;display:grid;grid-template-columns:repeat(3,minmax(88px,1fr));gap:5px;padding:5px;overflow:hidden;border:1px solid rgb(226 232 240 / 65%);border-radius:15px;background:#fff;box-shadow:0 8px 22px rgb(71 85 105 / 5%)}.tab-indicator{position:absolute;z-index:0;top:5px;left:5px;width:calc((100% - 20px) / 3);height:36px;border-radius:11px;background:#eeeeff;box-shadow:0 6px 15px rgb(99 102 241 / 10%);transform:translateX(calc(var(--tab-index) * (100% + 5px)));transition:transform 300ms ease-in-out}.status-tabs button{position:relative;z-index:1;min-height:36px;padding:0 14px;border:0;border-radius:11px;color:#7a8597;background:transparent;font-size:13px;font-weight:600;transition:color 220ms ease-in-out}.status-tabs button.is-active{color:var(--color-primary)}.toolbar-right,.view-switch{display:flex;align-items:center;gap:7px}.refresh-button,.view-switch button{display:grid;width:40px;height:40px;border:0;border-radius:11px;color:#8a94a6;background:transparent;place-items:center}.refresh-button:hover,.view-switch button:hover,.view-switch button.is-active{color:var(--color-primary);background:#fff;box-shadow:0 7px 18px rgb(71 85 105 / 7%)}.refresh-button:disabled{opacity:.55}.is-spinning,.loading-icon{animation:loading-rotate .8s linear infinite}@keyframes loading-rotate{to{transform:rotate(360deg)}}
+.role-content{min-height:0}.role-collection.is-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.role-card{position:relative;min-width:0;padding:21px 20px 20px;overflow:hidden;border:1px solid transparent;border-radius:20px;background:#fff;box-shadow:inset 0 3px 0 var(--role-accent),0 12px 32px rgb(71 85 105 / 7%);transition:border-color .2s,box-shadow .2s}.role-card:hover{border-color:color-mix(in srgb,var(--role-accent) 25%,transparent);box-shadow:inset 0 3px 0 var(--role-accent),0 15px 36px color-mix(in srgb,var(--role-accent) 14%,transparent)}.role-card.is-disabled{opacity:.76}.card-top{display:grid;grid-template-columns:48px minmax(0,1fr) 34px;align-items:center;gap:11px}.role-mark{position:relative;display:grid;width:48px;height:48px;border-radius:15px;color:var(--role-accent);background:var(--role-soft);font-size:17px;font-weight:800;place-items:center}.role-mark::after{position:absolute;right:-1px;bottom:-1px;width:11px;height:11px;border:3px solid #fff;border-radius:50%;background:var(--role-accent);content:''}.role-identity{min-width:0}.role-identity h2{margin:0;overflow:hidden;color:var(--color-heading);font-size:17px;text-overflow:ellipsis;white-space:nowrap}.role-identity code{display:block;margin-top:2px;overflow:hidden;color:#7b8798;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.role-description{display:-webkit-box;min-height:42px;margin:15px 0 0;overflow:hidden;color:#707c90;font-size:13px;-webkit-box-orient:vertical;-webkit-line-clamp:2}.role-badges{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.role-badges span{display:inline-flex;min-height:24px;align-items:center;padding:0 8px;border-radius:8px;font-size:11px;font-weight:700}.role-badges .is-system{color:#555bb2;background:#eeeeff}.role-badges .is-custom{color:#68758a;background:#edf0f5}.role-badges .is-on{color:#157b62;background:#eaf8f3}.role-badges .is-off{color:#a14d5e;background:#fbeef1}.card-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid #edf0f5;color:#7f899b;font-size:12px}.card-footer>span:first-child{display:flex;align-items:center;gap:5px;font-size:12px}.card-footer>span:last-child{text-align:right}.card-footer small,.card-footer strong{display:block}.card-footer>span:last-child small{color:#7b8698;font-size:12px;line-height:1.35}.card-footer>span:last-child strong{margin-top:2px;color:#4d596c;font-size:13px;line-height:1.35}.card-footer strong{color:#59677b}
+.role-collection.is-list{display:grid;gap:10px}.is-list .role-card{display:grid;grid-template-columns:minmax(230px,1fr) minmax(240px,1.4fr) auto minmax(150px,.6fr);align-items:center;gap:20px;padding:13px 16px;box-shadow:inset 3px 0 0 var(--role-accent),0 9px 24px rgb(71 85 105 / 6%)}.is-list .role-card:hover{box-shadow:inset 3px 0 0 var(--role-accent),0 11px 28px color-mix(in srgb,var(--role-accent) 12%,transparent)}.is-list .card-top{display:grid;grid-template-columns:46px minmax(0,1fr) 34px;grid-column:1;grid-row:1}.is-list .role-mark{width:46px;height:46px;border-radius:14px}.is-list .card-top>.app-select{grid-column:3;grid-row:1}.is-list .role-description{grid-column:2;grid-row:1;min-height:0;margin:0;-webkit-line-clamp:2}.is-list .role-badges{grid-column:3;grid-row:1;min-width:150px;margin:0}.is-list .card-footer{grid-column:4;grid-row:1;min-width:150px;margin:0;padding:0;border:0}.is-list .card-footer>span:last-child{min-width:86px}
+.list-field-label{display:none}.role-badges>div{display:flex}.role-badges>div>span{display:inline-flex;min-height:24px;align-items:center;padding:0 8px;border-radius:8px;font-size:11px;font-weight:700}.user-count{display:flex;align-items:center;gap:5px}.is-list .role-card{grid-template-columns:minmax(230px,1fr) minmax(220px,1.2fr) minmax(210px,.8fr) minmax(210px,.75fr)}.is-list .list-field-label{display:block;margin-bottom:5px;color:#8b95a6;font-size:11px;font-weight:400}.is-list .role-description{display:block}.is-list .role-description>span{display:block;overflow:hidden;color:#4d596c;text-overflow:ellipsis;white-space:nowrap}.is-list .role-badges{display:grid;grid-template-columns:1fr 1fr;min-width:210px}.is-list .role-badges>div{display:block}.is-list .card-footer{min-width:210px}.is-list .card-footer>span{display:block}.is-list .card-footer>span:last-child{text-align:left}.is-list .user-count{min-height:24px}
+.role-state{display:flex;min-height:280px;align-items:center;justify-content:center;gap:7px;color:var(--color-text-muted);flex-direction:column;text-align:center}.role-state>i{color:var(--color-primary);font-size:28px}.role-state .is-error{color:var(--color-message-error)}.role-state button{margin-top:5px;padding:8px 14px;border:0;border-radius:9px;color:#fff;background:var(--color-primary)}.pagination-bar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:auto;padding:20px 2px 0;color:#7b8495;font-size:13px}.pagination-bar>div{display:flex;align-items:center;gap:8px}.pagination-bar button{display:grid;width:36px;height:36px;border:1px solid #dfe4ee;border-radius:10px;color:#596274;background:#fff;place-items:center}.pagination-bar button:disabled{opacity:.4}.pagination-bar strong{min-width:54px;text-align:center}
+.role-form{display:grid;gap:17px}.role-form label>span{display:block;margin-bottom:7px;color:var(--color-heading);font-size:13px;font-weight:600}.role-form em{color:#c44f66;font-style:normal}.role-form input,.role-form textarea{width:100%;padding:11px 12px;border:1px solid #dfe4ee;border-radius:11px;outline:0;color:var(--color-heading);background:#fafbfe;font-size:13px}.role-form input{min-height:44px}.role-form textarea{resize:vertical;line-height:1.6}.role-form input:focus,.role-form textarea:focus{border-color:rgb(99 102 241 / 45%);background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 10%)}.role-form input:disabled{color:#8992a2;background:#edf0f4}.role-form label>small{display:block;margin-top:5px;color:#8992a2;font-size:11px}.role-form .field-error{color:var(--color-message-error)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 14px;border-radius:12px;background:#f7f8fa}.switch-row strong,.switch-row small{display:block}.switch-row strong{color:var(--color-heading);font-size:13px}.switch-row small{color:#8490a3;font-size:11px}.switch-row button{position:relative;width:46px;height:27px;flex:0 0 auto;border:0;border-radius:999px;background:#c9d0dc}.switch-row button span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.switch-row button.is-on{background:var(--color-primary)}.switch-row button.is-on span{transform:translateX(19px)}.modal-error{margin:0;padding:9px 11px;border-radius:9px;color:var(--color-message-error);background:#fff0f3;font-size:12px}
+.confirm-content{text-align:center}.confirm-content>span{display:grid;width:58px;height:58px;margin:0 auto 14px;border-radius:18px;font-size:24px;place-items:center}.confirm-content>span.is-danger{color:#c44f66;background:#fff0f3}.confirm-content>span.is-success{color:#168667;background:#eaf8f3}.confirm-content h3,.confirm-content p{margin:0}.confirm-content h3{color:var(--color-heading);font-size:18px}.confirm-content p{margin-top:8px;color:#778399;font-size:13px;line-height:1.7}.delete-content>div{display:flex;align-items:center;gap:12px;padding:13px;border-radius:12px;background:#f7f8fa}.delete-content>div>span{display:grid;width:44px;height:44px;border-radius:50%;color:#c44f66;background:#fff0f3;place-items:center}.delete-content p,.delete-content strong,.delete-content small{margin:0}.delete-content strong,.delete-content small{display:block}.delete-content strong{color:var(--color-heading)}.delete-content small{color:#7c8799;font-size:12px}.delete-content>p{margin-top:12px;padding:12px;border-radius:11px;color:#7c8799;background:#f7f8fa;font-size:12px}.delete-content>p.is-blocked{color:#a13f54;background:#fff0f3}
+.authorization>header{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:0 0 17px}.authorization>header strong,.authorization>header code{display:block}.authorization>header strong{color:var(--color-heading);font-size:16px}.authorization>header code{color:#7d8799;font-size:12px}.authorization>header>div{display:flex;gap:8px}.authorization>header>div span{padding:7px 10px;border-radius:9px;color:#555db0;background:#eeeeff;font-size:11px;font-weight:700}.authorization-state{display:flex;min-height:360px;align-items:center;justify-content:center;gap:8px;color:#7f899b}.authorization-state.is-error{color:var(--color-message-error)}.authorization-layout{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:430px;margin:0 -24px -24px;border-top:1px solid var(--color-border)}.page-tree{padding:16px 12px;background:#fafbfc}.page-tree>p{margin:0 10px 10px;color:#8a94a5;font-size:12px}.page-tree>button{display:grid;width:100%;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;min-height:54px;padding:6px 10px 6px calc(10px + var(--depth,0) * 14px);border:0;border-radius:12px;color:#536077;background:transparent;text-align:left}.page-tree>button.is-active{color:var(--color-primary);background:#eeeeff;box-shadow:inset 3px 0 0 var(--color-primary)}.page-tree>button>span:nth-child(2){min-width:0}.page-tree strong,.page-tree small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.page-tree strong{font-size:13px}.page-tree small{color:#8993a4;font-size:11px}.page-type-icon{display:grid;width:28px;height:28px;border-radius:8px;color:#68758a;background:#edf0f5;place-items:center}.page-tree>button.is-active .page-type-icon{color:var(--color-primary);background:#fff}.page-granted{padding:3px 6px;border-radius:6px;color:#8b94a5;background:#edf0f5;font-size:10px;white-space:nowrap}.page-granted.is-selected{color:#157b62;background:#eaf8f3}.page-granted.is-backend{color:#555bb2;background:#eeeeff}.permission-panel{padding:22px 24px}.permission-panel h3,.permission-panel>p{margin:0}.permission-panel h3{color:var(--color-heading);font-size:19px}.permission-panel>p{margin-top:3px;color:#7f899b;font-size:12px}.page-access{display:grid;grid-template-columns:40px minmax(0,1fr) 46px;align-items:center;gap:12px;margin-top:17px;padding:14px;border:1px solid #e3e7ef;border-radius:14px;background:#f7f8fa}.page-access.is-selected{border-color:rgb(22 134 103 / 22%);background:#f1faf7}.page-access>span{display:grid;width:40px;height:40px;border-radius:11px;color:#8a94a6;background:#fff;place-items:center}.page-access.is-selected>span{color:#168667;background:#e5f6f0}.page-access strong,.page-access small{display:block}.page-access strong{color:var(--color-heading);font-size:13px}.page-access small{margin-top:2px;color:#7f899b;font-size:11px}.page-access>button{position:relative;width:46px;height:27px;border:0;border-radius:999px;background:#c9d0dc}.page-access>button span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.page-access>button.is-on{background:#168667}.page-access>button.is-on span{transform:translateX(19px)}.permission-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin:19px 0 11px}.permission-heading strong,.permission-heading small{display:block}.permission-heading strong{color:var(--color-heading);font-size:13px}.permission-heading small{margin-top:2px;color:#8993a4;font-size:11px}.permission-quick{display:flex;gap:7px}.permission-quick button{min-height:32px;padding:0 10px;border:0;border-radius:9px;color:#555db0;background:#eeeeff;font-size:11px;font-weight:700}.permission-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.permission-grid>button{display:grid;grid-template-columns:23px minmax(0,1fr);align-items:center;gap:10px;min-height:78px;padding:12px;border:1px solid transparent;border-radius:12px;color:#596274;background:#f7f8fa;text-align:left}.permission-grid>button.is-selected{border-color:rgb(99 102 241 / 16%);background:#f0f0ff}.permission-grid>button>span:first-child{display:grid;width:23px;height:23px;border-radius:7px;color:transparent;background:#e1e5ec;place-items:center}.permission-grid>button.is-selected>span:first-child{color:#fff;background:var(--color-primary)}.permission-grid strong,.permission-grid code,.permission-grid small{display:block}.permission-grid strong{color:#465368;font-size:13px}.permission-grid code{margin-top:1px;color:#777fb1;font-size:11px}.permission-grid small{margin-top:3px;color:#8993a4;font-size:11px}.permission-empty{padding:32px 12px;color:#8993a4;text-align:center}.unsaved-hint{margin-right:auto;color:#a66c13;font-size:12px}
+@media(max-width:1300px){.role-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .role-card{grid-template-columns:minmax(220px,1fr) minmax(180px,1fr) auto minmax(145px,.6fr)}}
+@media(max-width:1000px){.role-page-header{align-items:stretch;flex-direction:column}.role-header-actions{justify-content:space-between}.role-search{width:100%}.role-collection.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.role-toolbar{align-items:stretch;flex-direction:column}.toolbar-right{justify-content:space-between}.is-list .role-card{grid-template-columns:minmax(220px,1fr) auto minmax(150px,.7fr)}.is-list .role-description{display:none}.is-list .role-badges{grid-column:2}.is-list .card-footer{grid-column:3}}
+@media(max-width:700px){.role-page-header{gap:14px;margin-bottom:18px}.role-stats{display:grid;grid-template-columns:1fr 1fr}.role-stats article{min-width:0}.role-stats article:first-child{grid-column:1/-1}.role-header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.role-header-actions .primary-button{padding-inline:13px}.role-toolbar{gap:12px}.status-tabs{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}.status-tabs button{min-width:0;padding-inline:7px}.toolbar-right{width:100%}.role-collection.is-grid{grid-template-columns:1fr;gap:11px}.role-card{padding:17px}.role-description{min-height:0}.role-collection.is-list{gap:8px}.is-list .role-card{display:grid;grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto;gap:3px 10px;padding:12px 13px;box-shadow:inset 3px 0 0 var(--role-accent),0 8px 20px rgb(71 85 105 / 6%)}.is-list .card-top{display:contents}.is-list .role-mark{grid-column:1;grid-row:1/span 2;width:44px;height:44px;border-radius:13px}.is-list .role-identity{grid-column:2;grid-row:1}.is-list .role-identity h2{font-size:15px}.is-list .card-top>.app-select{grid-column:3;grid-row:1/span 2;align-self:center}.is-list .list-field-label{display:none}.is-list .role-description,.is-list .card-footer{display:none}.is-list .role-badges{grid-column:2;grid-row:2;min-width:0;margin:2px 0 0}.is-list .role-badges span{min-height:21px;padding-inline:7px;font-size:10px}.pagination-bar{align-items:center;flex-direction:row}.authorization>header{align-items:flex-start;flex-direction:column}.authorization-layout{display:flex;min-height:0;flex-direction:column}.page-tree{display:flex;gap:7px;padding:10px 19px;overflow-x:auto}.page-tree>p{display:none}.page-tree>button{width:auto;min-width:max-content;padding:5px 10px;box-shadow:none}.page-granted{display:none}.permission-panel{padding:17px 19px}.page-access{grid-template-columns:38px minmax(0,1fr) 46px;padding:12px}.permission-heading{align-items:flex-start;flex-direction:column}.permission-grid{grid-template-columns:1fr}.unsaved-hint{display:none}}
+
+/* ============ 角色列表和用户列表保持一样的排版 ============ */
+.card-top{grid-template-columns:54px minmax(0,1fr);padding-right:38px}.role-mark{width:54px;height:54px;border-radius:50%}.role-mark::after{right:-1px;bottom:-1px;width:15px;height:15px;border:3px solid #fff;background:#16a37b;box-shadow:0 0 0 2px rgb(22 163 123 / 13%),0 0 8px rgb(22 163 123 / 24%)}.role-card.is-disabled .role-mark::after{background:#9b7a84;box-shadow:0 0 0 2px rgb(155 122 132 / 12%)}.role-actions{position:absolute;top:21px;right:20px}.is-list .role-card{grid-template-columns:60px minmax(160px,1fr) minmax(180px,1.15fr) 105px 100px 105px 125px 34px;gap:14px;padding:13px 16px}.is-list .card-top{display:contents}.is-list .role-mark{grid-column:1;grid-row:1;width:46px;height:46px;border-radius:50%}.is-list .role-identity{grid-column:2;grid-row:1}.is-list .role-description{grid-column:3;grid-row:1}.is-list .role-badges{display:contents}.is-list .role-badges>div{display:block}.is-list .role-badges>div:first-child{grid-column:4;grid-row:1}.is-list .role-badges>div:last-child{grid-column:5;grid-row:1}.is-list .card-footer{display:contents}.is-list .card-footer>span:first-child{display:block;grid-column:6;grid-row:1;min-width:0}.is-list .card-footer>span:last-child{display:block;grid-column:7;grid-row:1;min-width:0;text-align:left}.is-list .role-actions{position:static;grid-column:8;grid-row:1}.is-list .list-field-label,.is-list .card-footer small{display:block;margin:0 0 4px;color:#7f8a9d;font-size:12px;font-weight:400;line-height:1.25}.is-list .card-footer>span:last-child strong{margin-top:0;font-size:13px}.is-list .user-count{min-height:23px}.is-list .role-badges>div>span{min-height:23px;font-size:12px}
+
+@media(max-width:1300px){.is-list .role-card{grid-template-columns:60px minmax(150px,1fr) 105px 100px 105px 125px 34px}.is-list .role-description{display:none}.is-list .role-badges>div:first-child{grid-column:3}.is-list .role-badges>div:last-child{grid-column:4}.is-list .card-footer>span:first-child{grid-column:5}.is-list .card-footer>span:last-child{grid-column:6}.is-list .role-actions{grid-column:7}}
+
+@media(max-width:700px){.toolbar-right{display:grid;grid-template-columns:minmax(0,1fr) 40px auto;gap:7px}.toolbar-right>.app-select{justify-self:start}.refresh-button{grid-column:2}.view-switch{grid-column:3}.is-list .role-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto;gap:3px 11px;padding:12px 13px;border-radius:14px}.is-list .role-mark{grid-column:1;grid-row:1/span 2;width:44px;height:44px}.is-list .role-identity{grid-column:2;grid-row:1}.is-list .role-identity h2{font-size:15px}.is-list .role-identity code{margin-top:1px;font-size:12px}.is-list .role-badges{display:flex;grid-column:2;grid-row:2;gap:6px;margin:2px 0 0}.is-list .role-badges>div{display:block}.is-list .role-badges>div>span{min-height:20px;padding-inline:7px;font-size:10px}.is-list .role-description,.is-list .card-footer{display:none}.is-list .role-actions{position:static;grid-column:3;grid-row:1/span 2;align-self:center}.is-list .list-field-label{display:none}}
+</style>
