@@ -19,6 +19,7 @@ import AppSelect from '@/components/common/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { appConfig } from '@/config/app'
+import { usePermissionStore } from '@/stores/permission'
 import {
   getUserList,
   reviewUser,
@@ -57,6 +58,7 @@ const isStatusSubmitting = ref(false)
 
 const message = useMessage()
 const { currentUser } = useCurrentUser()
+const permissionStore = usePermissionStore()
 
 const filters = reactive({
   keyword: '',
@@ -229,11 +231,18 @@ function getUserActions(user: ManagedUser) {
     { label: '查看审核信息', value: 'review-info' },
   ]
 
-  if (user.status === 'pending_review') {
+  if (
+    user.status === 'pending_review' &&
+    permissionStore.hasPermission('users.review')
+  ) {
     actions.unshift({ label: '审核用户', value: 'audit' })
   }
 
-  const canChangeStatus = !user.is_root && user.id !== currentUser.value?.id
+  const canChangeStatus = (
+    permissionStore.hasPermission('users.update') &&
+    !user.is_root &&
+    user.id !== currentUser.value?.id
+  )
 
   if (canChangeStatus && user.status === 'active') {
     actions.push({ label: '停用账号', value: 'disable' })

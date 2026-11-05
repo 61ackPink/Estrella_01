@@ -56,6 +56,7 @@ const router = createRouter({
             title: 'Estrella · 用户与权限',
             pageTitle: '用户与权限',
             pageCode: 'system_user',
+            permissionCode: 'users.view',
           },
         },
       ],
@@ -119,6 +120,19 @@ router.beforeEach(async (to) => {
     !permissionStore.hasPage(pageCode)
   ) {
     message.warning('你没有访问这个页面的权限')
+    return { name: 'admin' }
+  }
+
+  const permissionCode = typeof to.meta.permissionCode === 'string'
+    ? to.meta.permissionCode
+    : ''
+
+  if (
+    permissionCode &&
+    permissionStore.isLoaded &&
+    !permissionStore.hasPermission(permissionCode)
+  ) {
+    message.warning('你没有执行这个操作的权限')
     return { name: 'admin' }
   }
 
