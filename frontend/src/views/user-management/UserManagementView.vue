@@ -19,6 +19,8 @@ import AppSelect from '@/components/common/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { appConfig } from '@/config/app'
+import { getRoleList } from '@/modules/rbac/api'
+import type { RoleItem } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
 import {
   getUserList,
@@ -55,6 +57,13 @@ const isStatusModalOpen = ref(false)
 const statusAction = ref<StatusAction>('disable')
 const statusTarget = ref<ManagedUser | null>(null)
 const isStatusSubmitting = ref(false)
+const roles = ref<RoleItem[]>([])
+const isRoleModalOpen = ref(false)
+const roleTarget = ref<ManagedUser | null>(null)
+const selectedRoleId = ref('')
+const isRoleLoading = ref(false)
+const isRoleSubmitting = ref(false)
+const roleError = ref('')
 
 const message = useMessage()
 const { currentUser } = useCurrentUser()
@@ -96,6 +105,19 @@ const pageDescription = computed(() => {
   const start = (filters.page - 1) * filters.pageSize + 1
   const end = Math.min(filters.page * filters.pageSize, pagination.count)
   return `显示 ${start}-${end}，共 ${pagination.count} 位用户`
+})
+
+const roleOptions = computed(() => [
+  { label: '暂不分配角色', value: '' },
+  ...roles.value.map((role) => ({
+    label: `${role.name}（${role.code}）`,
+    value: String(role.id),
+    disabled: !role.is_active,
+  })),
+])
+
+const selectedRole = computed(() => {
+  return roles.value.find((role) => String(role.id) === selectedRoleId.value) || null
 })
 
 // ============ 获取用户统计 ============
@@ -220,6 +242,11 @@ function handleUserAction(action: string, user: ManagedUser) {
     return
   }
 
+  if (action === 'assign-role') {
+    openRoleModal(user)
+    return
+  }
+
   selectedUser.value = user
   detailTab.value = action === 'review-info' ? 'review' : 'profile'
   isDetailOpen.value = true
@@ -252,7 +279,74 @@ function getUserActions(user: ManagedUser) {
     actions.push({ label: '恢复账号', value: 'restore' })
   }
 
+  const canAssignRole = (
+    permissionStore.hasPermission('users.update') &&
+    permissionStore.hasPermission('roles.view') &&
+    !user.is_root &&
+    user.id !== currentUser.value?.id
+  )
+
+  if (canAssignRole) {
+    actions.push({ label: '分配权限', value: 'assign-role' })
+  }
+
   return actions
+}
+
+// ============ 分配用户角色 ============
+async function loadRoles() {
+  if (isRoleLoading.value) return
+
+  isRoleLoading.value = true
+  roleError.value = ''
+
+  try {
+    const result = await getRoleList({ page: 1, page_size: 100 })
+    roles.value = result.data.results
+  } catch (error) {
+    roleError.value = getApiErrorMessage(error)
+  } finally {
+    isRoleLoading.value = false
+  }
+}
+
+function openRoleModal(user: ManagedUser) {
+  roleTarget.value = user
+  selectedRoleId.value = user.role_id ? String(user.role_id) : ''
+  roleError.value = ''
+  isRoleModalOpen.value = true
+
+  if (!roles.value.length) {
+    loadRoles()
+  }
+}
+
+async function submitRoleAssignment() {
+  if (!roleTarget.value || isRoleSubmitting.value) return
+
+  const nextRoleId = selectedRoleId.value ? Number(selectedRoleId.value) : null
+
+  if (nextRoleId === roleTarget.value.role_id) {
+    message.info('用户权限没有变化')
+    return
+  }
+
+  isRoleSubmitting.value = true
+  roleError.value = ''
+
+  try {
+    const result = await updateManagedUser(roleTarget.value.id, {
+      role_id: nextRoleId,
+    })
+
+    isRoleModalOpen.value = false
+    message.success(result.message)
+    await loadUsers()
+  } catch (error) {
+    roleError.value = getApiErrorMessage(error)
+  } finally {
+    isRoleSubmitting.value = false
+  }
 }
 
 // ============ 停用和恢复用户 ============
@@ -592,6 +686,46 @@ onUnmounted(() => {
       </div>
     </AppModal>
 
+    <!-- ============ 分配用户角色弹出层 ============ -->
+    <AppModal v-model="isRoleModalOpen" title="分配权限" size="small">
+      <div v-if="roleTarget" class="role-assignment">
+        <div class="role-user">
+          <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
+            @error="handleAvatarError(roleTarget)" />
+          <span v-else>{{ getInitials(roleTarget) }}</span>
+          <div>
+            <h3>{{ roleTarget.nickname || roleTarget.username }}</h3>
+            <p>{{ roleTarget.username }} · {{ roleTarget.email || '未填写邮箱' }}</p>
+          </div>
+        </div>
+
+        <div class="role-field">
+          <label>用户角色</label>
+          <AppSelect v-model="selectedRoleId" :options="roleOptions" placeholder="请选择用户角色"
+            aria-label="选择用户角色" :disabled="isRoleLoading || isRoleSubmitting" />
+          <small v-if="isRoleLoading">正在加载角色...</small>
+          <small v-else-if="selectedRole">{{ selectedRole.description || '这个角色暂时没有说明' }}</small>
+          <small v-else>清除角色后，该用户将处于待分配状态。</small>
+        </div>
+
+        <p v-if="roleError" class="role-error">
+          {{ roleError }}
+          <button v-if="!roles.length" type="button" @click="loadRoles">重新加载</button>
+        </p>
+      </div>
+
+      <template #footer>
+        <button class="modal-secondary-button" type="button" :disabled="isRoleSubmitting"
+          @click="isRoleModalOpen = false">取消</button>
+        <button class="modal-primary-button" type="button"
+          :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
+          @click="submitRoleAssignment">
+          <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+          {{ isRoleSubmitting ? '正在保存' : '保存权限' }}
+        </button>
+      </template>
+    </AppModal>
+
     <!-- ============ 停用和恢复确认弹出层 ============ -->
     <AppModal v-model="isStatusModalOpen" :title="statusAction === 'disable' ? '停用账号' : '恢复账号'" size="small">
       <div v-if="statusTarget" class="status-confirm">
@@ -768,6 +902,17 @@ onUnmounted(() => {
 .detail-status.role-unassigned,.detail-status.text-pending_review { color:#9b6715; background:#fff5df; }
 .detail-status.text-disabled { color:#a14d5e; background:#fbeef1; }
 .detail-status.text-rejected { color:#c44f66; background:#fff0f3; }
+
+/* ============ 分配用户角色弹出层 ============ */
+.role-assignment { display:grid; gap:20px; }
+.role-user { display:flex; align-items:center; gap:13px; padding-bottom:18px; border-bottom:1px solid var(--color-border); }
+.role-user > img,.role-user > span { display:grid; flex:0 0 auto; width:52px; height:52px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-size:13px; font-weight:700; place-items:center; }
+.role-user h3,.role-user p { margin:0; }.role-user h3 { color:var(--color-heading); font-size:17px; }.role-user p { margin-top:3px; color:var(--color-text-muted); font-size:12px; }
+.role-field label { display:block; margin-bottom:8px; color:var(--color-heading); font-size:13px; font-weight:600; }
+.role-field > .app-select { width:100%; }
+.role-field > small { display:block; margin-top:8px; color:#7f899b; font-size:12px; line-height:1.5; }
+.role-error { margin:0; padding:10px 12px; border-radius:9px; color:var(--color-message-error); background:#fff0f3; font-size:12px; }
+.role-error button { margin-left:6px; padding:0; border:0; color:inherit; background:transparent; cursor:pointer; font-weight:700; text-decoration:underline; }
 
 /* ============ 停用和恢复确认弹出层 ============ */
 .status-confirm { padding:8px 4px 4px; text-align:center; }

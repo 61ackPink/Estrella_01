@@ -8,6 +8,7 @@ import {
   onUnmounted,
   ref,
 } from 'vue'
+import type { CSSProperties } from 'vue'
 
 export interface SelectOption {
   label: string
@@ -37,15 +38,49 @@ const emit = defineEmits<{
 }>()
 
 const selectRoot = ref<HTMLElement | null>(null)
+const menuRoot = ref<HTMLElement | null>(null)
 const optionElements = ref<HTMLButtonElement[]>([])
 const isOpen = ref(false)
 const activeIndex = ref(-1)
+const opensUpward = ref(false)
+const menuStyle = ref<CSSProperties>({})
 
 const selectedOption = computed(() => {
   return props.options.find((option) => option.value === props.modelValue)
 })
 
 // ============ 打开和关闭下拉框 ============
+function updateMenuPosition() {
+  if (!isOpen.value || !selectRoot.value) return
+
+  const trigger = selectRoot.value.getBoundingClientRect()
+  const menuWidth = props.variant === 'icon'
+    ? 180
+    : Math.max(trigger.width, 180)
+  const estimatedHeight = Math.min(props.options.length * 41 + 12, 260)
+  const spaceBelow = window.innerHeight - trigger.bottom - 12
+  const spaceAbove = trigger.top - 12
+
+  opensUpward.value = spaceBelow < estimatedHeight && spaceAbove > spaceBelow
+
+  const left = props.variant === 'icon'
+    ? trigger.right - menuWidth
+    : trigger.left
+  const safeLeft = Math.min(
+    Math.max(left, 8),
+    window.innerWidth - menuWidth - 8,
+  )
+  const top = opensUpward.value
+    ? Math.max(8, trigger.top - estimatedHeight - 7)
+    : trigger.bottom + 7
+
+  menuStyle.value = {
+    top: `${top}px`,
+    left: `${safeLeft}px`,
+    width: `${menuWidth}px`,
+  }
+}
+
 function openSelect() {
   if (props.disabled) return
 
@@ -56,6 +91,7 @@ function openSelect() {
   )
 
   nextTick(() => {
+    updateMenuPosition()
     optionElements.value[activeIndex.value]?.focus()
   })
 }
@@ -115,17 +151,30 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 function handleOutsideClick(event: MouseEvent) {
-  if (!selectRoot.value?.contains(event.target as Node)) {
+  const target = event.target as Node
+
+  if (
+    !selectRoot.value?.contains(target) &&
+    !menuRoot.value?.contains(target)
+  ) {
     closeSelect()
   }
 }
 
+function handleViewportChange() {
+  if (isOpen.value) updateMenuPosition()
+}
+
 onMounted(() => {
   document.addEventListener('mousedown', handleOutsideClick)
+  document.addEventListener('scroll', handleViewportChange, true)
+  window.addEventListener('resize', handleViewportChange)
 })
 
 onUnmounted(() => {
   document.removeEventListener('mousedown', handleOutsideClick)
+  document.removeEventListener('scroll', handleViewportChange, true)
+  window.removeEventListener('resize', handleViewportChange)
 })
 </script>
 
@@ -145,17 +194,20 @@ onUnmounted(() => {
     </button>
 
     <!-- ============ 下拉选项 ============ -->
-    <Transition name="select-options">
-      <div v-if="isOpen" class="select-menu" role="listbox" :aria-label="ariaLabel">
-        <button v-for="(option, index) in options" :key="option.value"
-          :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
-          role="option" :disabled="option.disabled" :aria-selected="option.value === modelValue"
-          :class="{ 'is-selected': option.value === modelValue }" @click="selectOption(option)">
-          <span>{{ option.label }}</span>
-          <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
-        </button>
-      </div>
-    </Transition>
+    <Teleport to="body">
+      <Transition name="select-options">
+        <div v-if="isOpen" ref="menuRoot" class="select-menu" :class="{ 'opens-upward': opensUpward }"
+          :style="menuStyle" role="listbox" :aria-label="ariaLabel">
+          <button v-for="(option, index) in options" :key="option.value"
+            :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
+            role="option" :disabled="option.disabled" :aria-selected="option.value === modelValue"
+            :class="{ 'is-selected': option.value === modelValue }" @click="selectOption(option)">
+            <span>{{ option.label }}</span>
+            <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
+          </button>
+        </div>
+      </Transition>
+    </Teleport>
   </div>
 </template>
 
@@ -244,19 +296,22 @@ onUnmounted(() => {
 
 /* ============ 下拉选项 ============ */
 .select-menu {
-  position: absolute;
-  z-index: 80;
-  top: calc(100% + 7px);
-  right: 0;
-  left: 0;
+  position: fixed;
+  z-index: 1100;
   display: grid;
   gap: 3px;
   min-width: 180px;
+  max-height: 260px;
   padding: 6px;
+  overflow-y: auto;
   border: 1px solid rgb(226 232 240 / 95%);
   border-radius: 12px;
   background: white;
   box-shadow: 0 16px 38px rgb(15 23 42 / 13%);
+}
+
+.select-menu.opens-upward {
+  transform-origin: bottom;
 }
 
 .select-menu button {
