@@ -350,6 +350,7 @@ const activePageId = ref<number | null>(null)
 const isAuthorizationLoading = ref(false)
 const isAuthorizationSaving = ref(false)
 const authorizationError = ref('')
+const pageSearchKeyword = ref('')
 
 function flattenPages(nodes: PageNode[], depth = 0): FlatPage[] {
   return nodes.flatMap((node) => [
@@ -359,6 +360,13 @@ function flattenPages(nodes: PageNode[], depth = 0): FlatPage[] {
 }
 
 const flatPages = computed(() => flattenPages(authorizationPages.value))
+const filteredFlatPages = computed(() => {
+  const keyword = pageSearchKeyword.value.trim().toLowerCase()
+  if (!keyword) return flatPages.value
+  return flatPages.value.filter((pageItem) => (
+    pageItem.name.toLowerCase().includes(keyword) || pageItem.code.toLowerCase().includes(keyword)
+  ))
+})
 const hasBackendPermissions = computed(() => (
   authorizationPermissions.value.some((permission) => permission.page_id === null)
 ))
@@ -393,6 +401,11 @@ const permissionGroups = computed(() => {
 const isCurrentPageSelected = computed(() => (
   activePageId.value !== null && selectedPageIds.value.has(activePageId.value)
 ))
+const selectedPermissionCountByPage = (pageId: number) => (
+  authorizationPermissions.value.filter((permission) => (
+    permission.page_id === pageId && selectedPermissionIds.value.has(permission.id)
+  )).length
+)
 const isAuthorizationDirty = computed(() => {
   const pages = [...selectedPageIds.value].sort((a, b) => a - b)
   const permissions = [...selectedPermissionIds.value].sort((a, b) => a - b)
@@ -439,30 +452,6 @@ function togglePage(pageId: number) {
     getAncestorIds(pageId).forEach((id) => next.add(id))
   }
   selectedPageIds.value = next
-}
-
-function togglePageBranch(pageItem: FlatPage) {
-  const branchIds = pageItem.page_type === 'directory'
-    ? [pageItem.id, ...getDescendantIds(pageItem.id)]
-    : [pageItem.id]
-  const shouldSelect = branchIds.some((id) => !selectedPageIds.value.has(id))
-  const pages = new Set(selectedPageIds.value)
-  if (shouldSelect) {
-    branchIds.forEach((id) => pages.add(id))
-    getAncestorIds(pageItem.id).forEach((id) => pages.add(id))
-  } else {
-    branchIds.forEach((id) => pages.delete(id))
-    const permissions = new Set(selectedPermissionIds.value)
-    authorizationPermissions.value.forEach((permission) => {
-      if (permission.page_id !== null && branchIds.includes(permission.page_id)) permissions.delete(permission.id)
-    })
-    selectedPermissionIds.value = permissions
-  }
-  selectedPageIds.value = pages
-}
-
-function selectAllPages() {
-  selectedPageIds.value = new Set(flatPages.value.map((pageItem) => pageItem.id))
 }
 
 function clearAllPages() {
@@ -528,6 +517,7 @@ function clearPermissionGroup(permissions: PermissionItem[]) {
 async function openAuthorizationModal(role: RoleItem) {
   authorizationTarget.value = role
   authorizationError.value = ''
+  pageSearchKeyword.value = ''
   isAuthorizationOpen.value = true
   isAuthorizationLoading.value = true
 
@@ -720,33 +710,30 @@ onUnmounted(() => {
 
     <!-- ============ 角色授权弹窗 ============ -->
     <AppModal v-model="isAuthorizationOpen" title="角色授权" size="wide" :close-on-overlay="false" :body-scroll="false">
+      <template #header>
+        <div v-if="authorizationTarget" class="authorization-title"><span>{{ authorizationTarget.name.trim().slice(0, 1).toUpperCase() }}</span><div><h2>角色授权</h2><p>{{ authorizationTarget.name }} · {{ authorizationTarget.code }}</p></div></div>
+      </template>
       <div v-if="authorizationTarget" class="authorization">
-        <header><span><strong>{{ authorizationTarget.name }}</strong><code>角色编码：{{ authorizationTarget.code }}</code></span><div><span>已选页面 <b>{{ selectedPageIds.size }}</b></span><span>操作权限 <b>{{ selectedPermissionIds.size }}</b></span></div></header>
+        <header class="authorization-summary"><span><strong>为“{{ authorizationTarget.name }}”配置工作权限</strong><small>选择可访问的页面，再决定页面内允许执行的操作。</small></span><div><span>已选页面 <b>{{ selectedPageIds.size }}</b></span><span>操作权限 <b>{{ selectedPermissionIds.size }}</b></span></div></header>
         <div v-if="isAuthorizationLoading" class="authorization-state"><i class="bi bi-arrow-repeat loading-icon"></i><span>正在加载授权信息...</span></div>
         <div v-else-if="authorizationError" class="authorization-state is-error"><i class="bi bi-exclamation-circle"></i><span>{{ authorizationError }}</span></div>
         <div v-else class="authorization-layout">
           <nav class="page-tree" aria-label="页面权限">
-            <div class="page-tree-heading"><strong>页面访问权限</strong><span><button type="button" @click="selectAllPages">全部授权</button><button type="button" @click="clearAllPages">清空</button></span></div>
-            <button v-for="pageItem in flatPages" :key="pageItem.id" type="button"
+            <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search" placeholder="查找页面" /><button type="button" @click="clearAllPages">全部清空</button></div>
+            <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length }}</span></div>
+            <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button"
               :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory' }"
               :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
               <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
-              <span><strong>{{ pageItem.name }}</strong><small>{{ pageItem.page_type_label }}</small></span>
-              <span class="page-granted" role="switch" :aria-checked="selectedPageIds.has(pageItem.id)" tabindex="0"
-                :class="{ 'is-selected': selectedPageIds.has(pageItem.id) }" @click.stop="togglePageBranch(pageItem)"
-                @keydown.enter.stop="togglePageBranch(pageItem)">{{ pageItem.page_type === 'directory' ? (selectedPageIds.has(pageItem.id) ? '取消整组' : '授权整组') : (selectedPageIds.has(pageItem.id) ? '已授权' : '授权') }}</span>
+              <span><strong>{{ pageItem.name }}</strong><small>{{ selectedPageIds.has(pageItem.id) ? '已允许访问' : '未开放' }}</small></span>
+              <span class="page-count">{{ selectedPermissionCountByPage(pageItem.id) }}</span>
             </button>
             <div v-if="hasBackendPermissions" class="tree-divider"><span>系统级权限</span></div>
             <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }" @click="activePageId = null"><span class="page-type-icon"><i class="bi bi-shield-check"></i></span><span><strong>通用操作权限</strong><small>不属于具体页面</small></span><span class="page-granted is-backend">独立配置</span></button>
           </nav>
           <section class="permission-panel">
-            <h3>{{ currentPage?.name || '通用操作权限' }}</h3>
-            <p>{{ currentPage ? '设置这个页面是否可见，以及进入页面后允许执行的操作。' : '这些权限不属于具体页面，已按照业务模块整理。' }}</p>
-            <div v-if="currentPage" class="page-access" :class="{ 'is-selected': isCurrentPageSelected }">
-              <span><i :class="isCurrentPageSelected ? 'bi bi-unlock' : 'bi bi-lock'"></i></span>
-              <div><strong>允许访问这个页面</strong><small>{{ isCurrentPageSelected ? '当前角色可以在菜单中看到并进入这个页面。' : '开启后，当前角色才能访问这个页面。' }}</small></div>
-              <button type="button" role="switch" :aria-checked="isCurrentPageSelected" :class="{ 'is-on': isCurrentPageSelected }" @click="togglePage(currentPage.id)"><span></span></button>
-            </div>
+            <div class="permission-pane-head"><span><h3>{{ currentPage?.name || '通用操作权限' }}</h3><p>{{ currentPage ? '设置这个页面是否可见，以及进入页面后允许执行的操作。' : '这些权限不属于具体页面，已按照业务模块整理。' }}</p></span><div v-if="currentPage" class="compact-page-switch"><strong>允许访问此页面</strong><button type="button" role="switch" :aria-checked="isCurrentPageSelected" :class="{ 'is-on': isCurrentPageSelected }" @click="togglePage(currentPage.id)"><span></span></button></div></div>
+            <div v-if="currentPage" class="access-note"><i class="bi bi-info-lg"></i><span>{{ isCurrentPageSelected ? '当前角色可以进入此页面，下面的操作权限会正常生效。' : '开启页面访问后，当前角色才能进入此页面。' }}</span></div>
             <div class="permission-heading"><span><strong>操作权限</strong><small>{{ currentPage && !isCurrentPageSelected ? '选择操作权限时会自动开启页面访问权限。' : '选择当前角色可以执行的功能。' }}</small></span><div class="permission-quick"><button type="button" @click="selectAllCurrentPermissions">全部选择</button><button type="button" @click="clearCurrentPermissions">全部清空</button></div></div>
             <div v-if="currentPermissions.length" class="permission-groups">
               <section v-for="group in permissionGroups" :key="group.code" class="permission-group">
@@ -796,4 +783,9 @@ onUnmounted(() => {
 .authorization{display:flex;height:min(650px,calc(100dvh - 238px));min-height:430px;font-family:'Nunito Sans','HarmonyOS Sans SC','Noto Sans SC','Microsoft YaHei UI',sans-serif;flex-direction:column}.authorization button,.authorization code{font-family:inherit}.authorization>header{flex:0 0 auto}.authorization-layout{min-height:0;flex:1;margin-bottom:-24px;overflow:hidden}.page-tree,.permission-panel{min-height:0;overscroll-behavior:contain;scrollbar-gutter:stable}.page-tree{overflow-x:hidden;overflow-y:auto}.permission-panel{overflow-x:hidden;overflow-y:auto}.page-tree-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 10px 10px}.page-tree-heading>strong{color:#818c9e;font-size:12px}.page-tree-heading>span{display:flex;gap:4px}.page-tree-heading button{padding:3px 6px;border:0;border-radius:6px;color:#5d64b2;background:#eeeeff;font-size:10px}.page-granted{cursor:pointer;transition:color .18s,background .18s}.page-granted:hover{color:#555bb2;background:#e7e7ff}.page-granted.is-selected:hover{color:#a14d5e;background:#fbeef1}
 
 @media(max-width:700px){.authorization{height:min(680px,calc(100dvh - 190px));min-height:420px}.authorization-layout{overflow:hidden}.page-tree{flex:0 0 auto;overflow-x:auto;overflow-y:hidden;scrollbar-gutter:auto}.page-tree-heading{position:sticky;left:0;display:flex;min-width:max-content;align-items:center;margin:0 5px 0 0;padding-right:5px;background:#fafbfc}.page-tree-heading>strong{display:none}.page-tree>button{flex:0 0 auto}.permission-panel{min-height:0;flex:1;overflow-y:auto}.page-granted{display:inline-flex}}
+
+/* ============ 按角色授权静态稿重新整理信息层级 ============ */
+.authorization-title{display:flex;align-items:center;gap:12px}.authorization-title>span{display:grid;width:44px;height:44px;border-radius:50%;color:var(--color-primary);background:#eeeeff;font-size:17px;font-weight:800;box-shadow:0 8px 20px rgb(99 102 241 / 12%);place-items:center}.authorization-title h2,.authorization-title p{margin:0}.authorization-title h2{color:#273449;font-size:19px;line-height:1.25}.authorization-title p{margin-top:2px;color:#8490a3;font-size:11px}.authorization{height:min(680px,calc(100dvh - 220px));color:#526178;font-size:14px;line-height:1.6}.authorization-summary{display:grid!important;min-height:74px!important;grid-template-columns:1fr auto;align-items:center!important;padding:12px 2px 14px!important}.authorization-summary>span strong,.authorization-summary>span small{display:block}.authorization-summary>span strong{color:#273449;font-size:15px}.authorization-summary>span small{margin-top:1px;color:#7b8799;font-size:12px}.authorization-summary>div{align-items:center}.authorization-summary>div span{border-radius:10px!important;font-size:12px!important}.authorization-layout{grid-template-columns:300px minmax(0,1fr)}.page-tree{padding:16px;background:#fafbfc;border-right:1px solid #e8ecf3}.page-search{display:flex;gap:8px;margin-bottom:16px}.page-search{position:relative}.page-search>i{position:absolute;top:11px;left:12px;color:#909aab}.page-search input{min-width:0;height:40px;flex:1;padding:0 10px 0 35px;border:0;border-radius:13px;outline:0;color:#273449;background:#f0f2f6;font:inherit}.page-search input:focus{background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 12%)}.page-search button{height:40px;flex:0 0 auto;padding:0 10px;border:0;border-radius:13px;color:#6269b0;background:#eeeeff;font-size:10px;font-weight:700}.page-tree-heading{margin:0 7px 9px}.page-tree-heading>strong{color:#8993a4;font-size:11px;font-weight:500}.page-tree-heading>span{color:#636f84;font-size:11px;font-weight:700}.page-tree>button{min-height:61px;margin-bottom:7px;padding:9px 11px 9px calc(11px + var(--depth,0) * 14px);border-radius:16px}.page-tree>button:hover{background:#fff}.page-tree>button.is-active{color:var(--color-primary);background:#fff;box-shadow:0 10px 26px rgb(99 102 241 / 12%)}.page-tree>button.is-active::before{display:none}.page-tree>button.is-active::after{display:none}.page-tree>button>span:nth-child(2) strong{color:#273449;font-size:13px}.page-tree>button.is-active>span:nth-child(2) strong{color:var(--color-primary)}.page-tree>button>span:nth-child(2) small{font-size:10px}.page-type-icon{width:39px;height:39px;border-radius:12px}.page-count{display:grid;min-width:27px;height:25px;padding:0 6px;border-radius:8px;color:#7b8698;background:#edf0f4;font-size:10px;font-weight:700;place-items:center}.page-tree>button.is-active .page-count{color:#5a61b1;background:#eeeeff}.tree-divider{margin-top:16px}.permission-panel{padding:22px 26px 28px}.permission-pane-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}.permission-pane-head h3,.permission-pane-head p{margin:0}.permission-pane-head h3{color:#273449;font-size:21px}.permission-pane-head p{max-width:520px;margin-top:3px;color:#7b8799;font-size:12px}.compact-page-switch{display:flex;flex:0 0 auto;align-items:center;gap:9px;padding:9px 11px;border-radius:13px;background:#f7f8fa}.compact-page-switch>strong{color:#59677b;font-size:11px}.compact-page-switch>button{position:relative;width:46px;height:26px;border:0;border-radius:999px;background:#cbd1dc}.compact-page-switch>button span{position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgb(71 85 105 / 18%);transition:transform .22s}.compact-page-switch>button.is-on{background:var(--color-primary)}.compact-page-switch>button.is-on span{transform:translateX(20px)}.access-note{display:flex;align-items:center;gap:10px;margin-top:17px;padding:13px 14px;border-radius:15px;color:#59667a;background:#f7f8fa;font-size:12px}.access-note i{display:grid;width:28px;height:28px;flex:0 0 auto;border-radius:50%;color:#5c63b2;background:#eeeeff;font-size:12px;place-items:center}.permission-heading{margin-top:19px}.permission-group>header strong{color:#273449;font-size:15px}.permission-grid>button{min-height:72px;border-radius:16px}.permission-grid>button>span:first-child{width:25px;height:25px;border-radius:8px}.permission-grid strong{font-size:13px}.permission-grid code{color:#8a94a5;font-size:10px}
+
+@media(max-width:700px){.authorization-title>span{width:40px;height:40px}.authorization-title h2{font-size:18px}.authorization{height:min(700px,calc(100dvh - 174px))}.authorization-summary{min-height:60px!important;grid-template-columns:1fr!important}.authorization-summary>span{display:none}.authorization-summary>div{width:100%}.authorization-layout{display:flex}.page-tree{display:block;flex:0 0 auto;padding:11px 12px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid #e8ecf3}.page-search{display:none}.page-tree-heading{position:static;margin:0 3px 8px;padding:0}.page-tree-heading>strong{display:block}.page-tree{white-space:nowrap}.page-tree>button{display:inline-grid;width:auto;min-width:max-content;min-height:43px;margin:0 7px 0 0;padding:5px 10px}.page-tree>button>span:nth-child(2) small,.page-count{display:none}.page-type-icon{width:31px;height:31px}.tree-divider{display:none}.permission-panel{padding:17px 15px 22px}.permission-pane-head{align-items:stretch;gap:12px;flex-direction:column}.permission-pane-head h3{font-size:19px}.compact-page-switch{justify-content:space-between}.access-note{margin-top:12px}.permission-group>header strong{font-size:14px}}
 </style>
