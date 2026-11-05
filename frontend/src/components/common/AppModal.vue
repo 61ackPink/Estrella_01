@@ -16,6 +16,7 @@ interface Props {
   size?: ModalSize
   placement?: ModalPlacement
   closeOnOverlay?: boolean
+  bodyScroll?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -23,6 +24,7 @@ const props = withDefaults(defineProps<Props>(), {
   size: 'medium',
   placement: 'center',
   closeOnOverlay: true,
+  bodyScroll: true,
 })
 
 const emit = defineEmits<{
@@ -95,7 +97,7 @@ onUnmounted(() => {
           </header>
 
           <!-- ============ 弹出层内容 ============ -->
-          <div class="modal-body">
+          <div class="modal-body" :class="{ 'is-scrollable': bodyScroll }">
             <slot></slot>
           </div>
 
@@ -229,6 +231,10 @@ onUnmounted(() => {
 .modal-body {
   max-height: calc(100dvh - 190px);
   padding: 24px;
+  overflow: hidden;
+}
+
+.modal-body.is-scrollable {
   overflow-y: auto;
 }
 
