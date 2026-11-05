@@ -17,6 +17,41 @@ export interface PageNode {
   children: PageNode[]
 }
 
+export interface PageItem extends Omit<PageNode, 'children'> {
+  parent_name: string | null
+  children_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface PageListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: PageItem[]
+}
+
+export interface PageListParams {
+  keyword?: string
+  page_type?: PageType
+  is_active?: boolean
+  page?: number
+  page_size?: number
+}
+
+export interface PagePayload {
+  name: string
+  code: string
+  page_type: PageType
+  parent_id: number | null
+  route_path: string
+  icon: string
+  sort_order: number
+  is_visible: boolean
+  is_active: boolean
+}
+
 export interface UserAccess {
   is_root: boolean
   role_id: number | null

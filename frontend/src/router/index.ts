@@ -71,6 +71,18 @@ const router = createRouter({
             permissionCode: 'roles.view',
           },
         },
+        {
+          path: 'pages',
+          name: 'page-management',
+          component: () =>
+            import('@/views/rbac/PageManagementView.vue'),
+          meta: {
+            title: 'Estrella · 页面管理',
+            pageTitle: '页面管理',
+            pageCode: 'system_page',
+            permissionCode: 'pages.view',
+          },
+        },
       ],
     },
   ],

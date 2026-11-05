@@ -3,6 +3,10 @@
 import request from '@/api/request'
 import type {
   PageNode,
+  PageItem,
+  PageListData,
+  PageListParams,
+  PagePayload,
   PermissionListData,
   RoleAuthorization,
   RoleAuthorizationPayload,
@@ -61,6 +65,27 @@ export async function getPageTree() {
   const response = await request.get<ApiResponse<PageNode[]>>(
     '/rbac/pages/tree/',
   )
+  return response.data
+}
+
+// ============ 页面管理 ============
+export async function getPageList(params?: PageListParams) {
+  const response = await request.get<ApiResponse<PageListData>>('/rbac/pages/', { params })
+  return response.data
+}
+
+export async function createPage(params: PagePayload) {
+  const response = await request.post<ApiResponse<PageItem>>('/rbac/pages/', params)
+  return response.data
+}
+
+export async function updatePage(pageId: number, params: Partial<PagePayload>) {
+  const response = await request.patch<ApiResponse<PageItem>>(`/rbac/pages/${pageId}/`, params)
+  return response.data
+}
+
+export async function deletePage(pageId: number) {
+  const response = await request.delete<ApiResponse<null>>(`/rbac/pages/${pageId}/`)
   return response.data
 }
 
