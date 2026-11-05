@@ -13,28 +13,36 @@ import { useMessage } from '@/composables/useMessage'
 
 import { logout } from '@/modules/auth/api'
 import { clearTokens } from '@/modules/auth/token'
+import type { PageNode } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
 
 interface MenuItem {
   label: string
   icon: string
-  routeName?: string
+  code?: string
+  path?: string
   count?: number
+}
+
+interface MenuSection {
+  code: string
+  label: string
+  items: MenuItem[]
 }
 
 // ============ 后台菜单 ============
 const workspaceMenus: MenuItem[] = [
-  { label: '工作台', icon: 'bi-grid' },
-  { label: '商品', icon: 'bi-box-seam' },
-  { label: '库存', icon: 'bi-archive' },
-  { label: '订单', icon: 'bi-bag' },
-  { label: '财务', icon: 'bi-bar-chart' },
+  { label: '工作台', icon: 'bi-grid', path: '/admin' },
 ]
 
-const systemMenus: MenuItem[] = [
-  { label: '用户与权限', icon: 'bi-people', routeName: 'user-management' },
-  { label: '系统设置', icon: 'bi-gear' },
-]
+const menuIconMap: Record<string, string> = {
+  setting: 'bi-gear',
+  user: 'bi-people',
+  users: 'bi-people',
+  page: 'bi-file-earmark',
+  permission: 'bi-shield-check',
+  role: 'bi-person-badge',
+}
 
 // ============ 布局状态 ============
 const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
@@ -55,6 +63,41 @@ const {
 } = useCurrentUser()
 
 const isLoggingOut = ref(false)
+
+function resolveMenuIcon(icon: string) {
+  if (icon.startsWith('bi-')) return icon
+  return menuIconMap[icon] || 'bi-circle'
+}
+
+function collectPageMenus(nodes: PageNode[]): MenuItem[] {
+  return [...nodes]
+    .sort((first, second) => first.sort_order - second.sort_order)
+    .flatMap((page) => {
+      if (page.page_type === 'directory') {
+        return collectPageMenus(page.children)
+      }
+
+      return [{
+        label: page.name,
+        icon: resolveMenuIcon(page.icon),
+        code: page.code,
+        path: page.route_path,
+      }]
+    })
+}
+
+const systemMenuSections = computed<MenuSection[]>(() => {
+  return [...permissionStore.pages]
+    .sort((first, second) => first.sort_order - second.sort_order)
+    .map((page) => ({
+      code: page.code,
+      label: page.name,
+      items: page.page_type === 'directory'
+        ? collectPageMenus(page.children)
+        : collectPageMenus([page]),
+    }))
+    .filter((section) => section.items.length > 0)
+})
 
 const displayName = computed(() => {
   return currentUser.value?.nickname || currentUser.value?.username || 'Estrella 用户'
@@ -87,11 +130,15 @@ const workspaceIcon = computed(() => {
 const isProfilePage = computed(() => route.name === 'profile')
 
 function isMenuActive(item: MenuItem) {
-  if (item.routeName) {
-    return route.name === item.routeName
+  if (item.code && route.meta.pageCode === item.code) {
+    return true
   }
 
-  return !isProfilePage.value && route.name !== 'user-management' && activeMenu.value === item.label
+  if (item.path) {
+    return route.path === item.path
+  }
+
+  return !isProfilePage.value && activeMenu.value === item.label
 }
 
 // ============ 侧边栏操作 ============
@@ -113,10 +160,8 @@ async function selectMenu(item: MenuItem) {
   activeMenu.value = item.label
   closeMobileMenu()
 
-  if (item.routeName) {
-    await router.push({
-      name: item.routeName,
-    })
+  if (item.path) {
+    await router.push(item.path)
     return
   }
 
@@ -233,18 +278,22 @@ onUnmounted(() => {
         </ul>
       </nav>
 
-      <span class="nav-label">系统</span>
-      <nav aria-label="系统设置">
-        <ul class="nav-list">
-          <li v-for="item in systemMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
-              :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
-              <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
-              <span class="nav-text">{{ item.label }}</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
+      <template v-if="permissionStore.isLoaded">
+        <template v-for="section in systemMenuSections" :key="section.code">
+          <span class="nav-label">{{ section.label }}</span>
+          <nav :aria-label="section.label">
+            <ul class="nav-list">
+              <li v-for="item in section.items" :key="item.code || item.label">
+                <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
+                  :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
+                  <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+                  <span class="nav-text">{{ item.label }}</span>
+                </button>
+              </li>
+            </ul>
+          </nav>
+        </template>
+      </template>
 
       <div class="sidebar-bottom">
         <span class="sidebar-version">Estrella · 内部系统</span>

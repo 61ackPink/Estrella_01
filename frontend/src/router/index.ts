@@ -6,6 +6,7 @@ import {
 } from 'vue-router'
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { useMessage } from '@/composables/useMessage'
 import { usePermissionStore } from '@/stores/permission'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import LoginView from '@/views/auth/LoginView.vue'
@@ -54,6 +55,7 @@ const router = createRouter({
           meta: {
             title: 'Estrella · 用户与权限',
             pageTitle: '用户与权限',
+            pageCode: 'system_user',
           },
         },
       ],
@@ -65,6 +67,7 @@ const router = createRouter({
 router.beforeEach(async (to) => {
   const currentUser = useCurrentUser()
   const permissionStore = usePermissionStore()
+  const message = useMessage()
 
   // 刷新页面时，先根据本地 JWT 恢复当前用户。
   if (!currentUser.isLoaded.value) {
@@ -104,6 +107,19 @@ router.beforeEach(async (to) => {
     } catch {
       // 权限加载失败交给具体页面显示，不能误判为退出登录。
     }
+  }
+
+  const pageCode = typeof to.meta.pageCode === 'string'
+    ? to.meta.pageCode
+    : ''
+
+  if (
+    pageCode &&
+    permissionStore.isLoaded &&
+    !permissionStore.hasPage(pageCode)
+  ) {
+    message.warning('你没有访问这个页面的权限')
+    return { name: 'admin' }
   }
 
   return true
