@@ -17,6 +17,7 @@ import {
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
 import { clearTokens } from '@/modules/auth/token'
+import { usePermissionStore } from '@/stores/permission'
 import {
     changePassword,
     updateCurrentUser,
@@ -52,6 +53,7 @@ const avatarPreviewUrl = ref('')
 
 const router = useRouter()
 const message = useMessage()
+const permissionStore = usePermissionStore()
 
 const {
     currentUser,
@@ -325,6 +327,7 @@ async function handlePasswordSave() {
 
         clearTokens()
         clearCurrentUser()
+        permissionStore.clearAccess()
 
         message.success(result.message)
 

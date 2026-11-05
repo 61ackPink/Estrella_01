@@ -6,6 +6,7 @@ import {
 } from 'vue-router'
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { usePermissionStore } from '@/stores/permission'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import LoginView from '@/views/auth/LoginView.vue'
 
@@ -63,6 +64,7 @@ const router = createRouter({
 // ============ 登录状态检查 ============
 router.beforeEach(async (to) => {
   const currentUser = useCurrentUser()
+  const permissionStore = usePermissionStore()
 
   // 刷新页面时，先根据本地 JWT 恢复当前用户。
   if (!currentUser.isLoaded.value) {
@@ -89,6 +91,18 @@ router.beforeEach(async (to) => {
   ) {
     return {
       name: 'admin',
+    }
+  }
+
+  // 已登录用户刷新页面时，一并恢复菜单和操作权限。
+  if (
+    currentUser.isAuthenticated.value &&
+    !permissionStore.isLoaded
+  ) {
+    try {
+      await permissionStore.loadAccess()
+    } catch {
+      // 权限加载失败交给具体页面显示，不能误判为退出登录。
     }
   }
 

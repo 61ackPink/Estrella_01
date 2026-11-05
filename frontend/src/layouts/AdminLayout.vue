@@ -13,6 +13,7 @@ import { useMessage } from '@/composables/useMessage'
 
 import { logout } from '@/modules/auth/api'
 import { clearTokens } from '@/modules/auth/token'
+import { usePermissionStore } from '@/stores/permission'
 
 interface MenuItem {
   label: string
@@ -44,6 +45,7 @@ const accountArea = ref<HTMLElement | null>(null)
 const activeMenu = ref('工作台')
 
 const message = useMessage()
+const permissionStore = usePermissionStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -59,7 +61,8 @@ const displayName = computed(() => {
 })
 
 const roleName = computed(() => {
-  if (currentUser.value?.is_root) return '超级管理员'
+  if (permissionStore.isRoot || currentUser.value?.is_root) return '超级管理员'
+  if (permissionStore.roleName) return permissionStore.roleName
   if (currentUser.value?.role_id) return '系统用户'
   return '普通用户'
 })
@@ -174,6 +177,7 @@ async function handleLogout() {
     // 即使后端暂时没有响应，也要退出当前浏览器的登录状态。
     clearTokens()
     clearCurrentUser()
+    permissionStore.clearAccess()
 
     await router.replace({
       name: 'login',

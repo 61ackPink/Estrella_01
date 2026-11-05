@@ -16,6 +16,7 @@ import {
 } from '@/modules/auth/api'
 import { saveTokens } from '@/modules/auth/token'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { usePermissionStore } from '@/stores/permission'
 
 // ============ 登录页类型 ============
 type AuthMode = 'login' | 'request'
@@ -37,6 +38,7 @@ interface RequestForm {
 const mode = ref<AuthMode>('login')
 const message = useMessage()
 const currentUser = useCurrentUser()
+const permissionStore = usePermissionStore()
 const route = useRoute()
 const router = useRouter()
 const isLoginSubmitting = ref(false)
@@ -138,6 +140,7 @@ async function handleLogin() {
 
     saveTokens(result.data)
     currentUser.setCurrentUser(result.data.user)
+    await permissionStore.loadAccess({ force: true })
     message.success(result.message)
 
     await router.replace(getLoginRedirect())
