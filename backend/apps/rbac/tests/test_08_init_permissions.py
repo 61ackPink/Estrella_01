@@ -26,7 +26,7 @@ class InitPermissionsTests(TestCase):
         )
 
     def create_required_pages(self):
-        """创建用户、角色和页面管理页面。"""
+        """创建系统权限需要关联的页面。"""
         return {
             "system_user": self.create_page(
                 name="用户管理",
@@ -39,6 +39,10 @@ class InitPermissionsTests(TestCase):
             "system_page": self.create_page(
                 name="页面管理",
                 code="system_page",
+            ),
+            "system_permission": self.create_page(
+                name="操作权限管理",
+                code="system_permission",
             ),
         }
 
@@ -58,8 +62,8 @@ class InitPermissionsTests(TestCase):
             "users.delete": "system_user",
             "roles.view": "system_role",
             "roles.authorize": "system_role",
-            "permissions.view": "system_role",
-            "permissions.delete": "system_role",
+            "permissions.view": "system_permission",
+            "permissions.delete": "system_permission",
             "pages.view": "system_page",
             "pages.delete": "system_page",
         }
@@ -101,6 +105,10 @@ class InitPermissionsTests(TestCase):
         self.create_page(
             name="角色管理",
             code="system_role",
+        )
+        self.create_page(
+            name="操作权限管理",
+            code="system_permission",
         )
 
         with self.assertRaisesMessage(

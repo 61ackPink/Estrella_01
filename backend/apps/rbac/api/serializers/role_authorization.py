@@ -8,6 +8,9 @@
 
 from rest_framework import serializers
 
+from apps.rbac.api.serializers.page import PageTreeSerializer
+from apps.rbac.api.serializers.permission import PermissionInfoSerializer
+
 
 class RoleAuthorizationInfoSerializer(serializers.Serializer):
     """角色当前拥有的页面和操作权限。"""
@@ -21,6 +24,14 @@ class RoleAuthorizationInfoSerializer(serializers.Serializer):
     )
     permission_ids = serializers.ListField(
         child=serializers.IntegerField(),
+        read_only=True,
+    )
+    available_pages = PageTreeSerializer(
+        many=True,
+        read_only=True,
+    )
+    available_permissions = PermissionInfoSerializer(
+        many=True,
         read_only=True,
     )
 

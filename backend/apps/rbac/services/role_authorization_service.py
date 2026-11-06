@@ -9,16 +9,31 @@
 import logging
 
 from django.db import transaction
+from django.db.models import Count
 
 from apps.rbac.exceptions import RoleAuthorizationError
 from apps.rbac.models import Page, Permission, Role
+from apps.rbac.services.page_service import build_page_tree
 
 
 logger = logging.getLogger(__name__)
 
 
 def get_role_authorization_data(role):
-    """整理角色当前的页面和操作权限编号。"""
+    """整理角色授权所需的完整数据。"""
+    pages = Page.objects.all().order_by(
+        "sort_order",
+        "id",
+    )
+    permissions = Permission.objects.select_related(
+        "page",
+    ).annotate(
+        role_count=Count("roles", distinct=True),
+    ).order_by(
+        "code",
+        "id",
+    )
+
     return {
         "role_id": role.pk,
         "role_name": role.name,
@@ -41,6 +56,8 @@ def get_role_authorization_data(role):
                 flat=True,
             )
         ),
+        "available_pages": build_page_tree(pages),
+        "available_permissions": permissions,
     }
 
 

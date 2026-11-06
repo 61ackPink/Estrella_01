@@ -70,25 +70,25 @@ SYSTEM_PERMISSIONS = [
     {
         "name": "查看操作权限",
         "code": "permissions.view",
-        "page_code": "system_role",
+        "page_code": "system_permission",
         "description": "查看操作权限列表和详情。",
     },
     {
         "name": "创建操作权限",
         "code": "permissions.create",
-        "page_code": "system_role",
+        "page_code": "system_permission",
         "description": "创建新的操作权限。",
     },
     {
         "name": "修改操作权限",
         "code": "permissions.update",
-        "page_code": "system_role",
+        "page_code": "system_permission",
         "description": "修改操作权限信息和启用状态。",
     },
     {
         "name": "删除操作权限",
         "code": "permissions.delete",
-        "page_code": "system_role",
+        "page_code": "system_permission",
         "description": "删除没有分配给角色的操作权限。",
     },
     {
