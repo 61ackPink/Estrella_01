@@ -543,6 +543,12 @@ onUnmounted(() => {
 /* ============ 全站统一 Tab 和列表字段 ============ */
 .type-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.type-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.tree-table>header,.tree-row{gap:var(--list-field-gap)}.tree-table>header{color:var(--list-label-color);font-size:var(--list-label-size)}.tree-name strong,.tree-row>code{font-size:var(--list-value-size)}
 /* ============ 页面列表统一等分字段 ============ */
+.tree-row>.type-label,
+.tree-row>.status-label{
+  width:max-content;
+  min-width:0;
+  justify-self:start;
+}
 @media (min-width:1201px){.tree-table>header,.tree-row{grid-template-columns:repeat(4,minmax(0,1fr)) 42px}}
 @media (min-width:621px) and (max-width:1200px){.tree-table>header,.tree-row{grid-template-columns:repeat(3,minmax(0,1fr)) 42px}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
