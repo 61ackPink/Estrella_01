@@ -493,6 +493,33 @@ function getDescendantIds(pageId: number) {
   return ids
 }
 
+// ============ 目录权限跟随子页面自动整理 ============
+function normalizeSelectedPages(pageIds: Set<number>) {
+  const normalized = new Set(pageIds)
+
+  // 普通页面被选中时，补齐它上面的目录。
+  flatPages.value.forEach((pageItem) => {
+    if (pageItem.page_type === 'page' && normalized.has(pageItem.id)) {
+      getAncestorIds(pageItem.id).forEach((id) => normalized.add(id))
+    }
+  })
+
+  // 目录下面没有任何已选普通页面时，自动取消这个目录。
+  flatPages.value
+    .filter((pageItem) => pageItem.page_type === 'directory')
+    .sort((a, b) => b.depth - a.depth)
+    .forEach((directory) => {
+      const hasSelectedChildPage = getDescendantIds(directory.id).some((id) => {
+        const child = flatPages.value.find((item) => item.id === id)
+        return child?.page_type === 'page' && normalized.has(id)
+      })
+
+      if (!hasSelectedChildPage) normalized.delete(directory.id)
+    })
+
+  return normalized
+}
+
 function toggleAuthorizationDirectory(pageId: number) {
   const next = new Set(collapsedAuthorizationDirectoryIds.value)
   if (next.has(pageId)) next.delete(pageId)
@@ -502,6 +529,7 @@ function toggleAuthorizationDirectory(pageId: number) {
 
 function togglePage(pageId: number) {
   const next = new Set(selectedPageIds.value)
+  const targetPage = flatPages.value.find((item) => item.id === pageId)
   if (next.has(pageId)) {
     const removedIds = [pageId, ...getDescendantIds(pageId)]
     removedIds.forEach((id) => next.delete(id))
@@ -513,10 +541,17 @@ function togglePage(pageId: number) {
     })
     selectedPermissionIds.value = permissions
   } else {
-    next.add(pageId)
+    if (targetPage?.page_type === 'directory') {
+      getDescendantIds(pageId).forEach((id) => {
+        const child = flatPages.value.find((item) => item.id === id)
+        if (child?.page_type === 'page' && child.is_active) next.add(id)
+      })
+    } else {
+      next.add(pageId)
+    }
     getAncestorIds(pageId).forEach((id) => next.add(id))
   }
-  selectedPageIds.value = next
+  selectedPageIds.value = normalizeSelectedPages(next)
 }
 
 function togglePermission(permission: PermissionItem) {
@@ -595,7 +630,8 @@ async function openAuthorizationModal(role: RoleItem) {
     ])
     authorizationPages.value = pageResult.data
     authorizationPermissions.value = permissionResult.data.results
-    initialPageIds.value = authorizationResult.data.page_ids
+    const normalizedPageIds = normalizeSelectedPages(new Set(authorizationResult.data.page_ids))
+    initialPageIds.value = [...normalizedPageIds]
     initialPermissionIds.value = authorizationResult.data.permission_ids
     selectedPageIds.value = new Set(initialPageIds.value)
     selectedPermissionIds.value = new Set(initialPermissionIds.value)
