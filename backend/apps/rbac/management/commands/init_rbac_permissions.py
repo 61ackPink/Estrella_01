@@ -6,10 +6,53 @@
 @Desc  : 初始化RBAC系统权限
 """
 
-from django.core.management.base import BaseCommand, CommandError
+from django.core.management.base import BaseCommand
 from django.db import transaction
 
 from apps.rbac.models import Page, Permission
+
+
+SYSTEM_DIRECTORY = {
+    "name": "系统管理",
+    "code": "system",
+    "page_type": Page.Type.DIRECTORY,
+    "route_path": "/settings",
+    "icon": "setting",
+    "sort_order": 2,
+    "is_visible": True,
+    "is_active": True,
+}
+
+SYSTEM_PAGES = [
+    {
+        "name": "用户管理",
+        "code": "system_user",
+        "route_path": "/admin/users",
+        "icon": "user",
+        "sort_order": 1,
+    },
+    {
+        "name": "角色管理",
+        "code": "system_role",
+        "route_path": "/admin/roles",
+        "icon": "role",
+        "sort_order": 2,
+    },
+    {
+        "name": "页面管理",
+        "code": "system_page",
+        "route_path": "/admin/pages",
+        "icon": "page",
+        "sort_order": 3,
+    },
+    {
+        "name": "操作权限管理",
+        "code": "system_permission",
+        "route_path": "/admin/permissions",
+        "icon": "shield-lock",
+        "sort_order": 4,
+    },
+]
 
 
 SYSTEM_PERMISSIONS = [
@@ -119,50 +162,62 @@ SYSTEM_PERMISSIONS = [
 
 
 class Command(BaseCommand):
-    """初始化RBAC系统权限。"""
+    """初始化RBAC系统页面和操作权限。"""
 
-    help = "创建或更新RBAC管理接口需要的系统权限。"
+    help = "创建或更新RBAC系统页面和操作权限。"
 
     @transaction.atomic
     def handle(self, *args, **options):
-        """创建或更新系统权限。"""
-        created_count = 0
-        updated_count = 0
+        """创建或更新系统页面和操作权限。"""
+        page_created_count = 0
+        page_updated_count = 0
+        permission_created_count = 0
+        permission_updated_count = 0
 
-        page_codes = {
-            permission_data["page_code"]
-            for permission_data in SYSTEM_PERMISSIONS
+        directory_defaults = {
+            key: value
+            for key, value in SYSTEM_DIRECTORY.items()
+            if key != "code"
         }
-        pages = {
-            page.code: page
-            for page in Page.objects.filter(
-                code__in=page_codes,
+        system_directory, directory_created = (
+            Page.objects.update_or_create(
+                code=SYSTEM_DIRECTORY["code"],
+                defaults={
+                    **directory_defaults,
+                    "parent": None,
+                },
             )
-        }
+        )
 
-        missing_page_codes = page_codes - pages.keys()
+        if directory_created:
+            page_created_count += 1
+        else:
+            page_updated_count += 1
 
-        if missing_page_codes:
-            missing_codes = "、".join(
-                sorted(missing_page_codes)
-            )
-            raise CommandError(
-                f"找不到页面：{missing_codes}。请先创建这些页面。"
-            )
+        pages = {}
 
-        directory_page_codes = {
-            code
-            for code, page in pages.items()
-            if page.page_type != Page.Type.PAGE
-        }
+        for page_data in SYSTEM_PAGES:
+            page_defaults = {
+                key: value
+                for key, value in page_data.items()
+                if key != "code"
+            }
+            page, created = Page.objects.update_or_create(
+                code=page_data["code"],
+                defaults={
+                    **page_defaults,
+                    "page_type": Page.Type.PAGE,
+                    "parent": system_directory,
+                    "is_visible": True,
+                    "is_active": True,
+                },
+            )
+            pages[page.code] = page
 
-        if directory_page_codes:
-            directory_codes = "、".join(
-                sorted(directory_page_codes)
-            )
-            raise CommandError(
-                f"这些编码对应的不是普通页面：{directory_codes}。"
-            )
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
 
         for permission_data in SYSTEM_PERMISSIONS:
             page = pages[permission_data["page_code"]]
@@ -181,14 +236,16 @@ class Command(BaseCommand):
             )
 
             if created:
-                created_count += 1
+                permission_created_count += 1
             else:
-                updated_count += 1
+                permission_updated_count += 1
 
         self.stdout.write(
             self.style.SUCCESS(
-                "RBAC系统权限初始化完成，"
-                f"新增{created_count}项，"
-                f"更新{updated_count}项。"
+                "RBAC初始化完成，"
+                f"页面新增{page_created_count}项、"
+                f"更新{page_updated_count}项，"
+                f"权限新增{permission_created_count}项、"
+                f"更新{permission_updated_count}项。"
             )
         )

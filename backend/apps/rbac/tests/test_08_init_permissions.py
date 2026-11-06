@@ -3,121 +3,131 @@
 @File  : test_08_init_permissions.py
 @Author: 61ackPink
 @Time  : 2026/11/06
-@Desc  : 系统权限页面关联测试
+@Desc  : RBAC系统页面和权限初始化测试
 """
 
 from io import StringIO
 
-from django.core.management import CommandError, call_command
+from django.core.management import call_command
 from django.test import TestCase
 
 from apps.rbac.models import Page, Permission
 
 
 class InitPermissionsTests(TestCase):
-    """系统权限初始化测试。"""
+    """RBAC系统页面和操作权限初始化测试。"""
 
-    def create_page(self, *, name, code, page_type=Page.Type.PAGE):
-        """创建初始化命令需要的页面。"""
-        return Page.objects.create(
-            name=name,
-            code=code,
-            page_type=page_type,
-        )
-
-    def create_required_pages(self):
-        """创建系统权限需要关联的页面。"""
-        return {
-            "system_user": self.create_page(
-                name="用户管理",
-                code="system_user",
-            ),
-            "system_role": self.create_page(
-                name="角色管理",
-                code="system_role",
-            ),
-            "system_page": self.create_page(
-                name="页面管理",
-                code="system_page",
-            ),
-            "system_permission": self.create_page(
-                name="操作权限管理",
-                code="system_permission",
-            ),
-        }
-
-    def test_permissions_are_linked_by_page_code(self):
-        """系统权限应关联到指定编码的页面。"""
-        pages = self.create_required_pages()
-
+    def run_command(self):
+        """执行初始化命令并返回输出。"""
+        output = StringIO()
         call_command(
             "init_rbac_permissions",
-            stdout=StringIO(),
+            stdout=output,
         )
 
-        expected_page_codes = {
-            "users.view": "system_user",
-            "users.review": "system_user",
-            "users.update": "system_user",
-            "users.delete": "system_user",
-            "roles.view": "system_role",
-            "roles.authorize": "system_role",
-            "permissions.view": "system_permission",
-            "permissions.delete": "system_permission",
-            "pages.view": "system_page",
-            "pages.delete": "system_page",
+        return output.getvalue()
+
+    def test_empty_database_creates_pages_and_permissions(self):
+        """空数据库可以一次创建系统页面和权限。"""
+        output = self.run_command()
+
+        self.assertEqual(Page.objects.count(), 5)
+        self.assertEqual(Permission.objects.count(), 17)
+
+        directory = Page.objects.get(code="system")
+        self.assertEqual(
+            directory.page_type,
+            Page.Type.DIRECTORY,
+        )
+        self.assertIsNone(directory.parent_id)
+
+        expected_routes = {
+            "system_user": "/admin/users",
+            "system_role": "/admin/roles",
+            "system_page": "/admin/pages",
+            "system_permission": "/admin/permissions",
         }
 
-        for permission_code, page_code in expected_page_codes.items():
-            with self.subTest(permission_code=permission_code):
-                permission = Permission.objects.get(
-                    code=permission_code,
+        for page_code, route_path in expected_routes.items():
+            with self.subTest(page_code=page_code):
+                page = Page.objects.get(code=page_code)
+                self.assertEqual(page.page_type, Page.Type.PAGE)
+                self.assertEqual(page.parent_id, directory.pk)
+                self.assertEqual(page.route_path, route_path)
+                self.assertTrue(page.is_visible)
+                self.assertTrue(page.is_active)
+
+        self.assertIn("页面新增5项", output)
+        self.assertIn("权限新增17项", output)
+
+    def test_permissions_are_linked_to_correct_pages(self):
+        """系统权限应关联到各自的管理页面。"""
+        self.run_command()
+
+        expected_page_codes = {
+            "users": "system_user",
+            "roles": "system_role",
+            "pages": "system_page",
+            "permissions": "system_permission",
+        }
+
+        for permission in Permission.objects.select_related("page"):
+            module = permission.code.split(".", 1)[0]
+
+            with self.subTest(permission_code=permission.code):
+                self.assertEqual(
+                    permission.page.code,
+                    expected_page_codes[module],
                 )
                 self.assertEqual(
-                    permission.page_id,
-                    pages[page_code].pk,
+                    permission.page.page_type,
+                    Page.Type.PAGE,
                 )
 
-    def test_directory_cannot_be_used_as_permission_page(self):
-        """操作权限不能关联目录。"""
-        self.create_required_pages()
-        Page.objects.filter(code="system_role").update(
-            page_type=Page.Type.DIRECTORY,
-        )
-
-        with self.assertRaisesMessage(
-            CommandError,
-            "这些编码对应的不是普通页面：system_role。",
-        ):
-            call_command(
-                "init_rbac_permissions",
-                stdout=StringIO(),
-            )
-
-        self.assertFalse(Permission.objects.exists())
-
-    def test_missing_page_stops_permission_initialization(self):
-        """缺少页面时不应写入一部分权限。"""
-        self.create_page(
-            name="用户管理",
+    def test_existing_pages_and_permissions_are_updated(self):
+        """已有数据应更新而不是重复创建。"""
+        old_page = Page.objects.create(
+            name="旧用户页",
             code="system_user",
+            page_type=Page.Type.DIRECTORY,
+            route_path="/old/users",
+            is_visible=False,
+            is_active=False,
         )
-        self.create_page(
-            name="角色管理",
-            code="system_role",
-        )
-        self.create_page(
-            name="操作权限管理",
-            code="system_permission",
+        old_permission = Permission.objects.create(
+            name="旧查看用户",
+            code="users.view",
+            page=None,
+            is_system=False,
+            is_active=False,
         )
 
-        with self.assertRaisesMessage(
-            CommandError,
-            "找不到页面：system_page。请先创建这些页面。",
-        ):
-            call_command(
-                "init_rbac_permissions",
-                stdout=StringIO(),
-            )
+        output = self.run_command()
 
-        self.assertFalse(Permission.objects.exists())
+        old_page.refresh_from_db()
+        old_permission.refresh_from_db()
+
+        self.assertEqual(Page.objects.count(), 5)
+        self.assertEqual(Permission.objects.count(), 17)
+        self.assertEqual(old_page.name, "用户管理")
+        self.assertEqual(old_page.page_type, Page.Type.PAGE)
+        self.assertEqual(old_page.parent.code, "system")
+        self.assertEqual(old_page.route_path, "/admin/users")
+        self.assertTrue(old_page.is_visible)
+        self.assertTrue(old_page.is_active)
+        self.assertEqual(old_permission.name, "查看用户")
+        self.assertEqual(old_permission.page_id, old_page.pk)
+        self.assertTrue(old_permission.is_system)
+        self.assertTrue(old_permission.is_active)
+        self.assertIn("页面新增4项、更新1项", output)
+        self.assertIn("权限新增16项、更新1项", output)
+
+    def test_command_can_be_run_repeatedly(self):
+        """重复执行命令不会产生重复数据。"""
+        self.run_command()
+        output = self.run_command()
+
+        self.assertEqual(Page.objects.count(), 5)
+        self.assertEqual(Permission.objects.count(), 17)
+        self.assertIn("页面新增0项、更新5项", output)
+        self.assertIn("权限新增0项、更新17项", output)
