@@ -583,6 +583,14 @@ onUnmounted(() => {
   min-width:0;
   justify-self:start;
 }
+.tree-row>.type-label.is-directory{
+  color:#b66b08;
+  background:#fff5df;
+}
+.tree-row>.type-label.is-info{
+  color:#5b61b5;
+  background:#f0f0ff;
+}
 @media (min-width:1201px){.tree-table>header,.tree-row{grid-template-columns:repeat(4,minmax(0,1fr)) 42px}}
 @media (min-width:621px) and (max-width:1200px){.tree-table>header,.tree-row{grid-template-columns:repeat(3,minmax(0,1fr)) 42px}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}

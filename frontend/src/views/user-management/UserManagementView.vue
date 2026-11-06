@@ -3,6 +3,7 @@
 
 import {
   computed,
+  nextTick,
   onMounted,
   onUnmounted,
   reactive,
@@ -252,24 +253,48 @@ function handleUserAction(action: string, user: ManagedUser) {
   isDetailOpen.value = true
 }
 
+function hasReviewInformation(user: ManagedUser) {
+  return user.status === 'pending_review' || Boolean(user.reviewed_at || user.reviewed_by_name || user.review_reason)
+}
+
+function canReviewUser(user: ManagedUser) {
+  return user.status === 'pending_review' && permissionStore.hasPermission('users.review')
+}
+
+function canChangeUserStatus(user: ManagedUser) {
+  return permissionStore.hasPermission('users.update') && !user.is_root && user.id !== currentUser.value?.id
+}
+
+function canAssignUserRole(user: ManagedUser) {
+  return permissionStore.hasPermission('users.update') &&
+    permissionStore.hasPermission('roles.view') &&
+    !user.is_root &&
+    user.id !== currentUser.value?.id
+}
+
+async function handleDetailAction(action: string) {
+  if (!selectedUser.value) return
+
+  const user = selectedUser.value
+  isDetailOpen.value = false
+  await nextTick()
+  handleUserAction(action, user)
+}
+
 function getUserActions(user: ManagedUser) {
-  const actions = [
-    { label: '查看用户资料', value: 'detail' },
-    { label: '查看审核信息', value: 'review-info' },
-  ]
+  const actions = [{ label: '查看用户资料', value: 'detail' }]
+
+  if (hasReviewInformation(user)) {
+    actions.push({ label: '查看审核信息', value: 'review-info' })
+  }
 
   if (
-    user.status === 'pending_review' &&
-    permissionStore.hasPermission('users.review')
+    canReviewUser(user)
   ) {
     actions.unshift({ label: '审核用户', value: 'audit' })
   }
 
-  const canChangeStatus = (
-    permissionStore.hasPermission('users.update') &&
-    !user.is_root &&
-    user.id !== currentUser.value?.id
-  )
+  const canChangeStatus = canChangeUserStatus(user)
 
   if (canChangeStatus && user.status === 'active') {
     actions.push({ label: '停用账号', value: 'disable' })
@@ -279,15 +304,10 @@ function getUserActions(user: ManagedUser) {
     actions.push({ label: '恢复账号', value: 'restore' })
   }
 
-  const canAssignRole = (
-    permissionStore.hasPermission('users.update') &&
-    permissionStore.hasPermission('roles.view') &&
-    !user.is_root &&
-    user.id !== currentUser.value?.id
-  )
+  const canAssignRole = canAssignUserRole(user)
 
   if (canAssignRole) {
-    actions.push({ label: '分配权限', value: 'assign-role' })
+    actions.push({ label: '分配角色', value: 'assign-role' })
   }
 
   return actions
@@ -448,10 +468,16 @@ function getRoleName(user: ManagedUser) {
   return user.role_name || '待分配'
 }
 
-function getRoleClass(user: ManagedUser) {
-  if (user.is_root) return 'role-root'
-  if (!user.role_id) return 'role-unassigned'
-  return 'role-assigned'
+function getRoleVariant(user: ManagedUser) {
+  if (user.is_root) return 'info' as const
+  return user.role_id ? 'success' as const : 'warning' as const
+}
+
+function getStatusVariant(user: ManagedUser) {
+  if (user.status === 'active') return 'success' as const
+  if (user.status === 'pending_review') return 'warning' as const
+  if (user.status === 'rejected') return 'danger' as const
+  return 'neutral' as const
 }
 
 function formatDate(value: string | null) {
@@ -577,14 +603,14 @@ onUnmounted(() => {
         <div class="user-info">
           <h2>
             <span>{{ user.nickname || user.username }}</span>
-            <span class="mobile-list-role role-badge" :class="getRoleClass(user)">{{ getRoleName(user) }}</span>
+            <AppStatusBadge class="mobile-list-role" :variant="getRoleVariant(user)" compact>{{ getRoleName(user) }}</AppStatusBadge>
           </h2>
           <p>{{ user.email || '未填写邮箱' }}</p>
         </div>
         <div class="card-facts">
-          <span><small>权限状态</small><AppStatusBadge :variant="user.is_root || user.role_id ? 'success' : 'warning'">{{
+          <span><small>权限状态</small><AppStatusBadge :variant="getRoleVariant(user)">{{
             getRoleName(user) }}</AppStatusBadge></span>
-          <span><small>账号状态</small><AppStatusBadge :variant="user.status === 'active' ? 'success' : user.status === 'pending_review' ? 'warning' : user.status === 'rejected' ? 'danger' : 'neutral'">{{
+          <span><small>账号状态</small><AppStatusBadge :variant="getStatusVariant(user)">{{
             user.status_label }}</AppStatusBadge></span>
           <span><small>用户名</small><strong>{{ user.username }}</strong></span>
         </div>
@@ -640,14 +666,14 @@ onUnmounted(() => {
           <div>
             <h3>{{ selectedUser.nickname || selectedUser.username }}</h3>
             <p>{{ selectedUser.email || '未填写邮箱' }}</p>
-            <em :class="getRoleClass(selectedUser)">{{ getRoleName(selectedUser) }}</em>
+            <AppStatusBadge :variant="getRoleVariant(selectedUser)">{{ getRoleName(selectedUser) }}</AppStatusBadge>
           </div>
         </div>
 
         <div class="detail-tabs">
           <button type="button" :class="{ 'is-active': detailTab === 'profile' }"
             @click="detailTab = 'profile'">用户资料</button>
-          <button type="button" :class="{ 'is-active': detailTab === 'review' }"
+          <button v-if="hasReviewInformation(selectedUser)" type="button" :class="{ 'is-active': detailTab === 'review' }"
             @click="detailTab = 'review'">审核信息</button>
         </div>
 
@@ -656,10 +682,10 @@ onUnmounted(() => {
             <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
             <div><dt>昵称</dt><dd>{{ selectedUser.nickname || '未填写' }}</dd></div>
             <div><dt>邮箱</dt><dd>{{ selectedUser.email || '未填写' }}</dd></div>
-            <div><dt>账号状态</dt><dd><span class="detail-status" :class="`text-${selectedUser.status}`">{{
-              selectedUser.status_label }}</span></dd></div>
-            <div><dt>权限状态</dt><dd><span class="detail-status" :class="getRoleClass(selectedUser)">{{
-              getRoleName(selectedUser) }}</span></dd></div>
+            <div><dt>账号状态</dt><dd><AppStatusBadge :variant="getStatusVariant(selectedUser)">{{
+              selectedUser.status_label }}</AppStatusBadge></dd></div>
+            <div><dt>权限状态</dt><dd><AppStatusBadge :variant="getRoleVariant(selectedUser)">{{
+              getRoleName(selectedUser) }}</AppStatusBadge></dd></div>
             <div><dt>最近登录</dt><dd>{{ formatDate(selectedUser.last_login) }}</dd></div>
             <div><dt>注册时间</dt><dd>{{ formatDate(selectedUser.created_at) }}</dd></div>
           </dl>
@@ -670,10 +696,21 @@ onUnmounted(() => {
           </dl>
         </Transition>
       </div>
+
+      <template v-if="selectedUser" #footer>
+        <button v-if="canReviewUser(selectedUser)" class="detail-action-button" type="button"
+          @click="handleDetailAction('audit')">审核用户</button>
+        <button v-if="canAssignUserRole(selectedUser)" class="detail-action-button" type="button"
+          @click="handleDetailAction('assign-role')">分配角色</button>
+        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'"
+          class="detail-action-button is-danger" type="button" @click="handleDetailAction('disable')">停用账号</button>
+        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'"
+          class="detail-action-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
+      </template>
     </AppModal>
 
     <!-- ============ 分配用户角色弹出层 ============ -->
-    <AppModal v-model="isRoleModalOpen" title="分配权限" size="small">
+    <AppModal v-model="isRoleModalOpen" title="分配角色" size="small">
       <div v-if="roleTarget" class="role-assignment">
         <div class="role-user">
           <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
@@ -707,7 +744,7 @@ onUnmounted(() => {
           :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
           @click="submitRoleAssignment">
           <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isRoleSubmitting ? '正在保存' : '保存权限' }}
+          {{ isRoleSubmitting ? '正在保存' : '保存角色' }}
         </button>
       </template>
     </AppModal>
@@ -840,7 +877,7 @@ onUnmounted(() => {
 .card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
 .user-info { margin-top:14px; }
 .user-info h2 { margin:0; overflow:hidden; color:var(--color-heading); font-size:17px; text-overflow:ellipsis; white-space:nowrap; }
-.role-badge.mobile-list-role { display:none; }
+.mobile-list-role { display:none; }
 .user-info p { margin:4px 0 0; overflow:hidden; color:#6f7b8f; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
 .role-badge { display:inline-flex; min-height:26px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; font-size:12px; font-weight:700; }
 .role-root { color:#555bb2; background:#eeeeff; }
@@ -876,6 +913,7 @@ onUnmounted(() => {
 
 /* ============ 用户详情弹出层 ============ */
 .detail-content { min-height:min(400px,calc(100dvh - 190px)); }
+.detail-action-button{display:inline-flex;min-height:38px;align-items:center;justify-content:center;padding:0 14px;border:0;border-radius:10px;color:#555bb2;background:#eeeeff;font-size:13px;font-weight:600;transition:background-color 180ms ease,color 180ms ease}.detail-action-button:hover{color:var(--color-primary);background:#e5e5ff}.detail-action-button.is-danger{color:var(--color-status-danger);background:var(--color-status-danger-background)}.detail-action-button.is-danger:hover{background:#ffe4e9}
 .detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
 .detail-profile em.role-root { color:#555bb2; background:#eeeeff; }
 .detail-profile em.role-assigned { color:#157b62; background:#eaf8f3; }
