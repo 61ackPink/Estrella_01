@@ -20,6 +20,7 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   createRole,
   deleteRole,
@@ -39,7 +40,6 @@ import { usePermissionStore } from '@/stores/permission'
 
 type RoleStatusFilter = 'all' | 'active' | 'disabled'
 type RoleFormMode = 'create' | 'edit'
-type ViewMode = 'grid' | 'list'
 
 interface FlatPage extends PageNode {
   depth: number
@@ -57,7 +57,7 @@ const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
-const viewMode = ref<ViewMode>('grid')
+const viewMode = useStoredViewMode('estrella.role-management.view-mode')
 const stats = reactive({ total: 0, active: 0, disabled: 0 })
 
 const message = useMessage()

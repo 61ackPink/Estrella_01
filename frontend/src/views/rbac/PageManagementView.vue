@@ -10,13 +10,13 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { createPage, deletePage, getPageList, getPageTree, updatePage } from '@/modules/rbac/api'
 import type { PageItem, PageNode, PagePayload, PageType } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
 
 type TypeFilter = 'all' | PageType
 type StatusFilter = 'all' | 'active' | 'disabled'
-type ViewMode = 'grid' | 'list'
 type FormMode = 'create' | 'edit'
 
 const pages = ref<PageItem[]>([])
@@ -28,7 +28,7 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const typeFilter = ref<TypeFilter>('all')
 const statusFilter = ref<StatusFilter>('all')
-const viewMode = ref<ViewMode>('grid')
+const viewMode = useStoredViewMode('estrella.page-management.view-mode')
 const currentPage = ref(1)
 const pageSize = ref(12)
 const count = ref(0)

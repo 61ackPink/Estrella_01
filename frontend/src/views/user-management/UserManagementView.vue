@@ -21,6 +21,7 @@ import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { appConfig } from '@/config/app'
 import { getRoleList } from '@/modules/rbac/api'
 import type { RoleItem } from '@/modules/rbac/types'
@@ -45,7 +46,7 @@ const isLoading = ref(false)
 const isUpdating = ref(false)
 const hasLoaded = ref(false)
 const errorMessage = ref('')
-const viewMode = ref<ViewMode>('grid')
+const viewMode = useStoredViewMode('estrella.user-management.view-mode')
 const selectedUser = ref<ManagedUser | null>(null)
 const isDetailOpen = ref(false)
 const detailTab = ref<DetailTab>('profile')
