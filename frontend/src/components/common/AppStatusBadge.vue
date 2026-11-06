@@ -2,7 +2,7 @@
 // 全站共用的状态标签，只表达成功、等待、停用、危险和信息五种语义
 
 withDefaults(defineProps<{
-  variant?: 'success' | 'warning' | 'neutral' | 'danger' | 'info'
+  variant?: 'success' | 'warning' | 'neutral' | 'danger' | 'info' | 'directory'
   compact?: boolean
 }>(), {
   variant: 'neutral',
@@ -37,5 +37,6 @@ withDefaults(defineProps<{
 .app-status-badge.is-neutral{color:var(--color-status-disabled);background:var(--color-status-disabled-background)}
 .app-status-badge.is-danger{color:var(--color-status-danger);background:var(--color-status-danger-background)}
 .app-status-badge.is-info{color:#5b61b5;background:#f0f0ff}
+.app-status-badge.is-directory{color:#b66b08;background:#fff5df}
 .app-status-badge.is-compact{min-height:20px;padding:1px 7px 0;font-size:11px;line-height:18px}
 </style>

@@ -796,4 +796,34 @@ onUnmounted(() => {
 @media (min-width:1301px){.is-list .role-card{grid-template-columns:60px repeat(6,minmax(0,1fr)) 34px}}
 @media (min-width:701px) and (max-width:1300px){.is-list .role-card{grid-template-columns:60px repeat(5,minmax(0,1fr)) 34px}}
 @media (max-width:700px){.role-stats>:first-child{grid-column:1/-1}.is-list .role-card,.is-list .role-card:hover{box-shadow:var(--shadow-card)}}
+/* ============ 手机端角色信息收紧 ============ */
+@media (max-width:700px){
+  .is-list .role-card{
+    grid-template-rows:min-content min-content;
+    row-gap:2px;
+    align-items:start;
+  }
+  .is-list .role-mark{
+    align-self:center;
+  }
+  .is-list .role-identity{
+    align-self:end;
+    line-height:1.2;
+  }
+  .is-list .role-identity h2{
+    line-height:1.25;
+  }
+  .is-list .role-identity code{
+    margin-top:2px;
+    line-height:1.25;
+  }
+  .is-list .role-badges{
+    align-self:start;
+    gap:5px;
+    margin-top:1px;
+  }
+  .is-list .role-actions{
+    align-self:center;
+  }
+}
 </style>

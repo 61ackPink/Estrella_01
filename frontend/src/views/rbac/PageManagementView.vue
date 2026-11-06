@@ -417,7 +417,7 @@ onUnmounted(() => {
                   <span class="row-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                   <span><strong>{{ group.root.name }}</strong><code>{{ group.root.code }}</code></span>
                 </div>
-                <code>{{ group.root.route_path || '—' }}</code><AppStatusBadge class="type-label" variant="info">{{ group.root.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{ group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
+                <code>{{ group.root.route_path || '—' }}</code><AppStatusBadge class="type-label" :variant="group.root.page_type === 'directory' ? 'directory' : 'info'">{{ group.root.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{ group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
                 <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
               </div>
               <div class="tree-collapse" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }"><div>
