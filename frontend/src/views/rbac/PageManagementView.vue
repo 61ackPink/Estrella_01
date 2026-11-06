@@ -392,7 +392,7 @@ onUnmounted(() => {
           <div v-if="viewMode === 'grid'" class="tree-card-grid">
             <article v-for="group in pageGroups" :key="group.root.id" class="tree-card" :class="{ 'is-disabled': !group.root.is_active }">
               <header>
-                <span class="tree-card-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i><i class="status-dot"></i></span>
+                <span class="tree-card-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                 <span class="tree-card-title"><strong>{{ group.root.name }}</strong><code>{{ group.root.route_path || group.root.code }}</code></span>
                 <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
               </header>
@@ -543,6 +543,22 @@ onUnmounted(() => {
 /* ============ 全站统一 Tab 和列表字段 ============ */
 .type-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.type-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.tree-table>header,.tree-row{gap:var(--list-field-gap)}.tree-table>header{color:var(--list-label-color);font-size:var(--list-label-size)}.tree-name strong,.tree-row>code{font-size:var(--list-value-size)}
 /* ============ 页面列表统一等分字段 ============ */
+.tree-card-icon,
+.is-root .row-icon{
+  border-radius:10px;
+  color:#f59e0b;
+  background:#fff8e8;
+  font-size:18px;
+}
+.tree-card-icon{width:40px;height:40px}
+.is-root .row-icon{width:36px;height:36px}
+.tree-child>span:first-child>i,
+.is-child .row-icon{
+  color:#94a3b8;
+  background:transparent;
+  font-size:14px;
+}
+.is-child .row-icon{width:18px;height:24px;border-radius:0}
 .tree-row>.type-label,
 .tree-row>.status-label{
   width:max-content;
