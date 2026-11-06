@@ -8,6 +8,9 @@ import type {
   PageListParams,
   PagePayload,
   PermissionListData,
+  PermissionListParams,
+  PermissionItem,
+  PermissionPayload,
   RoleAuthorization,
   RoleAuthorizationPayload,
   RoleItem,
@@ -89,10 +92,40 @@ export async function deletePage(pageId: number) {
   return response.data
 }
 
-export async function getPermissionList(params?: { page?: number; page_size?: number }) {
+export async function getPermissionList(params?: PermissionListParams) {
   const response = await request.get<ApiResponse<PermissionListData>>(
     '/rbac/permissions/',
     { params },
+  )
+  return response.data
+}
+
+export async function getPermissionDetail(permissionId: number) {
+  const response = await request.get<ApiResponse<PermissionItem>>(
+    `/rbac/permissions/${permissionId}/`,
+  )
+  return response.data
+}
+
+export async function createPermission(params: PermissionPayload) {
+  const response = await request.post<ApiResponse<PermissionItem>>(
+    '/rbac/permissions/',
+    params,
+  )
+  return response.data
+}
+
+export async function updatePermission(permissionId: number, params: Partial<PermissionPayload>) {
+  const response = await request.patch<ApiResponse<PermissionItem>>(
+    `/rbac/permissions/${permissionId}/`,
+    params,
+  )
+  return response.data
+}
+
+export async function deletePermission(permissionId: number) {
+  const response = await request.delete<ApiResponse<null>>(
+    `/rbac/permissions/${permissionId}/`,
   )
   return response.data
 }

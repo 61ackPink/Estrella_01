@@ -41,6 +41,7 @@ const menuIconMap: Record<string, string> = {
   users: 'bi-people',
   page: 'bi-file-earmark',
   permission: 'bi-shield-check',
+  'shield-lock': 'bi-shield-lock',
   role: 'bi-person-badge',
 }
 

@@ -83,6 +83,18 @@ const router = createRouter({
             permissionCode: 'pages.view',
           },
         },
+        {
+          path: 'permissions',
+          name: 'permission-management',
+          component: () =>
+            import('@/views/rbac/PermissionManagementView.vue'),
+          meta: {
+            title: 'Estrella · 权限管理',
+            pageTitle: '权限管理',
+            pageCode: 'system_permission',
+            permissionCode: 'permissions.view',
+          },
+        },
       ],
     },
   ],

@@ -118,6 +118,22 @@ export interface PermissionListData {
   results: PermissionItem[]
 }
 
+export interface PermissionListParams {
+  keyword?: string
+  page_id?: number
+  is_active?: boolean
+  page?: number
+  page_size?: number
+}
+
+export interface PermissionPayload {
+  name: string
+  code: string
+  page_id: number | null
+  description: string
+  is_active: boolean
+}
+
 export interface RoleAuthorization {
   role_id: number
   role_name: string

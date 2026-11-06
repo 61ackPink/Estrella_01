@@ -331,7 +331,8 @@ function getRoleActions(role: RoleItem) {
   if (permissionStore.hasPermission('roles.update')) {
     actions.push({ label: role.is_active ? '停用角色' : '启用角色', value: 'toggle' })
   }
-  if (permissionStore.hasPermission('roles.delete')) {
+  // 删除角色是根管理员专属操作，普通角色即使拿到权限码也不显示入口。
+  if (permissionStore.isRoot) {
     actions.push({ label: '删除角色', value: 'delete', disabled: role.is_system })
   }
   return actions

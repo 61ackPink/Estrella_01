@@ -1,0 +1,377 @@
+<script setup lang="ts">
+// 操作权限管理页面，负责权限查询、创建、修改、启停、删除和详情查看
+
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+
+import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppModal from '@/components/common/AppModal.vue'
+import AppSelect from '@/components/common/AppSelect.vue'
+import AppStatCard from '@/components/common/AppStatCard.vue'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppTabs from '@/components/common/AppTabs.vue'
+import { useMessage } from '@/composables/useMessage'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
+import {
+  createPermission,
+  deletePermission,
+  getPageList,
+  getPermissionList,
+  updatePermission,
+} from '@/modules/rbac/api'
+import type { PageItem, PermissionItem, PermissionPayload } from '@/modules/rbac/types'
+import { usePermissionStore } from '@/stores/permission'
+
+type StatusFilter = 'all' | 'active' | 'disabled'
+type FormMode = 'create' | 'edit'
+
+const permissions = ref<PermissionItem[]>([])
+const availablePages = ref<PageItem[]>([])
+const isLoading = ref(false)
+const isUpdating = ref(false)
+const hasLoaded = ref(false)
+const errorMessage = ref('')
+const searchKeyword = ref('')
+const statusFilter = ref<StatusFilter>('all')
+const pageFilter = ref('')
+const currentPage = ref(1)
+const pageSize = ref(12)
+const count = ref(0)
+const totalPages = ref(1)
+const contentVersion = ref(0)
+const viewMode = useStoredViewMode('estrella.permission-management.view-mode')
+const stats = reactive({ total: 0, active: 0, disabled: 0 })
+
+const message = useMessage()
+const permissionStore = usePermissionStore()
+const isRoot = computed(() => permissionStore.isRoot)
+
+let latestRequestId = 0
+let searchTimer: ReturnType<typeof setTimeout> | null = null
+
+const statusTabs = [
+  { label: '全部权限', value: 'all' },
+  { label: '正常', value: 'active' },
+  { label: '已停用', value: 'disabled' },
+]
+const pageSizeOptions = [8, 12, 20].map((value) => ({ label: `每页 ${value} 条`, value: String(value) }))
+const pageOptions = computed(() => [
+  { label: '全部所属页面', value: '' },
+  ...availablePages.value.map((item) => ({
+    label: item.is_active ? item.name : `${item.name}（已停用）`,
+    value: String(item.id),
+  })),
+])
+const formPageOptions = computed(() => [
+  { label: '纯后端权限', value: '' },
+  ...availablePages.value.map((item) => ({
+    label: item.is_active ? item.name : `${item.name}（已停用）`,
+    value: String(item.id),
+  })),
+])
+const pageDescription = computed(() => {
+  if (!count.value) return '共 0 个操作权限'
+  const start = (currentPage.value - 1) * pageSize.value + 1
+  const end = Math.min(currentPage.value * pageSize.value, count.value)
+  return `显示 ${start}-${end}，共 ${count.value} 个操作权限`
+})
+
+// ============ 获取权限列表、统计和页面选项 ============
+async function loadPermissions() {
+  const requestId = ++latestRequestId
+  const firstLoad = !hasLoaded.value
+  if (firstLoad) isLoading.value = true
+  else isUpdating.value = true
+  errorMessage.value = ''
+
+  try {
+    const result = await getPermissionList({
+      keyword: searchKeyword.value.trim() || undefined,
+      page_id: pageFilter.value ? Number(pageFilter.value) : undefined,
+      is_active: statusFilter.value === 'all' ? undefined : statusFilter.value === 'active',
+      page: currentPage.value,
+      page_size: pageSize.value,
+    })
+    if (requestId !== latestRequestId) return
+    permissions.value = result.data.results
+    count.value = result.data.count
+    currentPage.value = result.data.page
+    totalPages.value = Math.max(result.data.total_pages, 1)
+    if (!firstLoad) contentVersion.value += 1
+  } catch (error) {
+    if (requestId !== latestRequestId) return
+    permissions.value = []
+    errorMessage.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestRequestId) {
+      isLoading.value = false
+      isUpdating.value = false
+      hasLoaded.value = true
+    }
+  }
+}
+
+async function loadStats() {
+  try {
+    const [all, active, disabled] = await Promise.all([
+      getPermissionList({ page: 1, page_size: 1 }),
+      getPermissionList({ is_active: true, page: 1, page_size: 1 }),
+      getPermissionList({ is_active: false, page: 1, page_size: 1 }),
+    ])
+    stats.total = all.data.count
+    stats.active = active.data.count
+    stats.disabled = disabled.data.count
+  } catch {
+    // 统计失败不影响权限列表继续使用。
+  }
+}
+
+async function loadPageOptions() {
+  try {
+    const result = await getPageList({ page_type: 'page', page: 1, page_size: 100 })
+    availablePages.value = result.data.results
+  } catch {
+    availablePages.value = []
+  }
+}
+
+async function refreshData() {
+  if (isLoading.value || isUpdating.value) return
+  await Promise.all([loadPermissions(), loadStats(), loadPageOptions()])
+}
+
+function resetAndLoad() {
+  currentPage.value = 1
+  loadPermissions()
+}
+
+function changePage(nextPage: number) {
+  if (nextPage < 1 || nextPage > totalPages.value || nextPage === currentPage.value) return
+  currentPage.value = nextPage
+  loadPermissions()
+}
+
+watch(searchKeyword, () => {
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = setTimeout(resetAndLoad, 150)
+})
+
+// ============ 查看权限详情 ============
+const detailTarget = ref<PermissionItem | null>(null)
+const isDetailOpen = ref(false)
+
+function openDetail(permission: PermissionItem) {
+  detailTarget.value = permission
+  isDetailOpen.value = true
+}
+
+// ============ 新建和编辑权限 ============
+const isFormOpen = ref(false)
+const formMode = ref<FormMode>('create')
+const formTarget = ref<PermissionItem | null>(null)
+const isFormSubmitting = ref(false)
+const formError = ref('')
+const formErrors = reactive<Record<string, string>>({})
+const permissionForm = reactive({ name: '', code: '', pageId: '', description: '', isActive: true })
+
+function resetFormErrors() {
+  formError.value = ''
+  Object.keys(formErrors).forEach((key) => delete formErrors[key])
+}
+
+function openCreateModal() {
+  formMode.value = 'create'
+  formTarget.value = null
+  Object.assign(permissionForm, { name: '', code: '', pageId: '', description: '', isActive: true })
+  resetFormErrors()
+  isFormOpen.value = true
+}
+
+function openEditModal(permission: PermissionItem) {
+  formMode.value = 'edit'
+  formTarget.value = permission
+  Object.assign(permissionForm, {
+    name: permission.name,
+    code: permission.code,
+    pageId: permission.page_id === null ? '' : String(permission.page_id),
+    description: permission.description,
+    isActive: permission.is_active,
+  })
+  resetFormErrors()
+  isFormOpen.value = true
+}
+
+function validateForm() {
+  resetFormErrors()
+  if (permissionForm.name.trim().length < 2) formErrors.name = '权限名称至少需要 2 个字符'
+  if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(permissionForm.code.trim())) {
+    formErrors.code = '权限编码必须使用“模块.操作”格式'
+  }
+  return !Object.keys(formErrors).length
+}
+
+async function submitForm() {
+  if (!validateForm() || isFormSubmitting.value) return
+  isFormSubmitting.value = true
+  const payload: PermissionPayload = {
+    name: permissionForm.name.trim(),
+    code: permissionForm.code.trim(),
+    page_id: permissionForm.pageId ? Number(permissionForm.pageId) : null,
+    description: permissionForm.description.trim(),
+    is_active: permissionForm.isActive,
+  }
+
+  try {
+    const result = formMode.value === 'create'
+      ? await createPermission(payload)
+      : await updatePermission(formTarget.value!.id, payload)
+    isFormOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadPermissions(), loadStats()])
+  } catch (error) {
+    Object.assign(formErrors, getApiFieldErrors(error))
+    formError.value = getApiErrorMessage(error)
+  } finally {
+    isFormSubmitting.value = false
+  }
+}
+
+// ============ 启停和删除权限 ============
+const statusTarget = ref<PermissionItem | null>(null)
+const isStatusOpen = ref(false)
+const isStatusSubmitting = ref(false)
+const deleteTarget = ref<PermissionItem | null>(null)
+const isDeleteOpen = ref(false)
+const isDeleteSubmitting = ref(false)
+
+function getActions(permission: PermissionItem) {
+  if (!isRoot.value) return []
+  return [
+    { label: '编辑权限', value: 'edit' },
+    { label: permission.is_active ? '停用权限' : '启用权限', value: 'toggle' },
+    { label: '删除权限', value: 'delete', disabled: permission.is_system },
+  ]
+}
+
+function handleAction(action: string, permission: PermissionItem) {
+  if (action === 'edit') openEditModal(permission)
+  if (action === 'toggle') {
+    statusTarget.value = permission
+    isStatusOpen.value = true
+  }
+  if (action === 'delete') {
+    deleteTarget.value = permission
+    isDeleteOpen.value = true
+  }
+}
+
+async function submitStatusChange() {
+  if (!statusTarget.value || isStatusSubmitting.value) return
+  isStatusSubmitting.value = true
+  try {
+    const result = await updatePermission(statusTarget.value.id, { is_active: !statusTarget.value.is_active })
+    isStatusOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadPermissions(), loadStats()])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isStatusSubmitting.value = false
+  }
+}
+
+async function submitDelete() {
+  if (!deleteTarget.value || deleteTarget.value.is_system || deleteTarget.value.role_count > 0 || isDeleteSubmitting.value) return
+  isDeleteSubmitting.value = true
+  try {
+    const result = await deletePermission(deleteTarget.value.id)
+    isDeleteOpen.value = false
+    message.success(result.message)
+    await Promise.all([loadPermissions(), loadStats()])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isDeleteSubmitting.value = false
+  }
+}
+
+function formatDate(value: string) {
+  return new Intl.DateTimeFormat('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(value))
+}
+
+onMounted(() => Promise.all([loadPermissions(), loadStats(), loadPageOptions()]))
+onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
+</script>
+
+<template>
+  <section class="permission-page">
+    <!-- ============ 顶部统计和搜索 ============ -->
+    <header class="page-header">
+      <div class="stats">
+        <AppStatCard label="权限总数" :value="stats.total" icon="bi bi-shield-check" />
+        <AppStatCard label="正常权限" :value="stats.active" icon="bi bi-check-circle" variant="success" />
+        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
+      </div>
+      <div class="header-actions">
+        <label class="search-box"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search" placeholder="搜索权限名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i class="bi bi-x-lg"></i></button></label>
+        <button v-if="isRoot" class="primary-button" type="button" @click="openCreateModal"><i class="bi bi-plus-lg"></i>新建权限</button>
+      </div>
+    </header>
+
+    <!-- ============ 筛选和显示方式 ============ -->
+    <div class="toolbar">
+      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态" @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
+      <div class="toolbar-right">
+        <AppSelect :model-value="pageFilter" :options="pageOptions" aria-label="所属页面" @update:model-value="pageFilter = String($event); resetAndLoad()" />
+        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量" @update:model-value="pageSize = Number($event); resetAndLoad()" />
+        <button class="icon-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新权限数据" @click="refreshData"><i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
+        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图" @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button" :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button></div>
+      </div>
+    </div>
+
+    <!-- ============ 权限卡片和列表 ============ -->
+    <Transition name="app-fade-slide" mode="out-in">
+      <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
+        <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection" :class="`is-${viewMode}`">
+          <article v-for="permission in permissions" :key="permission.id" class="permission-card" :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)" @keydown.enter.self="openDetail(permission)">
+            <header class="card-top"><span class="permission-mark"><i class="bi bi-shield-check"></i></span><div><h2>{{ permission.name }}</h2><code>{{ permission.code }}</code></div></header>
+            <p class="description"><small class="list-label">权限说明</small><span>{{ permission.description || '暂未填写权限说明' }}</span></p>
+            <div class="page-field"><small class="list-label">所属页面</small><span><i :class="permission.page_id === null ? 'bi bi-hdd-network' : 'bi bi-file-earmark'"></i>{{ permission.page_name || '纯后端权限' }}</span></div>
+            <div class="badges"><div><small class="list-label">权限类型</small><AppStatusBadge :variant="permission.is_system ? 'info' : 'neutral'">{{ permission.is_system ? '系统权限' : '普通权限' }}</AppStatusBadge></div><div><small class="list-label">权限状态</small><AppStatusBadge :variant="permission.is_active ? 'success' : 'neutral'">{{ permission.is_active ? '正常' : '已停用' }}</AppStatusBadge></div></div>
+            <footer><span><small class="list-label">关联角色</small><span><i class="bi bi-people"></i>{{ permission.role_count }} 个角色</span></span><span><small class="list-label">最近更新</small><span><i class="bi bi-clock"></i>{{ formatDate(permission.updated_at) }}</span></span></footer>
+            <AppSelect v-if="getActions(permission).length" class="card-actions" model-value="" variant="icon" aria-label="权限快捷操作" :options="getActions(permission)" @click.stop @update:model-value="handleAction($event, permission)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+          </article>
+        </div>
+        <div v-else class="list-state"><template v-if="isLoading"><i class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong></template><template v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
+      </div>
+    </Transition>
+
+    <footer class="pagination"><span>{{ pageDescription }}</span><div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i class="bi bi-chevron-right"></i></button></div></footer>
+
+    <!-- ============ 权限详情 ============ -->
+    <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
+      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi bi-shield-check"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div><AppStatusBadge :variant="detailTarget.is_active ? 'success' : 'neutral'">{{ detailTarget.is_active ? '正常' : '已停用' }}</AppStatusBadge></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
+      <template #footer><button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button></template>
+    </AppModal>
+
+    <!-- ============ 新建和编辑权限 ============ -->
+    <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium">
+      <form class="permission-form" @submit.prevent="submitForm"><label><span>权限名称 <em>*</em></span><input v-model="permissionForm.name" maxlength="50" placeholder="例如：查看用户" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>权限编码 <em>*</em></span><input v-model="permissionForm.code" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" /><small>{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label><label><span>所属页面</span><AppSelect :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="permissionForm.pageId = String($event)" /></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small>{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div><p v-if="formError" class="form-error">{{ formError }}</p></form>
+      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
+    </AppModal>
+
+    <!-- ============ 启停和删除确认 ============ -->
+    <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用权限' : '启用权限'" :heading="statusTarget.is_active ? '确认停用这个权限？' : '确认启用这个权限？'" :subject="statusTarget.name" :description="statusTarget.is_active ? '停用后，该权限不再参与新的角色授权。' : '启用后，该权限可以重新参与角色授权。'" :variant="statusTarget.is_active ? 'danger' : 'success'" :icon="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'" :confirm-text="statusTarget.is_active ? '确认停用' : '确认启用'" :loading="isStatusSubmitting" @confirm="submitStatusChange" />
+    <AppConfirmModal v-if="deleteTarget" v-model="isDeleteOpen" title="删除权限" heading="确认删除这个权限？" :subject="deleteTarget.name" :description="deleteTarget.role_count ? `当前已分配给 ${deleteTarget.role_count} 个角色，需要先移除角色授权。` : '删除后权限资料将被移除，此操作不可撤销。'" variant="danger" confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" :confirm-disabled="deleteTarget.is_system || deleteTarget.role_count > 0" @confirm="submitDelete" />
+  </section>
+</template>
+
+<style scoped>
+.permission-page{display:flex;min-height:calc(100dvh - 112px);font-family:var(--font-family-base);font-size:15px;flex-direction:column}.page-header,.toolbar,.header-actions,.toolbar-right,.view-switch,.stats{display:flex;align-items:center}.page-header{justify-content:space-between;gap:24px;margin-bottom:22px;padding-top:6px}.stats{flex-wrap:wrap;gap:12px}.header-actions{justify-content:flex-end;gap:10px}.search-box{display:flex;width:min(330px,32vw);min-height:44px;align-items:center;gap:8px;padding:0 13px;border:1px solid rgb(226 232 240 / 80%);border-radius:22px;background:#fff;box-shadow:0 9px 24px rgb(71 85 105 / 6%)}.search-box i{color:#8a94a6}.search-box input{min-width:0;flex:1;border:0;outline:0;color:var(--color-heading);background:transparent;font:inherit}.search-box button{border:0;background:transparent}.primary-button,.secondary-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:7px;padding:0 16px;border:1px solid transparent;border-radius:11px;cursor:pointer;font:600 14px var(--font-family-base)}.primary-button{color:#fff;background:var(--color-primary);box-shadow:0 8px 20px rgb(99 102 241 / 20%)}.secondary-button{color:#59677b;background:#edf0f5}.toolbar{justify-content:space-between;gap:18px;margin-bottom:18px}.toolbar-right,.view-switch{gap:7px}.icon-button,.view-switch button{display:grid;width:40px;height:40px;border:0;border-radius:11px;color:#8a94a6;background:transparent;cursor:pointer;place-items:center}.icon-button:hover,.view-switch button:hover,.view-switch button.is-active{color:var(--color-primary);background:#fff;box-shadow:0 7px 18px rgb(71 85 105 / 7%)}.is-spinning{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.permission-content{min-height:0}.permission-collection.is-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.permission-card{position:relative;min-width:0;padding:20px;border:1px solid rgb(226 232 240 / 75%);border-radius:20px;background:#fff;box-shadow:var(--shadow-card);cursor:pointer;transition:var(--transition-hover)}.permission-card:hover,.permission-card:focus-visible{border-color:var(--color-hover-border);outline:0;box-shadow:var(--shadow-card-hover)}.permission-card.is-disabled{opacity:.76}.card-top{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:11px;padding-right:38px}.permission-mark{display:grid;width:48px;height:48px;border-radius:15px;color:var(--color-primary);background:#eeeeff;font-size:17px;place-items:center}.card-top h2,.card-top code{margin:0}.card-top h2{overflow:hidden;color:var(--color-heading);font-size:17px;text-overflow:ellipsis;white-space:nowrap}.card-top code{display:block;margin-top:2px;overflow:hidden;color:#7b8798;font:12px var(--font-family-base);text-overflow:ellipsis;white-space:nowrap}.description{display:-webkit-box;min-height:42px;margin:15px 0 0;overflow:hidden;color:#707c90;font-size:13px;-webkit-box-orient:vertical;-webkit-line-clamp:2}.list-label{display:none}.page-field{margin-top:13px;padding:11px 12px;border-radius:11px;color:#59677b;background:#f7f8fa;font-size:12px}.page-field>span{display:flex;align-items:center;gap:7px}.page-field i{color:#7d86bd}.badges{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}.badges>div{display:flex}.permission-card>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px;padding-top:13px;border-top:1px solid #edf0f5}.permission-card>footer>span>span{display:inline-flex;align-items:center;gap:6px;color:#7f899b;font-size:12px;font-weight:500;white-space:nowrap}.permission-card>footer i{color:#8b96a8}.card-actions{position:absolute;top:20px;right:20px}.permission-collection.is-list{display:grid;gap:10px}.is-list .permission-card{display:grid;grid-template-columns:minmax(230px,1fr) minmax(230px,1.1fr) minmax(180px,.8fr) minmax(210px,.9fr) minmax(210px,.8fr) 34px;align-items:center;gap:var(--list-field-gap);padding:13px 16px;border-radius:16px}.is-list .card-top{grid-column:1;padding:0}.is-list .permission-mark{width:46px;height:46px}.is-list .description{display:block;grid-column:2;min-height:0;margin:0}.is-list .page-field{grid-column:3;margin:0;padding:0;background:transparent}.is-list .badges{display:grid;grid-column:4;grid-template-columns:1fr 1fr;margin:0}.is-list .permission-card>footer{display:grid;grid-column:5;grid-template-columns:1fr 1fr;margin:0;padding:0;border:0}.is-list .card-actions{position:static;grid-column:6}.is-list .list-label{display:block;margin-bottom:5px;color:var(--list-label-color);font-size:var(--list-label-size);font-weight:400}.is-list .description>span,.is-list .page-field>span,.is-list .permission-card>footer>span>span{color:#4d596c;font-size:var(--list-value-size)}
+.list-state{display:flex;min-height:280px;align-items:center;justify-content:center;gap:8px;color:var(--color-text-muted);flex-direction:column;text-align:center}.list-state>i{color:var(--color-primary);font-size:28px}.list-state .is-error{color:var(--color-status-danger)}.list-state span{font-size:13px}.list-state button{padding:8px 14px;border:0;border-radius:9px;color:#fff;background:var(--color-primary)}.pagination{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:20px;color:#7b8495;font-size:13px}.pagination>div{display:flex;align-items:center;gap:8px}.pagination button{display:grid;width:36px;height:36px;border:1px solid #dfe4ee;border-radius:10px;color:#596274;background:#fff;place-items:center}.pagination button:disabled{opacity:.4}.pagination strong{min-width:54px;text-align:center}
+.detail-content{font-family:var(--font-family-base)}.detail-content>header{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;padding-bottom:16px;border-bottom:1px solid var(--color-border)}.detail-content>header>span{display:grid;width:52px;height:52px;border-radius:15px;color:var(--color-primary);background:#eeeeff;place-items:center}.detail-content h3,.detail-content code{margin:0}.detail-content h3{color:var(--color-heading);font-size:18px}.detail-content code{display:block;margin-top:2px;color:#7b8798;font:12px var(--font-family-base)}.detail-content dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:12px 0 0}.detail-content dl>div{padding:14px 0;border-bottom:1px solid #edf0f5}.detail-content dl .full{grid-column:1/-1}.detail-content dt{color:#8b94a5;font-size:12px}.detail-content dd{margin:4px 0 0;color:var(--color-heading);font-size:14px}.permission-form{display:grid;gap:16px}.permission-form label>span{display:block;margin-bottom:7px;color:var(--color-heading);font-size:13px;font-weight:600}.permission-form em{color:var(--color-status-danger);font-style:normal}.permission-form input,.permission-form textarea{width:100%;padding:11px 12px;border:1px solid #dfe4ee;border-radius:11px;outline:0;color:var(--color-heading);background:#fafbfe;font:13px var(--font-family-base)}.permission-form input:focus,.permission-form textarea:focus{border-color:rgb(99 102 241 / 45%);background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 10%)}.permission-form input:disabled{color:#8992a2;background:#edf0f4}.permission-form textarea{resize:vertical;line-height:1.6}.permission-form label>small{display:block;margin-top:5px;color:#8992a2;font-size:11px}.permission-form .field-error{color:var(--color-status-danger)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;border-radius:12px;background:#f7f8fa}.switch-row strong,.switch-row small{display:block}.switch-row strong{color:var(--color-heading);font-size:13px}.switch-row small{margin-top:2px;color:#8490a3;font-size:11px}.switch-row button{position:relative;width:46px;height:27px;border:0;border-radius:999px;background:#c9d0dc}.switch-row button>span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.switch-row button.is-on{background:var(--color-primary)}.switch-row button.is-on>span{transform:translateX(19px)}.form-error{margin:0;padding:10px;border-radius:9px;color:var(--color-status-danger);background:var(--color-status-danger-background);font-size:12px}
+@media(max-width:1350px){.permission-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .permission-card{grid-template-columns:minmax(220px,1fr) minmax(200px,1fr) minmax(180px,.8fr) minmax(210px,.9fr) 34px}.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:5}}
+@media(max-width:950px){.page-header{align-items:stretch;flex-direction:column}.header-actions{justify-content:space-between}.search-box{width:100%}.toolbar{align-items:stretch;flex-direction:column}.toolbar-right{justify-content:space-between}.permission-collection.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.permission-collection.is-list{display:grid}.is-list .permission-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto}.is-list .card-top{display:contents}.is-list .permission-mark{grid-column:1;grid-row:1/span 2}.is-list .card-top>div{grid-column:2;grid-row:1}.is-list .badges{display:flex;grid-column:2;grid-row:2;gap:6px}.is-list .description,.is-list .page-field,.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:3;grid-row:1/span 2}.is-list .list-label{display:none}}
+@media(max-width:620px){.stats{display:grid;grid-template-columns:1fr 1fr}.stats>*:first-child{grid-column:1/-1}.header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.toolbar-right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px auto}.permission-collection.is-grid{grid-template-columns:1fr}.permission-card{padding:17px}.detail-content dl{grid-template-columns:1fr}.detail-content dl .full{grid-column:auto}.pagination{gap:12px}.pagination>span{font-size:12px}}
+</style>
