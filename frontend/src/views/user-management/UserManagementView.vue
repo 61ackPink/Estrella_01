@@ -16,6 +16,7 @@ import {
   getApiFieldErrors,
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
+import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -799,48 +800,34 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 停用和恢复确认弹出层 ============ -->
-    <AppModal v-model="isStatusModalOpen" :title="statusAction === 'disable' ? '停用账号' : '恢复账号'" size="small">
-      <div v-if="statusTarget" class="status-confirm">
-        <span class="status-confirm-icon" :class="`is-${statusAction}`">
-          <i :class="statusAction === 'disable' ? 'bi bi-person-x' : 'bi bi-person-check'" aria-hidden="true"></i>
-        </span>
-        <h3>{{ statusAction === 'disable' ? '确认停用这个账号？' : '确认恢复这个账号？' }}</h3>
-        <p>
-          <strong>{{ statusTarget.nickname || statusTarget.username }}</strong>
-          {{ statusAction === 'disable' ? '停用后将无法继续登录和使用系统。' : '恢复后可以重新登录和使用系统。' }}
-        </p>
-      </div>
-
-      <template #footer>
-        <button class="modal-secondary-button" type="button" :disabled="isStatusSubmitting"
-          @click="isStatusModalOpen = false">取消</button>
-        <button class="modal-primary-button" :class="{ 'is-danger': statusAction === 'disable' }" type="button"
-          :disabled="isStatusSubmitting" @click="submitStatusAction">
-          <i v-if="isStatusSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isStatusSubmitting ? '正在处理' : statusAction === 'disable' ? '确认停用' : '确认恢复' }}
-        </button>
-      </template>
-    </AppModal>
+    <AppConfirmModal
+      v-if="statusTarget"
+      v-model="isStatusModalOpen"
+      :title="statusAction === 'disable' ? '停用账号' : '恢复账号'"
+      :heading="statusAction === 'disable' ? '确认停用这个账号？' : '确认恢复这个账号？'"
+      :subject="statusTarget.nickname || statusTarget.username"
+      :description="statusAction === 'disable' ? '停用后将无法继续登录和使用系统。' : '恢复后可以重新登录和使用系统。'"
+      :variant="statusAction === 'disable' ? 'danger' : 'success'"
+      :icon="statusAction === 'disable' ? 'bi bi-person-x' : 'bi bi-person-check'"
+      :confirm-text="statusAction === 'disable' ? '确认停用' : '确认恢复'"
+      :loading="isStatusSubmitting"
+      @confirm="submitStatusAction"
+    />
 
     <!-- ============ 删除用户确认弹出层 ============ -->
-    <AppModal v-model="isDeleteModalOpen" title="删除用户" size="small">
-      <div v-if="deleteTarget" class="delete-user-confirm">
-        <span><i class="bi bi-trash" aria-hidden="true"></i></span>
-        <h3>确认删除这个用户？</h3>
-        <p><strong>{{ deleteTarget.nickname || deleteTarget.username }}</strong></p>
-        <small>删除后用户资料和申请记录将被移除，此操作不可撤销。</small>
-      </div>
-
-      <template #footer>
-        <button class="modal-secondary-button" type="button" :disabled="isDeleteSubmitting"
-          @click="isDeleteModalOpen = false">取消</button>
-        <button class="modal-primary-button is-danger" type="button" :disabled="isDeleteSubmitting"
-          @click="submitDeleteUser">
-          <i v-if="isDeleteSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isDeleteSubmitting ? '正在删除' : '确认删除' }}
-        </button>
-      </template>
-    </AppModal>
+    <AppConfirmModal
+      v-if="deleteTarget"
+      v-model="isDeleteModalOpen"
+      title="删除用户"
+      heading="确认删除这个用户？"
+      :subject="deleteTarget.nickname || deleteTarget.username"
+      description="删除后用户资料和申请记录将被移除，此操作不可撤销。"
+      variant="danger"
+      confirm-text="确认删除"
+      loading-text="正在删除"
+      :loading="isDeleteSubmitting"
+      @confirm="submitDeleteUser"
+    />
 
     <!-- ============ 用户审核弹出层 ============ -->
     <AppModal v-model="isReviewOpen" title="审核用户" size="small">

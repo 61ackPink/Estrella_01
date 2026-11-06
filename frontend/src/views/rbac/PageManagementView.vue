@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
+import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -453,8 +454,33 @@ onUnmounted(() => {
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面' }}</button></template>
     </AppModal>
 
-    <AppModal v-model="isStatusOpen" :title="statusTarget?.is_active ? '停用页面' : '启用页面'" size="small"><div v-if="statusTarget" class="confirm-box"><i :class="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"></i><h3>{{ statusTarget.is_active ? '确认停用这个页面？' : '确认启用这个页面？' }}</h3><p>{{ statusTarget.name }}</p></div><template #footer><button class="secondary-button" type="button" @click="isStatusOpen = false">取消</button><button class="primary-button" type="button" :disabled="isStatusSubmitting" @click="submitStatusChange">确认</button></template></AppModal>
-    <AppModal v-model="isDeleteOpen" title="删除页面" size="small"><div v-if="deleteTarget" class="confirm-box is-danger"><i class="bi bi-trash"></i><h3>确认删除这个页面？</h3><p>{{ deleteTarget.name }}{{ deleteTarget.children_count ? `包含 ${deleteTarget.children_count} 个下级页面，当前不能直接删除。` : '，删除后无法恢复。' }}</p></div><template #footer><button class="secondary-button" type="button" @click="isDeleteOpen = false">取消</button><button class="primary-button danger-button" type="button" :disabled="isDeleteSubmitting || Boolean(deleteTarget?.children_count)" @click="submitDelete">确认删除</button></template></AppModal>
+    <AppConfirmModal
+      v-if="statusTarget"
+      v-model="isStatusOpen"
+      :title="statusTarget.is_active ? '停用页面' : '启用页面'"
+      :heading="statusTarget.is_active ? '确认停用这个页面？' : '确认启用这个页面？'"
+      :subject="statusTarget.name"
+      :description="statusTarget.is_active ? '停用后该页面将不能继续访问或参与角色授权。' : '启用后该页面可以重新访问并参与角色授权。'"
+      :variant="statusTarget.is_active ? 'danger' : 'success'"
+      :icon="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"
+      :confirm-text="statusTarget.is_active ? '确认停用' : '确认启用'"
+      :loading="isStatusSubmitting"
+      @confirm="submitStatusChange"
+    />
+    <AppConfirmModal
+      v-if="deleteTarget"
+      v-model="isDeleteOpen"
+      title="删除页面"
+      heading="确认删除这个页面？"
+      :subject="deleteTarget.name"
+      :description="deleteTarget.children_count ? `当前包含 ${deleteTarget.children_count} 个下级页面，需要先处理下级页面。` : '删除后页面资料和相关配置将被移除，此操作不可撤销。'"
+      variant="danger"
+      confirm-text="确认删除"
+      loading-text="正在删除"
+      :loading="isDeleteSubmitting"
+      :confirm-disabled="Boolean(deleteTarget.children_count)"
+      @confirm="submitDelete"
+    />
   </section>
 </template>
 

@@ -15,6 +15,7 @@ import {
   getApiFieldErrors,
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
+import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -737,16 +738,35 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 状态确认弹窗 ============ -->
-    <AppModal v-model="isStatusOpen" :title="statusTarget?.is_active ? '停用角色' : '启用角色'" size="small">
-      <div v-if="statusTarget" class="confirm-content"><span :class="statusTarget.is_active ? 'is-danger' : 'is-success'"><i :class="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"></i></span><h3>{{ statusTarget.is_active ? '确认停用这个角色？' : '确认启用这个角色？' }}</h3><p><strong>{{ statusTarget.name }}</strong> 当前关联 {{ statusTarget.user_count }} 名用户。{{ statusTarget.is_active ? '停用后该角色不能继续分配给新用户。' : '启用后可以重新分配给用户。' }}</p></div>
-      <template #footer><button class="secondary-button" type="button" :disabled="isStatusSubmitting" @click="isStatusOpen = false">取消</button><button class="primary-button" type="button" :class="{ 'danger-button': statusTarget?.is_active }" :disabled="isStatusSubmitting" @click="submitStatusChange">{{ isStatusSubmitting ? '正在处理' : statusTarget?.is_active ? '确认停用' : '确认启用' }}</button></template>
-    </AppModal>
+    <AppConfirmModal
+      v-if="statusTarget"
+      v-model="isStatusOpen"
+      :title="statusTarget.is_active ? '停用角色' : '启用角色'"
+      :heading="statusTarget.is_active ? '确认停用这个角色？' : '确认启用这个角色？'"
+      :subject="statusTarget.name"
+      :description="`当前关联 ${statusTarget.user_count} 名用户。${statusTarget.is_active ? '停用后该角色不能继续分配给新用户。' : '启用后可以重新分配给用户。'}`"
+      :variant="statusTarget.is_active ? 'danger' : 'success'"
+      :icon="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"
+      :confirm-text="statusTarget.is_active ? '确认停用' : '确认启用'"
+      :loading="isStatusSubmitting"
+      @confirm="submitStatusChange"
+    />
 
     <!-- ============ 删除角色弹窗 ============ -->
-    <AppModal v-model="isDeleteOpen" title="删除角色" size="small">
-      <div v-if="deleteTarget" class="delete-content"><div><span><i class="bi bi-trash"></i></span><p><strong>{{ deleteTarget.name }}</strong><small>当前关联 {{ deleteTarget.user_count }} 名用户</small></p></div><p :class="{ 'is-blocked': deleteTarget.user_count > 0 }">{{ deleteTarget.user_count > 0 ? '该角色仍分配给用户，暂时不能删除。请先为相关用户更换角色。' : '删除后角色资料和授权配置将被移除，此操作不可撤销。' }}</p></div>
-      <template #footer><button class="secondary-button" type="button" :disabled="isDeleteSubmitting" @click="isDeleteOpen = false">取消</button><button class="primary-button danger-button" type="button" :disabled="isDeleteSubmitting || Boolean(deleteTarget?.user_count)" @click="submitDeleteRole">{{ isDeleteSubmitting ? '正在删除' : '确认删除' }}</button></template>
-    </AppModal>
+    <AppConfirmModal
+      v-if="deleteTarget"
+      v-model="isDeleteOpen"
+      title="删除角色"
+      heading="确认删除这个角色？"
+      :subject="deleteTarget.name"
+      :description="deleteTarget.user_count > 0 ? `当前关联 ${deleteTarget.user_count} 名用户，请先为相关用户更换角色。` : '删除后角色资料和授权配置将被移除，此操作不可撤销。'"
+      variant="danger"
+      confirm-text="确认删除"
+      loading-text="正在删除"
+      :loading="isDeleteSubmitting"
+      :confirm-disabled="Boolean(deleteTarget.user_count)"
+      @confirm="submitDeleteRole"
+    />
 
     <!-- ============ 角色授权弹窗 ============ -->
     <AppModal
@@ -813,17 +833,17 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 放弃未保存的授权修改 ============ -->
-    <AppModal v-model="isAuthorizationDiscardOpen" title="放弃授权修改" size="small">
-      <div class="confirm-content">
-        <span class="is-danger"><i class="bi bi-exclamation-circle"></i></span>
-        <h3>确定关闭角色授权？</h3>
-        <p>当前权限配置还没有保存，关闭后本次修改将会丢失。</p>
-      </div>
-      <template #footer>
-        <button class="secondary-button" type="button" @click="isAuthorizationDiscardOpen = false">继续编辑</button>
-        <button class="primary-button danger-button" type="button" @click="discardAuthorizationChanges">放弃修改</button>
-      </template>
-    </AppModal>
+    <AppConfirmModal
+      v-model="isAuthorizationDiscardOpen"
+      title="放弃授权修改"
+      heading="确定关闭角色授权？"
+      description="当前权限配置还没有保存，关闭后本次修改将会丢失。"
+      variant="danger"
+      icon="bi bi-exclamation-circle"
+      confirm-text="放弃修改"
+      cancel-text="继续编辑"
+      @confirm="discardAuthorizationChanges"
+    />
   </section>
 </template>
 
