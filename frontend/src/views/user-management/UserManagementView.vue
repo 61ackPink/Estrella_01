@@ -1076,6 +1076,18 @@ onUnmounted(() => {
 /* ============ 全站统一 Tab、状态和列表字段 ============ */
 .status-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab);transition:color 180ms ease-in-out,background-color 180ms ease-in-out}.status-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.status-tabs button.is-active{color:var(--color-primary)}.is-list .user-card{gap:var(--list-field-gap)}.is-list .card-facts{gap:var(--list-field-gap)}.card-facts small{color:var(--list-label-color);font-size:var(--list-label-size)}.card-facts strong{font-size:var(--list-value-size)}.role-assigned{color:var(--color-status-success);background:var(--color-status-success-background)}.role-unassigned{color:var(--color-status-warning);background:var(--color-status-warning-background)}.dot-active{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%),0 0 8px rgb(22 163 74 / 18%)}.dot-pending_review{background:var(--color-status-warning);box-shadow:0 0 0 2px rgb(217 119 6 / 12%),0 0 8px rgb(217 119 6 / 16%)}.dot-disabled{background:var(--color-status-disabled);box-shadow:0 0 0 2px rgb(100 116 139 / 12%)}.dot-rejected{background:var(--color-status-danger);box-shadow:0 0 0 2px rgb(220 76 100 / 12%),0 0 8px rgb(220 76 100 / 16%)}
 /* ============ 用户列表统一等分字段 ============ */
+.user-card{
+  border-color:rgb(226 232 240 / 75%);
+  box-shadow:var(--shadow-card);
+  transform:none;
+  transition:var(--transition-hover);
+}
+.user-card:hover,
+.user-card:focus-visible{
+  border-color:var(--color-hover-border);
+  box-shadow:var(--shadow-card-hover);
+  transform:none;
+}
 @media (min-width:1001px){.is-list .user-card{grid-template-columns:60px minmax(0,1fr) minmax(0,3fr) 34px}.is-list .card-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 </style>

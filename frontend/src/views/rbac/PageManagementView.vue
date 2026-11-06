@@ -543,6 +543,24 @@ onUnmounted(() => {
 /* ============ 全站统一 Tab 和列表字段 ============ */
 .type-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.type-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.tree-table>header,.tree-row{gap:var(--list-field-gap)}.tree-table>header{color:var(--list-label-color);font-size:var(--list-label-size)}.tree-name strong,.tree-row>code{font-size:var(--list-value-size)}
 /* ============ 页面列表统一等分字段 ============ */
+.tree-card{
+  border-color:rgb(226 232 240 / 75%);
+  box-shadow:var(--shadow-card);
+  transform:none;
+  transition:var(--transition-hover);
+}
+.tree-card:hover{
+  border-color:var(--color-hover-border);
+  box-shadow:var(--shadow-card-hover);
+  transform:none;
+}
+.tree-row{
+  transition:background-color 180ms ease;
+}
+.tree-row:hover{
+  background:var(--color-hover-background);
+  box-shadow:inset 3px 0 0 rgb(99 102 241 / 42%);
+}
 .tree-card-icon,
 .is-root .row-icon{
   border-radius:10px;

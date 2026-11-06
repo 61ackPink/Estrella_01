@@ -47,7 +47,10 @@
   --radius-control: 11px;
   --radius-card: 20px;
   --shadow-card: 0 12px 32px rgb(71 85 105 / 7%);
-  --shadow-card-hover: 0 15px 36px rgb(99 102 241 / 10%);
+  --shadow-card-hover: 0 16px 40px rgb(99 102 241 / 16%), 0 0 0 1px rgb(99 102 241 / 8%);
+  --color-hover-border: rgb(99 102 241 / 42%);
+  --color-hover-background: #f3f4ff;
+  --transition-hover: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
 
   /* ============ 全站滚动条颜色 ============ */
   --color-scrollbar-track: transparent;

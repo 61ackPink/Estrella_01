@@ -791,8 +791,8 @@ onUnmounted(() => {
 /* ============ 全站统一 Tab 和列表字段 ============ */
 .status-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.status-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.is-list .role-card{gap:var(--list-field-gap)}.is-list .list-field-label,.is-list .card-footer small{color:var(--list-label-color);font-size:var(--list-label-size)}.is-list .role-description>span,.is-list .card-footer strong,.is-list .user-count{font-size:var(--list-value-size)}.role-mark::after{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%),0 0 8px rgb(22 163 74 / 18%)}.role-card.is-disabled .role-mark::after{background:var(--color-status-disabled);box-shadow:0 0 0 2px rgb(100 116 139 / 12%)}
 /* ============ 角色卡片和列表统一规范 ============ */
-.role-card,.role-card:hover,.is-list .role-card,.is-list .role-card:hover{border-color:rgb(226 232 240 / 75%);box-shadow:var(--shadow-card)}
-.role-card:hover,.is-list .role-card:hover{border-color:rgb(99 102 241 / 22%);box-shadow:var(--shadow-card-hover)}
+.role-card,.role-card:hover,.is-list .role-card,.is-list .role-card:hover{border-color:rgb(226 232 240 / 75%);box-shadow:var(--shadow-card);transform:none;transition:var(--transition-hover)}
+.role-card:hover,.is-list .role-card:hover{border-color:var(--color-hover-border);box-shadow:var(--shadow-card-hover);transform:none}
 @media (min-width:1301px){.is-list .role-card{grid-template-columns:60px repeat(6,minmax(0,1fr)) 34px}}
 @media (min-width:701px) and (max-width:1300px){.is-list .role-card{grid-template-columns:60px repeat(5,minmax(0,1fr)) 34px}}
 @media (max-width:700px){.role-stats>:first-child{grid-column:1/-1}.is-list .role-card,.is-list .role-card:hover{box-shadow:var(--shadow-card)}}
