@@ -46,3 +46,12 @@ export async function reviewUser(
 
   return response.data
 }
+
+// ============ 删除待审核或审核拒绝的用户 ============
+export async function deleteManagedUser(userId: number) {
+  const response = await request.delete<ApiResponse<null>>(
+    `/users/manage/${userId}/`,
+  )
+
+  return response.data
+}

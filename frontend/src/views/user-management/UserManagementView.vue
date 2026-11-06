@@ -28,6 +28,7 @@ import { getRoleList } from '@/modules/rbac/api'
 import type { RoleItem } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
 import {
+  deleteManagedUser,
   getUserList,
   reviewUser,
   updateManagedUser,
@@ -62,6 +63,9 @@ const isStatusModalOpen = ref(false)
 const statusAction = ref<StatusAction>('disable')
 const statusTarget = ref<ManagedUser | null>(null)
 const isStatusSubmitting = ref(false)
+const deleteTarget = ref<ManagedUser | null>(null)
+const isDeleteModalOpen = ref(false)
+const isDeleteSubmitting = ref(false)
 const roles = ref<RoleItem[]>([])
 const isRoleModalOpen = ref(false)
 const roleTarget = ref<ManagedUser | null>(null)
@@ -248,6 +252,11 @@ function handleUserAction(action: string, user: ManagedUser) {
     return
   }
 
+  if (action === 'delete') {
+    openDeleteModal(user)
+    return
+  }
+
   selectedUser.value = user
   detailTab.value = action === 'review-info' ? 'review' : 'profile'
   isDetailOpen.value = true
@@ -270,6 +279,12 @@ function canAssignUserRole(user: ManagedUser) {
     permissionStore.hasPermission('roles.view') &&
     !user.is_root &&
     user.id !== currentUser.value?.id
+}
+
+function canDeleteUser(user: ManagedUser) {
+  return permissionStore.hasPermission('users.delete') &&
+    !user.is_root &&
+    (user.status === 'pending_review' || user.status === 'rejected')
 }
 
 async function handleDetailAction(action: string) {
@@ -308,6 +323,10 @@ function getUserActions(user: ManagedUser) {
 
   if (canAssignRole) {
     actions.push({ label: '分配角色', value: 'assign-role' })
+  }
+
+  if (canDeleteUser(user)) {
+    actions.push({ label: '删除用户', value: 'delete' })
   }
 
   return actions
@@ -396,6 +415,34 @@ async function submitStatusAction() {
     message.error(getApiErrorMessage(error))
   } finally {
     isStatusSubmitting.value = false
+  }
+}
+
+// ============ 删除待审核或审核拒绝的用户 ============
+function openDeleteModal(user: ManagedUser) {
+  deleteTarget.value = user
+  isDeleteModalOpen.value = true
+}
+
+async function submitDeleteUser() {
+  if (!deleteTarget.value || isDeleteSubmitting.value) return
+
+  isDeleteSubmitting.value = true
+
+  try {
+    const result = await deleteManagedUser(deleteTarget.value.id)
+
+    isDeleteModalOpen.value = false
+    message.success(result.message)
+
+    await Promise.all([
+      loadUsers(),
+      loadStats(),
+    ])
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isDeleteSubmitting.value = false
   }
 }
 
@@ -706,6 +753,8 @@ onUnmounted(() => {
           class="detail-action-button is-danger" type="button" @click="handleDetailAction('disable')">停用账号</button>
         <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'"
           class="detail-action-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
+        <button v-if="canDeleteUser(selectedUser)" class="detail-action-button is-danger" type="button"
+          @click="handleDetailAction('delete')">删除用户</button>
       </template>
     </AppModal>
 
@@ -769,6 +818,26 @@ onUnmounted(() => {
           :disabled="isStatusSubmitting" @click="submitStatusAction">
           <i v-if="isStatusSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
           {{ isStatusSubmitting ? '正在处理' : statusAction === 'disable' ? '确认停用' : '确认恢复' }}
+        </button>
+      </template>
+    </AppModal>
+
+    <!-- ============ 删除用户确认弹出层 ============ -->
+    <AppModal v-model="isDeleteModalOpen" title="删除用户" size="small">
+      <div v-if="deleteTarget" class="delete-user-confirm">
+        <span><i class="bi bi-trash" aria-hidden="true"></i></span>
+        <h3>确认删除这个用户？</h3>
+        <p><strong>{{ deleteTarget.nickname || deleteTarget.username }}</strong></p>
+        <small>删除后用户资料和申请记录将被移除，此操作不可撤销。</small>
+      </div>
+
+      <template #footer>
+        <button class="modal-secondary-button" type="button" :disabled="isDeleteSubmitting"
+          @click="isDeleteModalOpen = false">取消</button>
+        <button class="modal-primary-button is-danger" type="button" :disabled="isDeleteSubmitting"
+          @click="submitDeleteUser">
+          <i v-if="isDeleteSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+          {{ isDeleteSubmitting ? '正在删除' : '确认删除' }}
         </button>
       </template>
     </AppModal>
@@ -943,6 +1012,7 @@ onUnmounted(() => {
 .status-confirm-icon { display:grid; width:58px; height:58px; margin:0 auto 15px; border-radius:18px; font-size:25px; place-items:center; }
 .status-confirm-icon.is-disable { color:#c44f66; background:#fff0f3; }
 .status-confirm-icon.is-restore { color:#168667; background:#eaf8f3; }
+.delete-user-confirm{text-align:center}.delete-user-confirm>span{display:grid;width:58px;height:58px;margin:0 auto 14px;border-radius:18px;color:var(--color-status-danger);background:var(--color-status-danger-background);font-size:23px;place-items:center}.delete-user-confirm h3,.delete-user-confirm p,.delete-user-confirm small{margin:0}.delete-user-confirm h3{color:var(--color-heading);font-size:18px}.delete-user-confirm p{margin-top:9px;color:var(--color-heading);font-size:14px}.delete-user-confirm small{display:block;margin-top:6px;color:var(--color-text-muted);font-size:12px;line-height:1.65}
 .status-confirm h3,.status-confirm p { margin:0; }
 .status-confirm h3 { color:var(--color-heading); font-size:18px; }
 .status-confirm p { max-width:330px; margin:8px auto 0; color:#778399; font-size:13px; line-height:1.7; }
