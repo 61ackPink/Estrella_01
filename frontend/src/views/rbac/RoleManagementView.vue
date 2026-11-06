@@ -259,12 +259,19 @@ async function submitRoleForm() {
 }
 
 // ============ 状态修改和删除确认 ============
+const detailTarget = ref<RoleItem | null>(null)
+const isDetailOpen = ref(false)
 const statusTarget = ref<RoleItem | null>(null)
 const isStatusOpen = ref(false)
 const isStatusSubmitting = ref(false)
 const deleteTarget = ref<RoleItem | null>(null)
 const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
+
+function openDetailModal(role: RoleItem) {
+  detailTarget.value = role
+  isDetailOpen.value = true
+}
 
 function openStatusModal(role: RoleItem) {
   statusTarget.value = role
@@ -630,6 +637,17 @@ function formatDate(value: string) {
   }).format(new Date(value))
 }
 
+function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(new Date(value))
+}
+
 function getRoleCardStyle(role: RoleItem) {
   if (!role.is_active) {
     return {
@@ -704,7 +722,8 @@ onUnmounted(() => {
         <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection" :class="`is-${viewMode}`">
           <article v-for="role in roles" :key="role.id" class="role-card"
             :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
-            :style="getRoleCardStyle(role)">
+            :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
+            @click="openDetailModal(role)" @keydown.enter.self="openDetailModal(role)">
         <div class="card-top">
           <span class="role-mark">{{ role.name.trim().slice(0, 1).toUpperCase() }}</span>
           <div class="role-identity"><h2>{{ role.name }}</h2><code>{{ role.code }}</code></div>
@@ -715,10 +734,10 @@ onUnmounted(() => {
           <div><small class="list-field-label">角色状态</small><AppStatusBadge :variant="role.is_active ? 'success' : 'neutral'">{{ role.is_active ? '正常' : '已停用' }}</AppStatusBadge></div>
         </div>
         <footer class="card-footer">
-          <span><small class="list-field-label">关联用户</small><span class="user-count"><i class="bi bi-people" aria-hidden="true"></i><strong>{{ role.user_count }}</strong> 名用户</span></span>
-          <span><small>最近更新</small><strong>{{ formatDate(role.updated_at) }}</strong></span>
+          <span class="role-footer-item"><small class="list-field-label">关联用户</small><span class="role-footer-value"><i class="bi bi-people" aria-hidden="true"></i>{{ role.user_count }} 名用户</span></span>
+          <span class="role-footer-item"><small class="list-field-label">最近更新</small><span class="role-footer-value"><i class="bi bi-clock" aria-hidden="true"></i>{{ formatDate(role.updated_at) }}</span></span>
         </footer>
-        <AppSelect v-if="getRoleActions(role).length" class="role-actions" model-value="" variant="icon" aria-label="角色快捷操作"
+        <AppSelect v-if="getRoleActions(role).length" class="role-actions" model-value="" variant="icon" aria-label="角色快捷操作" @click.stop
           :options="getRoleActions(role)" @update:model-value="handleRoleAction($event, role)">
           <template #trigger><i class="bi bi-three-dots" aria-hidden="true"></i></template>
         </AppSelect>
@@ -738,6 +757,37 @@ onUnmounted(() => {
       <span>{{ pageDescription }}</span>
       <div><button type="button" :disabled="page <= 1" @click="changePage(page - 1)"><i class="bi bi-chevron-left"></i></button><strong>{{ page }} / {{ totalPages }}</strong><button type="button" :disabled="page >= totalPages" @click="changePage(page + 1)"><i class="bi bi-chevron-right"></i></button></div>
     </footer>
+
+    <!-- ============ 查看角色详情 ============ -->
+    <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
+      <div v-if="detailTarget" class="role-detail">
+        <header>
+          <span>{{ detailTarget.name.trim().slice(0, 1).toUpperCase() }}</span>
+          <div>
+            <h3>{{ detailTarget.name }}</h3>
+            <code>{{ detailTarget.code }}</code>
+          </div>
+          <AppStatusBadge :variant="detailTarget.is_active ? 'success' : 'neutral'">
+            {{ detailTarget.is_active ? '正常' : '已停用' }}
+          </AppStatusBadge>
+        </header>
+
+        <section class="role-detail-description">
+          <small>角色说明</small>
+          <p>{{ detailTarget.description || '暂未填写角色说明' }}</p>
+        </section>
+
+        <section class="role-detail-fields">
+          <div><small>角色类型</small><strong>{{ detailTarget.is_system ? '系统角色' : '普通角色' }}</strong></div>
+          <div><small>关联用户</small><strong>{{ detailTarget.user_count }} 名用户</strong></div>
+          <div><small>创建时间</small><strong>{{ formatDateTime(detailTarget.created_at) }}</strong></div>
+          <div><small>最近更新</small><strong>{{ formatDateTime(detailTarget.updated_at) }}</strong></div>
+        </section>
+      </div>
+      <template #footer>
+        <button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button>
+      </template>
+    </AppModal>
 
     <!-- ============ 新建和编辑角色弹窗 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建角色' : '编辑角色'" size="medium">
@@ -869,6 +919,15 @@ onUnmounted(() => {
 .list-field-label{display:none}.role-badges>div{display:flex}.role-badges>div>span{display:inline-flex;min-height:24px;align-items:center;padding:0 8px;border-radius:8px;font-size:11px;font-weight:700}.user-count{display:flex;align-items:center;gap:5px}.is-list .role-card{grid-template-columns:minmax(230px,1fr) minmax(220px,1.2fr) minmax(210px,.8fr) minmax(210px,.75fr)}.is-list .list-field-label{display:block;margin-bottom:5px;color:#8b95a6;font-size:11px;font-weight:400}.is-list .role-description{display:block}.is-list .role-description>span{display:block;overflow:hidden;color:#4d596c;text-overflow:ellipsis;white-space:nowrap}.is-list .role-badges{display:grid;grid-template-columns:1fr 1fr;min-width:210px}.is-list .role-badges>div{display:block}.is-list .card-footer{min-width:210px}.is-list .card-footer>span{display:block}.is-list .card-footer>span:last-child{text-align:left}.is-list .user-count{min-height:24px}
 .role-state{display:flex;min-height:280px;align-items:center;justify-content:center;gap:7px;color:var(--color-text-muted);flex-direction:column;text-align:center}.role-state>i{color:var(--color-primary);font-size:28px}.role-state .is-error{color:var(--color-message-error)}.role-state button{margin-top:5px;padding:8px 14px;border:0;border-radius:9px;color:#fff;background:var(--color-primary)}.pagination-bar{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:auto;padding:20px 2px 0;color:#7b8495;font-size:13px}.pagination-bar>div{display:flex;align-items:center;gap:8px}.pagination-bar button{display:grid;width:36px;height:36px;border:1px solid #dfe4ee;border-radius:10px;color:#596274;background:#fff;place-items:center}.pagination-bar button:disabled{opacity:.4}.pagination-bar strong{min-width:54px;text-align:center}
 .role-form{display:grid;gap:17px}.role-form label>span{display:block;margin-bottom:7px;color:var(--color-heading);font-size:13px;font-weight:600}.role-form em{color:#c44f66;font-style:normal}.role-form input,.role-form textarea{width:100%;padding:11px 12px;border:1px solid #dfe4ee;border-radius:11px;outline:0;color:var(--color-heading);background:#fafbfe;font-size:13px}.role-form input{min-height:44px}.role-form textarea{resize:vertical;line-height:1.6}.role-form input:focus,.role-form textarea:focus{border-color:rgb(99 102 241 / 45%);background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 10%)}.role-form input:disabled{color:#8992a2;background:#edf0f4}.role-form label>small{display:block;margin-top:5px;color:#8992a2;font-size:11px}.role-form .field-error{color:var(--color-message-error)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:13px 14px;border-radius:12px;background:#f7f8fa}.switch-row strong,.switch-row small{display:block}.switch-row strong{color:var(--color-heading);font-size:13px}.switch-row small{color:#8490a3;font-size:11px}.switch-row button{position:relative;width:46px;height:27px;flex:0 0 auto;border:0;border-radius:999px;background:#c9d0dc}.switch-row button span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.switch-row button.is-on{background:var(--color-primary)}.switch-row button.is-on span{transform:translateX(19px)}.modal-error{margin:0;padding:9px 11px;border-radius:9px;color:var(--color-message-error);background:#fff0f3;font-size:12px}
+
+/* ============ 角色详情 ============ */
+.role-card{cursor:pointer}
+.role-card:focus-visible{outline:none;border-color:rgb(99 102 241 / 34%);box-shadow:0 15px 36px rgb(99 102 241 / 13%),0 0 0 3px rgb(99 102 241 / 8%)}
+.role-detail{display:grid;gap:16px;font-family:var(--font-family-base)}
+.role-detail>header{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;padding-bottom:16px;border-bottom:1px solid var(--color-border)}
+.role-detail>header>span{display:grid;width:52px;height:52px;border-radius:15px;color:var(--color-primary);background:#eeeeff;font-size:17px;font-weight:800;place-items:center}
+.role-detail h3,.role-detail code,.role-detail p{margin:0}.role-detail h3{color:var(--color-heading);font-size:18px;line-height:1.4}.role-detail code{display:block;margin-top:2px;color:#7b8798;font-family:inherit;font-size:12px}.role-detail-description{padding:13px 14px;border-radius:12px;background:#f7f8fa}.role-detail small{display:block;color:#8490a3;font-size:12px}.role-detail-description p{margin-top:5px;color:#526178;font-size:13px;line-height:1.7}.role-detail-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}.role-detail-fields>div{padding:12px 13px;border:1px solid #edf0f5;border-radius:11px;background:#fff}.role-detail-fields strong{display:block;margin-top:4px;color:#465368;font-size:13px;font-weight:600}
+@media(max-width:520px){.role-detail-fields{grid-template-columns:1fr}.role-detail>header{grid-template-columns:46px minmax(0,1fr) auto}.role-detail>header>span{width:46px;height:46px;border-radius:14px}}
 .confirm-content{text-align:center}.confirm-content>span{display:grid;width:58px;height:58px;margin:0 auto 14px;border-radius:18px;font-size:24px;place-items:center}.confirm-content>span.is-danger{color:#c44f66;background:#fff0f3}.confirm-content>span.is-success{color:#168667;background:#eaf8f3}.confirm-content h3,.confirm-content p{margin:0}.confirm-content h3{color:var(--color-heading);font-size:18px}.confirm-content p{margin-top:8px;color:#778399;font-size:13px;line-height:1.7}.delete-content>div{display:flex;align-items:center;gap:12px;padding:13px;border-radius:12px;background:#f7f8fa}.delete-content>div>span{display:grid;width:44px;height:44px;border-radius:50%;color:#c44f66;background:#fff0f3;place-items:center}.delete-content p,.delete-content strong,.delete-content small{margin:0}.delete-content strong,.delete-content small{display:block}.delete-content strong{color:var(--color-heading)}.delete-content small{color:#7c8799;font-size:12px}.delete-content>p{margin-top:12px;padding:12px;border-radius:11px;color:#7c8799;background:#f7f8fa;font-size:12px}.delete-content>p.is-blocked{color:#a13f54;background:#fff0f3}
 .authorization>header{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:0 0 17px}.authorization>header strong,.authorization>header code{display:block}.authorization>header strong{color:var(--color-heading);font-size:16px}.authorization>header code{color:#7d8799;font-size:12px}.authorization>header>div{display:flex;gap:8px}.authorization>header>div span{padding:7px 10px;border-radius:9px;color:#555db0;background:#eeeeff;font-size:11px;font-weight:700}.authorization-state{display:flex;min-height:360px;align-items:center;justify-content:center;gap:8px;color:#7f899b}.authorization-state.is-error{color:var(--color-message-error)}.authorization-layout{display:grid;grid-template-columns:270px minmax(0,1fr);min-height:430px;margin:0 -24px -24px;border-top:1px solid var(--color-border)}.page-tree{padding:16px 12px;background:#fafbfc}.page-tree>p{margin:0 10px 10px;color:#8a94a5;font-size:12px}.page-tree>button{display:grid;width:100%;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:9px;min-height:54px;padding:6px 10px 6px calc(10px + var(--depth,0) * 14px);border:0;border-radius:12px;color:#536077;background:transparent;text-align:left}.page-tree>button.is-active{color:var(--color-primary);background:#eeeeff;box-shadow:inset 3px 0 0 var(--color-primary)}.page-tree>button>span:nth-child(2){min-width:0}.page-tree strong,.page-tree small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.page-tree strong{font-size:13px}.page-tree small{color:#8993a4;font-size:11px}.page-type-icon{display:grid;width:28px;height:28px;border-radius:8px;color:#68758a;background:#edf0f5;place-items:center}.page-tree>button.is-active .page-type-icon{color:var(--color-primary);background:#fff}.page-granted{padding:3px 6px;border-radius:6px;color:#8b94a5;background:#edf0f5;font-size:10px;white-space:nowrap}.page-granted.is-selected{color:#157b62;background:#eaf8f3}.page-granted.is-backend{color:#555bb2;background:#eeeeff}.permission-panel{padding:22px 24px}.permission-panel h3,.permission-panel>p{margin:0}.permission-panel h3{color:var(--color-heading);font-size:19px}.permission-panel>p{margin-top:3px;color:#7f899b;font-size:12px}.page-access{display:grid;grid-template-columns:40px minmax(0,1fr) 46px;align-items:center;gap:12px;margin-top:17px;padding:14px;border:1px solid #e3e7ef;border-radius:14px;background:#f7f8fa}.page-access.is-selected{border-color:rgb(22 134 103 / 22%);background:#f1faf7}.page-access>span{display:grid;width:40px;height:40px;border-radius:11px;color:#8a94a6;background:#fff;place-items:center}.page-access.is-selected>span{color:#168667;background:#e5f6f0}.page-access strong,.page-access small{display:block}.page-access strong{color:var(--color-heading);font-size:13px}.page-access small{margin-top:2px;color:#7f899b;font-size:11px}.page-access>button{position:relative;width:46px;height:27px;border:0;border-radius:999px;background:#c9d0dc}.page-access>button span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.page-access>button.is-on{background:#168667}.page-access>button.is-on span{transform:translateX(19px)}.permission-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:15px;margin:19px 0 11px}.permission-heading strong,.permission-heading small{display:block}.permission-heading strong{color:var(--color-heading);font-size:13px}.permission-heading small{margin-top:2px;color:#8993a4;font-size:11px}.permission-quick{display:flex;gap:7px}.permission-quick button{min-height:32px;padding:0 10px;border:0;border-radius:9px;color:#555db0;background:#eeeeff;font-size:11px;font-weight:700}.permission-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}.permission-grid>button{display:grid;grid-template-columns:23px minmax(0,1fr);align-items:center;gap:10px;min-height:78px;padding:12px;border:1px solid transparent;border-radius:12px;color:#596274;background:#f7f8fa;text-align:left}.permission-grid>button.is-selected{border-color:rgb(99 102 241 / 16%);background:#f0f0ff}.permission-grid>button>span:first-child{display:grid;width:23px;height:23px;border-radius:7px;color:transparent;background:#e1e5ec;place-items:center}.permission-grid>button.is-selected>span:first-child{color:#fff;background:var(--color-primary)}.permission-grid strong,.permission-grid code,.permission-grid small{display:block}.permission-grid strong{color:#465368;font-size:13px}.permission-grid code{margin-top:1px;color:#777fb1;font-size:11px}.permission-grid small{margin-top:3px;color:#8993a4;font-size:11px}.permission-empty{padding:32px 12px;color:#8993a4;text-align:center}.unsaved-hint{margin-right:auto;color:#a66c13;font-size:12px}
 @media(max-width:1300px){.role-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .role-card{grid-template-columns:minmax(220px,1fr) minmax(180px,1fr) auto minmax(145px,.6fr)}}
@@ -905,6 +964,15 @@ onUnmounted(() => {
 /* ============ 角色卡片和列表统一规范 ============ */
 .role-card,.role-card:hover,.is-list .role-card,.is-list .role-card:hover{border-color:rgb(226 232 240 / 75%);box-shadow:var(--shadow-card);transform:none;transition:var(--transition-hover)}
 .role-card:hover,.is-list .role-card:hover{border-color:var(--color-hover-border);box-shadow:var(--shadow-card-hover);transform:none}
+.card-footer{align-items:center;color:#7f899b;font-family:var(--font-family-base);font-size:12px;font-weight:500}
+.role-collection.is-grid .card-footer .list-field-label{display:none}
+.card-footer .role-footer-item{display:block;min-width:0}
+.card-footer .role-footer-item:last-child{text-align:right}
+.role-footer-value{display:inline-flex;align-items:center;gap:6px;color:#7f899b;font-size:12px;font-weight:500;line-height:1.5;white-space:nowrap}
+.role-footer-value i{color:#8b96a8;font-size:12px}
+.is-list .card-footer .role-footer-item:last-child{text-align:left}
+.role-collection.is-list .card-footer .list-field-label{display:block}
+.is-list .role-footer-value{color:#4d596c;font-size:var(--list-value-size);font-weight:500}
 @media (min-width:1301px){.is-list .role-card{grid-template-columns:60px repeat(6,minmax(0,1fr)) 34px}}
 @media (min-width:701px) and (max-width:1300px){.is-list .role-card{grid-template-columns:60px repeat(5,minmax(0,1fr)) 34px}}
 @media (max-width:700px){.role-stats>:first-child{grid-column:1/-1}.is-list .role-card,.is-list .role-card:hover{box-shadow:var(--shadow-card)}}
