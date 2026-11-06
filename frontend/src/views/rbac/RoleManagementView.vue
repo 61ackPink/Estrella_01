@@ -338,6 +338,7 @@ function handleRoleAction(action: string, role: RoleItem) {
 
 // ============ 角色授权 ============
 const isAuthorizationOpen = ref(false)
+const isAuthorizationDiscardOpen = ref(false)
 const authorizationTarget = ref<RoleItem | null>(null)
 const authorizationPages = ref<PageNode[]>([])
 const authorizationPermissions = ref<PermissionItem[]>([])
@@ -350,6 +351,7 @@ const isAuthorizationLoading = ref(false)
 const isAuthorizationSaving = ref(false)
 const authorizationError = ref('')
 const pageSearchKeyword = ref('')
+const collapsedAuthorizationDirectoryIds = ref(new Set<number>())
 
 function flattenPages(nodes: PageNode[], depth = 0): FlatPage[] {
   return nodes.flatMap((node) => [
@@ -361,10 +363,22 @@ function flattenPages(nodes: PageNode[], depth = 0): FlatPage[] {
 const flatPages = computed(() => flattenPages(authorizationPages.value))
 const filteredFlatPages = computed(() => {
   const keyword = pageSearchKeyword.value.trim().toLowerCase()
-  if (!keyword) return flatPages.value
-  return flatPages.value.filter((pageItem) => (
-    pageItem.name.toLowerCase().includes(keyword) || pageItem.code.toLowerCase().includes(keyword)
-  ))
+  if (keyword) {
+    return flatPages.value.filter((pageItem) => (
+      pageItem.name.toLowerCase().includes(keyword) || pageItem.code.toLowerCase().includes(keyword)
+    ))
+  }
+
+  return flatPages.value.filter((pageItem) => {
+    let parentId = pageItem.parent_id
+
+    while (parentId) {
+      if (collapsedAuthorizationDirectoryIds.value.has(parentId)) return false
+      parentId = flatPages.value.find((item) => item.id === parentId)?.parent_id ?? null
+    }
+
+    return true
+  })
 })
 const hasBackendPermissions = computed(() => (
   authorizationPermissions.value.some((permission) => permission.page_id === null)
@@ -379,7 +393,7 @@ const currentPermissions = computed(() => (
 ))
 const permissionGroupNames: Record<string, string> = {
   pages: '页面管理',
-  permissions: '权限管理',
+  permissions: '操作权限',
   roles: '角色管理',
   users: '用户管理',
 }
@@ -417,6 +431,32 @@ const isAuthorizationDirty = computed(() => {
     permissions.join(',') !== [...initialPermissionIds.value].sort((a, b) => a - b).join(',')
 })
 
+// ============ 关闭授权弹窗前先检查有没有未保存的修改 ============
+function requestCloseAuthorization() {
+  if (isAuthorizationSaving.value) return
+
+  if (isAuthorizationDirty.value) {
+    isAuthorizationDiscardOpen.value = true
+    return
+  }
+
+  isAuthorizationOpen.value = false
+}
+
+function handleAuthorizationModelUpdate(value: boolean) {
+  if (value) {
+    isAuthorizationOpen.value = true
+    return
+  }
+
+  requestCloseAuthorization()
+}
+
+function discardAuthorizationChanges() {
+  isAuthorizationDiscardOpen.value = false
+  isAuthorizationOpen.value = false
+}
+
 function getAncestorIds(pageId: number) {
   const ids: number[] = []
   let pageItem = flatPages.value.find((item) => item.id === pageId)
@@ -437,6 +477,13 @@ function getDescendantIds(pageId: number) {
   }
   walk(pageId)
   return ids
+}
+
+function toggleAuthorizationDirectory(pageId: number) {
+  const next = new Set(collapsedAuthorizationDirectoryIds.value)
+  if (next.has(pageId)) next.delete(pageId)
+  else next.add(pageId)
+  collapsedAuthorizationDirectoryIds.value = next
 }
 
 function togglePage(pageId: number) {
@@ -513,6 +560,7 @@ async function openAuthorizationModal(role: RoleItem) {
   authorizationTarget.value = role
   authorizationError.value = ''
   pageSearchKeyword.value = ''
+  collapsedAuthorizationDirectoryIds.value = new Set()
   isAuthorizationOpen.value = true
   isAuthorizationLoading.value = true
 
@@ -701,7 +749,13 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 角色授权弹窗 ============ -->
-    <AppModal v-model="isAuthorizationOpen" title="角色授权" size="wide" :close-on-overlay="false" :body-scroll="false">
+    <AppModal
+      :model-value="isAuthorizationOpen"
+      title="角色授权"
+      size="wide"
+      :body-scroll="false"
+      @update:model-value="handleAuthorizationModelUpdate"
+    >
       <template #header>
         <div v-if="authorizationTarget" class="authorization-title"><span>{{ authorizationTarget.name.trim().slice(0, 1).toUpperCase() }}</span><div><h2>角色授权</h2><p>{{ authorizationTarget.name }} · {{ authorizationTarget.code }}</p></div></div>
       </template>
@@ -713,20 +767,31 @@ onUnmounted(() => {
           <nav class="page-tree" aria-label="页面权限">
             <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search" placeholder="查找页面" /></div>
             <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length }}</span></div>
-            <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button"
-              :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory' }"
-              :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
-              <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
-              <span><strong>{{ pageItem.name }}</strong><small>{{ selectedPageIds.has(pageItem.id) ? '已允许访问' : '未开放' }}</small></span>
-              <span v-if="pageItem.page_type !== 'directory'" class="page-count"
-                :class="{ 'has-selected': selectedPermissionCountByPage(pageItem.id) > 0 }">
-                {{ selectedPermissionCountByPage(pageItem.id) }}/{{ permissionCountByPage(pageItem.id) }}
-              </span>
-            </button>
+            <TransitionGroup name="auth-tree" tag="div" class="page-tree-list">
+              <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button"
+                :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory' }"
+                :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
+                <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+                <span><strong>{{ pageItem.name }}</strong><small>{{ selectedPageIds.has(pageItem.id) ? '已允许访问' : '未开放' }}</small></span>
+                <span v-if="pageItem.page_type === 'directory'" class="directory-collapse"
+                  :class="{ 'is-collapsed': collapsedAuthorizationDirectoryIds.has(pageItem.id) }"
+                  role="button" tabindex="0" :aria-label="collapsedAuthorizationDirectoryIds.has(pageItem.id) ? '展开目录' : '折叠目录'"
+                  @click.stop="toggleAuthorizationDirectory(pageItem.id)"
+                  @keydown.enter.stop.prevent="toggleAuthorizationDirectory(pageItem.id)">
+                  <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                </span>
+                <span v-else class="page-count"
+                  :class="{ 'has-selected': selectedPermissionCountByPage(pageItem.id) > 0 }">
+                  {{ selectedPermissionCountByPage(pageItem.id) }}/{{ permissionCountByPage(pageItem.id) }}
+                </span>
+              </button>
+            </TransitionGroup>
             <div v-if="hasBackendPermissions" class="tree-divider"><span>系统级权限</span></div>
             <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }" @click="activePageId = null"><span class="page-type-icon"><i class="bi bi-shield-check"></i></span><span><strong>通用操作权限</strong><small>不属于具体页面</small></span><span class="page-granted is-backend">独立配置</span></button>
           </nav>
           <section class="permission-panel">
+            <Transition name="app-fade-slide" mode="out-in">
+              <div :key="activePageId ?? 'general'" class="permission-panel-content">
             <div class="permission-pane-head"><span><h3>{{ currentPage?.name || '通用操作权限' }}</h3><p>{{ currentPage ? '设置这个页面是否可见，以及进入页面后允许执行的操作。' : '这些权限不属于具体页面，已按照业务模块整理。' }}</p></span><div v-if="currentPage" class="compact-page-switch"><strong>允许访问此页面</strong><button type="button" role="switch" :aria-checked="isCurrentPageSelected" :class="{ 'is-on': isCurrentPageSelected }" @click="togglePage(currentPage.id)"><span></span></button></div></div>
             <div v-if="currentPage" class="access-note"><i class="bi bi-info-lg"></i><span>{{ isCurrentPageSelected ? '当前角色可以进入此页面，下面的操作权限会正常生效。' : '开启页面访问后，当前角色才能进入此页面。' }}</span></div>
             <div class="permission-heading"><span><strong>操作权限</strong><small>{{ currentPage && !isCurrentPageSelected ? '选择操作权限时会自动开启页面访问权限。' : '选择当前角色可以执行的功能。' }}</small></span><div class="permission-quick"><button type="button" @click="selectAllCurrentPermissions">全部选择</button><button type="button" @click="clearCurrentPermissions">全部清空</button></div></div>
@@ -739,10 +804,25 @@ onUnmounted(() => {
               </section>
             </div>
             <div v-else class="permission-empty">当前分组还没有可配置的操作权限。</div>
+              </div>
+            </Transition>
           </section>
         </div>
       </div>
-      <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button class="secondary-button" type="button" :disabled="isAuthorizationSaving" @click="isAuthorizationOpen = false">取消</button><button class="primary-button" type="button" :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)" @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{ isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+      <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button class="secondary-button" type="button" :disabled="isAuthorizationSaving" @click="requestCloseAuthorization">取消</button><button class="primary-button" type="button" :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)" @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{ isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+    </AppModal>
+
+    <!-- ============ 放弃未保存的授权修改 ============ -->
+    <AppModal v-model="isAuthorizationDiscardOpen" title="放弃授权修改" size="small">
+      <div class="confirm-content">
+        <span class="is-danger"><i class="bi bi-exclamation-circle"></i></span>
+        <h3>确定关闭角色授权？</h3>
+        <p>当前权限配置还没有保存，关闭后本次修改将会丢失。</p>
+      </div>
+      <template #footer>
+        <button class="secondary-button" type="button" @click="isAuthorizationDiscardOpen = false">继续编辑</button>
+        <button class="primary-button danger-button" type="button" @click="discardAuthorizationChanges">放弃修改</button>
+      </template>
     </AppModal>
   </section>
 </template>
@@ -1060,5 +1140,72 @@ onUnmounted(() => {
   .permission-panel{padding:17px}
   .permission-pane-head h3{font-size:17px}
   .permission-grid{grid-template-columns:1fr;padding:12px}
+}
+
+/* ============ 授权目录折叠和内容切换 ============ */
+.page-search{position:relative}
+.page-search>i{
+  top:50%;
+  left:28px;
+  z-index:1;
+  transform:translateY(-50%);
+  pointer-events:none;
+}
+.page-tree-list{display:grid;gap:2px;padding:0 8px}
+.page-tree-list>button{
+  position:relative;
+  display:grid;
+  width:100%;
+  min-height:50px;
+  grid-template-columns:31px minmax(0,1fr) auto;
+  align-items:center;
+  gap:9px;
+  padding:8px 9px 8px calc(9px + var(--depth,0) * 20px);
+  border:0;
+  border-radius:7px;
+  color:#536077;
+  background:transparent;
+  text-align:left;
+  transition:color 180ms ease,background-color 180ms ease;
+}
+.page-tree-list>button:hover{background:#f9fafb}
+.page-tree-list>button.is-active{color:var(--color-primary);background:#eef2ff}
+.page-tree-list>button.is-directory{min-height:42px;margin-top:6px;color:#6b7280}
+.page-tree-list>button>span:nth-child(2){min-width:0}
+.page-tree-list>button strong,.page-tree-list>button small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-tree-list>button strong{color:#273449;font-size:14px;font-weight:600}
+.page-tree-list>button small{margin-top:2px;color:#7b8799;font-size:12px}
+.page-tree-list>button.is-active strong{color:var(--color-primary)}
+.page-tree-list>button.is-directory .page-type-icon{
+  color:#f59e0b;
+  background:#fff8e8;
+}
+.directory-collapse{
+  display:grid;
+  width:28px;
+  height:28px;
+  border:0;
+  border-radius:7px;
+  color:#7b8799;
+  background:transparent;
+  cursor:pointer;
+  place-items:center;
+}
+.directory-collapse:hover{color:var(--color-primary);background:#fff}
+.directory-collapse:focus-visible{outline:3px solid rgb(99 102 241 / 14%);outline-offset:1px}
+.directory-collapse i{font-size:11px;transition:transform 220ms ease}
+.directory-collapse.is-collapsed i{transform:rotate(-90deg)}
+.auth-tree-enter-active,.auth-tree-leave-active{transition:opacity 220ms ease,transform 220ms ease,max-height 220ms ease,margin 220ms ease,padding 220ms ease}
+.auth-tree-enter-from,.auth-tree-leave-to{max-height:0;min-height:0;margin-block:0;padding-block:0;opacity:0;transform:translateY(-6px)}
+.auth-tree-leave-active{position:relative}
+.permission-panel-content{min-height:100%}
+
+@media(max-width:700px){
+  .page-search>i{left:24px}
+  .page-tree-list{display:flex;gap:7px;padding:0;overflow-x:auto}
+  .page-tree-list>button{width:auto;min-width:max-content;min-height:42px;padding:5px 8px}
+  .page-tree-list>button.is-directory{display:none}
+  .page-tree-list>button small{display:none}
+  .directory-collapse{display:none}
 }
 </style>
