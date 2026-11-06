@@ -405,6 +405,11 @@ const selectedPermissionCountByPage = (pageId: number) => (
     permission.page_id === pageId && selectedPermissionIds.value.has(permission.id)
   )).length
 )
+const permissionCountByPage = (pageId: number) => (
+  authorizationPermissions.value.filter((permission) => (
+    permission.page_id === pageId && permission.is_active
+  )).length
+)
 const isAuthorizationDirty = computed(() => {
   const pages = [...selectedPageIds.value].sort((a, b) => a - b)
   const permissions = [...selectedPermissionIds.value].sort((a, b) => a - b)
@@ -451,15 +456,6 @@ function togglePage(pageId: number) {
     getAncestorIds(pageId).forEach((id) => next.add(id))
   }
   selectedPageIds.value = next
-}
-
-function clearAllPages() {
-  selectedPageIds.value = new Set()
-  const permissions = new Set(selectedPermissionIds.value)
-  authorizationPermissions.value.forEach((permission) => {
-    if (permission.page_id !== null) permissions.delete(permission.id)
-  })
-  selectedPermissionIds.value = permissions
 }
 
 function togglePermission(permission: PermissionItem) {
@@ -715,14 +711,17 @@ onUnmounted(() => {
         <div v-else-if="authorizationError" class="authorization-state is-error"><i class="bi bi-exclamation-circle"></i><span>{{ authorizationError }}</span></div>
         <div v-else class="authorization-layout">
           <nav class="page-tree" aria-label="页面权限">
-            <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search" placeholder="查找页面" /><button type="button" @click="clearAllPages">全部清空</button></div>
+            <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search" placeholder="查找页面" /></div>
             <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length }}</span></div>
             <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button"
               :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory' }"
               :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
               <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
               <span><strong>{{ pageItem.name }}</strong><small>{{ selectedPageIds.has(pageItem.id) ? '已允许访问' : '未开放' }}</small></span>
-              <span class="page-count">{{ selectedPermissionCountByPage(pageItem.id) }}</span>
+              <span v-if="pageItem.page_type !== 'directory'" class="page-count"
+                :class="{ 'has-selected': selectedPermissionCountByPage(pageItem.id) > 0 }">
+                {{ selectedPermissionCountByPage(pageItem.id) }}/{{ permissionCountByPage(pageItem.id) }}
+              </span>
             </button>
             <div v-if="hasBackendPermissions" class="tree-divider"><span>系统级权限</span></div>
             <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }" @click="activePageId = null"><span class="page-type-icon"><i class="bi bi-shield-check"></i></span><span><strong>通用操作权限</strong><small>不属于具体页面</small></span><span class="page-granted is-backend">独立配置</span></button>
@@ -743,7 +742,7 @@ onUnmounted(() => {
           </section>
         </div>
       </div>
-      <template #footer><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button class="secondary-button" type="button" :disabled="isAuthorizationSaving" @click="isAuthorizationOpen = false">取消</button><button class="primary-button" type="button" :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)" @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{ isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+      <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button class="secondary-button" type="button" :disabled="isAuthorizationSaving" @click="isAuthorizationOpen = false">取消</button><button class="primary-button" type="button" :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)" @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{ isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
     </AppModal>
   </section>
 </template>
@@ -825,5 +824,241 @@ onUnmounted(() => {
   .is-list .role-actions{
     align-self:center;
   }
+}
+
+/* ============ 授权页面可以直接勾选访问权限 ============ */
+.page-search .is-clear{color:#7b8799;background:#f0f2f6}
+.page-item-actions{display:flex;align-items:center;gap:7px}
+.page-access-check{display:grid;width:25px;height:25px;flex:0 0 auto;border:1px solid #dce1e9;border-radius:8px;color:transparent;background:#fff;cursor:pointer;transition:color 180ms ease,border-color 180ms ease,background-color 180ms ease,box-shadow 180ms ease;place-items:center}
+.page-access-check:hover{border-color:var(--color-hover-border);background:#f7f7ff}
+.page-access-check:focus-visible{outline:3px solid rgb(99 102 241 / 16%);outline-offset:2px}
+.page-access-check.is-selected{border-color:var(--color-primary);color:#fff;background:var(--color-primary);box-shadow:0 5px 12px rgb(99 102 241 / 18%)}
+.page-access-check i{font-size:12px}
+@media(max-width:700px){.page-item-actions{gap:0}.page-count{display:none}.page-access-check{width:23px;height:23px}}
+
+/* ============ 角色授权清晰版布局 ============ */
+.authorization{
+  height:min(650px,calc(100dvh - 220px));
+  min-height:520px;
+  color:#526178;
+  font-family:var(--font-family-base);
+  font-size:14px;
+  line-height:1.5;
+}
+.authorization-summary{
+  min-height:58px!important;
+  margin:-24px -24px 0;
+  padding:10px 24px!important;
+  border-bottom:1px solid var(--color-border);
+  background:#f8fafc;
+}
+.authorization-summary>span strong{font-size:14px}
+.authorization-summary>span small{font-size:12px}
+.authorization-summary>div span{
+  padding:5px 9px!important;
+  border:1px solid var(--color-border);
+  border-radius:999px!important;
+  background:#fff!important;
+  font-size:11px!important;
+}
+.authorization-layout{
+  grid-template-columns:280px minmax(0,1fr);
+  margin:0 -24px -24px;
+  border-top:0;
+}
+.page-tree{
+  padding:0;
+  border-right:1px solid var(--color-border);
+  background:#fff;
+}
+.page-search{
+  gap:6px;
+  margin:0;
+  padding:14px;
+  border-bottom:1px solid var(--color-border);
+}
+.page-search input{
+  height:38px;
+  border:1px solid var(--color-border);
+  border-radius:7px;
+  background:#f9fafb;
+}
+.page-search button{
+  height:38px;
+  padding-inline:8px;
+  border-radius:7px;
+  font-size:10px;
+}
+.page-tree-heading{
+  margin:0;
+  padding:12px 16px 6px;
+}
+.page-tree>button{
+  min-height:47px;
+  margin:2px 8px;
+  padding:7px 9px 7px calc(9px + var(--depth,0) * 20px);
+  border-radius:7px;
+}
+.page-tree>button:hover{background:#f9fafb;box-shadow:none}
+.page-tree>button.is-active{
+  color:var(--color-primary);
+  background:#eef2ff;
+  box-shadow:none;
+}
+.page-tree>button.is-directory{
+  min-height:38px;
+  margin-top:7px;
+  color:#6b7280;
+  background:transparent;
+}
+.page-tree>button.is-directory .page-type-icon{
+  color:#d97706;
+  background:#fff7ed;
+}
+.page-type-icon{
+  width:31px;
+  height:31px;
+  border-radius:8px;
+  font-size:14px;
+}
+.page-tree>button>span:nth-child(2) strong{font-size:13px;font-weight:600}
+.page-tree>button>span:nth-child(2) small{font-size:10px}
+.page-item-actions{gap:5px}
+.page-count{height:22px;border-radius:999px}
+.page-access-check{width:22px;height:22px;border-radius:6px}
+.permission-panel{padding:20px 24px 24px;background:#fff}
+.permission-pane-head{
+  align-items:center;
+  padding-bottom:15px;
+  border-bottom:1px solid var(--color-border);
+}
+.permission-pane-head h3{font-size:17px}
+.permission-pane-head p{margin-top:2px;font-size:12px}
+.compact-page-switch{
+  padding:7px 9px;
+  border-radius:8px;
+  background:#f8fafc;
+}
+.access-note{
+  margin-top:14px;
+  padding:10px 12px;
+  border-radius:8px;
+  background:#f8fafc;
+}
+.permission-heading{
+  margin:17px 0 12px;
+  padding:0;
+  border-bottom:0;
+}
+.permission-heading strong{font-size:14px}
+.permission-quick button,
+.permission-group>header button{
+  min-height:28px;
+  padding:0 8px;
+  border-radius:6px;
+  font-size:11px;
+}
+.permission-groups{gap:16px}
+.permission-group>header{margin-bottom:8px}
+.permission-group>header strong{font-size:13px}
+.permission-grid{
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:9px;
+  padding:12px;
+  border:1px solid var(--color-border);
+  border-radius:9px;
+  background:#f9fafb;
+}
+.permission-grid>button{
+  min-height:58px;
+  padding:9px 10px;
+  border:1px solid transparent;
+  border-radius:7px;
+  background:#fff;
+}
+.permission-grid>button:hover{
+  border-color:#dfe3ea;
+  background:#fff;
+  box-shadow:none;
+}
+.permission-grid>button.is-selected{
+  border-color:#cfd2ff;
+  background:#f5f5ff;
+  box-shadow:none;
+}
+.permission-grid>button>span:first-child{
+  width:20px;
+  height:20px;
+  border-radius:5px;
+}
+.permission-grid strong{font-size:13px;font-weight:600}
+.permission-grid code{margin-top:2px;font-size:9px}
+.permission-grid small{display:none}
+.authorization-footer-summary{
+  margin-right:auto;
+  color:var(--color-text-muted);
+  font-size:12px;
+}
+.authorization-footer-summary strong{color:var(--color-primary);font-size:14px}
+.unsaved-hint{margin-right:0}
+
+@media(max-width:700px){
+  .authorization{height:min(700px,calc(100dvh - 174px));min-height:430px}
+  .authorization-summary{margin:-17px -19px 0;padding:10px 14px!important}
+  .authorization-layout{margin:0 -19px -17px}
+  .page-tree{padding:9px 10px;border-right:0;border-bottom:1px solid var(--color-border)}
+  .page-tree-heading{padding:0 4px 7px}
+  .page-tree>button{min-height:42px;margin:0 5px 0 0;padding:5px 8px}
+  .page-tree>button.is-directory{display:none}
+  .page-type-icon{width:29px;height:29px}
+  .permission-panel{padding:15px}
+  .permission-pane-head{align-items:stretch;padding-bottom:13px}
+  .permission-grid{grid-template-columns:1fr;padding:9px}
+  .permission-grid>button{min-height:54px}
+  .authorization-footer-summary{display:none}
+}
+
+/* ============ 授权弹窗按参考稿降低信息密度 ============ */
+.authorization{font-size:14px;-webkit-font-smoothing:auto}
+.authorization-summary{min-height:64px!important;padding-block:12px!important}
+.authorization-summary>span strong{font-size:15px;font-weight:600}
+.authorization-summary>span small{margin-top:3px;font-size:13px}
+.authorization-summary>div span{padding:6px 10px!important;font-size:12px!important;font-weight:500}
+.page-search{padding:16px}
+.page-search input{height:40px;padding-left:36px;font-size:13px}
+.page-tree-heading{padding:14px 18px 7px;font-size:12px}
+.page-tree>button{min-height:50px;padding-block:8px}
+.page-tree>button.is-directory{min-height:42px;margin-top:8px}
+.page-tree>button>span:nth-child(2) strong{font-size:14px;font-weight:600}
+.page-tree>button>span:nth-child(2) small{margin-top:2px;font-size:12px}
+.page-count{min-width:42px;height:24px;padding:0 8px;border:1px solid var(--color-border);color:#8a94a6;background:#fff;font-size:11px}
+.page-count.has-selected{border-color:#cfd2ff;color:var(--color-primary);background:#eef2ff}
+.permission-panel{padding:24px}
+.permission-pane-head{padding-bottom:18px}
+.permission-pane-head h3{font-size:18px;font-weight:600}
+.permission-pane-head p{margin-top:4px;font-size:13px}
+.compact-page-switch>strong{font-size:13px}
+.access-note{padding:12px 14px;font-size:13px}
+.permission-heading{margin:20px 0 14px}
+.permission-heading strong{font-size:15px}
+.permission-heading small{margin-top:3px;font-size:12px}
+.permission-quick button{min-height:32px;padding-inline:11px;font-size:12px}
+.permission-group>header strong{font-size:14px}
+.permission-group>header small{font-size:11px}
+.permission-group>header>div{display:none}
+.permission-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:16px}
+.permission-grid>button{min-height:52px;padding:10px 12px;gap:9px}
+.permission-grid strong{font-size:14px;font-weight:500}
+.permission-grid code,.permission-grid small{display:none}
+.authorization-footer-summary{font-size:13px}
+.unsaved-hint{font-size:12px}
+@media(max-width:700px){
+  .authorization-summary>span{display:none}
+  .authorization-summary>div span{font-size:12px!important}
+  .page-tree>button>span:nth-child(2) strong{font-size:13px}
+  .page-tree>button>span:nth-child(2) small{display:none}
+  .permission-panel{padding:17px}
+  .permission-pane-head h3{font-size:17px}
+  .permission-grid{grid-template-columns:1fr;padding:12px}
 }
 </style>
