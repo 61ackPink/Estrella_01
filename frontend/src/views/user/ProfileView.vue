@@ -1326,4 +1326,6 @@ onUnmounted(() => {
         animation-duration: 0.01ms !important;
     }
 }
+/* ============ 个人设置 Tab 使用全站字体和悬浮色 ============ */
+.profile-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.profile-tabs button:not(.is-active):hover{color:var(--color-tab-hover);background:var(--color-tab-hover-background)}
 </style>

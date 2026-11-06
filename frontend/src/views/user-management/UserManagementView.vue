@@ -16,6 +16,9 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
+import AppStatCard from '@/components/common/AppStatCard.vue'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { appConfig } from '@/config/app'
@@ -95,10 +98,6 @@ const pageSizeOptions = [
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
-
-const activeTabIndex = computed(() => {
-  return Math.max(statusTabs.findIndex((item) => item.value === filters.status), 0)
-})
 
 const pageDescription = computed(() => {
   if (pagination.count === 0) return '共 0 位用户'
@@ -510,18 +509,9 @@ onUnmounted(() => {
     <!-- ============ 统计和搜索 ============ -->
     <header class="page-header">
       <div class="stats">
-        <article class="stat-card">
-          <span class="stat-icon stat-all"><i class="bi bi-people" aria-hidden="true"></i></span>
-          <span><small>总用户数</small><strong>{{ stats.total }}</strong></span>
-        </article>
-        <article class="stat-card">
-          <span class="stat-icon stat-active"><i class="bi bi-check-circle" aria-hidden="true"></i></span>
-          <span><small>正常账号</small><strong>{{ stats.active }}</strong></span>
-        </article>
-        <article class="stat-card">
-          <span class="stat-icon stat-pending"><i class="bi bi-clock" aria-hidden="true"></i></span>
-          <span><small>待审核</small><strong>{{ stats.pending }}</strong></span>
-        </article>
+        <AppStatCard label="总用户数" :value="stats.total" icon="bi bi-people" />
+        <AppStatCard label="正常账号" :value="stats.active" icon="bi bi-check-circle" variant="success" />
+        <AppStatCard label="待审核" :value="stats.pending" icon="bi bi-clock" variant="warning" />
       </div>
 
       <form class="search-box" @submit.prevent="handleSearch">
@@ -535,13 +525,8 @@ onUnmounted(() => {
 
     <!-- ============ 状态 Tab 和视图切换 ============ -->
     <div class="toolbar">
-      <div class="status-tabs" :style="{ '--tab-index': activeTabIndex }">
-        <span class="tab-indicator" aria-hidden="true"></span>
-        <button v-for="tab in statusTabs" :key="tab.value || 'all'" type="button"
-          :class="{ 'is-active': filters.status === tab.value }" @click="selectStatus(tab.value)">
-          {{ tab.label }}
-        </button>
-      </div>
+      <AppTabs :model-value="filters.status" :options="statusTabs" aria-label="用户状态"
+        @update:model-value="selectStatus($event as UserStatus | '')" />
 
       <div class="view-actions">
         <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
@@ -596,10 +581,10 @@ onUnmounted(() => {
           <p>{{ user.email || '未填写邮箱' }}</p>
         </div>
         <div class="card-facts">
-          <span><small>权限状态</small><strong class="role-badge" :class="getRoleClass(user)">{{
-            getRoleName(user) }}</strong></span>
-          <span><small>账号状态</small><strong class="status-text" :class="`text-${user.status}`">{{
-            user.status_label }}</strong></span>
+          <span><small>权限状态</small><AppStatusBadge :variant="user.is_root || user.role_id ? 'success' : 'warning'">{{
+            getRoleName(user) }}</AppStatusBadge></span>
+          <span><small>账号状态</small><AppStatusBadge :variant="user.status === 'active' ? 'success' : user.status === 'pending_review' ? 'warning' : user.status === 'rejected' ? 'danger' : 'neutral'">{{
+            user.status_label }}</AppStatusBadge></span>
           <span><small>用户名</small><strong>{{ user.username }}</strong></span>
         </div>
 
@@ -1086,4 +1071,11 @@ onUnmounted(() => {
     width:auto;
   }
 }
+/* ============ 用户状态使用全站状态色 ============ */
+.card-facts .text-active,.detail-status.text-active{color:var(--color-status-success);background:var(--color-status-success-background)}.card-facts .text-pending_review,.detail-status.text-pending_review{color:var(--color-status-warning);background:var(--color-status-warning-background)}.card-facts .text-disabled,.detail-status.text-disabled{color:var(--color-status-disabled);background:var(--color-status-disabled-background)}.card-facts .text-rejected,.detail-status.text-rejected{color:var(--color-status-danger);background:var(--color-status-danger-background)}
+/* ============ 全站统一 Tab、状态和列表字段 ============ */
+.status-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab);transition:color 180ms ease-in-out,background-color 180ms ease-in-out}.status-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.status-tabs button.is-active{color:var(--color-primary)}.is-list .user-card{gap:var(--list-field-gap)}.is-list .card-facts{gap:var(--list-field-gap)}.card-facts small{color:var(--list-label-color);font-size:var(--list-label-size)}.card-facts strong{font-size:var(--list-value-size)}.role-assigned{color:var(--color-status-success);background:var(--color-status-success-background)}.role-unassigned{color:var(--color-status-warning);background:var(--color-status-warning-background)}.dot-active{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%),0 0 8px rgb(22 163 74 / 18%)}.dot-pending_review{background:var(--color-status-warning);box-shadow:0 0 0 2px rgb(217 119 6 / 12%),0 0 8px rgb(217 119 6 / 16%)}.dot-disabled{background:var(--color-status-disabled);box-shadow:0 0 0 2px rgb(100 116 139 / 12%)}.dot-rejected{background:var(--color-status-danger);box-shadow:0 0 0 2px rgb(220 76 100 / 12%),0 0 8px rgb(220 76 100 / 16%)}
+/* ============ 用户列表统一等分字段 ============ */
+@media (min-width:1001px){.is-list .user-card{grid-template-columns:60px minmax(0,1fr) minmax(0,3fr) 34px}.is-list .card-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 </style>

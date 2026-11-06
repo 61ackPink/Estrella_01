@@ -51,13 +51,8 @@ html {
 body {
   min-width: 320px;
   min-height: 100vh;
-  font-size: 15px;
-  font-family:
-    'Nunito Sans',
-    'HarmonyOS Sans SC',
-    'Noto Sans SC',
-    'Microsoft YaHei UI',
-    sans-serif;
+  font-size: var(--font-size-base);
+  font-family: var(--font-family-base);
   -webkit-font-smoothing: antialiased;
   user-select: none;
 }

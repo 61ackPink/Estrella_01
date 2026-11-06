@@ -6,6 +6,9 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
+import AppStatCard from '@/components/common/AppStatCard.vue'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { createPage, deletePage, getPageList, getPageTree, updatePage } from '@/modules/rbac/api'
 import type { PageItem, PageNode, PagePayload, PageType } from '@/modules/rbac/types'
@@ -47,7 +50,6 @@ const typeTabs: Array<{ label: string; value: TypeFilter }> = [
   { label: '目录', value: 'directory' },
   { label: '页面', value: 'page' },
 ]
-const activeTypeIndex = computed(() => Math.max(typeTabs.findIndex((item) => item.value === typeFilter.value), 0))
 const pageSizeOptions = [
   { label: '每页 8 条', value: '8' },
   { label: '每页 12 条', value: '12' },
@@ -75,6 +77,67 @@ const parentOptions = computed(() => [
     .filter((item) => item.page_type === 'directory' && item.id !== editingPage.value?.id)
     .map((item) => ({ label: `${'　'.repeat(item.depth)}${item.name}`, value: String(item.id) })),
 ])
+
+const hierarchyMap = computed(() => {
+  const result = new Map<number, { depth: number; path: string[]; order: number; rootId: number }>()
+  let order = 0
+  const walk = (nodes: PageNode[], parentPath: string[] = [], depth = 0, rootId?: number) => {
+    nodes.forEach((node) => {
+      const path = [...parentPath, node.name]
+      const currentRootId = rootId ?? node.id
+      result.set(node.id, { depth, path, order: order++, rootId: currentRootId })
+      walk(node.children, path, depth + 1, currentRootId)
+    })
+  }
+  walk(pageTree.value)
+  return result
+})
+
+const orderedPages = computed(() => [...pages.value].sort((first, second) => {
+  const firstOrder = hierarchyMap.value.get(first.id)?.order ?? Number.MAX_SAFE_INTEGER
+  const secondOrder = hierarchyMap.value.get(second.id)?.order ?? Number.MAX_SAFE_INTEGER
+  return firstOrder - secondOrder || first.sort_order - second.sort_order || first.id - second.id
+}))
+
+function getHierarchy(pageItem: PageItem) {
+  return hierarchyMap.value.get(pageItem.id) || {
+    depth: pageItem.parent_id === null ? 0 : 1,
+    path: pageItem.parent_name ? [pageItem.parent_name, pageItem.name] : [pageItem.name],
+    order: Number.MAX_SAFE_INTEGER,
+    rootId: pageItem.id,
+  }
+}
+
+const pageGroups = computed(() => {
+  const visibleIds = new Set(orderedPages.value.map((item) => item.id))
+  const assignedIds = new Set<number>()
+  const groups: Array<{ root: PageItem; children: PageItem[] }> = []
+
+  orderedPages.value
+    .filter((item) => item.parent_id === null)
+    .forEach((root) => {
+      const children = orderedPages.value.filter((item) => (
+        item.id !== root.id && getHierarchy(item).rootId === root.id
+      ))
+      groups.push({ root, children })
+      assignedIds.add(root.id)
+      children.forEach((item) => assignedIds.add(item.id))
+    })
+
+  orderedPages.value
+    .filter((item) => visibleIds.has(item.id) && !assignedIds.has(item.id))
+    .forEach((item) => groups.push({ root: item, children: [] }))
+
+  return groups
+})
+
+const collapsedGroupIds = ref(new Set<number>())
+function toggleGroup(pageId: number) {
+  const next = new Set(collapsedGroupIds.value)
+  if (next.has(pageId)) next.delete(pageId)
+  else next.add(pageId)
+  collapsedGroupIds.value = next
+}
 
 async function loadStats() {
   try {
@@ -299,9 +362,9 @@ onUnmounted(() => {
     <!-- ============ 页面统计、搜索和新建 ============ -->
     <header class="page-header">
       <div class="stats">
-        <article><span class="stat-icon is-total"><i class="bi bi-window-stack"></i></span><span><small>页面总数</small><strong>{{ stats.total }}</strong></span></article>
-        <article><span class="stat-icon is-directory"><i class="bi bi-folder"></i></span><span><small>目录</small><strong>{{ stats.directories }}</strong></span></article>
-        <article><span class="stat-icon is-page"><i class="bi bi-file-earmark"></i></span><span><small>普通页面</small><strong>{{ stats.pages }}</strong></span></article>
+        <AppStatCard label="页面总数" :value="stats.total" icon="bi bi-window-stack" />
+        <AppStatCard label="目录" :value="stats.directories" icon="bi bi-folder" variant="warning" />
+        <AppStatCard label="普通页面" :value="stats.pages" icon="bi bi-file-earmark" variant="success" />
       </div>
       <div class="header-actions">
         <label class="search"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search" placeholder="搜索页面名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i class="bi bi-x-lg"></i></button></label>
@@ -311,7 +374,8 @@ onUnmounted(() => {
 
     <!-- ============ 类型、状态和视图切换 ============ -->
     <div class="toolbar">
-      <div class="type-tabs" :style="{ '--tab-index': activeTypeIndex }"><span class="tab-indicator"></span><button v-for="tab in typeTabs" :key="tab.value" type="button" :class="{ 'is-active': typeFilter === tab.value }" @click="changeType(tab.value)">{{ tab.label }}</button></div>
+      <AppTabs :model-value="typeFilter" :options="typeTabs" aria-label="页面类型"
+        @update:model-value="changeType($event as TypeFilter)" />
       <div class="toolbar-right">
         <AppSelect :model-value="statusFilter" :options="statusOptions" aria-label="页面状态" @update:model-value="changeStatus" />
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量" @update:model-value="changePageSize" />
@@ -323,18 +387,48 @@ onUnmounted(() => {
     <!-- ============ 页面卡片和列表 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="`${contentVersion}-${viewMode}`" class="content">
-        <div v-if="!isLoading && !errorMessage && pages.length" class="page-collection" :class="`is-${viewMode}`">
-          <article v-for="pageItem in pages" :key="pageItem.id" class="page-card" :class="{ 'is-disabled': !pageItem.is_active, 'is-directory': pageItem.page_type === 'directory' }">
-            <div class="page-main">
-              <span class="page-mark"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i><i class="status-dot"></i></span>
-              <div class="page-identity"><h2>{{ pageItem.name }}</h2><code>{{ pageItem.code }}</code></div>
-            </div>
-            <p class="page-route"><small>路由路径</small><strong>{{ pageItem.route_path || '未设置路由' }}</strong></p>
-            <div class="page-relation"><small>上级目录</small><strong>{{ pageItem.parent_name || '顶级页面' }}</strong></div>
-            <div class="page-badges"><span :class="pageItem.page_type === 'directory' ? 'type-directory' : 'type-page'">{{ pageItem.page_type_label }}</span><span :class="pageItem.is_visible ? 'is-visible' : 'is-hidden'">{{ pageItem.is_visible ? '菜单可见' : '菜单隐藏' }}</span><span :class="pageItem.is_active ? 'is-active' : 'is-off'">{{ pageItem.is_active ? '正常' : '已停用' }}</span></div>
-            <footer><span><small>排序</small><strong>{{ pageItem.sort_order }}</strong></span><span><small>{{ pageItem.page_type === 'directory' ? '下级数量' : '最近更新' }}</small><strong>{{ pageItem.page_type === 'directory' ? pageItem.children_count : formatDate(pageItem.updated_at) }}</strong></span></footer>
-            <AppSelect v-if="getPageActions(pageItem).length" class="page-actions" model-value="" variant="icon" :options="getPageActions(pageItem)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, pageItem)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
-          </article>
+        <div v-if="!isLoading && !errorMessage && pages.length">
+          <!-- ============ 卡片式：一个目录是一组页面 ============ -->
+          <div v-if="viewMode === 'grid'" class="tree-card-grid">
+            <article v-for="group in pageGroups" :key="group.root.id" class="tree-card" :class="{ 'is-disabled': !group.root.is_active }">
+              <header>
+                <span class="tree-card-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i><i class="status-dot"></i></span>
+                <span class="tree-card-title"><strong>{{ group.root.name }}</strong><code>{{ group.root.route_path || group.root.code }}</code></span>
+                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+              </header>
+              <div v-if="group.children.length" class="tree-children">
+                <div v-for="child in group.children" :key="child.id" class="tree-child">
+                  <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code }}</code></span>
+                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{ child.is_active ? '正常' : '停用' }}</AppStatusBadge>
+                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                </div>
+              </div>
+              <div v-else class="tree-empty">当前目录还没有下级页面</div>
+            </article>
+          </div>
+
+          <!-- ============ 列表式：带表头的可折叠页面树 ============ -->
+          <div v-else class="tree-table">
+            <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span>操作</span></header>
+            <section v-for="group in pageGroups" :key="group.root.id">
+              <div class="tree-row is-root">
+                <div class="tree-name">
+                  <button v-if="group.children.length" type="button" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }" @click="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span v-else class="tree-spacer"></span>
+                  <span class="row-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+                  <span><strong>{{ group.root.name }}</strong><code>{{ group.root.code }}</code></span>
+                </div>
+                <code>{{ group.root.route_path || '—' }}</code><AppStatusBadge class="type-label" variant="info">{{ group.root.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{ group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
+                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+              </div>
+              <div class="tree-collapse" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }"><div>
+                <div v-for="child in group.children" :key="child.id" class="tree-row is-child">
+                  <div class="tree-name"><span class="child-branch"></span><span class="row-icon"><i class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code }}</code></span></div>
+                  <code>{{ child.route_path || '—' }}</code><AppStatusBadge class="type-label" variant="info">{{ child.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{ child.is_active ? '正常' : '已停用' }}</AppStatusBadge>
+                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                </div>
+              </div></div>
+            </section>
+          </div>
         </div>
         <div v-else class="list-state">
           <template v-if="isLoading"><i class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面</strong></template>
@@ -369,4 +463,87 @@ onUnmounted(() => {
 @media(max-width:1300px){.page-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .page-card{grid-template-columns:60px minmax(170px,1fr) minmax(160px,1fr) minmax(210px,1.1fr) 34px}.is-list .page-relation{display:none}.is-list .page-badges{grid-column:4}.is-list .page-actions{grid-column:5}}
 @media(max-width:900px){.page-header{align-items:stretch;flex-direction:column}.header-actions{justify-content:space-between}.search{width:100%}.toolbar{align-items:stretch;flex-direction:column}.toolbar-right{justify-content:space-between}.page-collection.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:620px){.stats{display:grid;grid-template-columns:1fr 1fr}.stats article{min-width:0}.stats article:first-child{grid-column:1/-1}.header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.primary-button{padding-inline:13px}.toolbar-right{display:grid;grid-template-columns:1fr 1fr 40px auto}.page-collection.is-grid{grid-template-columns:1fr}.page-collection.is-list{gap:8px}.is-list .page-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto;padding:12px 13px;border-radius:14px}.is-list .page-mark{grid-column:1;grid-row:1/span 2;width:44px;height:44px}.is-list .page-identity{grid-column:2;grid-row:1}.is-list .page-badges{display:flex;grid-column:2;grid-row:2;gap:5px}.is-list .page-badges span{min-height:20px;padding-inline:6px;font-size:10px}.is-list .page-route,.is-list .page-relation{display:none}.is-list .page-actions{grid-column:3;grid-row:1/span 2}.pagination{gap:10px}.pagination>span{min-width:0}.form-grid,.switch-list{grid-template-columns:1fr}}
+
+/* ============ 与用户、角色页面统一基础排版 ============ */
+.page-management{width:100%;margin:0 auto;font-family:'Nunito Sans','HarmonyOS Sans SC','Noto Sans SC','Microsoft YaHei UI',sans-serif}.page-management button,.page-management input,.page-management code{font-family:inherit}.page-header{gap:26px}.stats article{height:64px;min-height:64px;box-sizing:border-box}.stats strong{line-height:1.2}.search{width:min(330px,100%);min-height:44px;padding:0 13px;border:1px solid rgb(226 232 240 / 80%);border-radius:22px;box-shadow:0 9px 24px rgb(71 85 105 / 6%)}.search input{min-height:auto;padding:9px 11px}.search button{display:grid;width:30px;height:30px;border-radius:50%;place-items:center}.type-tabs{border:1px solid rgb(226 232 240 / 65%);box-shadow:0 8px 22px rgb(71 85 105 / 5%)}.page-card{font-family:inherit}.page-identity code{font-family:inherit;font-size:12px}.page-relation{padding:10px 11px;border-radius:11px;background:#f7f8fa}.page-relation strong{display:flex;min-width:0;align-items:center;gap:4px}.page-relation strong span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.page-relation strong span:last-child{color:#555bb2;font-weight:700}.page-relation strong i{flex:0 0 auto;color:#a0a8b6;font-size:9px}
+
+/* ============ 列表中直接展示页面树层级 ============ */
+.is-list .page-card{grid-template-columns:minmax(260px,1.15fr) minmax(250px,1.2fr) minmax(170px,.8fr) minmax(230px,1fr) 34px}.is-list .page-main{position:relative;display:grid;grid-template-columns:60px minmax(0,1fr);grid-column:1;align-items:center;padding:0 0 0 calc(var(--page-depth) * 18px)}.is-list .page-mark{grid-column:1}.is-list .page-identity{grid-column:2}.is-list .has-parent .page-main::before{position:absolute;top:50%;left:calc((var(--page-depth) - 1) * 18px);width:14px;height:19px;border-bottom:1px solid #cfd6e2;border-left:1px solid #cfd6e2;border-radius:0 0 0 6px;content:'';transform:translateY(-18px)}.is-list .page-relation{display:block;grid-column:2;margin:0;padding:8px 10px}.is-list .page-route{grid-column:3}.is-list .page-badges{grid-column:4}.is-list .page-actions{grid-column:5}
+
+@media(max-width:1300px){.is-list .page-card{grid-template-columns:minmax(250px,1.1fr) minmax(230px,1fr) minmax(210px,.9fr) 34px}.is-list .page-route{display:none}.is-list .page-relation{display:block;grid-column:2}.is-list .page-badges{grid-column:3}.is-list .page-actions{grid-column:4}}
+@media(max-width:620px){.is-list .page-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto}.is-list .page-main{display:contents;padding:0}.is-list .has-parent .page-main::before{display:none}.is-list .page-mark{grid-column:1;grid-row:1/span 2}.is-list .page-identity{grid-column:2;grid-row:1}.is-list .page-relation{display:none}.is-list .page-badges{grid-column:2;grid-row:2}.is-list .page-actions{grid-column:3;grid-row:1/span 2}}
+
+/* ============ 修正整体字体和顶部尺寸 ============ */
+.page-management{font-family:inherit}.page-management button,.page-management input,.page-management code{font-family:inherit}.header-actions>.primary-button{flex:0 0 auto;white-space:nowrap}.stats article{width:150px;min-width:150px;height:64px;min-height:64px}.stats article>span:last-child{line-height:1.2}.stat-icon{flex:0 0 42px}.header-actions{min-width:0}.search{flex:1 1 330px}
+
+/* ============ 卡片视图用目录行给子页面分组 ============ */
+.page-collection.is-grid>.page-card.is-directory{display:grid;grid-column:1/-1;grid-template-columns:minmax(260px,1fr) minmax(190px,.8fr) minmax(230px,.9fr) minmax(180px,.7fr);align-items:center;gap:18px;padding:14px 18px;box-shadow:inset 4px 0 0 #d39a37,0 10px 28px rgb(71 85 105 / 7%)}.is-grid>.page-card.is-directory .page-main{grid-column:1}.is-grid>.page-card.is-directory .page-mark{width:48px;height:48px}.is-grid>.page-card.is-directory .page-relation{display:none}.is-grid>.page-card.is-directory .page-route{grid-column:2;margin:0;padding:0;border:0}.is-grid>.page-card.is-directory .page-badges{grid-column:3;margin:0}.is-grid>.page-card.is-directory footer{grid-column:4;margin:0;padding:0;border:0}.is-grid>.page-card.is-directory .page-actions{top:50%;right:16px;transform:translateY(-50%)}.is-grid>.page-card.has-parent{border-color:rgb(99 102 241 / 8%)}.is-grid>.page-card.has-parent .page-relation{box-shadow:inset 3px 0 0 #d9dcff}
+
+@media(max-width:1100px){.page-collection.is-grid>.page-card.is-directory{grid-template-columns:minmax(240px,1fr) minmax(180px,.8fr) minmax(220px,.9fr)}.is-grid>.page-card.is-directory footer{display:none}}
+@media(max-width:620px){.stats article{width:auto;min-width:0}.page-collection.is-grid>.page-card.is-directory{display:block;grid-column:auto;padding:17px;box-shadow:inset 0 3px 0 #d39a37,0 12px 32px rgb(71 85 105 / 7%)}.is-grid>.page-card.is-directory .page-mark{width:54px;height:54px}.is-grid>.page-card.is-directory .page-relation{display:block}.is-grid>.page-card.is-directory .page-route{margin:16px 0 0;padding-top:14px;border-top:1px solid #edf0f5}.is-grid>.page-card.is-directory .page-badges{margin-top:13px}.is-grid>.page-card.is-directory footer{display:flex;margin-top:15px;padding-top:13px;border-top:1px solid #edf0f5}.is-grid>.page-card.is-directory .page-actions{top:17px;right:17px;transform:none}}
+
+/* ============ 手机端单独排版，不继承桌面树形结构 ============ */
+@media(max-width:620px){
+  .page-management{min-width:0;font-size:14px}
+  .page-header{gap:14px;margin-bottom:18px}
+  .stats{width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .stats article{width:100%;min-width:0;height:64px;padding-right:12px}
+  .stats article:first-child{grid-column:1/-1}
+  .header-actions{width:100%;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .search{width:100%;min-width:0}
+  .header-actions>.primary-button{min-width:104px;padding-inline:12px}
+  .toolbar{gap:12px}
+  .type-tabs{width:100%;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .type-tabs button{min-width:0;padding-inline:8px}
+  .toolbar-right{display:grid;width:100%;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:9px}
+  .toolbar-right>.app-select{width:100%;min-width:0}
+  .toolbar-right>.refresh-button{grid-column:1;grid-row:2;justify-self:start}
+  .toolbar-right>.view-switch{grid-column:2;grid-row:2;justify-self:end}
+  .content{min-width:0}
+  .page-collection.is-grid,.page-collection.is-list{width:100%;min-width:0;gap:10px}
+  .page-card,.page-collection.is-grid>.page-card.is-directory{display:block;width:100%;min-width:0;padding:16px;border-radius:17px}
+  .page-main{display:flex;min-width:0;padding:0 38px 0 0}
+  .page-identity{min-width:0}
+  .page-identity h2,.page-identity code{max-width:100%}
+  .page-relation{display:block;margin-top:13px;padding:9px 10px}
+  .page-relation strong{overflow:hidden}
+  .page-route,.is-grid>.page-card.is-directory .page-route{display:block;margin:13px 0 0;padding:12px 0 0;border-top:1px solid #edf0f5}
+  .page-badges,.is-grid>.page-card.is-directory .page-badges{display:flex;margin-top:12px}
+  .page-card footer,.is-grid>.page-card.is-directory footer{display:flex;margin-top:13px;padding-top:12px;border-top:1px solid #edf0f5}
+  .page-actions,.is-grid>.page-card.is-directory .page-actions{position:absolute;top:16px;right:16px;transform:none}
+  .page-collection.is-list .page-card{display:grid;grid-template-columns:46px minmax(0,1fr) 34px;grid-template-rows:auto auto;gap:3px 10px;padding:12px 13px;border-radius:14px}
+  .is-list .page-main{display:contents}
+  .is-list .page-mark{grid-column:1;grid-row:1/span 2;width:42px;height:42px}
+  .is-list .page-identity{grid-column:2;grid-row:1}
+  .is-list .page-identity h2{font-size:15px}
+  .is-list .page-identity code{margin-top:1px;font-size:12px}
+  .is-list .page-badges{display:flex;grid-column:2;grid-row:2;min-width:0;margin:2px 0 0;overflow:hidden;flex-wrap:nowrap}
+  .is-list .page-badges span{min-height:20px;padding-inline:6px;font-size:10px;white-space:nowrap}
+  .is-list .page-relation,.is-list .page-route,.is-list .page-card footer{display:none}
+  .is-list .page-actions{position:static;grid-column:3;grid-row:1/span 2;align-self:center}
+  .pagination{width:100%;align-items:center;justify-content:space-between;gap:8px}
+  .pagination>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pagination>div{flex:0 0 auto}
+}
+/* ============ Tab 悬浮状态 ============ */
+.type-tabs button{cursor:pointer;transition:color 180ms ease-in-out,background-color 180ms ease-in-out}.type-tabs button:hover:not(.is-active){color:#555bb2;background:rgb(99 102 241 / 6%)}
+
+/* ============ 卡片式页面树 ============ */
+.tree-card-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}.tree-card{min-width:0;padding:19px;border:1px solid rgb(226 232 240 / 70%);border-radius:20px;background:#fff;box-shadow:0 12px 32px rgb(71 85 105 / 7%);transition:border-color .22s,box-shadow .22s}.tree-card:hover{border-color:rgb(99 102 241 / 22%);box-shadow:0 15px 36px rgb(99 102 241 / 10%)}.tree-card.is-disabled{opacity:.72}.tree-card>header{display:grid;grid-template-columns:46px minmax(0,1fr) 34px;align-items:center;gap:11px}.tree-card-icon{position:relative;display:grid;width:46px;height:46px;border-radius:14px;color:#a66c13;background:#fff4df;font-size:18px;place-items:center}.tree-card-title{min-width:0}.tree-card-title strong,.tree-card-title code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tree-card-title strong{color:#273449;font-size:16px}.tree-card-title code{margin-top:1px;color:#8490a3;font-size:11px}.tree-card-meta{display:grid;grid-template-columns:minmax(0,1fr) 70px auto;align-items:end;gap:10px;margin-top:15px;padding:11px 12px;border-radius:12px;background:#f7f8fa}.tree-card-meta small,.tree-card-meta strong{display:block}.tree-card-meta small{color:#8993a4;font-size:10px}.tree-card-meta strong{margin-top:2px;overflow:hidden;color:#526178;font-size:12px;text-overflow:ellipsis;white-space:nowrap}.tree-card-meta>span:last-child,.tree-child>span:nth-child(2),.status-label{display:inline-flex;min-height:22px;align-items:center;justify-content:center;padding:0 7px;border-radius:7px;font-size:10px;font-weight:700}.tree-card-meta .is-on,.tree-child .is-on,.status-label.is-on{color:#157b62;background:#eaf8f3}.tree-card-meta .is-off,.tree-child .is-off,.status-label.is-off{color:#a14d5e;background:#fbeef1}.tree-children{margin:17px 0 0 18px;padding-left:18px;border-left:2px solid #e6eaf1}.tree-child{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto 30px;align-items:center;gap:8px;min-height:45px}.tree-child::before{position:absolute;top:50%;left:-20px;width:15px;height:1px;background:#d8dee8;content:''}.tree-child>span:first-child{display:grid;min-width:0;grid-template-columns:18px minmax(0,1fr);align-items:center;gap:7px}.tree-child>span:first-child>i{grid-row:1/span 2;color:#8993a4}.tree-child strong,.tree-child code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tree-child strong{color:#526178;font-size:13px}.tree-child code{color:#929bab;font-size:10px}.tree-empty{margin-top:16px;padding:18px;border-radius:12px;color:#929bab;background:#f8f9fb;font-size:12px;text-align:center}
+
+/* ============ 列表式折叠页面树 ============ */
+.tree-table{overflow:hidden;border:1px solid rgb(226 232 240 / 75%);border-radius:18px;background:#fff;box-shadow:0 12px 32px rgb(71 85 105 / 6%)}.tree-table>header,.tree-row{display:grid;grid-template-columns:minmax(280px,2fr) minmax(180px,1.2fr) 100px 100px 42px;align-items:center;gap:14px}.tree-table>header{min-height:43px;padding:0 20px;color:#7f899b;background:#f7f8fa;font-size:11px;font-weight:700}.tree-table>header span:last-child{text-align:center}.tree-table>section+section{border-top:1px solid #edf0f5}.tree-row{min-height:64px;padding:9px 20px;transition:background-color .18s}.tree-row:hover{background:#fafbff}.tree-row.is-child{min-height:55px;border-top:1px solid #f0f2f6}.tree-name{display:flex;min-width:0;align-items:center;gap:10px}.tree-name>button,.tree-spacer{display:grid;width:24px;height:24px;flex:0 0 auto;border:0;border-radius:7px;color:#8993a4;background:transparent;place-items:center}.tree-name>button i{transition:transform .22s}.tree-name>button.is-collapsed i{transform:rotate(-90deg)}.row-icon{display:grid;width:36px;height:36px;flex:0 0 auto;border-radius:10px;color:#6366f1;background:#eeeeff;place-items:center}.is-root .row-icon{color:#a66c13;background:#fff4df}.tree-name>span:last-child{min-width:0}.tree-name strong,.tree-name code{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tree-name strong{color:#273449;font-size:13px}.tree-name code,.tree-row>code{color:#8993a4;font-size:11px}.is-child .tree-name{padding-left:34px}.child-branch{position:relative;width:20px;height:30px;flex:0 0 auto;border-bottom:1px solid #d8dee8;border-left:1px solid #d8dee8;border-radius:0 0 0 6px;transform:translateY(-15px)}.type-label{display:inline-flex;width:max-content;min-height:23px;align-items:center;padding:0 8px;border-radius:7px;color:#555bb2;background:#eeeeff;font-size:11px;font-weight:700}.tree-collapse{display:grid;grid-template-rows:1fr;transition:grid-template-rows .25s ease}.tree-collapse.is-collapsed{grid-template-rows:0fr}.tree-collapse>div{overflow:hidden}
+
+@media(max-width:1200px){.tree-card-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tree-table>header,.tree-row{grid-template-columns:minmax(250px,1.8fr) minmax(160px,1fr) 90px 42px}.tree-table>header span:nth-child(3),.tree-row>.type-label{display:none}}
+@media(max-width:620px){.tree-card-grid{grid-template-columns:1fr;gap:11px}.tree-card{padding:16px;border-radius:17px}.tree-card-meta{grid-template-columns:minmax(0,1fr) 62px auto}.tree-children{margin-left:14px;padding-left:15px}.tree-table{border-radius:15px}.tree-table>header{display:none}.tree-table>section+section{border-top:8px solid #eef2f7}.tree-row{grid-template-columns:minmax(0,1fr) auto 34px;min-height:61px;padding:9px 11px;gap:8px}.tree-row>code,.tree-row>.type-label{display:none}.tree-name{gap:7px}.tree-name>button,.tree-spacer{width:20px}.row-icon{width:34px;height:34px}.tree-row>.status-label{grid-column:2}.tree-row>.app-select{grid-column:3}.is-child .tree-name{padding-left:18px}.child-branch{width:14px}.is-child .row-icon{display:none}.is-child .tree-name{gap:5px}.tree-name strong{font-size:12px}.tree-name code{font-size:10px}}
+/* ============ 使用全站状态色，并收紧目录卡片细节 ============ */
+.tree-card>header{padding-bottom:14px;border-bottom:1px solid #edf0f5}.tree-card-icon{width:42px;height:42px;border-radius:12px}.tree-card-title strong{font-size:15px}.tree-card-title code{margin-top:3px;color:#94a3b8;font-size:11px}.tree-children{margin-top:14px}.tree-child{min-height:48px}.tree-child:last-child::after{position:absolute;left:-20px;bottom:-24px;width:2px;height:24px;background:#fff;content:''}.tree-child>span:nth-child(2),.status-label{min-width:42px}.tree-child .is-on,.status-label.is-on{color:var(--color-status-success);background:var(--color-status-success-background)}.tree-child .is-off,.status-label.is-off{color:var(--color-status-warning);background:var(--color-status-warning-background)}.tree-card .status-dot{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%)}.tree-card.is-disabled .status-dot{background:var(--color-status-warning);box-shadow:0 0 0 2px rgb(217 119 6 / 12%)}.tree-row .type-label{color:#555bb2;background:#f1f1ff}
+/* ============ 收紧目录树中名称与路径的间距 ============ */
+.tree-child strong{line-height:1.25}.tree-child code{margin-top:1px;line-height:1.25}
+/* ============ 全站统一 Tab 和列表字段 ============ */
+.type-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.type-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.tree-table>header,.tree-row{gap:var(--list-field-gap)}.tree-table>header{color:var(--list-label-color);font-size:var(--list-label-size)}.tree-name strong,.tree-row>code{font-size:var(--list-value-size)}
+/* ============ 页面列表统一等分字段 ============ */
+@media (min-width:1201px){.tree-table>header,.tree-row{grid-template-columns:repeat(4,minmax(0,1fr)) 42px}}
+@media (min-width:621px) and (max-width:1200px){.tree-table>header,.tree-row{grid-template-columns:repeat(3,minmax(0,1fr)) 42px}}
+@media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 </style>

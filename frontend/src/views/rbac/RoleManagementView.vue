@@ -16,6 +16,9 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
+import AppStatCard from '@/components/common/AppStatCard.vue'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   createRole,
@@ -81,10 +84,6 @@ const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
   { label: '正常', value: 'active' },
   { label: '已停用', value: 'disabled' },
 ]
-
-const activeStatusIndex = computed(() => {
-  return Math.max(statusTabs.findIndex((tab) => tab.value === statusFilter.value), 0)
-})
 
 const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
 const canAuthorize = computed(() => (
@@ -608,9 +607,9 @@ onUnmounted(() => {
     <!-- ============ 统计、搜索和新建角色 ============ -->
     <header class="role-page-header">
       <div class="role-stats">
-        <article><span class="stat-icon is-total"><i class="bi bi-person-badge"></i></span><span><small>角色总数</small><strong>{{ stats.total }}</strong></span></article>
-        <article><span class="stat-icon is-active"><i class="bi bi-check-circle"></i></span><span><small>正常角色</small><strong>{{ stats.active }}</strong></span></article>
-        <article><span class="stat-icon is-disabled"><i class="bi bi-pause-circle"></i></span><span><small>已停用</small><strong>{{ stats.disabled }}</strong></span></article>
+        <AppStatCard label="角色总数" :value="stats.total" icon="bi bi-person-badge" />
+        <AppStatCard label="正常角色" :value="stats.active" icon="bi bi-check-circle" variant="success" />
+        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
       </div>
       <div class="role-header-actions">
         <label class="role-search">
@@ -626,11 +625,8 @@ onUnmounted(() => {
 
     <!-- ============ 状态和视图切换 ============ -->
     <div class="role-toolbar">
-      <div class="status-tabs" :style="{ '--tab-index': activeStatusIndex }">
-        <span class="tab-indicator" aria-hidden="true"></span>
-        <button v-for="tab in statusTabs" :key="tab.value" type="button"
-          :class="{ 'is-active': statusFilter === tab.value }" @click="selectStatus(tab.value)">{{ tab.label }}</button>
-      </div>
+      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="角色状态"
+        @update:model-value="selectStatus($event as RoleStatusFilter)" />
       <div class="toolbar-right">
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量" @update:model-value="changePageSize" />
         <button class="refresh-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新角色数据" @click="refreshData">
@@ -656,8 +652,8 @@ onUnmounted(() => {
         </div>
         <p class="role-description"><small class="list-field-label">角色说明</small><span>{{ role.description || '暂未填写角色说明' }}</span></p>
         <div class="role-badges">
-          <div><small class="list-field-label">角色类型</small><span :class="role.is_system ? 'is-system' : 'is-custom'">{{ role.is_system ? '系统角色' : '普通角色' }}</span></div>
-          <div><small class="list-field-label">角色状态</small><span :class="role.is_active ? 'is-on' : 'is-off'">{{ role.is_active ? '正常' : '已停用' }}</span></div>
+          <div><small class="list-field-label">角色类型</small><AppStatusBadge :variant="role.is_system ? 'info' : 'neutral'">{{ role.is_system ? '系统角色' : '普通角色' }}</AppStatusBadge></div>
+          <div><small class="list-field-label">角色状态</small><AppStatusBadge :variant="role.is_active ? 'success' : 'neutral'">{{ role.is_active ? '正常' : '已停用' }}</AppStatusBadge></div>
         </div>
         <footer class="card-footer">
           <span><small class="list-field-label">关联用户</small><span class="user-count"><i class="bi bi-people" aria-hidden="true"></i><strong>{{ role.user_count }}</strong> 名用户</span></span>
@@ -788,4 +784,16 @@ onUnmounted(() => {
 .authorization-title{display:flex;align-items:center;gap:12px}.authorization-title>span{display:grid;width:44px;height:44px;border-radius:50%;color:var(--color-primary);background:#eeeeff;font-size:17px;font-weight:800;box-shadow:0 8px 20px rgb(99 102 241 / 12%);place-items:center}.authorization-title h2,.authorization-title p{margin:0}.authorization-title h2{color:#273449;font-size:19px;line-height:1.25}.authorization-title p{margin-top:2px;color:#8490a3;font-size:11px}.authorization{height:min(680px,calc(100dvh - 220px));color:#526178;font-size:14px;line-height:1.6}.authorization-summary{display:grid!important;min-height:74px!important;grid-template-columns:1fr auto;align-items:center!important;padding:12px 2px 14px!important}.authorization-summary>span strong,.authorization-summary>span small{display:block}.authorization-summary>span strong{color:#273449;font-size:15px}.authorization-summary>span small{margin-top:1px;color:#7b8799;font-size:12px}.authorization-summary>div{align-items:center}.authorization-summary>div span{border-radius:10px!important;font-size:12px!important}.authorization-layout{grid-template-columns:300px minmax(0,1fr)}.page-tree{padding:16px;background:#fafbfc;border-right:1px solid #e8ecf3}.page-search{display:flex;gap:8px;margin-bottom:16px}.page-search{position:relative}.page-search>i{position:absolute;top:11px;left:12px;color:#909aab}.page-search input{min-width:0;height:40px;flex:1;padding:0 10px 0 35px;border:0;border-radius:13px;outline:0;color:#273449;background:#f0f2f6;font:inherit}.page-search input:focus{background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 12%)}.page-search button{height:40px;flex:0 0 auto;padding:0 10px;border:0;border-radius:13px;color:#6269b0;background:#eeeeff;font-size:10px;font-weight:700}.page-tree-heading{margin:0 7px 9px}.page-tree-heading>strong{color:#8993a4;font-size:11px;font-weight:500}.page-tree-heading>span{color:#636f84;font-size:11px;font-weight:700}.page-tree>button{min-height:61px;margin-bottom:7px;padding:9px 11px 9px calc(11px + var(--depth,0) * 14px);border-radius:16px}.page-tree>button:hover{background:#fff}.page-tree>button.is-active{color:var(--color-primary);background:#fff;box-shadow:0 10px 26px rgb(99 102 241 / 12%)}.page-tree>button.is-active::before{display:none}.page-tree>button.is-active::after{display:none}.page-tree>button>span:nth-child(2) strong{color:#273449;font-size:13px}.page-tree>button.is-active>span:nth-child(2) strong{color:var(--color-primary)}.page-tree>button>span:nth-child(2) small{font-size:10px}.page-type-icon{width:39px;height:39px;border-radius:12px}.page-count{display:grid;min-width:27px;height:25px;padding:0 6px;border-radius:8px;color:#7b8698;background:#edf0f4;font-size:10px;font-weight:700;place-items:center}.page-tree>button.is-active .page-count{color:#5a61b1;background:#eeeeff}.tree-divider{margin-top:16px}.permission-panel{padding:22px 26px 28px}.permission-pane-head{display:flex;align-items:flex-start;justify-content:space-between;gap:18px}.permission-pane-head h3,.permission-pane-head p{margin:0}.permission-pane-head h3{color:#273449;font-size:21px}.permission-pane-head p{max-width:520px;margin-top:3px;color:#7b8799;font-size:12px}.compact-page-switch{display:flex;flex:0 0 auto;align-items:center;gap:9px;padding:9px 11px;border-radius:13px;background:#f7f8fa}.compact-page-switch>strong{color:#59677b;font-size:11px}.compact-page-switch>button{position:relative;width:46px;height:26px;border:0;border-radius:999px;background:#cbd1dc}.compact-page-switch>button span{position:absolute;top:4px;left:4px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgb(71 85 105 / 18%);transition:transform .22s}.compact-page-switch>button.is-on{background:var(--color-primary)}.compact-page-switch>button.is-on span{transform:translateX(20px)}.access-note{display:flex;align-items:center;gap:10px;margin-top:17px;padding:13px 14px;border-radius:15px;color:#59667a;background:#f7f8fa;font-size:12px}.access-note i{display:grid;width:28px;height:28px;flex:0 0 auto;border-radius:50%;color:#5c63b2;background:#eeeeff;font-size:12px;place-items:center}.permission-heading{margin-top:19px}.permission-group>header strong{color:#273449;font-size:15px}.permission-grid>button{min-height:72px;border-radius:16px}.permission-grid>button>span:first-child{width:25px;height:25px;border-radius:8px}.permission-grid strong{font-size:13px}.permission-grid code{color:#8a94a5;font-size:10px}
 
 @media(max-width:700px){.authorization-title>span{width:40px;height:40px}.authorization-title h2{font-size:18px}.authorization{height:min(700px,calc(100dvh - 174px))}.authorization-summary{min-height:60px!important;grid-template-columns:1fr!important}.authorization-summary>span{display:none}.authorization-summary>div{width:100%}.authorization-layout{display:flex}.page-tree{display:block;flex:0 0 auto;padding:11px 12px;overflow-x:auto;overflow-y:hidden;border-right:0;border-bottom:1px solid #e8ecf3}.page-search{display:none}.page-tree-heading{position:static;margin:0 3px 8px;padding:0}.page-tree-heading>strong{display:block}.page-tree{white-space:nowrap}.page-tree>button{display:inline-grid;width:auto;min-width:max-content;min-height:43px;margin:0 7px 0 0;padding:5px 10px}.page-tree>button>span:nth-child(2) small,.page-count{display:none}.page-type-icon{width:31px;height:31px}.tree-divider{display:none}.permission-panel{padding:17px 15px 22px}.permission-pane-head{align-items:stretch;gap:12px;flex-direction:column}.permission-pane-head h3{font-size:19px}.compact-page-switch{justify-content:space-between}.access-note{margin-top:12px}.permission-group>header strong{font-size:14px}}
+/* ============ Tab 鼠标悬浮状态 ============ */
+.status-tabs button{cursor:pointer;transition:color 180ms ease-in-out,background-color 180ms ease-in-out}.status-tabs button:hover:not(.is-active){color:#555bb2;background:rgb(99 102 241 / 6%)}
+/* ============ 角色状态使用全站状态色 ============ */
+.role-badges .is-on{color:var(--color-status-success);background:var(--color-status-success-background)}.role-badges .is-off{color:var(--color-status-disabled);background:var(--color-status-disabled-background)}
+/* ============ 全站统一 Tab 和列表字段 ============ */
+.status-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.status-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.is-list .role-card{gap:var(--list-field-gap)}.is-list .list-field-label,.is-list .card-footer small{color:var(--list-label-color);font-size:var(--list-label-size)}.is-list .role-description>span,.is-list .card-footer strong,.is-list .user-count{font-size:var(--list-value-size)}.role-mark::after{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%),0 0 8px rgb(22 163 74 / 18%)}.role-card.is-disabled .role-mark::after{background:var(--color-status-disabled);box-shadow:0 0 0 2px rgb(100 116 139 / 12%)}
+/* ============ 角色卡片和列表统一规范 ============ */
+.role-card,.role-card:hover,.is-list .role-card,.is-list .role-card:hover{border-color:rgb(226 232 240 / 75%);box-shadow:var(--shadow-card)}
+.role-card:hover,.is-list .role-card:hover{border-color:rgb(99 102 241 / 22%);box-shadow:var(--shadow-card-hover)}
+@media (min-width:1301px){.is-list .role-card{grid-template-columns:60px repeat(6,minmax(0,1fr)) 34px}}
+@media (min-width:701px) and (max-width:1300px){.is-list .role-card{grid-template-columns:60px repeat(5,minmax(0,1fr)) 34px}}
+@media (max-width:700px){.role-stats>:first-child{grid-column:1/-1}.is-list .role-card,.is-list .role-card:hover{box-shadow:var(--shadow-card)}}
 </style>
