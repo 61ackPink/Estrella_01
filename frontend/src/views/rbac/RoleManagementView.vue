@@ -25,8 +25,6 @@ import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   createRole,
   deleteRole,
-  getPageTree,
-  getPermissionList,
   getRoleAuthorization,
   getRoleList,
   updateRole,
@@ -87,11 +85,7 @@ const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
 ]
 
 const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
-const canAuthorize = computed(() => (
-  permissionStore.hasPermission('roles.authorize') &&
-  permissionStore.hasPermission('pages.view') &&
-  permissionStore.hasPermission('permissions.view')
-))
+const canAuthorize = computed(() => permissionStore.hasPermission('roles.authorize'))
 
 // ============ 获取角色列表和统计 ============
 async function loadStats() {
@@ -305,7 +299,7 @@ function openDeleteModal(role: RoleItem) {
 }
 
 async function submitDeleteRole() {
-  if (!deleteTarget.value || deleteTarget.value.user_count > 0 || isDeleteSubmitting.value) return
+  if (!deleteTarget.value || deleteTarget.value.is_system || isDeleteSubmitting.value) return
   isDeleteSubmitting.value = true
 
   try {
@@ -331,8 +325,7 @@ function getRoleActions(role: RoleItem) {
   if (permissionStore.hasPermission('roles.update')) {
     actions.push({ label: role.is_active ? '停用角色' : '启用角色', value: 'toggle' })
   }
-  // 删除角色是根管理员专属操作，普通角色即使拿到权限码也不显示入口。
-  if (permissionStore.isRoot) {
+  if (permissionStore.hasPermission('roles.delete')) {
     actions.push({ label: '删除角色', value: 'delete', disabled: role.is_system })
   }
   return actions
@@ -623,20 +616,16 @@ async function openAuthorizationModal(role: RoleItem) {
   isAuthorizationLoading.value = true
 
   try {
-    const [pageResult, permissionResult, authorizationResult] = await Promise.all([
-      getPageTree(),
-      getPermissionList({ page: 1, page_size: 100 }),
-      getRoleAuthorization(role.id),
-    ])
-    authorizationPages.value = pageResult.data
-    authorizationPermissions.value = permissionResult.data.results
-    const normalizedPageIds = normalizeSelectedPages(new Set(authorizationResult.data.page_ids))
+    const result = await getRoleAuthorization(role.id)
+    authorizationPages.value = result.data.available_pages
+    authorizationPermissions.value = result.data.available_permissions
+    const normalizedPageIds = normalizeSelectedPages(new Set(result.data.page_ids))
     initialPageIds.value = [...normalizedPageIds]
-    initialPermissionIds.value = authorizationResult.data.permission_ids
+    initialPermissionIds.value = result.data.permission_ids
     selectedPageIds.value = new Set(initialPageIds.value)
     selectedPermissionIds.value = new Set(initialPermissionIds.value)
-    const firstPageWithPermissions = flattenPages(pageResult.data).find((pageItem) => (
-      permissionResult.data.results.some((permission) => permission.page_id === pageItem.id)
+    const firstPageWithPermissions = flattenPages(result.data.available_pages).find((pageItem) => (
+      result.data.available_permissions.some((permission) => permission.page_id === pageItem.id)
     ))
     activePageId.value = firstPageWithPermissions?.id ?? null
   } catch (error) {
@@ -657,6 +646,9 @@ async function saveAuthorization() {
     })
     initialPageIds.value = result.data.page_ids
     initialPermissionIds.value = result.data.permission_ids
+    if (authorizationTarget.value.id === permissionStore.roleId) {
+      await permissionStore.loadAccess({ force: true })
+    }
     isAuthorizationOpen.value = false
     message.success(result.message)
   } catch (error) {
@@ -865,7 +857,6 @@ onUnmounted(() => {
       confirm-text="确认删除"
       loading-text="正在删除"
       :loading="isDeleteSubmitting"
-      :confirm-disabled="Boolean(deleteTarget.user_count)"
       @confirm="submitDeleteRole"
     />
 

@@ -44,7 +44,9 @@ const stats = reactive({ total: 0, active: 0, disabled: 0 })
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
-const isRoot = computed(() => permissionStore.isRoot)
+const canCreate = computed(() => permissionStore.hasPermission('permissions.create'))
+const canUpdate = computed(() => permissionStore.hasPermission('permissions.update'))
+const canDelete = computed(() => permissionStore.hasPermission('permissions.delete'))
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -245,12 +247,17 @@ const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 
 function getActions(permission: PermissionItem) {
-  if (!isRoot.value) return []
-  return [
-    { label: '编辑权限', value: 'edit' },
-    { label: permission.is_active ? '停用权限' : '启用权限', value: 'toggle' },
-    { label: '删除权限', value: 'delete', disabled: permission.is_system },
-  ]
+  const actions: Array<{ label: string; value: string; disabled?: boolean }> = []
+  if (canUpdate.value) {
+    actions.push(
+      { label: '编辑权限', value: 'edit' },
+      { label: permission.is_active ? '停用权限' : '启用权限', value: 'toggle' },
+    )
+  }
+  if (canDelete.value) {
+    actions.push({ label: '删除权限', value: 'delete', disabled: permission.is_system })
+  }
+  return actions
 }
 
 function handleAction(action: string, permission: PermissionItem) {
@@ -314,7 +321,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
       <div class="header-actions">
         <label class="search-box"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search" placeholder="搜索权限名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i class="bi bi-x-lg"></i></button></label>
-        <button v-if="isRoot" class="primary-button" type="button" @click="openCreateModal"><i class="bi bi-plus-lg"></i>新建权限</button>
+        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i class="bi bi-plus-lg"></i>新建权限</button>
       </div>
     </header>
 

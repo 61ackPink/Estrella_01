@@ -140,6 +140,8 @@ export interface RoleAuthorization {
   role_code: string
   page_ids: number[]
   permission_ids: number[]
+  available_pages: PageNode[]
+  available_permissions: PermissionItem[]
 }
 
 export interface RoleAuthorizationPayload {
