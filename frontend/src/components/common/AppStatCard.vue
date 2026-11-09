@@ -19,9 +19,75 @@ withDefaults(defineProps<{
 </template>
 
 <style scoped>
-.app-stat-card{display:flex;width:150px;min-width:150px;height:64px;align-items:center;gap:12px;padding:10px 18px 10px 10px;border:1px solid rgb(226 232 240 / 65%);border-radius:17px;background:#fff;box-shadow:0 9px 25px rgb(71 85 105 / 6%)}
-.app-stat-icon{display:grid;width:42px;height:42px;flex:0 0 42px;border-radius:50%;place-items:center}
-.app-stat-card small,.app-stat-card strong{display:block}.app-stat-card small{color:#778399;font-size:var(--font-size-body)}.app-stat-card strong{margin-top:2px;color:var(--color-heading);font-size:20px;line-height:1.2}
-.is-primary .app-stat-icon{color:var(--color-primary);background:#eeeeff}.is-success .app-stat-icon{color:var(--color-status-success);background:var(--color-status-success-background)}.is-warning .app-stat-icon{color:var(--color-status-warning);background:var(--color-status-warning-background)}.is-neutral .app-stat-icon{color:var(--color-status-disabled);background:var(--color-status-disabled-background)}.is-danger .app-stat-icon{color:var(--color-status-danger);background:var(--color-status-danger-background)}
-@media(max-width:640px){.app-stat-card{width:100%;min-width:0}}
+.app-stat-card {
+  display: flex;
+  width: 150px;
+  min-width: 150px;
+  height: 64px;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 18px 10px 10px;
+  border: 1px solid rgb(226 232 240 / 65%);
+  border-radius: 17px;
+  background: #fff;
+  box-shadow: 0 9px 25px rgb(71 85 105 / 6%)
+}
+
+.app-stat-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 50%;
+  place-items: center
+}
+
+.app-stat-card small,
+.app-stat-card strong {
+  display: block
+}
+
+.app-stat-card small {
+  color: #778399;
+  font-size: var(--font-size-body)
+}
+
+.app-stat-card strong {
+  margin-top: 2px;
+  color: var(--color-heading);
+  font-size: 20px;
+  line-height: 1.2
+}
+
+.is-primary .app-stat-icon {
+  color: var(--color-primary);
+  background: #eeeeff
+}
+
+.is-success .app-stat-icon {
+  color: var(--color-status-success);
+  background: var(--color-status-success-background)
+}
+
+.is-warning .app-stat-icon {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-background)
+}
+
+.is-neutral .app-stat-icon {
+  color: var(--color-status-disabled);
+  background: var(--color-status-disabled-background)
+}
+
+.is-danger .app-stat-icon {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background)
+}
+
+@media(max-width:640px) {
+  .app-stat-card {
+    width: 100%;
+    min-width: 0
+  }
+}
 </style>
