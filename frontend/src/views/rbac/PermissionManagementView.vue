@@ -65,7 +65,6 @@ const pageOptions = computed(() => [
   })),
 ])
 const formPageOptions = computed(() => [
-  { label: '纯后端权限', value: '' },
   ...availablePages.value.map((item) => ({
     label: item.is_active ? item.name : `${item.name}（已停用）`,
     value: String(item.id),
@@ -209,6 +208,7 @@ function validateForm() {
   if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(permissionForm.code.trim())) {
     formErrors.code = '权限编码必须使用“模块.操作”格式'
   }
+  if (!permissionForm.pageId) formErrors.page_id = '请选择权限所属页面'
   return !Object.keys(formErrors).length
 }
 
@@ -218,7 +218,7 @@ async function submitForm() {
   const payload: PermissionPayload = {
     name: permissionForm.name.trim(),
     code: permissionForm.code.trim(),
-    page_id: permissionForm.pageId ? Number(permissionForm.pageId) : null,
+    page_id: Number(permissionForm.pageId),
     description: permissionForm.description.trim(),
     is_active: permissionForm.isActive,
   }
@@ -363,7 +363,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <!-- ============ 新建和编辑权限 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium">
-      <form class="permission-form" @submit.prevent="submitForm"><label><span>权限名称 <em>*</em></span><input v-model="permissionForm.name" maxlength="50" placeholder="例如：查看用户" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>权限编码 <em>*</em></span><input v-model="permissionForm.code" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" /><small>{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label><label><span>所属页面</span><AppSelect :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="permissionForm.pageId = String($event)" /></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small>{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div><p v-if="formError" class="form-error">{{ formError }}</p></form>
+      <form class="permission-form" @submit.prevent="submitForm"><label><span>权限名称 <em>*</em></span><input v-model="permissionForm.name" maxlength="50" placeholder="例如：查看用户" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>权限编码 <em>*</em></span><input v-model="permissionForm.code" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" /><small>{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label><label><span>所属页面 <em>*</em></span><AppSelect :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="permissionForm.pageId = String($event)" /><small v-if="formErrors.page_id" class="field-error">{{ formErrors.page_id }}</small></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small>{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div><p v-if="formError" class="form-error">{{ formError }}</p></form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
     </AppModal>
 
