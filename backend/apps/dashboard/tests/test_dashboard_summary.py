@@ -49,15 +49,15 @@ class DashboardSummaryTests(TestCase):
             code="dashboard_directory",
             page_type=Page.Type.DIRECTORY,
         )
-        page = Page.objects.create(
+        self.page = Page.objects.create(
             name="仪表盘页面",
             code="dashboard_page",
             parent=directory,
         )
-        Permission.objects.create(
-            name="查看仪表盘",
-            code="dashboard.view",
-            page=page,
+        self.users_view_permission = Permission.objects.create(
+            name="查看用户",
+            code="users.view",
+            page=self.page,
         )
 
         self.client.force_authenticate(self.user)
@@ -86,3 +86,19 @@ class DashboardSummaryTests(TestCase):
             response.status_code,
             status.HTTP_401_UNAUTHORIZED,
         )
+
+    def test_normal_user_only_receives_allowed_data(self):
+        """普通用户只取得自己有查看权限的统计数据。"""
+        role = self.user.role
+        role.pages.add(self.page)
+        role.permissions.add(self.users_view_permission)
+        self.user.is_root = False
+        self.user.save(update_fields=["is_root"])
+
+        response = self.client.get("/api/dashboard/summary/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNotNone(response.data["users"])
+        self.assertIsNone(response.data["roles"])
+        self.assertIsNone(response.data["pages"])
+        self.assertIsNone(response.data["permissions"])
