@@ -492,6 +492,45 @@ function getDescendantIds(pageId: number) {
   return ids
 }
 
+// ============ 普通页面必须带有查看权限 ============
+function isViewPermission(permission: PermissionItem) {
+  return permission.page_id !== null && permission.code.endsWith('.view')
+}
+
+function getPageViewPermission(pageId: number) {
+  return authorizationPermissions.value.find((permission) => (
+    permission.page_id === pageId && permission.is_active && isViewPermission(permission)
+  ))
+}
+
+function isRequiredViewPermission(permission: PermissionItem) {
+  return isViewPermission(permission)
+    && permission.page_id !== null
+    && selectedPageIds.value.has(permission.page_id)
+    && selectedPermissionIds.value.has(permission.id)
+}
+
+function selectPageWithViewPermission(
+  pageId: number,
+  pages: Set<number>,
+  permissions: Set<number>,
+  showWarning = true,
+) {
+  const pageItem = flatPages.value.find((item) => item.id === pageId)
+  if (!pageItem || pageItem.page_type !== 'page' || !pageItem.is_active) return false
+
+  const viewPermission = getPageViewPermission(pageId)
+  if (!viewPermission) {
+    if (showWarning) message.warning(`当前没有“${pageItem.name}”的查看权限，不能开放该页面。`)
+    return false
+  }
+
+  pages.add(pageId)
+  getAncestorIds(pageId).forEach((id) => pages.add(id))
+  permissions.add(viewPermission.id)
+  return true
+}
+
 // ============ 目录权限跟随子页面自动整理 ============
 function normalizeSelectedPages(pageIds: Set<number>) {
   const normalized = new Set(pageIds)
@@ -528,61 +567,70 @@ function toggleAuthorizationDirectory(pageId: number) {
 
 function togglePage(pageId: number) {
   const next = new Set(selectedPageIds.value)
+  const permissions = new Set(selectedPermissionIds.value)
   const targetPage = flatPages.value.find((item) => item.id === pageId)
   if (next.has(pageId)) {
     const removedIds = [pageId, ...getDescendantIds(pageId)]
     removedIds.forEach((id) => next.delete(id))
-    const permissions = new Set(selectedPermissionIds.value)
     authorizationPermissions.value.forEach((permission) => {
       if (permission.page_id !== null && removedIds.includes(permission.page_id)) {
         permissions.delete(permission.id)
       }
     })
-    selectedPermissionIds.value = permissions
   } else {
     if (targetPage?.page_type === 'directory') {
+      let hasUnavailablePage = false
       getDescendantIds(pageId).forEach((id) => {
         const child = flatPages.value.find((item) => item.id === id)
-        if (child?.page_type === 'page' && child.is_active) next.add(id)
+        if (child?.page_type === 'page' && child.is_active) {
+          if (!selectPageWithViewPermission(id, next, permissions, false)) hasUnavailablePage = true
+        }
       })
+      if (hasUnavailablePage) message.warning('部分页面缺少可分配的查看权限，已自动跳过。')
     } else {
-      next.add(pageId)
+      if (!selectPageWithViewPermission(pageId, next, permissions)) return
     }
-    getAncestorIds(pageId).forEach((id) => next.add(id))
   }
   selectedPageIds.value = normalizeSelectedPages(next)
+  selectedPermissionIds.value = permissions
 }
 
 function togglePermission(permission: PermissionItem) {
   const next = new Set(selectedPermissionIds.value)
-  if (next.has(permission.id)) next.delete(permission.id)
+  if (next.has(permission.id)) {
+    if (isRequiredViewPermission(permission)) {
+      message.warning('页面保持允许访问时，不能取消它的查看权限。')
+      return
+    }
+    next.delete(permission.id)
+  }
   else {
-    next.add(permission.id)
     if (permission.page_id !== null) {
       const pages = new Set(selectedPageIds.value)
-      pages.add(permission.page_id)
-      getAncestorIds(permission.page_id).forEach((id) => pages.add(id))
+      if (!selectPageWithViewPermission(permission.page_id, pages, next)) return
       selectedPageIds.value = pages
     }
+    next.add(permission.id)
   }
   selectedPermissionIds.value = next
 }
 
 function selectAllCurrentPermissions() {
   const next = new Set(selectedPermissionIds.value)
-  currentPermissions.value.forEach((permission) => next.add(permission.id))
-  selectedPermissionIds.value = next
   if (activePageId.value !== null) {
     const pages = new Set(selectedPageIds.value)
-    pages.add(activePageId.value)
-    getAncestorIds(activePageId.value).forEach((id) => pages.add(id))
+    if (!selectPageWithViewPermission(activePageId.value, pages, next)) return
     selectedPageIds.value = pages
   }
+  currentPermissions.value.forEach((permission) => next.add(permission.id))
+  selectedPermissionIds.value = next
 }
 
 function clearCurrentPermissions() {
   const next = new Set(selectedPermissionIds.value)
-  currentPermissions.value.forEach((permission) => next.delete(permission.id))
+  currentPermissions.value.forEach((permission) => {
+    if (!isRequiredViewPermission(permission)) next.delete(permission.id)
+  })
   selectedPermissionIds.value = next
 }
 
@@ -597,19 +645,20 @@ function toggleAllCurrentPermissions() {
 
 function selectPermissionGroup(permissions: PermissionItem[]) {
   const next = new Set(selectedPermissionIds.value)
-  permissions.forEach((permission) => next.add(permission.id))
-  selectedPermissionIds.value = next
   if (activePageId.value !== null) {
     const pages = new Set(selectedPageIds.value)
-    pages.add(activePageId.value)
-    getAncestorIds(activePageId.value).forEach((id) => pages.add(id))
+    if (!selectPageWithViewPermission(activePageId.value, pages, next)) return
     selectedPageIds.value = pages
   }
+  permissions.forEach((permission) => next.add(permission.id))
+  selectedPermissionIds.value = next
 }
 
 function clearPermissionGroup(permissions: PermissionItem[]) {
   const next = new Set(selectedPermissionIds.value)
-  permissions.forEach((permission) => next.delete(permission.id))
+  permissions.forEach((permission) => {
+    if (!isRequiredViewPermission(permission)) next.delete(permission.id)
+  })
   selectedPermissionIds.value = next
 }
 
@@ -633,8 +682,16 @@ async function openAuthorizationModal(role: RoleItem) {
     const normalizedPageIds = normalizeSelectedPages(new Set(result.data.page_ids))
     initialPageIds.value = [...normalizedPageIds]
     initialPermissionIds.value = result.data.permission_ids
-    selectedPageIds.value = new Set(initialPageIds.value)
-    selectedPermissionIds.value = new Set(initialPermissionIds.value)
+    const nextPages = new Set(initialPageIds.value)
+    const nextPermissions = new Set(initialPermissionIds.value)
+    flatPages.value.forEach((pageItem) => {
+      if (pageItem.page_type !== 'page' || !nextPages.has(pageItem.id)) return
+      const viewPermission = getPageViewPermission(pageItem.id)
+      if (viewPermission) nextPermissions.add(viewPermission.id)
+      else nextPages.delete(pageItem.id)
+    })
+    selectedPageIds.value = normalizeSelectedPages(nextPages)
+    selectedPermissionIds.value = nextPermissions
     const firstPageWithPermissions = flattenPages(result.data.available_pages).find((pageItem) => (
       result.data.available_permissions.some((permission) => permission.page_id === pageItem.id)
     ))
@@ -920,7 +977,7 @@ onUnmounted(() => {
               <section v-for="group in permissionGroups" :key="group.code" class="permission-group">
                 <header><span><strong>{{ group.name }}</strong><small>{{ group.permissions.filter((item) => selectedPermissionIds.has(item.id)).length }} / {{ group.permissions.length }}</small></span><div><button type="button" @click="selectPermissionGroup(group.permissions)">全选本组</button><button type="button" @click="clearPermissionGroup(group.permissions)">清空</button></div></header>
                 <div class="permission-grid">
-                  <button v-for="permission in group.permissions" :key="permission.id" type="button" :class="{ 'is-selected': selectedPermissionIds.has(permission.id) }" @click="togglePermission(permission)"><span><i class="bi bi-check-lg"></i></span><span><strong>{{ permission.name }}</strong><code>{{ permission.code }}</code><small>{{ permission.description || '允许执行此项操作' }}</small></span></button>
+                  <button v-for="permission in group.permissions" :key="permission.id" type="button" :class="{ 'is-selected': selectedPermissionIds.has(permission.id), 'is-required': isRequiredViewPermission(permission) }" :disabled="isRequiredViewPermission(permission)" @click="togglePermission(permission)"><span><i class="bi" :class="isRequiredViewPermission(permission) ? 'bi-lock-fill' : 'bi-check-lg'"></i></span><span><strong>{{ permission.name }}</strong><code>{{ permission.code }}</code><small>{{ permission.description || '允许执行此项操作' }}</small></span></button>
                 </div>
               </section>
             </div>
@@ -1432,6 +1489,18 @@ onUnmounted(() => {
 
 .page-tree-list > button.is-active .page-type-icon {
   color:var(--color-primary);
+  background:var(--color-tab-active-background);
+}
+
+/* ============ 页面开启后锁定基础查看权限 ============ */
+.permission-grid > button.is-required:disabled {
+  cursor:default;
+  opacity:1;
+}
+
+.permission-grid > button.is-required:disabled > span:first-child {
+  color:var(--color-primary);
+  border-color:rgb(99 102 241 / 20%);
   background:var(--color-tab-active-background);
 }
 /* ============ 管理页面卡片标题统一 ============ */
