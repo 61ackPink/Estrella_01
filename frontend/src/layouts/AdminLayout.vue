@@ -9,6 +9,7 @@ import {
 } from 'vue-router'
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { resolveBootstrapIcon } from '@/config/icons'
 import { useMessage } from '@/composables/useMessage'
 
 import { logout } from '@/modules/auth/api'
@@ -35,16 +36,6 @@ const workspaceMenus: MenuItem[] = [
   { label: '工作台', icon: 'bi-grid', path: '/admin' },
 ]
 
-const menuIconMap: Record<string, string> = {
-  setting: 'bi-gear',
-  user: 'bi-people',
-  users: 'bi-people',
-  page: 'bi-file-earmark',
-  permission: 'bi-shield-check',
-  'shield-lock': 'bi-shield-lock',
-  role: 'bi-person-badge',
-}
-
 // ============ 布局状态 ============
 const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
 const isSidebarCollapsed = ref(false)
@@ -66,8 +57,7 @@ const {
 const isLoggingOut = ref(false)
 
 function resolveMenuIcon(icon: string) {
-  if (icon.startsWith('bi-')) return icon
-  return menuIconMap[icon] || (icon ? `bi-${icon}` : 'bi-circle')
+  return resolveBootstrapIcon(icon)
 }
 
 function collectPageMenus(nodes: PageNode[]): MenuItem[] {

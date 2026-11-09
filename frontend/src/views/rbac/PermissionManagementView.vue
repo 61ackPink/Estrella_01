@@ -12,6 +12,7 @@ import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
+import { resolveBootstrapIcon } from '@/config/icons'
 import {
   createPermission,
   deletePermission,
@@ -70,6 +71,12 @@ const formPageOptions = computed(() => [
     value: String(item.id),
   })),
 ])
+const pageIconMap = computed(() => new Map(availablePages.value.map((item) => [item.id, item.icon])))
+
+function getPermissionIcon(permission: PermissionItem) {
+  const pageIcon = permission.page_id === null ? null : pageIconMap.value.get(permission.page_id)
+  return resolveBootstrapIcon(pageIcon, 'bi-shield-check')
+}
 const pageDescription = computed(() => {
   if (!count.value) return '共 0 个操作权限'
   const start = (currentPage.value - 1) * pageSize.value + 1
@@ -341,7 +348,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
         <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection" :class="`is-${viewMode}`">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card" :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)" @keydown.enter.self="openDetail(permission)">
-            <header class="card-top"><span class="permission-mark"><i class="bi bi-shield-check"></i></span><div><h2>{{ permission.name }}</h2><code>{{ permission.code }}</code></div></header>
+            <header class="card-top"><span class="permission-mark"><i class="bi" :class="getPermissionIcon(permission)"></i></span><div><h2>{{ permission.name }}</h2><code>{{ permission.code }}</code></div></header>
             <p class="description"><small class="list-label">权限说明</small><span>{{ permission.description || '暂未填写权限说明' }}</span></p>
             <div class="page-field"><small class="list-label">所属页面</small><span><i :class="permission.page_id === null ? 'bi bi-hdd-network' : 'bi bi-file-earmark'"></i>{{ permission.page_name || '纯后端权限' }}</span></div>
             <div class="badges"><div><small class="list-label">权限类型</small><AppStatusBadge :variant="permission.is_system ? 'info' : 'neutral'">{{ permission.is_system ? '系统权限' : '普通权限' }}</AppStatusBadge></div><div><small class="list-label">权限状态</small><AppStatusBadge :variant="permission.is_active ? 'success' : 'neutral'">{{ permission.is_active ? '正常' : '已停用' }}</AppStatusBadge></div></div>
@@ -357,7 +364,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
-      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi bi-shield-check"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
+      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi" :class="getPermissionIcon(detailTarget)"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
       <template #footer><button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button></template>
     </AppModal>
 
