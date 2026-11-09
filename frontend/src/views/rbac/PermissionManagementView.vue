@@ -178,13 +178,20 @@ const isFormOpen = ref(false)
 const formMode = ref<FormMode>('create')
 const formTarget = ref<PermissionItem | null>(null)
 const isFormSubmitting = ref(false)
-const formError = ref('')
 const formErrors = reactive<Record<string, string>>({})
 const permissionForm = reactive({ name: '', code: '', pageId: '', description: '', isActive: true })
 
 function resetFormErrors() {
-  formError.value = ''
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
+}
+
+function clearPermissionFieldError(field: string) {
+  delete formErrors[field]
+}
+
+function updatePermissionPage(value: string | number) {
+  permissionForm.pageId = String(value)
+  clearPermissionFieldError('page_id')
 }
 
 function openCreateModal() {
@@ -238,8 +245,12 @@ async function submitForm() {
     message.success(result.message)
     await Promise.all([loadPermissions(), loadStats()])
   } catch (error) {
-    Object.assign(formErrors, getApiFieldErrors(error))
-    formError.value = getApiErrorMessage(error)
+    const fieldErrors = getApiFieldErrors(error)
+    Object.assign(formErrors, fieldErrors)
+
+    if (!Object.keys(fieldErrors).length) {
+      message.error(getApiErrorMessage(error))
+    }
   } finally {
     isFormSubmitting.value = false
   }
@@ -370,7 +381,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <!-- ============ 新建和编辑权限 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium">
-      <form class="permission-form" @submit.prevent="submitForm"><label><span>权限名称 <em>*</em></span><input v-model="permissionForm.name" maxlength="50" placeholder="例如：查看用户" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>权限编码 <em>*</em></span><input v-model="permissionForm.code" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" /><small>{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label><label><span>所属页面 <em>*</em></span><AppSelect :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="permissionForm.pageId = String($event)" /><small v-if="formErrors.page_id" class="field-error">{{ formErrors.page_id }}</small></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small>{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div><p v-if="formError" class="form-error">{{ formError }}</p></form>
+      <form class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称 <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)" @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码 <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)" @input="clearPermissionFieldError('code')" /><small>{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small></label><label class="app-form-field"><span>所属页面 <em>*</em></span><small v-if="formErrors.page_id" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.page_id }}</small><AppSelect class="app-field-control" :class="{ 'is-error': formErrors.page_id }" :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="updatePermissionPage" /></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small>{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div></form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
     </AppModal>
 

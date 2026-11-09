@@ -80,12 +80,9 @@ export function getApiFieldErrors(error: unknown) {
   }
 
   for (const [field, value] of Object.entries(errors)) {
-    // 这些是整条请求的错误，不属于某一个输入框。
-    if (
-      field === 'code' ||
-      field === 'message' ||
-      field === 'non_field_errors'
-    ) {
+    // non_field_errors 是整条请求的错误，不属于某一个输入框。
+    // code 在业务表单里可能就是“编码”字段，不能在这里过滤。
+    if (field === 'message' || field === 'non_field_errors') {
       continue
     }
 

@@ -254,7 +254,6 @@ const isFormOpen = ref(false)
 const formMode = ref<FormMode>('create')
 const editingPage = ref<PageItem | null>(null)
 const isFormSubmitting = ref(false)
-const formError = ref('')
 const formErrors = ref<Record<string, string>>({})
 const pageForm = reactive<PagePayload>({
   name: '', code: '', page_type: 'page', parent_id: null, route_path: '', icon: '', sort_order: 0, is_visible: true, is_active: true,
@@ -262,8 +261,14 @@ const pageForm = reactive<PagePayload>({
 
 function resetForm() {
   Object.assign(pageForm, { name: '', code: '', page_type: 'page', parent_id: null, route_path: '', icon: '', sort_order: 0, is_visible: true, is_active: true })
-  formError.value = ''
   formErrors.value = {}
+}
+
+function clearPageFieldError(field: string) {
+  if (!formErrors.value[field]) return
+  const nextErrors = { ...formErrors.value }
+  delete nextErrors[field]
+  formErrors.value = nextErrors
 }
 function openCreateModal() {
   formMode.value = 'create'
@@ -285,12 +290,10 @@ function openEditModal(pageItem: PageItem) {
     is_visible: pageItem.is_visible,
     is_active: pageItem.is_active,
   })
-  formError.value = ''
   formErrors.value = {}
   isFormOpen.value = true
 }
 async function submitPageForm() {
-  formError.value = ''
   formErrors.value = {}
   if (!pageForm.name.trim() || !pageForm.code.trim()) {
     if (!pageForm.name.trim()) formErrors.value.name = '请填写页面名称'
@@ -306,8 +309,13 @@ async function submitPageForm() {
     isFormOpen.value = false
     await Promise.all([loadPages(), loadStats(), loadTree()])
   } catch (error) {
-    formErrors.value = getApiFieldErrors(error)
-    formError.value = getApiErrorMessage(error)
+    const fieldErrors = getApiFieldErrors(error)
+    formErrors.value = fieldErrors
+
+    // 有具体字段错误时直接标记输入框，不再重复弹出笼统的 error。
+    if (!Object.keys(fieldErrors).length) {
+      message.error(getApiErrorMessage(error))
+    }
   } finally {
     isFormSubmitting.value = false
   }
@@ -490,12 +498,11 @@ onUnmounted(() => {
     <!-- ============ 新建和编辑页面弹窗 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建页面' : '编辑页面'" size="large">
       <form class="page-form" @submit.prevent="submitPageForm">
-        <div class="form-grid"><label><span>页面名称 <em>*</em></span><input v-model="pageForm.name" maxlength="50" placeholder="例如：页面管理" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>页面编码 <em>*</em></span><input v-model="pageForm.code" maxlength="100" placeholder="例如：system_page" /><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label></div>
+        <div class="form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input v-model="pageForm.name" class="app-field-control" maxlength="50" placeholder="例如：页面管理" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)" @input="clearPageFieldError('name')" /></label><label class="app-form-field"><span>页面编码 <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input v-model="pageForm.code" class="app-field-control" maxlength="100" placeholder="例如：system_page" :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)" @input="clearPageFieldError('code')" /></label></div>
         <div class="form-grid"><label><span>页面类型</span><AppSelect :model-value="pageForm.page_type" :options="[{ label: '目录', value: 'directory' }, { label: '普通页面', value: 'page' }]" @update:model-value="pageForm.page_type = String($event) as PageType" /></label><label><span>上级目录</span><AppSelect :model-value="pageForm.parent_id === null ? '' : String(pageForm.parent_id)" :options="parentOptions" @update:model-value="pageForm.parent_id = $event === '' ? null : Number($event)" /></label></div>
         <div class="form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255" placeholder="/admin/pages" /></label><label><span>页面图标</span><AppIconPicker v-model="pageForm.icon" /></label></div>
         <label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small>数字越小越靠前。</small></label>
         <div class="switch-list"><div><span><strong>菜单中显示</strong><small>关闭后页面仍可存在，但不会出现在菜单。</small></span><button type="button" role="switch" :class="{ 'is-on': pageForm.is_visible }" @click="pageForm.is_visible = !pageForm.is_visible"><span></span></button></div><div><span><strong>立即启用</strong><small>停用后页面不能继续授权或访问。</small></span><button type="button" role="switch" :class="{ 'is-on': pageForm.is_active }" @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div></div>
-        <p v-if="formError" class="form-error">{{ formError }}</p>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面' }}</button></template>
     </AppModal>
@@ -844,6 +851,41 @@ onUnmounted(() => {
   background:#eeeeff;
   font-size:13px;
   place-items:center;
+}
+
+/* ============ 表单错误直接显示在输入框上 ============ */
+.page-form input.is-error,
+.page-form input.is-error:focus {
+  border-color:var(--color-status-danger);
+  background:var(--color-status-danger-background);
+  box-shadow:0 0 0 3px rgb(220 76 100 / 10%);
+}
+
+.page-form .form-field {
+  position:relative;
+}
+
+.page-form .field-error-floating {
+  position:absolute;
+  z-index:2;
+  right:4px;
+  bottom:-16px;
+  left:4px;
+  margin:0;
+  overflow:hidden;
+  color:var(--color-status-danger)!important;
+  font-size:12px;
+  font-weight:600;
+  line-height:16px;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+  pointer-events:none;
+  animation:field-error-in 160ms ease both;
+}
+
+@keyframes field-error-in {
+  from { opacity:0; transform:translateY(-3px); }
+  to { opacity:1; transform:none; }
 }
 
 .tree-card-grid .tree-child strong {

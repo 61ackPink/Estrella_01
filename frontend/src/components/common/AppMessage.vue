@@ -61,7 +61,7 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 /* ============ 消息列表样式 ============ */
 .message-region {
   position: fixed;
-  z-index: 1000;
+  z-index: var(--z-index-message);
   top: 18px;
   left: 50%;
   display: flex;

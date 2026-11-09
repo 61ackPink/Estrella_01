@@ -184,7 +184,6 @@ const isFormOpen = ref(false)
 const formMode = ref<RoleFormMode>('create')
 const formTarget = ref<RoleItem | null>(null)
 const isFormSubmitting = ref(false)
-const formError = ref('')
 const formErrors = reactive<Record<string, string>>({})
 const roleForm = reactive({
   name: '',
@@ -194,8 +193,11 @@ const roleForm = reactive({
 })
 
 function resetFormErrors() {
-  formError.value = ''
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
+}
+
+function clearRoleFieldError(field: string) {
+  delete formErrors[field]
 }
 
 function openCreateModal() {
@@ -251,8 +253,12 @@ async function submitRoleForm() {
     message.success(result.message)
     await Promise.all([loadRoles(), loadStats()])
   } catch (error) {
-    Object.assign(formErrors, getApiFieldErrors(error))
-    formError.value = getApiErrorMessage(error)
+    const fieldErrors = getApiFieldErrors(error)
+    Object.assign(formErrors, fieldErrors)
+
+    if (!Object.keys(fieldErrors).length) {
+      message.error(getApiErrorMessage(error))
+    }
   } finally {
     isFormSubmitting.value = false
   }
@@ -888,11 +894,10 @@ onUnmounted(() => {
     <!-- ============ 新建和编辑角色弹窗 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建角色' : '编辑角色'" size="medium">
       <form class="role-form" @submit.prevent="submitRoleForm">
-        <label><span>角色名称 <em>*</em></span><input v-model="roleForm.name" type="text" maxlength="50" placeholder="例如：订单专员" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label>
-        <label><span>角色编码 <em v-if="formMode === 'create'">*</em></span><input v-model="roleForm.code" type="text" maxlength="50" placeholder="例如：order_specialist" :disabled="formMode === 'edit'" /><small>{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。' }}</small><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label>
+        <label class="app-form-field"><span>角色名称 <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input v-model="roleForm.name" class="app-field-control" type="text" maxlength="50" placeholder="例如：订单专员" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)" @input="clearRoleFieldError('name')" /></label>
+        <label class="app-form-field"><span>角色编码 <em v-if="formMode === 'create'">*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input v-model="roleForm.code" class="app-field-control" type="text" maxlength="50" placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)" @input="clearRoleFieldError('code')" /><small>{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。' }}</small></label>
         <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4" placeholder="说明职责范围及适用人员"></textarea></label>
         <div class="switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small>{{ roleForm.isActive ? '当前角色可以正常分配和使用' : '停用后不能分配给新用户' }}</small></span><button type="button" role="switch" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }" @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
-        <p v-if="formError" class="modal-error">{{ formError }}</p>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting" class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' : '保存修改' }}</button></template>
     </AppModal>
