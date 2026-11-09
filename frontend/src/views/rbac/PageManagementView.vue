@@ -620,4 +620,20 @@ onUnmounted(() => {
 @media (min-width:1201px){.tree-table>header,.tree-row{grid-template-columns:repeat(4,minmax(0,1fr)) 42px}}
 @media (min-width:621px) and (max-width:1200px){.tree-table>header,.tree-row{grid-template-columns:repeat(3,minmax(0,1fr)) 42px}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
+/* ============ 管理页面卡片标题统一 ============ */
+.search{border-radius:10px}
+.page-identity h2,
+.is-list .page-identity h2,
+.tree-card-title strong{
+  font-size:var(--font-size-base);
+  font-weight:700;
+  line-height:1.35;
+}
+.page-identity code,
+.is-list .page-identity code,
+.tree-card-title code{
+  margin-top:3px;
+  font-size:var(--font-size-sm);
+  line-height:1.35;
+}
 </style>

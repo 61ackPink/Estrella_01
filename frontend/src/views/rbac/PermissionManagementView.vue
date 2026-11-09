@@ -329,8 +329,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     <div class="toolbar">
       <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态" @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
       <div class="toolbar-right">
-        <AppSelect :model-value="pageFilter" :options="pageOptions" aria-label="所属页面" @update:model-value="pageFilter = String($event); resetAndLoad()" />
-        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量" @update:model-value="pageSize = Number($event); resetAndLoad()" />
+        <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面" @update:model-value="pageFilter = String($event); resetAndLoad()" />
+        <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量" @update:model-value="pageSize = Number($event); resetAndLoad()" />
         <button class="icon-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新权限数据" @click="refreshData"><i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
         <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图" @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button" :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button></div>
       </div>
@@ -380,5 +380,66 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .detail-content{font-family:var(--font-family-base)}.detail-content>header{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;padding-bottom:16px;border-bottom:1px solid var(--color-border)}.detail-content>header>span{display:grid;width:52px;height:52px;border-radius:15px;color:var(--color-primary);background:#eeeeff;place-items:center}.detail-content h3,.detail-content code{margin:0}.detail-content h3{color:var(--color-heading);font-size:18px}.detail-content code{display:block;margin-top:2px;color:#7b8798;font:12px var(--font-family-base)}.detail-content dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:12px 0 0}.detail-content dl>div{padding:14px 0;border-bottom:1px solid #edf0f5}.detail-content dl .full{grid-column:1/-1}.detail-content dt{color:#8b94a5;font-size:12px}.detail-content dd{margin:4px 0 0;color:var(--color-heading);font-size:14px}.permission-form{display:grid;gap:16px}.permission-form label>span{display:block;margin-bottom:7px;color:var(--color-heading);font-size:13px;font-weight:600}.permission-form em{color:var(--color-status-danger);font-style:normal}.permission-form input,.permission-form textarea{width:100%;padding:11px 12px;border:1px solid #dfe4ee;border-radius:11px;outline:0;color:var(--color-heading);background:#fafbfe;font:13px var(--font-family-base)}.permission-form input:focus,.permission-form textarea:focus{border-color:rgb(99 102 241 / 45%);background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 10%)}.permission-form input:disabled{color:#8992a2;background:#edf0f4}.permission-form textarea{resize:vertical;line-height:1.6}.permission-form label>small{display:block;margin-top:5px;color:#8992a2;font-size:11px}.permission-form .field-error{color:var(--color-status-danger)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;border-radius:12px;background:#f7f8fa}.switch-row strong,.switch-row small{display:block}.switch-row strong{color:var(--color-heading);font-size:13px}.switch-row small{margin-top:2px;color:#8490a3;font-size:11px}.switch-row button{position:relative;width:46px;height:27px;border:0;border-radius:999px;background:#c9d0dc}.switch-row button>span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.switch-row button.is-on{background:var(--color-primary)}.switch-row button.is-on>span{transform:translateX(19px)}.form-error{margin:0;padding:10px;border-radius:9px;color:var(--color-status-danger);background:var(--color-status-danger-background);font-size:12px}
 @media(max-width:1350px){.permission-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .permission-card{grid-template-columns:minmax(220px,1fr) minmax(200px,1fr) minmax(180px,.8fr) minmax(210px,.9fr) 34px}.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:5}}
 @media(max-width:950px){.page-header{align-items:stretch;flex-direction:column}.header-actions{justify-content:space-between}.search-box{width:100%}.toolbar{align-items:stretch;flex-direction:column}.toolbar-right{justify-content:space-between}.permission-collection.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.permission-collection.is-list{display:grid}.is-list .permission-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto}.is-list .card-top{display:contents}.is-list .permission-mark{grid-column:1;grid-row:1/span 2}.is-list .card-top>div{grid-column:2;grid-row:1}.is-list .badges{display:flex;grid-column:2;grid-row:2;gap:6px}.is-list .description,.is-list .page-field,.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:3;grid-row:1/span 2}.is-list .list-label{display:none}}
-@media(max-width:620px){.stats{display:grid;grid-template-columns:1fr 1fr}.stats>*:first-child{grid-column:1/-1}.header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.toolbar-right{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) 40px auto}.permission-collection.is-grid{grid-template-columns:1fr}.permission-card{padding:17px}.detail-content dl{grid-template-columns:1fr}.detail-content dl .full{grid-column:auto}.pagination{gap:12px}.pagination>span{font-size:12px}}
+@media(max-width:620px){.stats{display:grid;grid-template-columns:1fr 1fr}.stats>*:first-child{grid-column:1/-1}.header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.toolbar-right{display:flex;flex-wrap:wrap}.toolbar-right .page-filter-select,.toolbar-right .page-size-select{width:calc(50% - 4px);min-width:0;flex:0 0 calc(50% - 4px)}.toolbar-right>.icon-button{margin-left:auto}.permission-collection.is-grid{grid-template-columns:1fr}.permission-card{padding:17px}.detail-content dl{grid-template-columns:1fr}.detail-content dl .full{grid-column:auto}.pagination{gap:12px}.pagination>span{font-size:12px}}
+
+/* ============ 权限页面使用全站字体层级 ============ */
+.search-box input{font-size:var(--font-size-base)}
+.card-top h2{font-size:17px;font-weight:700}
+.card-top code{font-size:var(--font-size-sm);font-weight:400}
+.description{color:var(--color-text-muted);font-size:var(--font-size-body);line-height:1.65}
+.page-field{color:var(--color-text);font-size:var(--font-size-body);font-weight:500}
+.permission-card>footer>span>span{color:var(--list-label-color);font-size:var(--font-size-sm);font-weight:500}
+.is-list .list-label{color:var(--list-label-color);font-size:var(--list-label-size)}
+.is-list .description>span,.is-list .page-field>span,.is-list .permission-card>footer>span>span{color:var(--color-text);font-size:var(--list-value-size);font-weight:500}
+.list-state{font-size:var(--font-size-base)}
+.list-state span,.pagination{font-size:var(--font-size-body)}
+.detail-content h3{font-size:18px;font-weight:700}
+.detail-content code,.detail-content dt{font-size:var(--font-size-sm)}
+.detail-content dd{font-size:var(--font-size-base)}
+.permission-form label>span,.switch-row strong{font-size:var(--font-size-body)}
+.permission-form input,.permission-form textarea{font-size:var(--font-size-base)}
+.permission-form label>small,.switch-row small{font-size:var(--font-size-sm);line-height:1.55}
+.form-error{font-size:var(--font-size-sm)}
+
+/* ============ 列表模式字段独立等分 ============ */
+@media(min-width:951px){
+  .permission-collection.is-list .permission-card{
+    grid-template-columns:minmax(230px,1.15fr) minmax(250px,1.25fr) minmax(175px,.85fr) minmax(125px,.58fr) minmax(115px,.52fr) minmax(125px,.58fr) minmax(135px,.62fr) 34px;
+  }
+  .permission-collection.is-list .badges,
+  .permission-collection.is-list .permission-card>footer{display:contents}
+  .permission-collection.is-list .badges>div{display:block}
+  .permission-collection.is-list .badges>div:first-child{grid-column:4}
+  .permission-collection.is-list .badges>div:last-child{grid-column:5}
+  .permission-collection.is-list .permission-card>footer>span:first-child{grid-column:6}
+  .permission-collection.is-list .permission-card>footer>span:last-child{grid-column:7}
+  .permission-collection.is-list .card-actions{grid-column:8}
+}
+
+@media(min-width:951px) and (max-width:1350px){
+  .permission-collection.is-list .permission-card{
+    grid-template-columns:minmax(220px,1.15fr) minmax(180px,.9fr) minmax(125px,.62fr) minmax(115px,.58fr) 34px;
+  }
+  .permission-collection.is-list .description,
+  .permission-collection.is-list .permission-card>footer{display:none}
+  .permission-collection.is-list .page-field{grid-column:2}
+  .permission-collection.is-list .badges{display:contents}
+  .permission-collection.is-list .badges>div:first-child{grid-column:3}
+  .permission-collection.is-list .badges>div:last-child{grid-column:4}
+  .permission-collection.is-list .card-actions{grid-column:5}
+}
+/* ============ 管理页面卡片标题统一 ============ */
+.search-box{border-radius:10px}
+.card-top h2,
+.is-list .card-top h2{
+  font-size:var(--font-size-base);
+  font-weight:700;
+  line-height:1.35;
+}
+.card-top code,
+.is-list .card-top code{
+  margin-top:3px;
+  font-size:var(--font-size-sm);
+  line-height:1.35;
+}
 </style>

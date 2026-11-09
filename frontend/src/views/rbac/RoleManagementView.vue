@@ -1395,4 +1395,18 @@ onUnmounted(() => {
 @media(prefers-reduced-motion:reduce){
   .directory-collapse i,.auth-tree-enter-active,.auth-tree-leave-active,.auth-tree-move,.status-text-enter-active,.status-text-leave-active{transition-duration:.01ms!important}
 }
+/* ============ 管理页面卡片标题统一 ============ */
+.role-search{border-radius:10px}
+.role-identity h2,
+.is-list .role-identity h2{
+  font-size:var(--font-size-base);
+  font-weight:700;
+  line-height:1.35;
+}
+.role-identity code,
+.is-list .role-identity code{
+  margin-top:3px;
+  font-size:var(--font-size-sm);
+  line-height:1.35;
+}
 </style>

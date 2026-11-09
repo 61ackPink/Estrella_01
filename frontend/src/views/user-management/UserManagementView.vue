@@ -1186,4 +1186,18 @@ onUnmounted(() => {
 }
 @media (min-width:1001px){.is-list .user-card{grid-template-columns:60px minmax(0,1fr) minmax(0,3fr) 34px}.is-list .card-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
+/* ============ 管理页面卡片标题统一 ============ */
+.search-box{border-radius:10px}
+.user-info h2,
+.is-list .user-info h2{
+  font-size:var(--font-size-base);
+  font-weight:700;
+  line-height:1.35;
+}
+.user-info p,
+.is-list .user-info p{
+  margin-top:3px;
+  font-size:var(--font-size-sm);
+  line-height:1.35;
+}
 </style>
