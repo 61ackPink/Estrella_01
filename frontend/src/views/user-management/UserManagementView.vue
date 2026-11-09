@@ -955,6 +955,41 @@ onUnmounted(() => {
 .card-footer strong { display:flex; align-items:center; gap:5px; color:var(--color-primary); font-size:12px; opacity:0; transform:translateX(-4px); transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
 .user-card:hover .card-footer strong,.user-card:focus-visible .card-footer strong { opacity:1; transform:none; }
 
+/* ============ 卡片式身份信息放在头像右侧 ============ */
+.user-collection.is-grid .user-card {
+  display:grid;
+  grid-template-columns:54px minmax(0,1fr) 34px;
+  align-items:center;
+  gap:0 12px;
+}
+
+.user-collection.is-grid .card-top {
+  display:contents;
+}
+
+.user-collection.is-grid .avatar-wrap {
+  grid-column:1;
+  grid-row:1;
+}
+
+.user-collection.is-grid .card-top > .app-select {
+  grid-column:3;
+  grid-row:1;
+  align-self:center;
+}
+
+.user-collection.is-grid .user-info {
+  grid-column:2;
+  grid-row:1;
+  min-width:0;
+  margin:0;
+}
+
+.user-collection.is-grid .card-facts,
+.user-collection.is-grid .card-footer {
+  grid-column:1 / -1;
+}
+
 /* ============ 列表视图 ============ */
 .user-collection.is-list { display:grid; gap:10px; }
 .is-list .user-card { display:grid; grid-template-columns:60px minmax(190px,1fr) minmax(0,1.4fr) 34px; align-items:center; gap:14px; padding:13px 16px; }
@@ -1186,6 +1221,31 @@ onUnmounted(() => {
 }
 @media (min-width:1001px){.is-list .user-card{grid-template-columns:60px minmax(0,1fr) minmax(0,3fr) 34px}.is-list .card-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
+
+/* ============ 手机端卡片身份信息放在头像右侧 ============ */
+@media (max-width:620px) {
+  .user-collection.is-grid .user-card {
+    padding:16px;
+  }
+
+  .user-collection.is-grid .user-info h2 {
+    font-size:14px;
+  }
+
+  .user-collection.is-grid .user-info p {
+    margin-top:3px;
+  }
+
+  .user-collection.is-grid .card-facts {
+    margin-top:14px;
+    padding-top:13px;
+  }
+
+  .user-collection.is-grid .card-footer {
+    margin-top:12px;
+    padding-top:11px;
+  }
+}
 /* ============ 管理页面卡片标题统一 ============ */
 .search-box{border-radius:10px}
 .list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}

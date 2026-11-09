@@ -415,7 +415,7 @@ onUnmounted(() => {
           <div v-if="viewMode === 'grid'" class="tree-card-grid">
             <article v-for="group in pageGroups" :key="group.root.id" class="tree-card" :class="{ 'is-disabled': !group.root.is_active }" tabindex="0" @click="openPageDetail(group.root)" @keydown.enter="openPageDetail(group.root)">
               <header>
-                <span class="tree-card-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+                <span class="tree-card-icon" :class="{ 'is-directory': group.root.page_type === 'directory' }"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                 <span class="tree-card-title"><strong>{{ group.root.name }}</strong><code>{{ group.root.route_path || group.root.code }}</code></span>
                 <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @click.stop @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
               </header>
@@ -431,13 +431,13 @@ onUnmounted(() => {
           </div>
 
           <!-- ============ 列表式：带表头的可折叠页面树 ============ -->
-          <div v-else class="tree-table">
+          <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all' }">
             <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span>操作</span></header>
             <section v-for="group in pageGroups" :key="group.root.id">
               <div class="tree-row is-root" tabindex="0" @click="openPageDetail(group.root)" @keydown.enter="openPageDetail(group.root)">
                 <div class="tree-name">
-                  <button v-if="group.children.length" type="button" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }" @click.stop="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span v-else class="tree-spacer"></span>
-                  <span class="row-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+                  <button v-if="group.children.length" type="button" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }" @click.stop="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span v-else-if="typeFilter === 'all'" class="tree-spacer"></span>
+                  <span class="row-icon" :class="group.root.page_type === 'directory' ? 'is-directory' : 'is-page'"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                   <span><strong>{{ group.root.name }}</strong><code>{{ group.root.code }}</code></span>
                 </div>
                 <code>{{ group.root.route_path || '—' }}</code><AppStatusBadge class="type-label" :variant="group.root.page_type === 'directory' ? 'directory' : 'info'">{{ group.root.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{ group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
@@ -445,7 +445,7 @@ onUnmounted(() => {
               </div>
               <div class="tree-collapse" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }"><div>
                 <div v-for="child in group.children" :key="child.id" class="tree-row is-child" tabindex="0" @click="openPageDetail(child)" @keydown.enter="openPageDetail(child)">
-                  <div class="tree-name"><span class="child-branch"></span><span class="row-icon"><i class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code }}</code></span></div>
+                  <div class="tree-name"><span class="child-branch"></span><span class="row-icon is-page"><i class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code }}</code></span></div>
                   <code>{{ child.route_path || '—' }}</code><AppStatusBadge class="type-label" variant="info">{{ child.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{ child.is_active ? '正常' : '已停用' }}</AppStatusBadge>
                   <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @click.stop @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
                 </div>
@@ -739,5 +739,135 @@ onUnmounted(() => {
   margin-top:3px;
   font-size:var(--font-size-sm);
   line-height:1.35;
+}
+
+/* ============ 目录和普通页面使用不同的图标颜色 ============ */
+.tree-card-icon:not(.is-directory),
+.row-icon.is-page {
+  color:var(--color-primary);
+  background:#eeeeff;
+}
+
+.tree-card-icon.is-directory,
+.row-icon.is-directory {
+  color:#f59e0b;
+  background:#fff8e8;
+}
+
+.is-child .row-icon.is-page {
+  width:30px;
+  height:30px;
+  border-radius:9px;
+  color:var(--color-primary);
+  background:#eeeeff;
+  font-size:13px;
+}
+
+/* ============ 切换树形与平铺列表时使用轻微过渡 ============ */
+.tree-table:not(.is-flat) .tree-name {
+  animation:tree-name-in 220ms ease both;
+}
+
+.tree-table.is-flat .tree-name {
+  animation:flat-name-in 220ms ease both;
+}
+
+@keyframes tree-name-in {
+  from { opacity:.75; transform:translateX(-10px); }
+  to { opacity:1; transform:none; }
+}
+
+@keyframes flat-name-in {
+  from { opacity:.75; transform:translateX(10px); }
+  to { opacity:1; transform:none; }
+}
+
+/* ============ 独立分支线与目录图标中心对齐 ============ */
+.tree-table .child-branch {
+  position:relative;
+  border:0;
+}
+
+.tree-table .child-branch::after {
+  position:absolute;
+  bottom:0;
+  left:18px;
+  width:10px;
+  height:30px;
+  border-bottom:1px solid #d8dee8;
+  border-left:1px solid #d8dee8;
+  border-radius:0 0 0 6px;
+  content:'';
+}
+
+@media (max-width:620px) {
+  .tree-table .child-branch::after {
+    left:12px;
+    width:7px;
+  }
+}
+
+/* ============ 页面编码统一字号 ============ */
+.tree-name code,
+.tree-card-title code,
+.tree-child code,
+.page-identity code,
+.page-detail code {
+  font-size:12px;
+  line-height:1.35;
+}
+
+/* ============ 卡片式页面树重新整理间距和列对齐 ============ */
+.tree-card-grid .tree-children {
+  margin-top:16px;
+}
+
+.tree-card-grid .tree-child {
+  grid-template-columns:minmax(0,1fr) 46px 34px;
+  min-height:56px;
+  gap:10px;
+  margin-right:0;
+  padding:4px 6px 4px 8px;
+}
+
+.tree-card-grid .tree-child > span:first-child {
+  grid-template-columns:30px minmax(0,1fr);
+  gap:8px;
+}
+
+.tree-card-grid .tree-child > span:first-child > i {
+  display:grid;
+  width:28px;
+  height:28px;
+  border-radius:8px;
+  color:var(--color-primary);
+  background:#eeeeff;
+  font-size:13px;
+  place-items:center;
+}
+
+.tree-card-grid .tree-child strong {
+  line-height:1.35;
+}
+
+.tree-card-grid .tree-child code {
+  margin-top:3px;
+}
+
+.tree-card-grid .tree-child > .status-label {
+  justify-self:end;
+}
+
+.tree-card-grid .tree-child > .app-select {
+  justify-self:end;
+}
+
+@media (max-width:620px) {
+  .tree-card-grid .tree-child {
+    grid-template-columns:minmax(0,1fr) 44px 34px;
+    min-height:53px;
+    gap:8px;
+    padding-inline:5px;
+  }
 }
 </style>
