@@ -107,7 +107,12 @@ class PageListCreateView(APIView):
         serializer = PageCreateSerializer(
             data=request.data,
         )
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            return CustomResponse(
+                data=serializer.errors,
+                message="页面数据校验失败。",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         page = serializer.save()
         page.children_count = 0
@@ -186,7 +191,12 @@ class PageDetailView(APIView):
             data=request.data,
             partial=True,
         )
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            return CustomResponse(
+                data=serializer.errors,
+                message="页面数据校验失败。",
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         updated_page = serializer.save()
         updated_page.children_count = (

@@ -6,7 +6,13 @@
 @Desc : RBAC 页面模型
 """
 
+import re
+
+from django.core.exceptions import ValidationError
 from django.db import models
+
+
+COMPONENT_KEY_PATTERN = re.compile(r"^[a-z][a-z0-9-]*$")
 
 class Page(models.Model):
     """前端目录和页面。"""
@@ -54,6 +60,13 @@ class Page(models.Model):
         blank=True,
         default="",
     )
+    component_key = models.CharField(
+        "前端组件标识",
+        max_length=100,
+        null=True,
+        blank=True,
+        help_text="前端组件注册表使用的标识，不保存Vue文件路径。",
+    )
     sort_order = models.PositiveIntegerField(
         "排序值",
         default=0,
@@ -94,7 +107,46 @@ class Page(models.Model):
         self.code = self.code.strip().lower()
         self.route_path = self.route_path.strip()
 
+        if self.component_key:
+            self.component_key = self.component_key.strip()
+
+        if self.page_type == self.Type.DIRECTORY:
+            self.component_key = None
+
         super().save(*args, **kwargs)
+
+    def clean(self):
+        """检查页面类型与前端组件标识是否匹配。"""
+        super().clean()
+
+        component_key = (
+            self.component_key.strip()
+            if self.component_key
+            else None
+        )
+
+        if self.page_type == self.Type.DIRECTORY:
+            if component_key:
+                raise ValidationError({
+                    "component_key": "目录不能设置前端组件。",
+                })
+
+            self.component_key = None
+            return
+
+        if not component_key:
+            raise ValidationError({
+                "component_key": "普通页面必须选择前端组件。",
+            })
+
+        if not COMPONENT_KEY_PATTERN.fullmatch(component_key):
+            raise ValidationError({
+                "component_key": (
+                    "组件标识只能包含小写字母、数字和短横线。"
+                ),
+            })
+
+        self.component_key = component_key
 
     def can_access(self):
         """判断页面当前是否允许访问。"""

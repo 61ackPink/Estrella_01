@@ -18,6 +18,7 @@ SYSTEM_DIRECTORY = {
     "page_type": Page.Type.DIRECTORY,
     "route_path": "/settings",
     "icon": "setting",
+    "component_key": None,
     "sort_order": 2,
     "is_visible": True,
     "is_active": True,
@@ -29,6 +30,7 @@ SYSTEM_PAGES = [
         "code": "system_user",
         "route_path": "/admin/users",
         "icon": "user",
+        "component_key": "user-management",
         "sort_order": 1,
     },
     {
@@ -36,6 +38,7 @@ SYSTEM_PAGES = [
         "code": "system_role",
         "route_path": "/admin/roles",
         "icon": "role",
+        "component_key": "role-management",
         "sort_order": 2,
     },
     {
@@ -43,6 +46,7 @@ SYSTEM_PAGES = [
         "code": "system_page",
         "route_path": "/admin/pages",
         "icon": "page",
+        "component_key": "page-management",
         "sort_order": 3,
     },
     {
@@ -50,6 +54,7 @@ SYSTEM_PAGES = [
         "code": "system_permission",
         "route_path": "/admin/permissions",
         "icon": "shield-lock",
+        "component_key": "permission-management",
         "sort_order": 4,
     },
 ]

@@ -40,12 +40,19 @@ class InitPermissionsTests(TestCase):
             Page.Type.DIRECTORY,
         )
         self.assertIsNone(directory.parent_id)
+        self.assertIsNone(directory.component_key)
 
         expected_routes = {
             "system_user": "/admin/users",
             "system_role": "/admin/roles",
             "system_page": "/admin/pages",
             "system_permission": "/admin/permissions",
+        }
+        expected_component_keys = {
+            "system_user": "user-management",
+            "system_role": "role-management",
+            "system_page": "page-management",
+            "system_permission": "permission-management",
         }
 
         for page_code, route_path in expected_routes.items():
@@ -54,6 +61,10 @@ class InitPermissionsTests(TestCase):
                 self.assertEqual(page.page_type, Page.Type.PAGE)
                 self.assertEqual(page.parent_id, directory.pk)
                 self.assertEqual(page.route_path, route_path)
+                self.assertEqual(
+                    page.component_key,
+                    expected_component_keys[page_code],
+                )
                 self.assertTrue(page.is_visible)
                 self.assertTrue(page.is_active)
 
@@ -113,6 +124,10 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
         self.assertEqual(old_page.route_path, "/admin/users")
+        self.assertEqual(
+            old_page.component_key,
+            "user-management",
+        )
         self.assertTrue(old_page.is_visible)
         self.assertTrue(old_page.is_active)
         self.assertEqual(old_permission.name, "查看用户")

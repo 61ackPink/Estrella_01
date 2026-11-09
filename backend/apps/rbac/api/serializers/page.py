@@ -22,6 +22,9 @@ from apps.rbac.services import (
 PAGE_CODE_PATTERN = re.compile(
     r"^[a-z][a-z0-9_]{1,99}$"
 )
+COMPONENT_KEY_PATTERN = re.compile(
+    r"^[a-z][a-z0-9-]*$"
+)
 
 
 class PageQuerySerializer(serializers.Serializer):
@@ -66,6 +69,10 @@ class PageInfoSerializer(serializers.Serializer):
     )
     route_path = serializers.CharField(read_only=True)
     icon = serializers.CharField(read_only=True)
+    component_key = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+    )
     sort_order = serializers.IntegerField(read_only=True)
     is_visible = serializers.BooleanField(read_only=True)
     is_active = serializers.BooleanField(read_only=True)
@@ -99,6 +106,13 @@ class PageCreateSerializer(serializers.Serializer):
         required=False,
         allow_blank=True,
         default="",
+    )
+    component_key = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        default=None,
     )
     sort_order = serializers.IntegerField(
         required=False,
@@ -148,6 +162,37 @@ class PageCreateSerializer(serializers.Serializer):
             )
 
         return value
+
+    def validate(self, attrs):
+        """检查页面类型和前端组件标识。"""
+        component_key = attrs.get("component_key")
+
+        if isinstance(component_key, str):
+            component_key = component_key.strip()
+
+        if attrs["page_type"] == Page.Type.DIRECTORY:
+            if component_key:
+                raise serializers.ValidationError({
+                    "component_key": "目录不能设置前端组件。",
+                })
+
+            attrs["component_key"] = None
+            return attrs
+
+        if not component_key:
+            raise serializers.ValidationError({
+                "component_key": "普通页面必须选择前端组件。",
+            })
+
+        if not COMPONENT_KEY_PATTERN.fullmatch(component_key):
+            raise serializers.ValidationError({
+                "component_key": (
+                    "组件标识只能包含小写字母、数字和短横线。"
+                ),
+            })
+
+        attrs["component_key"] = component_key
+        return attrs
 
     def create(self, validated_data):
         """调用页面服务创建页面。"""
@@ -202,6 +247,12 @@ class PageUpdateSerializer(serializers.Serializer):
         max_length=100,
         required=False,
         allow_blank=True,
+    )
+    component_key = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
     )
     sort_order = serializers.IntegerField(
         required=False,
@@ -260,6 +311,41 @@ class PageUpdateSerializer(serializers.Serializer):
                 "请填写要修改的页面信息。"
             )
 
+        page_type = attrs.get("page_type", self.instance.page_type)
+        component_key = attrs.get(
+            "component_key",
+            self.instance.component_key,
+        )
+
+        if isinstance(component_key, str):
+            component_key = component_key.strip()
+
+        if page_type == Page.Type.DIRECTORY:
+            if "component_key" in attrs and component_key:
+                raise serializers.ValidationError({
+                    "component_key": "目录不能设置前端组件。",
+                })
+
+            if self.instance.component_key is not None:
+                attrs["component_key"] = None
+
+            return attrs
+
+        if not component_key:
+            raise serializers.ValidationError({
+                "component_key": "普通页面必须选择前端组件。",
+            })
+
+        if not COMPONENT_KEY_PATTERN.fullmatch(component_key):
+            raise serializers.ValidationError({
+                "component_key": (
+                    "组件标识只能包含小写字母、数字和短横线。"
+                ),
+            })
+
+        if "component_key" in attrs:
+            attrs["component_key"] = component_key
+
         return attrs
 
     def update(self, instance, validated_data):
@@ -303,6 +389,10 @@ class PageTreeSerializer(serializers.Serializer):
     )
     route_path = serializers.CharField(read_only=True)
     icon = serializers.CharField(read_only=True)
+    component_key = serializers.CharField(
+        read_only=True,
+        allow_null=True,
+    )
     sort_order = serializers.IntegerField(read_only=True)
     is_visible = serializers.BooleanField(read_only=True)
     is_active = serializers.BooleanField(read_only=True)

@@ -24,6 +24,7 @@ class PageModelTests(SimpleTestCase):
             "name": "用户管理",
             "code": "system_user",
             "route_path": "/system/users",
+            "component_key": "user-management",
         }
         page_data.update(overrides)
 
@@ -56,6 +57,7 @@ class PageModelTests(SimpleTestCase):
         self.assertEqual(page.name, "用户管理")
         self.assertEqual(page.code, "system_user")
         self.assertEqual(page.route_path, "/system/users")
+        self.assertEqual(page.component_key, "user-management")
         mocked_save.assert_called_once()
 
     def test_active_page_can_be_accessed(self):
@@ -86,6 +88,59 @@ class PageModelTests(SimpleTestCase):
         self.assertEqual(page.sort_order, 0)
         self.assertTrue(page.is_visible)
         self.assertTrue(page.is_active)
+
+    def test_page_requires_component_key(self):
+        """普通页面必须设置前端组件标识。"""
+        page = self.create_page_instance(component_key=None)
+
+        with self.assertRaises(ValidationError) as context:
+            page.full_clean(validate_unique=False)
+
+        self.assertEqual(
+            context.exception.message_dict["component_key"],
+            ["普通页面必须选择前端组件。"],
+        )
+
+    def test_directory_cannot_set_component_key(self):
+        """目录不能设置前端组件标识。"""
+        page = self.create_page_instance(
+            page_type=Page.Type.DIRECTORY,
+            component_key="user-management",
+        )
+
+        with self.assertRaises(ValidationError) as context:
+            page.full_clean(validate_unique=False)
+
+        self.assertEqual(
+            context.exception.message_dict["component_key"],
+            ["目录不能设置前端组件。"],
+        )
+
+    def test_component_key_format_is_checked(self):
+        """组件标识只能使用小写字母、数字和短横线。"""
+        page = self.create_page_instance(
+            component_key="User_Management",
+        )
+
+        with self.assertRaises(ValidationError) as context:
+            page.full_clean(validate_unique=False)
+
+        self.assertEqual(
+            context.exception.message_dict["component_key"],
+            ["组件标识只能包含小写字母、数字和短横线。"],
+        )
+
+    def test_directory_component_key_is_saved_as_null(self):
+        """目录保存时统一清空前端组件标识。"""
+        page = self.create_page_instance(
+            page_type=Page.Type.DIRECTORY,
+            component_key="",
+        )
+
+        with patch.object(models.Model, "save"):
+            page.save()
+
+        self.assertIsNone(page.component_key)
 
     def test_parent_field_configuration(self):
         """上级页面字段应支持页面层级并保护父级数据。"""
