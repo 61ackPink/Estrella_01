@@ -87,6 +87,12 @@ const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
 const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
 const canAuthorize = computed(() => permissionStore.hasPermission('roles.authorize'))
 
+function canAuthorizeRole(role: RoleItem) {
+  return canAuthorize.value && (
+    permissionStore.isRoot || permissionStore.roleId !== role.id
+  )
+}
+
 // ============ 获取角色列表和统计 ============
 async function loadStats() {
   try {
@@ -319,7 +325,7 @@ function getRoleActions(role: RoleItem) {
   if (permissionStore.hasPermission('roles.update')) {
     actions.push({ label: '编辑角色', value: 'edit' })
   }
-  if (canAuthorize.value) {
+  if (canAuthorizeRole(role)) {
     actions.push({ label: '配置权限', value: 'authorize' })
   }
   if (permissionStore.hasPermission('roles.update')) {
@@ -608,6 +614,11 @@ function clearPermissionGroup(permissions: PermissionItem[]) {
 }
 
 async function openAuthorizationModal(role: RoleItem) {
+  if (!canAuthorizeRole(role)) {
+    message.warning('不能修改自己当前角色的权限。')
+    return
+  }
+
   authorizationTarget.value = role
   authorizationError.value = ''
   pageSearchKeyword.value = ''
@@ -630,6 +641,7 @@ async function openAuthorizationModal(role: RoleItem) {
     activePageId.value = firstPageWithPermissions?.id ?? null
   } catch (error) {
     authorizationError.value = getApiErrorMessage(error)
+    message.error(authorizationError.value)
   } finally {
     isAuthorizationLoading.value = false
   }
@@ -653,6 +665,7 @@ async function saveAuthorization() {
     message.success(result.message)
   } catch (error) {
     authorizationError.value = getApiErrorMessage(error)
+    message.error(authorizationError.value)
   } finally {
     isAuthorizationSaving.value = false
   }
