@@ -1397,6 +1397,15 @@ onUnmounted(() => {
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .role-search{border-radius:10px}
+.role-badges span,
+.is-list .role-badges>div>span{
+  min-height:22px;
+  padding:1px 8px 0;
+  border-radius:6px;
+  font-size:12px!important;
+  font-weight:600;
+  line-height:20px;
+}
 .role-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
 .role-state>i{font-size:30px}
 .role-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}

@@ -421,7 +421,7 @@ onUnmounted(() => {
               <div v-if="group.children.length" class="tree-children">
                 <div v-for="child in group.children" :key="child.id" class="tree-child" tabindex="0" @click.stop="openPageDetail(child)" @keydown.enter.stop="openPageDetail(child)">
                   <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code }}</code></span>
-                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{ child.is_active ? '正常' : '停用' }}</AppStatusBadge>
+                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{ child.is_active ? '正常' : '停用' }}</AppStatusBadge>
                   <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @click.stop @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
                 </div>
               </div>
@@ -668,6 +668,16 @@ onUnmounted(() => {
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 /* ============ 管理页面卡片标题统一 ============ */
 .search{border-radius:10px}
+/* 页面类型和状态全部使用公共徽章尺寸，不再由页面局部样式缩小 */
+.page-management :deep(.app-status-badge.status-label),
+.page-management :deep(.app-status-badge.type-label){
+  min-height:22px;
+  padding:1px 8px 0;
+  border-radius:6px;
+  font-size:var(--font-size-sm);
+  font-weight:600;
+  line-height:20px;
+}
 .tree-card,.tree-row,.tree-child{cursor:pointer}
 .tree-card:focus-visible,.tree-row:focus-visible,.tree-child:focus-visible{border-color:var(--color-hover-border);outline:0;box-shadow:var(--shadow-card-hover)}
 .detail-state{display:flex;min-height:220px;align-items:center;justify-content:center;gap:7px;color:var(--color-text-muted);flex-direction:column;text-align:center}
