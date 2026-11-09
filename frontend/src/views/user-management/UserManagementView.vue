@@ -673,7 +673,8 @@ onUnmounted(() => {
     <!-- ============ 加载、错误和空数据 ============ -->
     <div v-else class="list-state">
       <template v-if="isLoading">
-        <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i><span>正在加载用户...</span>
+        <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+        <strong>正在加载用户</strong><span>正在获取最新用户信息。</span>
       </template>
       <template v-else-if="errorMessage">
         <i class="bi bi-exclamation-circle error-icon" aria-hidden="true"></i>
@@ -1188,6 +1189,11 @@ onUnmounted(() => {
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 /* ============ 管理页面卡片标题统一 ============ */
 .search-box{border-radius:10px}
+.list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
+.list-state>i{font-size:30px}
+.list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
+.list-state>span{font-size:var(--font-size-sm);line-height:1.5}
+.list-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
 .user-info h2,
 .is-list .user-info h2{
   font-size:var(--font-size-base);

@@ -1397,6 +1397,11 @@ onUnmounted(() => {
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .role-search{border-radius:10px}
+.role-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
+.role-state>i{font-size:30px}
+.role-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
+.role-state>span{font-size:var(--font-size-sm);line-height:1.5}
+.role-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
 .role-identity h2,
 .is-list .role-identity h2{
   font-size:var(--font-size-base);

@@ -349,7 +349,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <AppSelect v-if="getActions(permission).length" class="card-actions" model-value="" variant="icon" aria-label="权限快捷操作" :options="getActions(permission)" @click.stop @update:model-value="handleAction($event, permission)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
           </article>
         </div>
-        <div v-else class="list-state"><template v-if="isLoading"><i class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong></template><template v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
+        <div v-else class="list-state"><template v-if="isLoading"><i class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong><span>正在获取最新权限信息。</span></template><template v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
       </div>
     </Transition>
 
@@ -430,6 +430,11 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .search-box{border-radius:10px}
+.list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
+.list-state>i{font-size:30px}
+.list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
+.list-state>span{font-size:var(--font-size-sm);line-height:1.5}
+.list-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
 .card-top h2,
 .is-list .card-top h2{
   font-size:var(--font-size-base);

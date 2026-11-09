@@ -432,7 +432,7 @@ onUnmounted(() => {
           </div>
         </div>
         <div v-else class="list-state">
-          <template v-if="isLoading"><i class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面</strong></template>
+          <template v-if="isLoading"><i class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面</strong><span>正在获取最新页面信息。</span></template>
           <template v-else-if="errorMessage"><i class="bi bi-exclamation-circle error-icon"></i><strong>页面列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadPages">重新加载</button></template>
           <template v-else><i class="bi bi-window-x"></i><strong>没有符合条件的页面</strong><span>可以调整筛选或创建新的页面。</span></template>
         </div>
@@ -622,6 +622,12 @@ onUnmounted(() => {
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 /* ============ 管理页面卡片标题统一 ============ */
 .search{border-radius:10px}
+.list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
+.list-state>i{font-size:30px}
+.list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
+.list-state>span{font-size:var(--font-size-sm);line-height:1.5}
+.list-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
+.list-state .error-icon{color:var(--color-status-danger)}
 .page-identity h2,
 .is-list .page-identity h2,
 .tree-card-title strong{
