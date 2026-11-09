@@ -50,8 +50,10 @@ class CustomJSONRenderer(JSONRenderer):
                 "code": status_code,
                 "message": custom_message or "error",
                 "data": None,
-                "errors": data,
             }
+
+            if data is not None:
+                result["errors"] = data
 
         return super().render(
             result,

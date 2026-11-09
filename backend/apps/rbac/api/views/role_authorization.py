@@ -48,7 +48,10 @@ class RoleAuthorizationView(APIView):
             pk=role_id,
         )
 
-        authorization_data = get_role_authorization_data(role)
+        authorization_data = get_role_authorization_data(
+            role,
+            request.user,
+        )
 
         return CustomResponse(
             data=RoleAuthorizationInfoSerializer(
@@ -72,6 +75,13 @@ class RoleAuthorizationView(APIView):
                 **serializer.validated_data,
             )
         except RoleAuthorizationError as exc:
+            if exc.status_code == status.HTTP_403_FORBIDDEN:
+                return CustomResponse(
+                    data=None,
+                    message=exc.message,
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
             raise ValidationError(
                 {
                     "code": exc.code,
@@ -81,7 +91,10 @@ class RoleAuthorizationView(APIView):
 
         return CustomResponse(
             data=RoleAuthorizationInfoSerializer(
-                get_role_authorization_data(role),
+                get_role_authorization_data(
+                    role,
+                    request.user,
+                ),
             ).data,
             message="角色授权保存成功。",
             status=status.HTTP_200_OK,

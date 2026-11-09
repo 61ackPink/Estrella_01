@@ -45,7 +45,9 @@ class RoleAuthorizationError(Exception):
         self,
         message,
         code="role_authorization_error",
+        status_code=400,
     ):
         self.message = message
         self.code = code
+        self.status_code = status_code
         super().__init__(message)

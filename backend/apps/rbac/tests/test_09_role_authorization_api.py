@@ -36,6 +36,11 @@ class RoleAuthorizationApiTests(TestCase):
             code="authorization_user",
             parent=self.system_directory,
         )
+        self.finance_page = Page.objects.create(
+            name="财务管理",
+            code="authorization_finance",
+            parent=self.system_directory,
+        )
 
         self.authorize_permission = Permission.objects.create(
             name="配置角色授权",
@@ -55,6 +60,7 @@ class RoleAuthorizationApiTests(TestCase):
         self.operator_role.pages.add(
             self.system_directory,
             self.role_page,
+            self.user_page,
         )
         self.operator_role.permissions.add(
             self.authorize_permission,
@@ -80,8 +86,8 @@ class RoleAuthorizationApiTests(TestCase):
 
         self.client.force_authenticate(self.operator)
 
-    def test_authorization_permission_returns_all_required_data(self):
-        """只有角色授权权限也能取得授权弹窗所需数据。"""
+    def test_non_root_only_receives_assignable_data(self):
+        """普通管理员只取得自己可以分配的数据。"""
         response = self.client.get(
             f"/api/rbac/roles/{self.target_role.pk}/authorization/",
         )
@@ -112,11 +118,12 @@ class RoleAuthorizationApiTests(TestCase):
 
         self.assertIn(self.role_page.pk, available_page_ids)
         self.assertIn(self.user_page.pk, available_page_ids)
+        self.assertNotIn(self.finance_page.pk, available_page_ids)
         self.assertIn(
             self.authorize_permission.code,
             available_permission_codes,
         )
-        self.assertIn(
+        self.assertNotIn(
             self.user_view_permission.code,
             available_permission_codes,
         )
@@ -124,13 +131,140 @@ class RoleAuthorizationApiTests(TestCase):
         permission_data = next(
             permission
             for permission in data["available_permissions"]
-            if permission["id"] == self.user_view_permission.pk
+            if permission["id"] == self.authorize_permission.pk
         )
         self.assertEqual(
             permission_data["page_id"],
-            self.user_page.pk,
+            self.role_page.pk,
         )
         self.assertEqual(
             permission_data["page_name"],
-            self.user_page.name,
+            self.role_page.name,
+        )
+
+    def test_non_root_cannot_change_own_role(self):
+        """普通管理员不能修改自己当前角色的授权。"""
+        response = self.client.put(
+            f"/api/rbac/roles/{self.operator_role.pk}/authorization/",
+            {
+                "page_ids": [],
+                "permission_ids": [],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            response.json()["message"],
+            "不能修改自己当前角色的权限。",
+        )
+        self.assertIsNone(response.json()["data"])
+        self.assertNotIn("errors", response.json())
+
+    def test_non_root_cannot_assign_page_outside_own_scope(self):
+        """普通管理员不能分配自己没有的页面。"""
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [self.finance_page.pk],
+                "permission_ids": [],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            response.json()["message"],
+            "不能分配自己没有的页面。",
+        )
+
+    def test_non_root_cannot_assign_permission_outside_own_scope(self):
+        """普通管理员不能分配自己没有的操作权限。"""
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [
+                    self.system_directory.pk,
+                    self.user_page.pk,
+                ],
+                "permission_ids": [
+                    self.user_view_permission.pk,
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            response.json()["message"],
+            "不能分配自己没有的操作权限。",
+        )
+
+    def test_non_root_can_assign_access_within_own_scope(self):
+        """普通管理员可以分配自己已有的页面和权限。"""
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [self.role_page.pk],
+                "permission_ids": [
+                    self.authorize_permission.pk,
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
+        )
+
+        self.target_role.refresh_from_db()
+        self.assertSetEqual(
+            set(self.target_role.pages.values_list("id", flat=True)),
+            {
+                self.system_directory.pk,
+                self.role_page.pk,
+            },
+        )
+        self.assertSetEqual(
+            set(
+                self.target_role.permissions.values_list(
+                    "id",
+                    flat=True,
+                )
+            ),
+            {self.authorize_permission.pk},
+        )
+
+    def test_root_can_assign_all_access(self):
+        """根管理员不受可分配范围限制。"""
+        root_user = User.objects.create(
+            username="AuthorizationRoot",
+            nickname="根管理员",
+            status=User.Status.ACTIVE,
+            is_root=True,
+        )
+        self.client.force_authenticate(root_user)
+
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [self.finance_page.pk],
+                "permission_ids": [],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK,
         )
