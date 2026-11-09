@@ -10,6 +10,9 @@ urlpatterns = [
 
     # 权限管理模块
     path("api/rbac/", include("apps.rbac.api.urls")),
+
+    # 仪表盘模块
+    path("api/dashboard/", include("apps.dashboard.api.urls")),
 ]
 
 # 本地开发时可以直接访问上传的文件
