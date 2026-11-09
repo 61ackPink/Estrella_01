@@ -32,19 +32,55 @@ def get_operator_assignable_data(operator):
     if role is None or not role.is_active:
         return Page.objects.none(), Permission.objects.none()
 
-    pages = role.pages.filter(
+    role_pages = list(role.pages.select_related("parent").filter(
         is_active=True,
+    ))
+    role_page_ids = {
+        page.pk
+        for page in role_pages
+    }
+    view_page_ids = set(
+        role.permissions.filter(
+            is_active=True,
+            code__endswith=".view",
+            page__page_type=Page.Type.PAGE,
+            page__is_active=True,
+        ).values_list(
+            "page_id",
+            flat=True,
+        )
     )
-    page_ids = pages.values_list(
-        "id",
-        flat=True,
+    assignable_page_ids = set()
+
+    for page in role_pages:
+        if (
+            page.page_type != Page.Type.PAGE
+            or page.pk not in view_page_ids
+        ):
+            continue
+
+        assignable_page_ids.add(page.pk)
+        parent = page.parent
+
+        while parent is not None:
+            if (
+                parent.pk not in role_page_ids
+                or not parent.is_active
+            ):
+                break
+
+            assignable_page_ids.add(parent.pk)
+            parent = parent.parent
+
+    pages = Page.objects.filter(
+        pk__in=assignable_page_ids,
     )
     permissions = role.permissions.filter(
         is_active=True,
     ).filter(
         Q(page__isnull=True)
         | Q(
-            page_id__in=page_ids,
+            page_id__in=assignable_page_ids,
             page__is_active=True,
         )
     )
@@ -258,6 +294,30 @@ def update_role_authorization(
             "请先给角色选择操作权限所属的页面："
             f"{missing_permission_page_ids}。",
             code="permission_page_not_selected",
+        )
+
+    required_view_page_ids = {
+        page.pk
+        for page in all_pages.values()
+        if page.page_type == Page.Type.PAGE
+    }
+    selected_view_page_ids = {
+        permission.page_id
+        for permission in permissions
+        if (
+            permission.page_id is not None
+            and permission.code.endswith(".view")
+        )
+    }
+    missing_view_page_ids = sorted(
+        required_view_page_ids - selected_view_page_ids
+    )
+
+    if missing_view_page_ids:
+        raise RoleAuthorizationError(
+            "请先选择页面的查看权限："
+            f"{missing_view_page_ids}。",
+            code="page_view_permission_required",
         )
 
     role.pages.set(all_pages.values())

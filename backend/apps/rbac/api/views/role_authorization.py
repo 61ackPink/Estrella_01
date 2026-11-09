@@ -82,6 +82,16 @@ class RoleAuthorizationView(APIView):
                     status=status.HTTP_403_FORBIDDEN,
                 )
 
+            if exc.code == "page_view_permission_required":
+                return CustomResponse(
+                    data={
+                        "code": exc.code,
+                        "message": exc.message,
+                    },
+                    message="页面访问必须包含对应的查看权限。",
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
             raise ValidationError(
                 {
                     "code": exc.code,

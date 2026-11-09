@@ -47,10 +47,25 @@ class RoleAuthorizationApiTests(TestCase):
             code="roles.authorize",
             page=self.role_page,
         )
+        self.role_view_permission = Permission.objects.create(
+            name="查看角色",
+            code="roles.view",
+            page=self.role_page,
+        )
+        self.role_edit_permission = Permission.objects.create(
+            name="修改角色",
+            code="roles.edit",
+            page=self.role_page,
+        )
         self.user_view_permission = Permission.objects.create(
             name="查看用户",
-            code="authorization.user_view",
+            code="users.view",
             page=self.user_page,
+        )
+        self.finance_view_permission = Permission.objects.create(
+            name="查看财务",
+            code="finance.view",
+            page=self.finance_page,
         )
 
         self.operator_role = Role.objects.create(
@@ -64,6 +79,7 @@ class RoleAuthorizationApiTests(TestCase):
         )
         self.operator_role.permissions.add(
             self.authorize_permission,
+            self.role_view_permission,
         )
 
         self.operator = User.objects.create(
@@ -117,10 +133,14 @@ class RoleAuthorizationApiTests(TestCase):
         }
 
         self.assertIn(self.role_page.pk, available_page_ids)
-        self.assertIn(self.user_page.pk, available_page_ids)
+        self.assertNotIn(self.user_page.pk, available_page_ids)
         self.assertNotIn(self.finance_page.pk, available_page_ids)
         self.assertIn(
             self.authorize_permission.code,
+            available_permission_codes,
+        )
+        self.assertIn(
+            self.role_view_permission.code,
             available_permission_codes,
         )
         self.assertNotIn(
@@ -189,12 +209,10 @@ class RoleAuthorizationApiTests(TestCase):
         response = self.client.put(
             f"/api/rbac/roles/{self.target_role.pk}/authorization/",
             {
-                "page_ids": [
-                    self.system_directory.pk,
-                    self.user_page.pk,
-                ],
+                "page_ids": [self.role_page.pk],
                 "permission_ids": [
-                    self.user_view_permission.pk,
+                    self.role_view_permission.pk,
+                    self.role_edit_permission.pk,
                 ],
             },
             format="json",
@@ -217,6 +235,7 @@ class RoleAuthorizationApiTests(TestCase):
                 "page_ids": [self.role_page.pk],
                 "permission_ids": [
                     self.authorize_permission.pk,
+                    self.role_view_permission.pk,
                 ],
             },
             format="json",
@@ -242,7 +261,40 @@ class RoleAuthorizationApiTests(TestCase):
                     flat=True,
                 )
             ),
-            {self.authorize_permission.pk},
+            {
+                self.authorize_permission.pk,
+                self.role_view_permission.pk,
+            },
+        )
+
+    def test_page_requires_its_view_permission(self):
+        """页面授权必须同时包含对应的查看权限。"""
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [self.role_page.pk],
+                "permission_ids": [
+                    self.authorize_permission.pk,
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            response.json()["message"],
+            "页面访问必须包含对应的查看权限。",
+        )
+        self.assertEqual(
+            response.json()["errors"]["code"],
+            "page_view_permission_required",
+        )
+        self.assertEqual(
+            response.json()["errors"]["message"],
+            f"请先选择页面的查看权限：[{self.role_page.pk}]。",
         )
 
     def test_root_can_assign_all_access(self):
@@ -259,7 +311,9 @@ class RoleAuthorizationApiTests(TestCase):
             f"/api/rbac/roles/{self.target_role.pk}/authorization/",
             {
                 "page_ids": [self.finance_page.pk],
-                "permission_ids": [],
+                "permission_ids": [
+                    self.finance_view_permission.pk,
+                ],
             },
             format="json",
         )
