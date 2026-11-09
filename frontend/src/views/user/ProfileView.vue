@@ -384,8 +384,8 @@ onUnmounted(() => {
 
                     </button>
 
-                    <input ref="avatarInput" class="avatar-input" type="file"
-                        accept="image/jpeg,image/png,image/webp" @change="handleAvatarChange" />
+                    <input ref="avatarInput" class="avatar-input" type="file" accept="image/jpeg,image/png,image/webp"
+                        @change="handleAvatarChange" />
 
                     <h1 class="summary-name">{{ displayName }}</h1>
 
@@ -423,164 +423,166 @@ onUnmounted(() => {
             <!-- ============ 右侧设置内容 ============ -->
             <section class="profile-panel">
                 <Transition name="app-fade-slide" mode="out-in">
-                <!-- ============ 个人资料表单 ============ -->
-                <form v-if="activeTab === 'profile'" key="profile" class="settings-form" novalidate
-                    @submit.prevent="handleProfileSave">
-                    <header class="form-heading">
-                        <span class="heading-icon" aria-hidden="true">
-                            <i class="bi bi-person"></i>
-                        </span>
-                        <div>
-                            <h2>个人资料</h2>
-                            <p>更新你在系统中显示的信息。</p>
+                    <!-- ============ 个人资料表单 ============ -->
+                    <form v-if="activeTab === 'profile'" key="profile" class="settings-form" novalidate
+                        @submit.prevent="handleProfileSave">
+                        <header class="form-heading">
+                            <span class="heading-icon" aria-hidden="true">
+                                <i class="bi bi-person"></i>
+                            </span>
+                            <div>
+                                <h2>个人资料</h2>
+                                <p>更新你在系统中显示的信息。</p>
+                            </div>
+                        </header>
+
+                        <div class="field">
+                            <label for="profile-username">用户名</label>
+
+                            <input id="profile-username" :value="currentUser?.username" type="text" disabled />
+
+                            <p class="field-help">
+                                用户名是登录凭据，只能由管理员修改。
+                            </p>
                         </div>
-                    </header>
 
-                <div class="field">
-                    <label for="profile-username">用户名</label>
+                        <div class="field">
+                            <label for="profile-nickname">昵称</label>
 
-                    <input id="profile-username" :value="currentUser?.username" type="text" disabled />
+                            <input id="profile-nickname" v-model="profileForm.nickname" type="text" maxlength="100"
+                                :aria-invalid="Boolean(profileErrors.nickname)
+                                    " @input="clearProfileError('nickname')" />
 
-                    <p class="field-help">
-                        用户名是登录凭据，只能由管理员修改。
-                    </p>
-                </div>
-
-                <div class="field">
-                    <label for="profile-nickname">昵称</label>
-
-                    <input id="profile-nickname" v-model="profileForm.nickname" type="text" maxlength="100"
-                        :aria-invalid="Boolean(profileErrors.nickname)
-                            " @input="clearProfileError('nickname')" />
-
-                    <p v-if="profileErrors.nickname" class="field-error">
-                        {{ profileErrors.nickname }}
-                    </p>
-                </div>
-
-                <div class="field">
-                    <label for="profile-email">邮箱</label>
-
-                    <input id="profile-email" v-model="profileForm.email" type="email"
-                        :aria-invalid="Boolean(profileErrors.email)" @input="clearProfileError('email')" />
-
-                    <p v-if="profileErrors.email" class="field-error">
-                        {{ profileErrors.email }}
-                    </p>
-                </div>
-
-                    <div class="form-actions">
-                        <button class="save-button" type="submit" :disabled="isProfileSaving">
-                        <i v-if="isProfileSaving" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-
-                        {{
-                            isProfileSaving
-                                ? '正在保存'
-                                : '保存个人资料'
-                        }}
-                        </button>
-                    </div>
-                </form>
-
-                <!-- ============ 安全设置表单 ============ -->
-                <form v-else key="security" class="settings-form" novalidate @submit.prevent="handlePasswordSave">
-                    <header class="form-heading">
-                        <span class="heading-icon" aria-hidden="true">
-                            <i class="bi bi-shield-lock"></i>
-                        </span>
-                        <div>
-                            <h2>安全设置</h2>
-                            <p>定期更换密码可以让账号更加安全。</p>
+                            <p v-if="profileErrors.nickname" class="field-error">
+                                {{ profileErrors.nickname }}
+                            </p>
                         </div>
-                    </header>
 
-                <div class="field">
-                    <label for="old-password">当前密码</label>
+                        <div class="field">
+                            <label for="profile-email">邮箱</label>
 
-                    <div class="password-input">
-                        <input id="old-password" v-model="passwordForm.oldPassword"
-                            :type="passwordVisibility.oldPassword ? 'text' : 'password'"
-                            autocomplete="current-password" placeholder="请输入当前密码"
-                            :aria-invalid="Boolean(passwordErrors.oldPassword)"
-                            @input="clearPasswordError('oldPassword')" />
+                            <input id="profile-email" v-model="profileForm.email" type="email"
+                                :aria-invalid="Boolean(profileErrors.email)" @input="clearProfileError('email')" />
 
-                        <button type="button"
-                            :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
-                            @click="togglePasswordVisibility('oldPassword')">
-                            <i class="bi" :class="passwordVisibility.oldPassword ? 'bi-eye-slash' : 'bi-eye'"
-                                aria-hidden="true"></i>
-                        </button>
-                    </div>
+                            <p v-if="profileErrors.email" class="field-error">
+                                {{ profileErrors.email }}
+                            </p>
+                        </div>
 
-                    <p v-if="passwordErrors.oldPassword" class="field-error">
-                        {{ passwordErrors.oldPassword }}
-                    </p>
-                </div>
+                        <div class="form-actions">
+                            <button class="save-button" type="submit" :disabled="isProfileSaving">
+                                <i v-if="isProfileSaving" class="bi bi-arrow-repeat loading-icon"
+                                    aria-hidden="true"></i>
 
-                <div class="field">
-                    <label for="new-password">新密码</label>
+                                {{
+                                    isProfileSaving
+                                        ? '正在保存'
+                                        : '保存个人资料'
+                                }}
+                            </button>
+                        </div>
+                    </form>
 
-                    <div class="password-input">
-                        <input id="new-password" v-model="passwordForm.newPassword"
-                            :type="passwordVisibility.newPassword ? 'text' : 'password'" autocomplete="new-password"
-                            placeholder="请输入新密码" :aria-invalid="Boolean(passwordErrors.newPassword)"
-                            @input="clearPasswordError('newPassword')" />
+                    <!-- ============ 安全设置表单 ============ -->
+                    <form v-else key="security" class="settings-form" novalidate @submit.prevent="handlePasswordSave">
+                        <header class="form-heading">
+                            <span class="heading-icon" aria-hidden="true">
+                                <i class="bi bi-shield-lock"></i>
+                            </span>
+                            <div>
+                                <h2>安全设置</h2>
+                                <p>定期更换密码可以让账号更加安全。</p>
+                            </div>
+                        </header>
 
-                        <button type="button"
-                            :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
-                            @click="togglePasswordVisibility('newPassword')">
-                            <i class="bi" :class="passwordVisibility.newPassword ? 'bi-eye-slash' : 'bi-eye'"
-                                aria-hidden="true"></i>
-                        </button>
-                    </div>
+                        <div class="field">
+                            <label for="old-password">当前密码</label>
 
-                    <p v-if="passwordErrors.newPassword" class="field-error">
-                        {{ passwordErrors.newPassword }}
-                    </p>
-                </div>
+                            <div class="password-input">
+                                <input id="old-password" v-model="passwordForm.oldPassword"
+                                    :type="passwordVisibility.oldPassword ? 'text' : 'password'"
+                                    autocomplete="current-password" placeholder="请输入当前密码"
+                                    :aria-invalid="Boolean(passwordErrors.oldPassword)"
+                                    @input="clearPasswordError('oldPassword')" />
 
-                <div class="field">
-                    <label for="confirm-password">
-                        确认新密码
-                    </label>
+                                <button type="button" :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
+                                    @click="togglePasswordVisibility('oldPassword')">
+                                    <i class="bi" :class="passwordVisibility.oldPassword ? 'bi-eye-slash' : 'bi-eye'"
+                                        aria-hidden="true"></i>
+                                </button>
+                            </div>
 
-                    <div class="password-input">
-                        <input id="confirm-password" v-model="passwordForm.confirmPassword"
-                            :type="passwordVisibility.confirmPassword ? 'text' : 'password'" autocomplete="new-password"
-                            placeholder="请再次输入新密码" :aria-invalid="Boolean(passwordErrors.confirmPassword)"
-                            @input="clearPasswordError('confirmPassword')" />
+                            <p v-if="passwordErrors.oldPassword" class="field-error">
+                                {{ passwordErrors.oldPassword }}
+                            </p>
+                        </div>
 
-                        <button type="button"
-                            :aria-label="passwordVisibility.confirmPassword ? '隐藏确认密码' : '显示确认密码'"
-                            @click="togglePasswordVisibility('confirmPassword')">
-                            <i class="bi"
-                                :class="passwordVisibility.confirmPassword ? 'bi-eye-slash' : 'bi-eye'"
-                                aria-hidden="true"></i>
-                        </button>
-                    </div>
+                        <div class="field">
+                            <label for="new-password">新密码</label>
 
-                    <p v-if="passwordErrors.confirmPassword" class="field-error">
-                        {{ passwordErrors.confirmPassword }}
-                    </p>
-                </div>
+                            <div class="password-input">
+                                <input id="new-password" v-model="passwordForm.newPassword"
+                                    :type="passwordVisibility.newPassword ? 'text' : 'password'"
+                                    autocomplete="new-password" placeholder="请输入新密码"
+                                    :aria-invalid="Boolean(passwordErrors.newPassword)"
+                                    @input="clearPasswordError('newPassword')" />
 
-                    <div class="security-tip">
-                        <i class="bi bi-info-circle" aria-hidden="true"></i>
-                        <span>修改成功后，当前登录会退出，需要使用新密码重新登录。</span>
-                    </div>
+                                <button type="button" :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
+                                    @click="togglePasswordVisibility('newPassword')">
+                                    <i class="bi" :class="passwordVisibility.newPassword ? 'bi-eye-slash' : 'bi-eye'"
+                                        aria-hidden="true"></i>
+                                </button>
+                            </div>
 
-                    <div class="form-actions">
-                        <button class="save-button" type="submit" :disabled="isPasswordSaving">
-                        <i v-if="isPasswordSaving" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+                            <p v-if="passwordErrors.newPassword" class="field-error">
+                                {{ passwordErrors.newPassword }}
+                            </p>
+                        </div>
 
-                        {{
-                            isPasswordSaving
-                                ? '正在修改'
-                                : '修改密码'
-                        }}
-                        </button>
-                    </div>
-                </form>
+                        <div class="field">
+                            <label for="confirm-password">
+                                确认新密码
+                            </label>
+
+                            <div class="password-input">
+                                <input id="confirm-password" v-model="passwordForm.confirmPassword"
+                                    :type="passwordVisibility.confirmPassword ? 'text' : 'password'"
+                                    autocomplete="new-password" placeholder="请再次输入新密码"
+                                    :aria-invalid="Boolean(passwordErrors.confirmPassword)"
+                                    @input="clearPasswordError('confirmPassword')" />
+
+                                <button type="button"
+                                    :aria-label="passwordVisibility.confirmPassword ? '隐藏确认密码' : '显示确认密码'"
+                                    @click="togglePasswordVisibility('confirmPassword')">
+                                    <i class="bi"
+                                        :class="passwordVisibility.confirmPassword ? 'bi-eye-slash' : 'bi-eye'"
+                                        aria-hidden="true"></i>
+                                </button>
+                            </div>
+
+                            <p v-if="passwordErrors.confirmPassword" class="field-error">
+                                {{ passwordErrors.confirmPassword }}
+                            </p>
+                        </div>
+
+                        <div class="security-tip">
+                            <i class="bi bi-info-circle" aria-hidden="true"></i>
+                            <span>修改成功后，当前登录会退出，需要使用新密码重新登录。</span>
+                        </div>
+
+                        <div class="form-actions">
+                            <button class="save-button" type="submit" :disabled="isPasswordSaving">
+                                <i v-if="isPasswordSaving" class="bi bi-arrow-repeat loading-icon"
+                                    aria-hidden="true"></i>
+
+                                {{
+                                    isPasswordSaving
+                                        ? '正在修改'
+                                        : '修改密码'
+                                }}
+                            </button>
+                        </div>
+                    </form>
                 </Transition>
             </section>
         </div>
@@ -1081,7 +1083,7 @@ onUnmounted(() => {
     display: none;
 }
 
-.profile-tabs button > i:first-child {
+.profile-tabs button>i:first-child {
     font-size: 17px;
     text-align: center;
 }
@@ -1326,6 +1328,17 @@ onUnmounted(() => {
         animation-duration: 0.01ms !important;
     }
 }
+
 /* ============ 个人设置 Tab 使用全站字体和悬浮色 ============ */
-.profile-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab)}.profile-tabs button:not(.is-active):hover{color:var(--color-tab-hover);background:var(--color-tab-hover-background)}
+.profile-tabs button {
+    color: var(--color-tab-text);
+    font-family: inherit;
+    font-size: var(--font-size-tab);
+    font-weight: var(--font-weight-tab)
+}
+
+.profile-tabs button:not(.is-active):hover {
+    color: var(--color-tab-hover);
+    background: var(--color-tab-hover-background)
+}
 </style>

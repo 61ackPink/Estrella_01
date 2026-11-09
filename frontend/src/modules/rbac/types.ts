@@ -11,6 +11,7 @@ export interface PageNode {
   parent_id: number | null
   route_path: string
   icon: string
+  component_key: string | null
   sort_order: number
   is_visible: boolean
   is_active: boolean
@@ -47,6 +48,7 @@ export interface PagePayload {
   parent_id: number | null
   route_path: string
   icon: string
+  component_key: string | null
   sort_order: number
   is_visible: boolean
   is_active: boolean

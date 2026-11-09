@@ -338,132 +338,1137 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
         <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
       </div>
       <div class="header-actions">
-        <label class="search-box"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search" placeholder="搜索权限名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i class="bi bi-x-lg"></i></button></label>
-        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i class="bi bi-plus-lg"></i>新建权限</button>
+        <label class="search-box"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search"
+            placeholder="搜索权限名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i
+              class="bi bi-x-lg"></i></button></label>
+        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i
+            class="bi bi-plus-lg"></i>新建权限</button>
       </div>
     </header>
 
     <!-- ============ 筛选和显示方式 ============ -->
     <div class="toolbar">
-      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态" @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
+      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态"
+        @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
       <div class="toolbar-right">
-        <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面" @update:model-value="pageFilter = String($event); resetAndLoad()" />
-        <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量" @update:model-value="pageSize = Number($event); resetAndLoad()" />
-        <button class="icon-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新权限数据" @click="refreshData"><i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
-        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图" @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button" :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button></div>
+        <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
+          @update:model-value="pageFilter = String($event); resetAndLoad()" />
+        <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
+          @update:model-value="pageSize = Number($event); resetAndLoad()" />
+        <button class="icon-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新权限数据"
+          @click="refreshData"><i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
+        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
+            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
+            :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
+              class="bi bi-list-ul"></i></button></div>
       </div>
     </div>
 
     <!-- ============ 权限卡片和列表 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
-        <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection" :class="`is-${viewMode}`">
-          <article v-for="permission in permissions" :key="permission.id" class="permission-card" :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)" @keydown.enter.self="openDetail(permission)">
-            <header class="card-top"><span class="permission-mark"><i class="bi" :class="getPermissionIcon(permission)"></i></span><div><h2>{{ permission.name }}</h2><code>{{ permission.code }}</code></div></header>
-            <p class="description"><small class="list-label">权限说明</small><span>{{ permission.description || '暂未填写权限说明' }}</span></p>
-            <div class="page-field"><small class="list-label">所属页面</small><span><i :class="permission.page_id === null ? 'bi bi-hdd-network' : 'bi bi-file-earmark'"></i>{{ permission.page_name || '纯后端权限' }}</span></div>
-            <div class="badges"><div><small class="list-label">权限类型</small><AppStatusBadge :variant="permission.is_system ? 'info' : 'neutral'">{{ permission.is_system ? '系统权限' : '普通权限' }}</AppStatusBadge></div><div><small class="list-label">权限状态</small><AppStatusBadge :variant="permission.is_active ? 'success' : 'neutral'">{{ permission.is_active ? '正常' : '已停用' }}</AppStatusBadge></div></div>
-            <footer><span><small class="list-label">关联角色</small><span><i class="bi bi-people"></i>{{ permission.role_count }} 个角色</span></span><span><small class="list-label">最近更新</small><span><i class="bi bi-clock"></i>{{ formatDate(permission.updated_at) }}</span></span></footer>
-            <AppSelect v-if="getActions(permission).length" class="card-actions" model-value="" variant="icon" aria-label="权限快捷操作" :options="getActions(permission)" @click.stop @update:model-value="handleAction($event, permission)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+        <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection"
+          :class="`is-${viewMode}`">
+          <article v-for="permission in permissions" :key="permission.id" class="permission-card"
+            :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
+            @keydown.enter.self="openDetail(permission)">
+            <header class="card-top"><span class="permission-mark"><i class="bi"
+                  :class="getPermissionIcon(permission)"></i></span>
+              <div>
+                <h2>{{ permission.name }}</h2><code>{{ permission.code }}</code>
+              </div>
+            </header>
+            <p class="description"><small class="list-label">权限说明</small><span>{{ permission.description || '暂未填写权限说明'
+                }}</span></p>
+            <div class="page-field"><small class="list-label">所属页面</small><span><i
+                  :class="permission.page_id === null ? 'bi bi-hdd-network' : 'bi bi-file-earmark'"></i>{{
+                    permission.page_name || '纯后端权限' }}</span></div>
+            <div class="badges">
+              <div><small class="list-label">权限类型</small>
+                <AppStatusBadge :variant="permission.is_system ? 'info' : 'neutral'">{{ permission.is_system ? '系统权限' :
+                  '普通权限' }}</AppStatusBadge>
+              </div>
+              <div><small class="list-label">权限状态</small>
+                <AppStatusBadge :variant="permission.is_active ? 'success' : 'neutral'">{{ permission.is_active ? '正常' :
+                  '已停用' }}</AppStatusBadge>
+              </div>
+            </div>
+            <footer><span><small class="list-label">关联角色</small><span><i class="bi bi-people"></i>{{
+              permission.role_count }} 个角色</span></span><span><small class="list-label">最近更新</small><span><i
+                    class="bi bi-clock"></i>{{ formatDate(permission.updated_at) }}</span></span></footer>
+            <AppSelect v-if="getActions(permission).length" class="card-actions" model-value="" variant="icon"
+              aria-label="权限快捷操作" :options="getActions(permission)" @click.stop
+              @update:model-value="handleAction($event, permission)"><template #trigger><i
+                  class="bi bi-three-dots"></i></template>
+            </AppSelect>
           </article>
         </div>
-        <div v-else class="list-state"><template v-if="isLoading"><i class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong><span>正在获取最新权限信息。</span></template><template v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{ errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
+        <div v-else class="list-state"><template v-if="isLoading"><i
+              class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong><span>正在获取最新权限信息。</span></template><template
+            v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{
+              errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template
+            v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
       </div>
     </Transition>
 
-    <footer class="pagination"><span>{{ pageDescription }}</span><div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i class="bi bi-chevron-right"></i></button></div></footer>
+    <footer class="pagination"><span>{{ pageDescription }}</span>
+      <div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i
+            class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button
+          type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i
+            class="bi bi-chevron-right"></i></button></div>
+    </footer>
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
-      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi" :class="getPermissionIcon(detailTarget)"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
-      <template #footer><button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button></template>
+      <div v-if="detailTarget" class="detail-content">
+        <header><span><i class="bi" :class="getPermissionIcon(detailTarget)"></i></span>
+          <div>
+            <h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code>
+          </div>
+        </header>
+        <dl>
+          <div>
+            <dt>所属页面</dt>
+            <dd>{{ detailTarget.page_name || '纯后端权限' }}</dd>
+          </div>
+          <div>
+            <dt>权限类型</dt>
+            <dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd>
+          </div>
+          <div>
+            <dt>关联角色</dt>
+            <dd>{{ detailTarget.role_count }} 个角色</dd>
+          </div>
+          <div>
+            <dt>创建时间</dt>
+            <dd>{{ formatDate(detailTarget.created_at) }}</dd>
+          </div>
+          <div class="full">
+            <dt>权限说明</dt>
+            <dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd>
+          </div>
+        </dl>
+      </div>
+      <template #footer><button class="secondary-button" type="button"
+          @click="isDetailOpen = false">关闭</button></template>
     </AppModal>
 
     <!-- ============ 新建和编辑权限 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium">
-      <form class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称 <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)" @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码 <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view" :disabled="formTarget?.is_system" :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)" @input="clearPermissionFieldError('code')" /><small class="app-field-helper">{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。' }}</small></label><label class="app-form-field"><span>所属页面 <em>*</em></span><small v-if="formErrors.page_id" class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.page_id }}</small><AppSelect class="app-field-control" :class="{ 'is-error': formErrors.page_id }" :model-value="permissionForm.pageId" :options="formPageOptions" @update:model-value="updatePermissionPage" /></label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255" placeholder="说明这项权限允许执行什么操作"></textarea></label><div class="switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ? '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }" @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div></form>
-      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting" @click="isFormOpen = false">取消</button><button class="primary-button" type="button" :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
+      <form class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
+            <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i
+              class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input
+            v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户"
+            :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
+            @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码
+            <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i
+              class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
+            v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view"
+            :disabled="formTarget?.is_system" :class="{ 'is-error': formErrors.code }"
+            :aria-invalid="Boolean(formErrors.code)" @input="clearPermissionFieldError('code')" /><small
+            class="app-field-helper">{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。'
+            }}</small></label><label class="app-form-field"><span>所属页面 <em>*</em></span><small v-if="formErrors.page_id"
+            class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
+              formErrors.page_id
+            }}</small>
+          <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.page_id }"
+            :model-value="permissionForm.pageId" :options="formPageOptions"
+            @update:model-value="updatePermissionPage" />
+        </label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
+            placeholder="说明这项权限允许执行什么操作"></textarea></label>
+        <div class="switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ?
+          '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch"
+            :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
+            @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
+      </form>
+      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
+          @click="isFormOpen = false">取消</button><button class="primary-button" type="button"
+          :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
     </AppModal>
 
     <!-- ============ 启停和删除确认 ============ -->
-    <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用权限' : '启用权限'" :heading="statusTarget.is_active ? '确认停用这个权限？' : '确认启用这个权限？'" :subject="statusTarget.name" :description="statusTarget.is_active ? '停用后，该权限不再参与新的角色授权。' : '启用后，该权限可以重新参与角色授权。'" :variant="statusTarget.is_active ? 'danger' : 'success'" :icon="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'" :confirm-text="statusTarget.is_active ? '确认停用' : '确认启用'" :loading="isStatusSubmitting" @confirm="submitStatusChange" />
-    <AppConfirmModal v-if="deleteTarget" v-model="isDeleteOpen" title="删除权限" heading="确认删除这个权限？" :subject="deleteTarget.name" :description="deleteTarget.role_count ? `当前已分配给 ${deleteTarget.role_count} 个角色，需要先移除角色授权。` : '删除后权限资料将被移除，此操作不可撤销。'" variant="danger" confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" :confirm-disabled="deleteTarget.is_system || deleteTarget.role_count > 0" @confirm="submitDelete" />
+    <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用权限' : '启用权限'"
+      :heading="statusTarget.is_active ? '确认停用这个权限？' : '确认启用这个权限？'" :subject="statusTarget.name"
+      :description="statusTarget.is_active ? '停用后，该权限不再参与新的角色授权。' : '启用后，该权限可以重新参与角色授权。'"
+      :variant="statusTarget.is_active ? 'danger' : 'success'"
+      :icon="statusTarget.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle'"
+      :confirm-text="statusTarget.is_active ? '确认停用' : '确认启用'" :loading="isStatusSubmitting"
+      @confirm="submitStatusChange" />
+    <AppConfirmModal v-if="deleteTarget" v-model="isDeleteOpen" title="删除权限" heading="确认删除这个权限？"
+      :subject="deleteTarget.name"
+      :description="deleteTarget.role_count ? `当前已分配给 ${deleteTarget.role_count} 个角色，需要先移除角色授权。` : '删除后权限资料将被移除，此操作不可撤销。'"
+      variant="danger" confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting"
+      :confirm-disabled="deleteTarget.is_system || deleteTarget.role_count > 0" @confirm="submitDelete" />
   </section>
 </template>
 
 <style scoped>
-.permission-page{display:flex;min-height:calc(100dvh - 112px);font-family:var(--font-family-base);font-size:15px;flex-direction:column}.page-header,.toolbar,.header-actions,.toolbar-right,.view-switch,.stats{display:flex;align-items:center}.page-header{justify-content:space-between;gap:24px;margin-bottom:22px;padding-top:6px}.stats{flex-wrap:wrap;gap:12px}.header-actions{justify-content:flex-end;gap:10px}.search-box{display:flex;width:min(330px,32vw);min-height:44px;align-items:center;gap:8px;padding:0 13px;border:1px solid rgb(226 232 240 / 80%);border-radius:22px;background:#fff;box-shadow:0 9px 24px rgb(71 85 105 / 6%)}.search-box i{color:#8a94a6}.search-box input{min-width:0;flex:1;border:0;outline:0;color:var(--color-heading);background:transparent;font:inherit}.search-box button{border:0;background:transparent}.primary-button,.secondary-button{display:inline-flex;min-height:42px;align-items:center;justify-content:center;gap:7px;padding:0 16px;border:1px solid transparent;border-radius:11px;cursor:pointer;font:600 14px var(--font-family-base)}.primary-button{color:#fff;background:var(--color-primary);box-shadow:0 8px 20px rgb(99 102 241 / 20%)}.secondary-button{color:#59677b;background:#edf0f5}.toolbar{justify-content:space-between;gap:18px;margin-bottom:18px}.toolbar-right,.view-switch{gap:7px}.icon-button,.view-switch button{display:grid;width:40px;height:40px;border:0;border-radius:11px;color:#8a94a6;background:transparent;cursor:pointer;place-items:center}.icon-button:hover,.view-switch button:hover,.view-switch button.is-active{color:var(--color-primary);background:#fff;box-shadow:0 7px 18px rgb(71 85 105 / 7%)}.is-spinning{animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
-.permission-content{min-height:0}.permission-collection.is-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}.permission-card{position:relative;min-width:0;padding:20px;border:1px solid rgb(226 232 240 / 75%);border-radius:20px;background:#fff;box-shadow:var(--shadow-card);cursor:pointer;transition:var(--transition-hover)}.permission-card:hover,.permission-card:focus-visible{border-color:var(--color-hover-border);outline:0;box-shadow:var(--shadow-card-hover)}.permission-card.is-disabled{opacity:.76}.card-top{display:grid;grid-template-columns:48px minmax(0,1fr);align-items:center;gap:11px;padding-right:38px}.permission-mark{display:grid;width:48px;height:48px;border-radius:15px;color:var(--color-primary);background:#eeeeff;font-size:17px;place-items:center}.card-top h2,.card-top code{margin:0}.card-top h2{overflow:hidden;color:var(--color-heading);font-size:17px;text-overflow:ellipsis;white-space:nowrap}.card-top code{display:block;margin-top:2px;overflow:hidden;color:#7b8798;font:12px var(--font-family-base);text-overflow:ellipsis;white-space:nowrap}.description{display:-webkit-box;min-height:42px;margin:15px 0 0;overflow:hidden;color:#707c90;font-size:13px;-webkit-box-orient:vertical;-webkit-line-clamp:2}.list-label{display:none}.page-field{margin-top:13px;padding:11px 12px;border-radius:11px;color:#59677b;background:#f7f8fa;font-size:12px}.page-field>span{display:flex;align-items:center;gap:7px}.page-field i{color:#7d86bd}.badges{display:flex;flex-wrap:wrap;gap:7px;margin-top:13px}.badges>div{display:flex}.permission-card>footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:15px;padding-top:13px;border-top:1px solid #edf0f5}.permission-card>footer>span>span{display:inline-flex;align-items:center;gap:6px;color:#7f899b;font-size:12px;font-weight:500;white-space:nowrap}.permission-card>footer i{color:#8b96a8}.card-actions{position:absolute;top:20px;right:20px}.permission-collection.is-list{display:grid;gap:10px}.is-list .permission-card{display:grid;grid-template-columns:minmax(230px,1fr) minmax(230px,1.1fr) minmax(180px,.8fr) minmax(210px,.9fr) minmax(210px,.8fr) 34px;align-items:center;gap:var(--list-field-gap);padding:13px 16px;border-radius:16px}.is-list .card-top{grid-column:1;padding:0}.is-list .permission-mark{width:46px;height:46px}.is-list .description{display:block;grid-column:2;min-height:0;margin:0}.is-list .page-field{grid-column:3;margin:0;padding:0;background:transparent}.is-list .badges{display:grid;grid-column:4;grid-template-columns:1fr 1fr;margin:0}.is-list .permission-card>footer{display:grid;grid-column:5;grid-template-columns:1fr 1fr;margin:0;padding:0;border:0}.is-list .card-actions{position:static;grid-column:6}.is-list .list-label{display:block;margin-bottom:5px;color:var(--list-label-color);font-size:var(--list-label-size);font-weight:400}.is-list .description>span,.is-list .page-field>span,.is-list .permission-card>footer>span>span{color:#4d596c;font-size:var(--list-value-size)}
-.list-state{display:flex;min-height:280px;align-items:center;justify-content:center;gap:8px;color:var(--color-text-muted);flex-direction:column;text-align:center}.list-state>i{color:var(--color-primary);font-size:28px}.list-state .is-error{color:var(--color-status-danger)}.list-state span{font-size:13px}.list-state button{padding:8px 14px;border:0;border-radius:9px;color:#fff;background:var(--color-primary)}.pagination{display:flex;align-items:center;justify-content:space-between;margin-top:auto;padding-top:20px;color:#7b8495;font-size:13px}.pagination>div{display:flex;align-items:center;gap:8px}.pagination button{display:grid;width:36px;height:36px;border:1px solid #dfe4ee;border-radius:10px;color:#596274;background:#fff;place-items:center}.pagination button:disabled{opacity:.4}.pagination strong{min-width:54px;text-align:center}
-.detail-content{font-family:var(--font-family-base)}.detail-content>header{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;padding-bottom:16px;border-bottom:1px solid var(--color-border)}.detail-content>header>span{display:grid;width:52px;height:52px;border-radius:15px;color:var(--color-primary);background:#eeeeff;place-items:center}.detail-content h3,.detail-content code{margin:0}.detail-content h3{color:var(--color-heading);font-size:18px}.detail-content code{display:block;margin-top:2px;color:#7b8798;font:12px var(--font-family-base)}.detail-content dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:12px 0 0}.detail-content dl>div{padding:14px 0;border-bottom:1px solid #edf0f5}.detail-content dl .full{grid-column:1/-1}.detail-content dt{color:#8b94a5;font-size:12px}.detail-content dd{margin:4px 0 0;color:var(--color-heading);font-size:14px}.permission-form{display:grid;gap:16px}.permission-form label>span{display:block;margin-bottom:7px;color:var(--color-heading);font-size:13px;font-weight:600}.permission-form em{color:var(--color-status-danger);font-style:normal}.permission-form input,.permission-form textarea{width:100%;padding:11px 12px;border:1px solid #dfe4ee;border-radius:11px;outline:0;color:var(--color-heading);background:#fafbfe;font:13px var(--font-family-base)}.permission-form input:focus,.permission-form textarea:focus{border-color:rgb(99 102 241 / 45%);background:#fff;box-shadow:0 0 0 4px rgb(99 102 241 / 10%)}.permission-form input:disabled{color:#8992a2;background:#edf0f4}.permission-form textarea{resize:vertical;line-height:1.6}.permission-form label>small{display:block;margin-top:5px;color:#8992a2;font-size:11px}.permission-form .field-error{color:var(--color-status-danger)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 14px;border-radius:12px;background:#f7f8fa}.switch-row strong,.switch-row small{display:block}.switch-row strong{color:var(--color-heading);font-size:13px}.switch-row small{margin-top:2px;color:#8490a3;font-size:11px}.switch-row button{position:relative;width:46px;height:27px;border:0;border-radius:999px;background:#c9d0dc}.switch-row button>span{position:absolute;top:4px;left:4px;width:19px;height:19px;border-radius:50%;background:#fff;transition:transform .2s}.switch-row button.is-on{background:var(--color-primary)}.switch-row button.is-on>span{transform:translateX(19px)}.form-error{margin:0;padding:10px;border-radius:9px;color:var(--color-status-danger);background:var(--color-status-danger-background);font-size:12px}
-@media(max-width:1350px){.permission-collection.is-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.is-list .permission-card{grid-template-columns:minmax(220px,1fr) minmax(200px,1fr) minmax(180px,.8fr) minmax(210px,.9fr) 34px}.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:5}}
-@media(max-width:950px){.page-header{align-items:stretch;flex-direction:column}.header-actions{justify-content:space-between}.search-box{width:100%}.toolbar{align-items:stretch;flex-direction:column}.toolbar-right{justify-content:space-between}.permission-collection.is-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.permission-collection.is-list{display:grid}.is-list .permission-card{grid-template-columns:48px minmax(0,1fr) 34px;grid-template-rows:auto auto}.is-list .card-top{display:contents}.is-list .permission-mark{grid-column:1;grid-row:1/span 2}.is-list .card-top>div{grid-column:2;grid-row:1}.is-list .badges{display:flex;grid-column:2;grid-row:2;gap:6px}.is-list .description,.is-list .page-field,.is-list .permission-card>footer{display:none}.is-list .card-actions{grid-column:3;grid-row:1/span 2}.is-list .list-label{display:none}}
-@media(max-width:620px){.stats{display:grid;grid-template-columns:1fr 1fr}.stats>*:first-child{grid-column:1/-1}.header-actions{display:grid;grid-template-columns:minmax(0,1fr) auto}.toolbar-right{display:flex;flex-wrap:wrap}.toolbar-right .page-filter-select,.toolbar-right .page-size-select{width:calc(50% - 4px);min-width:0;flex:0 0 calc(50% - 4px)}.toolbar-right>.icon-button{margin-left:auto}.permission-collection.is-grid{grid-template-columns:1fr}.permission-card{padding:17px}.detail-content dl{grid-template-columns:1fr}.detail-content dl .full{grid-column:auto}.pagination{gap:12px}.pagination>span{font-size:12px}}
+.permission-page {
+  display: flex;
+  min-height: calc(100dvh - 112px);
+  font-family: var(--font-family-base);
+  font-size: 15px;
+  flex-direction: column
+}
+
+.page-header,
+.toolbar,
+.header-actions,
+.toolbar-right,
+.view-switch,
+.stats {
+  display: flex;
+  align-items: center
+}
+
+.page-header {
+  justify-content: space-between;
+  gap: 24px;
+  margin-bottom: 22px;
+  padding-top: 6px
+}
+
+.stats {
+  flex-wrap: wrap;
+  gap: 12px
+}
+
+.header-actions {
+  justify-content: flex-end;
+  gap: 10px
+}
+
+.search-box {
+  display: flex;
+  width: min(330px, 32vw);
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid rgb(226 232 240 / 80%);
+  border-radius: 22px;
+  background: #fff;
+  box-shadow: 0 9px 24px rgb(71 85 105 / 6%)
+}
+
+.search-box i {
+  color: #8a94a6
+}
+
+.search-box input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: var(--color-heading);
+  background: transparent;
+  font: inherit
+}
+
+.search-box button {
+  border: 0;
+  background: transparent
+}
+
+.primary-button,
+.secondary-button {
+  display: inline-flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  padding: 0 16px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  cursor: pointer;
+  font: 600 14px var(--font-family-base)
+}
+
+.primary-button {
+  color: #fff;
+  background: var(--color-primary);
+  box-shadow: 0 8px 20px rgb(99 102 241 / 20%)
+}
+
+.secondary-button {
+  color: #59677b;
+  background: #edf0f5
+}
+
+.toolbar {
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px
+}
+
+.toolbar-right,
+.view-switch {
+  gap: 7px
+}
+
+.icon-button,
+.view-switch button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 11px;
+  color: #8a94a6;
+  background: transparent;
+  cursor: pointer;
+  place-items: center
+}
+
+.icon-button:hover,
+.view-switch button:hover,
+.view-switch button.is-active {
+  color: var(--color-primary);
+  background: #fff;
+  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
+}
+
+.is-spinning {
+  animation: spin .8s linear infinite
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg)
+  }
+}
+
+.permission-content {
+  min-height: 0
+}
+
+.permission-collection.is-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px
+}
+
+.permission-card {
+  position: relative;
+  min-width: 0;
+  padding: 20px;
+  border: 1px solid rgb(226 232 240 / 75%);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: var(--transition-hover)
+}
+
+.permission-card:hover,
+.permission-card:focus-visible {
+  border-color: var(--color-hover-border);
+  outline: 0;
+  box-shadow: var(--shadow-card-hover)
+}
+
+.permission-card.is-disabled {
+  opacity: .76
+}
+
+.card-top {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 11px;
+  padding-right: 38px
+}
+
+.permission-mark {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  color: var(--color-primary);
+  background: #eeeeff;
+  font-size: 17px;
+  place-items: center
+}
+
+.card-top h2,
+.card-top code {
+  margin: 0
+}
+
+.card-top h2 {
+  overflow: hidden;
+  color: var(--color-heading);
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+.card-top code {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  color: #7b8798;
+  font: 12px var(--font-family-base);
+  text-overflow: ellipsis;
+  white-space: nowrap
+}
+
+.description {
+  display: -webkit-box;
+  min-height: 42px;
+  margin: 15px 0 0;
+  overflow: hidden;
+  color: #707c90;
+  font-size: 13px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2
+}
+
+.list-label {
+  display: none
+}
+
+.page-field {
+  margin-top: 13px;
+  padding: 11px 12px;
+  border-radius: 11px;
+  color: #59677b;
+  background: #f7f8fa;
+  font-size: 12px
+}
+
+.page-field>span {
+  display: flex;
+  align-items: center;
+  gap: 7px
+}
+
+.page-field i {
+  color: #7d86bd
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 13px
+}
+
+.badges>div {
+  display: flex
+}
+
+.permission-card>footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f5
+}
+
+.permission-card>footer>span>span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #7f899b;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap
+}
+
+.permission-card>footer i {
+  color: #8b96a8
+}
+
+.card-actions {
+  position: absolute;
+  top: 20px;
+  right: 20px
+}
+
+.permission-collection.is-list {
+  display: grid;
+  gap: 10px
+}
+
+.is-list .permission-card {
+  display: grid;
+  grid-template-columns: minmax(230px, 1fr) minmax(230px, 1.1fr) minmax(180px, .8fr) minmax(210px, .9fr) minmax(210px, .8fr) 34px;
+  align-items: center;
+  gap: var(--list-field-gap);
+  padding: 13px 16px;
+  border-radius: 16px
+}
+
+.is-list .card-top {
+  grid-column: 1;
+  padding: 0
+}
+
+.is-list .permission-mark {
+  width: 46px;
+  height: 46px
+}
+
+.is-list .description {
+  display: block;
+  grid-column: 2;
+  min-height: 0;
+  margin: 0
+}
+
+.is-list .page-field {
+  grid-column: 3;
+  margin: 0;
+  padding: 0;
+  background: transparent
+}
+
+.is-list .badges {
+  display: grid;
+  grid-column: 4;
+  grid-template-columns: 1fr 1fr;
+  margin: 0
+}
+
+.is-list .permission-card>footer {
+  display: grid;
+  grid-column: 5;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  padding: 0;
+  border: 0
+}
+
+.is-list .card-actions {
+  position: static;
+  grid-column: 6
+}
+
+.is-list .list-label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--list-label-color);
+  font-size: var(--list-label-size);
+  font-weight: 400
+}
+
+.is-list .description>span,
+.is-list .page-field>span,
+.is-list .permission-card>footer>span>span {
+  color: #4d596c;
+  font-size: var(--list-value-size)
+}
+
+.list-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--color-text-muted);
+  flex-direction: column;
+  text-align: center
+}
+
+.list-state>i {
+  color: var(--color-primary);
+  font-size: 28px
+}
+
+.list-state .is-error {
+  color: var(--color-status-danger)
+}
+
+.list-state span {
+  font-size: 13px
+}
+
+.list-state button {
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: var(--color-primary)
+}
+
+.pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: auto;
+  padding-top: 20px;
+  color: #7b8495;
+  font-size: 13px
+}
+
+.pagination>div {
+  display: flex;
+  align-items: center;
+  gap: 8px
+}
+
+.pagination button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #dfe4ee;
+  border-radius: 10px;
+  color: #596274;
+  background: #fff;
+  place-items: center
+}
+
+.pagination button:disabled {
+  opacity: .4
+}
+
+.pagination strong {
+  min-width: 54px;
+  text-align: center
+}
+
+.detail-content {
+  font-family: var(--font-family-base)
+}
+
+.detail-content>header {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--color-border)
+}
+
+.detail-content>header>span {
+  display: grid;
+  width: 52px;
+  height: 52px;
+  border-radius: 15px;
+  color: var(--color-primary);
+  background: #eeeeff;
+  place-items: center
+}
+
+.detail-content h3,
+.detail-content code {
+  margin: 0
+}
+
+.detail-content h3 {
+  color: var(--color-heading);
+  font-size: 18px
+}
+
+.detail-content code {
+  display: block;
+  margin-top: 2px;
+  color: #7b8798;
+  font: 12px var(--font-family-base)
+}
+
+.detail-content dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 22px;
+  margin: 12px 0 0
+}
+
+.detail-content dl>div {
+  padding: 14px 0;
+  border-bottom: 1px solid #edf0f5
+}
+
+.detail-content dl .full {
+  grid-column: 1/-1
+}
+
+.detail-content dt {
+  color: #8b94a5;
+  font-size: 12px
+}
+
+.detail-content dd {
+  margin: 4px 0 0;
+  color: var(--color-heading);
+  font-size: 14px
+}
+
+.permission-form {
+  display: grid;
+  gap: 16px
+}
+
+.permission-form label>span {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--color-heading);
+  font-size: 13px;
+  font-weight: 600
+}
+
+.permission-form em {
+  color: var(--color-status-danger);
+  font-style: normal
+}
+
+.permission-form input,
+.permission-form textarea {
+  width: 100%;
+  padding: 11px 12px;
+  border: 1px solid #dfe4ee;
+  border-radius: 11px;
+  outline: 0;
+  color: var(--color-heading);
+  background: #fafbfe;
+  font: 13px var(--font-family-base)
+}
+
+.permission-form input:focus,
+.permission-form textarea:focus {
+  border-color: rgb(99 102 241 / 45%);
+  background: #fff;
+  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%)
+}
+
+.permission-form input:disabled {
+  color: #8992a2;
+  background: #edf0f4
+}
+
+.permission-form textarea {
+  resize: vertical;
+  line-height: 1.6
+}
+
+.permission-form label>small {
+  display: block;
+  margin-top: 5px;
+  color: #8992a2;
+  font-size: 11px
+}
+
+.permission-form .field-error {
+  color: var(--color-status-danger)
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 13px 14px;
+  border-radius: 12px;
+  background: #f7f8fa
+}
+
+.switch-row strong,
+.switch-row small {
+  display: block
+}
+
+.switch-row strong {
+  color: var(--color-heading);
+  font-size: 13px
+}
+
+.switch-row small {
+  margin-top: 2px;
+  color: #8490a3;
+  font-size: 11px
+}
+
+.switch-row button {
+  position: relative;
+  width: 46px;
+  height: 27px;
+  border: 0;
+  border-radius: 999px;
+  background: #c9d0dc
+}
+
+.switch-row button>span {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform .2s
+}
+
+.switch-row button.is-on {
+  background: var(--color-primary)
+}
+
+.switch-row button.is-on>span {
+  transform: translateX(19px)
+}
+
+.form-error {
+  margin: 0;
+  padding: 10px;
+  border-radius: 9px;
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background);
+  font-size: 12px
+}
+
+@media(max-width:1350px) {
+  .permission-collection.is-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr))
+  }
+
+  .is-list .permission-card {
+    grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr) minmax(180px, .8fr) minmax(210px, .9fr) 34px
+  }
+
+  .is-list .permission-card>footer {
+    display: none
+  }
+
+  .is-list .card-actions {
+    grid-column: 5
+  }
+}
+
+@media(max-width:950px) {
+  .page-header {
+    align-items: stretch;
+    flex-direction: column
+  }
+
+  .header-actions {
+    justify-content: space-between
+  }
+
+  .search-box {
+    width: 100%
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column
+  }
+
+  .toolbar-right {
+    justify-content: space-between
+  }
+
+  .permission-collection.is-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr))
+  }
+
+  .permission-collection.is-list {
+    display: grid
+  }
+
+  .is-list .permission-card {
+    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-rows: auto auto
+  }
+
+  .is-list .card-top {
+    display: contents
+  }
+
+  .is-list .permission-mark {
+    grid-column: 1;
+    grid-row: 1/span 2
+  }
+
+  .is-list .card-top>div {
+    grid-column: 2;
+    grid-row: 1
+  }
+
+  .is-list .badges {
+    display: flex;
+    grid-column: 2;
+    grid-row: 2;
+    gap: 6px
+  }
+
+  .is-list .description,
+  .is-list .page-field,
+  .is-list .permission-card>footer {
+    display: none
+  }
+
+  .is-list .card-actions {
+    grid-column: 3;
+    grid-row: 1/span 2
+  }
+
+  .is-list .list-label {
+    display: none
+  }
+}
+
+@media(max-width:620px) {
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr
+  }
+
+  .stats>*:first-child {
+    grid-column: 1/-1
+  }
+
+  .header-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto
+  }
+
+  .toolbar-right {
+    display: flex;
+    flex-wrap: wrap
+  }
+
+  .toolbar-right .page-filter-select,
+  .toolbar-right .page-size-select {
+    width: calc(50% - 4px);
+    min-width: 0;
+    flex: 0 0 calc(50% - 4px)
+  }
+
+  .toolbar-right>.icon-button {
+    margin-left: auto
+  }
+
+  .permission-collection.is-grid {
+    grid-template-columns: 1fr
+  }
+
+  .permission-card {
+    padding: 17px
+  }
+
+  .detail-content dl {
+    grid-template-columns: 1fr
+  }
+
+  .detail-content dl .full {
+    grid-column: auto
+  }
+
+  .pagination {
+    gap: 12px
+  }
+
+  .pagination>span {
+    font-size: 12px
+  }
+}
 
 /* ============ 权限页面使用全站字体层级 ============ */
-.search-box input{font-size:var(--font-size-base)}
-.card-top h2{font-size:17px;font-weight:700}
-.card-top code{font-size:var(--font-size-sm);font-weight:400}
-.description{color:var(--color-text-muted);font-size:var(--font-size-body);line-height:1.65}
-.page-field{color:var(--color-text);font-size:var(--font-size-body);font-weight:500}
-.permission-card>footer>span>span{color:var(--list-label-color);font-size:var(--font-size-sm);font-weight:500}
-.is-list .list-label{color:var(--list-label-color);font-size:var(--list-label-size)}
-.is-list .description>span,.is-list .page-field>span,.is-list .permission-card>footer>span>span{color:var(--color-text);font-size:var(--list-value-size);font-weight:500}
-.list-state{font-size:var(--font-size-base)}
-.list-state span,.pagination{font-size:var(--font-size-body)}
-.detail-content h3{font-size:18px;font-weight:700}
-.detail-content code,.detail-content dt{font-size:var(--font-size-sm)}
-.detail-content dd{font-size:var(--font-size-base)}
-.permission-form label>span,.switch-row strong{font-size:var(--font-size-body)}
-.permission-form input,.permission-form textarea{font-size:var(--font-size-base)}
-.permission-form label>small,.switch-row small{font-size:var(--font-size-sm);line-height:1.55}
-.form-error{font-size:var(--font-size-sm)}
+.search-box input {
+  font-size: var(--font-size-base)
+}
+
+.card-top h2 {
+  font-size: 17px;
+  font-weight: 700
+}
+
+.card-top code {
+  font-size: var(--font-size-sm);
+  font-weight: 400
+}
+
+.description {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-body);
+  line-height: 1.65
+}
+
+.page-field {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: 500
+}
+
+.permission-card>footer>span>span {
+  color: var(--list-label-color);
+  font-size: var(--font-size-sm);
+  font-weight: 500
+}
+
+.is-list .list-label {
+  color: var(--list-label-color);
+  font-size: var(--list-label-size)
+}
+
+.is-list .description>span,
+.is-list .page-field>span,
+.is-list .permission-card>footer>span>span {
+  color: var(--color-text);
+  font-size: var(--list-value-size);
+  font-weight: 500
+}
+
+.list-state {
+  font-size: var(--font-size-base)
+}
+
+.list-state span,
+.pagination {
+  font-size: var(--font-size-body)
+}
+
+.detail-content h3 {
+  font-size: 18px;
+  font-weight: 700
+}
+
+.detail-content code,
+.detail-content dt {
+  font-size: var(--font-size-sm)
+}
+
+.detail-content dd {
+  font-size: var(--font-size-base)
+}
+
+.permission-form label>span,
+.switch-row strong {
+  font-size: var(--font-size-body)
+}
+
+.permission-form input,
+.permission-form textarea {
+  font-size: var(--font-size-base)
+}
+
+.permission-form label>small,
+.switch-row small {
+  font-size: var(--font-size-sm);
+  line-height: 1.55
+}
+
+.form-error {
+  font-size: var(--font-size-sm)
+}
 
 /* ============ 列表模式字段独立等分 ============ */
-@media(min-width:951px){
-  .permission-collection.is-list .permission-card{
-    grid-template-columns:minmax(230px,1.15fr) minmax(250px,1.25fr) minmax(175px,.85fr) minmax(125px,.58fr) minmax(115px,.52fr) minmax(125px,.58fr) minmax(135px,.62fr) 34px;
+@media(min-width:951px) {
+  .permission-collection.is-list .permission-card {
+    grid-template-columns: minmax(230px, 1.15fr) minmax(250px, 1.25fr) minmax(175px, .85fr) minmax(125px, .58fr) minmax(115px, .52fr) minmax(125px, .58fr) minmax(135px, .62fr) 34px;
   }
+
   .permission-collection.is-list .badges,
-  .permission-collection.is-list .permission-card>footer{display:contents}
-  .permission-collection.is-list .badges>div{display:block}
-  .permission-collection.is-list .badges>div:first-child{grid-column:4}
-  .permission-collection.is-list .badges>div:last-child{grid-column:5}
-  .permission-collection.is-list .permission-card>footer>span:first-child{grid-column:6}
-  .permission-collection.is-list .permission-card>footer>span:last-child{grid-column:7}
-  .permission-collection.is-list .card-actions{grid-column:8}
+  .permission-collection.is-list .permission-card>footer {
+    display: contents
+  }
+
+  .permission-collection.is-list .badges>div {
+    display: block
+  }
+
+  .permission-collection.is-list .badges>div:first-child {
+    grid-column: 4
+  }
+
+  .permission-collection.is-list .badges>div:last-child {
+    grid-column: 5
+  }
+
+  .permission-collection.is-list .permission-card>footer>span:first-child {
+    grid-column: 6
+  }
+
+  .permission-collection.is-list .permission-card>footer>span:last-child {
+    grid-column: 7
+  }
+
+  .permission-collection.is-list .card-actions {
+    grid-column: 8
+  }
 }
 
-@media(min-width:951px) and (max-width:1350px){
-  .permission-collection.is-list .permission-card{
-    grid-template-columns:minmax(220px,1.15fr) minmax(180px,.9fr) minmax(125px,.62fr) minmax(115px,.58fr) 34px;
+@media(min-width:951px) and (max-width:1350px) {
+  .permission-collection.is-list .permission-card {
+    grid-template-columns: minmax(220px, 1.15fr) minmax(180px, .9fr) minmax(125px, .62fr) minmax(115px, .58fr) 34px;
   }
+
   .permission-collection.is-list .description,
-  .permission-collection.is-list .permission-card>footer{display:none}
-  .permission-collection.is-list .page-field{grid-column:2}
-  .permission-collection.is-list .badges{display:contents}
-  .permission-collection.is-list .badges>div:first-child{grid-column:3}
-  .permission-collection.is-list .badges>div:last-child{grid-column:4}
-  .permission-collection.is-list .card-actions{grid-column:5}
+  .permission-collection.is-list .permission-card>footer {
+    display: none
+  }
+
+  .permission-collection.is-list .page-field {
+    grid-column: 2
+  }
+
+  .permission-collection.is-list .badges {
+    display: contents
+  }
+
+  .permission-collection.is-list .badges>div:first-child {
+    grid-column: 3
+  }
+
+  .permission-collection.is-list .badges>div:last-child {
+    grid-column: 4
+  }
+
+  .permission-collection.is-list .card-actions {
+    grid-column: 5
+  }
 }
+
 /* ============ 管理页面卡片标题统一 ============ */
-.search-box{border-radius:10px}
-.detail-content>header{grid-template-columns:52px minmax(0,1fr)}
-.list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
-.list-state>i{font-size:30px}
-.list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
-.list-state>span{font-size:var(--font-size-sm);line-height:1.5}
-.list-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
-.card-top h2,
-.is-list .card-top h2{
-  font-size:var(--font-size-base);
-  font-weight:700;
-  line-height:1.35;
+.search-box {
+  border-radius: 10px
 }
+
+.detail-content>header {
+  grid-template-columns: 52px minmax(0, 1fr)
+}
+
+.list-state {
+  min-height: 280px;
+  gap: 6px;
+  color: var(--color-text-muted)
+}
+
+.list-state>i {
+  font-size: 30px
+}
+
+.list-state>strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.35
+}
+
+.list-state>span {
+  font-size: var(--font-size-sm);
+  line-height: 1.5
+}
+
+.list-state>button {
+  margin-top: 5px;
+  border-radius: 10px;
+  font-size: var(--font-size-body);
+  font-weight: 600
+}
+
+.card-top h2,
+.is-list .card-top h2 {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .card-top code,
-.is-list .card-top code{
-  margin-top:3px;
-  font-size:var(--font-size-sm);
-  line-height:1.35;
+.is-list .card-top code {
+  margin-top: 3px;
+  font-size: var(--font-size-sm);
+  line-height: 1.35;
 }
 </style>

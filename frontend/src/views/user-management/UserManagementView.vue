@@ -612,8 +612,8 @@ onUnmounted(() => {
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
         <div class="view-controls">
-          <button class="refresh-button" type="button" aria-label="刷新用户数据"
-            :disabled="isLoading || isUpdating" @click="refreshData">
+          <button class="refresh-button" type="button" aria-label="刷新用户数据" :disabled="isLoading || isUpdating"
+            @click="refreshData">
             <i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }" aria-hidden="true"></i>
           </button>
           <div class="view-switch" aria-label="列表显示方式">
@@ -629,64 +629,70 @@ onUnmounted(() => {
     <!-- ============ 用户卡片和切换过渡 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="contentVersion" class="content-switch">
-    <Transition name="app-fade" mode="out-in">
-    <div v-if="!isLoading && !errorMessage && users.length" :key="viewMode"
-      class="user-collection" :class="`is-${viewMode}`">
-      <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
-        @keydown.enter="openUserDetail(user)">
-        <div class="card-top">
-          <span class="avatar-wrap">
-            <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" @error="handleAvatarError(user)" />
-            <span v-else class="user-avatar">{{ getInitials(user) }}</span>
-            <span class="status-dot" :class="`dot-${user.status}`"></span>
-          </span>
-          <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="getUserActions(user)"
-            @click.stop @update:model-value="handleUserAction($event, user)">
-            <template #trigger>
-              <i class="bi bi-three-dots" aria-hidden="true"></i>
+        <Transition name="app-fade" mode="out-in">
+          <div v-if="!isLoading && !errorMessage && users.length" :key="viewMode" class="user-collection"
+            :class="`is-${viewMode}`">
+            <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
+              @keydown.enter="openUserDetail(user)">
+              <div class="card-top">
+                <span class="avatar-wrap">
+                  <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" @error="handleAvatarError(user)" />
+                  <span v-else class="user-avatar">{{ getInitials(user) }}</span>
+                  <span class="status-dot" :class="`dot-${user.status}`"></span>
+                </span>
+                <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="getUserActions(user)" @click.stop
+                  @update:model-value="handleUserAction($event, user)">
+                  <template #trigger>
+                    <i class="bi bi-three-dots" aria-hidden="true"></i>
+                  </template>
+                </AppSelect>
+              </div>
+
+              <div class="user-info">
+                <h2>
+                  <span>{{ user.nickname || user.username }}</span>
+                  <AppStatusBadge class="mobile-list-role" :variant="getRoleVariant(user)" compact>{{ getRoleName(user)
+                  }}
+                  </AppStatusBadge>
+                </h2>
+                <p>{{ user.email || '未填写邮箱' }}</p>
+              </div>
+              <div class="card-facts">
+                <span><small>权限状态</small>
+                  <AppStatusBadge :variant="getRoleVariant(user)">{{
+                    getRoleName(user) }}</AppStatusBadge>
+                </span>
+                <span><small>账号状态</small>
+                  <AppStatusBadge :variant="getStatusVariant(user)">{{
+                    user.status_label }}</AppStatusBadge>
+                </span>
+                <span><small>用户名</small><strong>{{ user.username }}</strong></span>
+              </div>
+
+              <footer class="card-footer">
+                <span><i class="bi bi-clock" aria-hidden="true"></i>{{ formatRelativeTime(user.last_login) }}</span>
+                <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
+              </footer>
+            </article>
+          </div>
+
+          <!-- ============ 加载、错误和空数据 ============ -->
+          <div v-else class="list-state">
+            <template v-if="isLoading">
+              <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+              <strong>正在加载用户</strong><span>正在获取最新用户信息。</span>
             </template>
-          </AppSelect>
-        </div>
-
-        <div class="user-info">
-          <h2>
-            <span>{{ user.nickname || user.username }}</span>
-            <AppStatusBadge class="mobile-list-role" :variant="getRoleVariant(user)" compact>{{ getRoleName(user) }}</AppStatusBadge>
-          </h2>
-          <p>{{ user.email || '未填写邮箱' }}</p>
-        </div>
-        <div class="card-facts">
-          <span><small>权限状态</small><AppStatusBadge :variant="getRoleVariant(user)">{{
-            getRoleName(user) }}</AppStatusBadge></span>
-          <span><small>账号状态</small><AppStatusBadge :variant="getStatusVariant(user)">{{
-            user.status_label }}</AppStatusBadge></span>
-          <span><small>用户名</small><strong>{{ user.username }}</strong></span>
-        </div>
-
-        <footer class="card-footer">
-          <span><i class="bi bi-clock" aria-hidden="true"></i>{{ formatRelativeTime(user.last_login) }}</span>
-          <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
-        </footer>
-      </article>
-    </div>
-
-    <!-- ============ 加载、错误和空数据 ============ -->
-    <div v-else class="list-state">
-      <template v-if="isLoading">
-        <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-        <strong>正在加载用户</strong><span>正在获取最新用户信息。</span>
-      </template>
-      <template v-else-if="errorMessage">
-        <i class="bi bi-exclamation-circle error-icon" aria-hidden="true"></i>
-        <strong>用户列表加载失败</strong><span>{{ errorMessage }}</span>
-        <button type="button" @click="loadUsers">重新加载</button>
-      </template>
-      <template v-else>
-        <i class="bi bi-person-x" aria-hidden="true"></i>
-        <strong>没有符合条件的用户</strong><span>可以切换状态或调整搜索内容。</span>
-      </template>
-    </div>
-    </Transition>
+            <template v-else-if="errorMessage">
+              <i class="bi bi-exclamation-circle error-icon" aria-hidden="true"></i>
+              <strong>用户列表加载失败</strong><span>{{ errorMessage }}</span>
+              <button type="button" @click="loadUsers">重新加载</button>
+            </template>
+            <template v-else>
+              <i class="bi bi-person-x" aria-hidden="true"></i>
+              <strong>没有符合条件的用户</strong><span>可以切换状态或调整搜索内容。</span>
+            </template>
+          </div>
+        </Transition>
       </div>
     </Transition>
 
@@ -721,26 +727,60 @@ onUnmounted(() => {
         <div class="detail-tabs">
           <button type="button" :class="{ 'is-active': detailTab === 'profile' }"
             @click="detailTab = 'profile'">用户资料</button>
-          <button v-if="hasReviewInformation(selectedUser)" type="button" :class="{ 'is-active': detailTab === 'review' }"
-            @click="detailTab = 'review'">审核信息</button>
+          <button v-if="hasReviewInformation(selectedUser)" type="button"
+            :class="{ 'is-active': detailTab === 'review' }" @click="detailTab = 'review'">审核信息</button>
         </div>
 
         <Transition name="app-fade-slide" mode="out-in">
           <dl v-if="detailTab === 'profile'" key="profile" class="detail-list">
-            <div><dt>用户名</dt><dd>{{ selectedUser.username }}</dd></div>
-            <div><dt>昵称</dt><dd>{{ selectedUser.nickname || '未填写' }}</dd></div>
-            <div><dt>邮箱</dt><dd>{{ selectedUser.email || '未填写' }}</dd></div>
-            <div><dt>账号状态</dt><dd><AppStatusBadge :variant="getStatusVariant(selectedUser)">{{
-              selectedUser.status_label }}</AppStatusBadge></dd></div>
-            <div><dt>权限状态</dt><dd><AppStatusBadge :variant="getRoleVariant(selectedUser)">{{
-              getRoleName(selectedUser) }}</AppStatusBadge></dd></div>
-            <div><dt>最近登录</dt><dd>{{ formatDate(selectedUser.last_login) }}</dd></div>
-            <div><dt>注册时间</dt><dd>{{ formatDate(selectedUser.created_at) }}</dd></div>
+            <div>
+              <dt>用户名</dt>
+              <dd>{{ selectedUser.username }}</dd>
+            </div>
+            <div>
+              <dt>昵称</dt>
+              <dd>{{ selectedUser.nickname || '未填写' }}</dd>
+            </div>
+            <div>
+              <dt>邮箱</dt>
+              <dd>{{ selectedUser.email || '未填写' }}</dd>
+            </div>
+            <div>
+              <dt>账号状态</dt>
+              <dd>
+                <AppStatusBadge :variant="getStatusVariant(selectedUser)">{{
+                  selectedUser.status_label }}</AppStatusBadge>
+              </dd>
+            </div>
+            <div>
+              <dt>权限状态</dt>
+              <dd>
+                <AppStatusBadge :variant="getRoleVariant(selectedUser)">{{
+                  getRoleName(selectedUser) }}</AppStatusBadge>
+              </dd>
+            </div>
+            <div>
+              <dt>最近登录</dt>
+              <dd>{{ formatDate(selectedUser.last_login) }}</dd>
+            </div>
+            <div>
+              <dt>注册时间</dt>
+              <dd>{{ formatDate(selectedUser.created_at) }}</dd>
+            </div>
           </dl>
           <dl v-else key="review" class="detail-list">
-            <div><dt>审核时间</dt><dd>{{ formatDate(selectedUser.reviewed_at) }}</dd></div>
-            <div><dt>审核人</dt><dd>{{ selectedUser.reviewed_by_name || '暂无记录' }}</dd></div>
-            <div class="detail-full"><dt>审核说明</dt><dd>{{ selectedUser.review_reason || '暂无说明' }}</dd></div>
+            <div>
+              <dt>审核时间</dt>
+              <dd>{{ formatDate(selectedUser.reviewed_at) }}</dd>
+            </div>
+            <div>
+              <dt>审核人</dt>
+              <dd>{{ selectedUser.reviewed_by_name || '暂无记录' }}</dd>
+            </div>
+            <div class="detail-full">
+              <dt>审核说明</dt>
+              <dd>{{ selectedUser.review_reason || '暂无说明' }}</dd>
+            </div>
           </dl>
         </Transition>
       </div>
@@ -774,8 +814,8 @@ onUnmounted(() => {
 
         <div class="role-field">
           <label>用户角色</label>
-          <AppSelect v-model="selectedRoleId" :options="roleOptions" placeholder="请选择用户角色"
-            aria-label="选择用户角色" :disabled="isRoleLoading || isRoleSubmitting" />
+          <AppSelect v-model="selectedRoleId" :options="roleOptions" placeholder="请选择用户角色" aria-label="选择用户角色"
+            :disabled="isRoleLoading || isRoleSubmitting" />
           <small v-if="isRoleLoading">正在加载角色...</small>
           <small v-else-if="selectedRole">{{ selectedRole.description || '这个角色暂时没有说明' }}</small>
           <small v-else>清除角色后，该用户将处于待分配状态。</small>
@@ -800,34 +840,20 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 停用和恢复确认弹出层 ============ -->
-    <AppConfirmModal
-      v-if="statusTarget"
-      v-model="isStatusModalOpen"
+    <AppConfirmModal v-if="statusTarget" v-model="isStatusModalOpen"
       :title="statusAction === 'disable' ? '停用账号' : '恢复账号'"
       :heading="statusAction === 'disable' ? '确认停用这个账号？' : '确认恢复这个账号？'"
       :subject="statusTarget.nickname || statusTarget.username"
       :description="statusAction === 'disable' ? '停用后将无法继续登录和使用系统。' : '恢复后可以重新登录和使用系统。'"
       :variant="statusAction === 'disable' ? 'danger' : 'success'"
       :icon="statusAction === 'disable' ? 'bi bi-person-x' : 'bi bi-person-check'"
-      :confirm-text="statusAction === 'disable' ? '确认停用' : '确认恢复'"
-      :loading="isStatusSubmitting"
-      @confirm="submitStatusAction"
-    />
+      :confirm-text="statusAction === 'disable' ? '确认停用' : '确认恢复'" :loading="isStatusSubmitting"
+      @confirm="submitStatusAction" />
 
     <!-- ============ 删除用户确认弹出层 ============ -->
-    <AppConfirmModal
-      v-if="deleteTarget"
-      v-model="isDeleteModalOpen"
-      title="删除用户"
-      heading="确认删除这个用户？"
-      :subject="deleteTarget.nickname || deleteTarget.username"
-      description="删除后用户资料和申请记录将被移除，此操作不可撤销。"
-      variant="danger"
-      confirm-text="确认删除"
-      loading-text="正在删除"
-      :loading="isDeleteSubmitting"
-      @confirm="submitDeleteUser"
-    />
+    <AppConfirmModal v-if="deleteTarget" v-model="isDeleteModalOpen" title="删除用户" heading="确认删除这个用户？"
+      :subject="deleteTarget.nickname || deleteTarget.username" description="删除后用户资料和申请记录将被移除，此操作不可撤销。" variant="danger"
+      confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" @confirm="submitDeleteUser" />
 
     <!-- ============ 用户审核弹出层 ============ -->
     <AppModal v-model="isReviewOpen" title="审核用户" size="small">
@@ -844,15 +870,13 @@ onUnmounted(() => {
 
         <div class="review-choice" role="radiogroup" aria-label="审核结果">
           <button type="button" role="radio" :aria-checked="reviewResult === 'approved'"
-            :class="{ 'is-active is-approved': reviewResult === 'approved' }"
-            @click="selectReviewResult('approved')">
+            :class="{ 'is-active is-approved': reviewResult === 'approved' }" @click="selectReviewResult('approved')">
             <i class="bi bi-check-circle" aria-hidden="true"></i>
             <span><strong>审核通过</strong><small>用户可以正常登录和使用系统</small></span>
           </button>
 
           <button type="button" role="radio" :aria-checked="reviewResult === 'rejected'"
-            :class="{ 'is-active is-rejected': reviewResult === 'rejected' }"
-            @click="selectReviewResult('rejected')">
+            :class="{ 'is-active is-rejected': reviewResult === 'rejected' }" @click="selectReviewResult('rejected')">
             <i class="bi bi-x-circle" aria-hidden="true"></i>
             <span><strong>审核拒绝</strong><small>保留申请记录并禁止登录</small></span>
           </button>
@@ -861,8 +885,8 @@ onUnmounted(() => {
         <Transition name="app-fade">
           <div v-if="reviewResult === 'rejected'" class="reason-field">
             <label for="review-reason">拒绝原因</label>
-            <textarea id="review-reason" v-model="reviewReason" maxlength="500" rows="4"
-              placeholder="请填写拒绝申请的原因" @input="reviewError = ''"></textarea>
+            <textarea id="review-reason" v-model="reviewReason" maxlength="500" rows="4" placeholder="请填写拒绝申请的原因"
+              @input="reviewError = ''"></textarea>
             <span>{{ reviewReason.length }} / 500</span>
           </div>
         </Transition>
@@ -884,385 +908,1703 @@ onUnmounted(() => {
 
 <style scoped>
 /* ============ 页面、统计和搜索 ============ */
-.user-page { display:flex; width:100%; min-height:calc(100dvh - 112px); margin:0 auto; flex-direction:column; }
-.page-header { display:flex; align-items:center; justify-content:space-between; gap:26px; margin-bottom:22px; padding-top:6px; }
-.stats { display:flex; flex-wrap:wrap; gap:12px; }
-.stat-card { display:flex; align-items:center; min-width:150px; min-height:64px; gap:12px; padding:10px 18px 10px 10px; border:1px solid rgb(226 232 240 / 65%); border-radius:17px; background:white; box-shadow:0 9px 25px rgb(71 85 105 / 6%); }
-.stat-icon { display:grid; width:42px; height:42px; border-radius:50%; font-size:18px; place-items:center; }
-.stat-all { color:var(--color-primary); background:#eeeeff; }
-.stat-active { color:#168667; background:#eaf8f3; }
-.stat-pending { color:#a66c13; background:#fff4df; }
-.stat-card small { display:block; color:#778399; font-size:13px; }
-.stat-card strong { display:block; margin-top:2px; color:var(--color-heading); font-size:20px; line-height:1.2; }
-.search-box { display:flex; align-items:center; width:min(330px,100%); min-height:44px; padding:0 13px; border:1px solid rgb(226 232 240 / 80%); border-radius:22px; background:white; box-shadow:0 9px 24px rgb(71 85 105 / 6%); }
-.search-box > i { color:#8a94a6; }
-.search-box input { min-width:0; flex:1; padding:9px 11px; border:0; outline:0; background:transparent; }
-.search-box button { display:grid; width:30px; height:30px; border:0; border-radius:50%; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
+.user-page {
+  display: flex;
+  width: 100%;
+  min-height: calc(100dvh - 112px);
+  margin: 0 auto;
+  flex-direction: column;
+}
+
+.page-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 26px;
+  margin-bottom: 22px;
+  padding-top: 6px;
+}
+
+.stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  min-width: 150px;
+  min-height: 64px;
+  gap: 12px;
+  padding: 10px 18px 10px 10px;
+  border: 1px solid rgb(226 232 240 / 65%);
+  border-radius: 17px;
+  background: white;
+  box-shadow: 0 9px 25px rgb(71 85 105 / 6%);
+}
+
+.stat-icon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 18px;
+  place-items: center;
+}
+
+.stat-all {
+  color: var(--color-primary);
+  background: #eeeeff;
+}
+
+.stat-active {
+  color: #168667;
+  background: #eaf8f3;
+}
+
+.stat-pending {
+  color: #a66c13;
+  background: #fff4df;
+}
+
+.stat-card small {
+  display: block;
+  color: #778399;
+  font-size: 13px;
+}
+
+.stat-card strong {
+  display: block;
+  margin-top: 2px;
+  color: var(--color-heading);
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
+  width: min(330px, 100%);
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid rgb(226 232 240 / 80%);
+  border-radius: 22px;
+  background: white;
+  box-shadow: 0 9px 24px rgb(71 85 105 / 6%);
+}
+
+.search-box>i {
+  color: #8a94a6;
+}
+
+.search-box input {
+  min-width: 0;
+  flex: 1;
+  padding: 9px 11px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+}
+
+.search-box button {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  color: #8a94a6;
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+}
 
 /* ============ Tab 和视图切换 ============ */
-.toolbar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-bottom:18px; }
-.status-tabs { position:relative; display:grid; grid-template-columns:repeat(5,minmax(88px,1fr)); gap:5px; padding:5px; overflow:hidden; border:1px solid rgb(226 232 240 / 65%); border-radius:15px; background:white; box-shadow:0 8px 22px rgb(71 85 105 / 5%); }
-.tab-indicator { position:absolute; z-index:0; top:5px; left:5px; width:calc((100% - 30px) / 5); height:36px; border-radius:11px; background:#eeeeff; box-shadow:0 6px 15px rgb(99 102 241 / 10%); transform:translateX(calc(var(--tab-index) * (100% + 5px))); transition:transform 300ms ease-in-out; }
-.status-tabs button { position:relative; z-index:1; min-height:36px; padding:0 14px; border:0; border-radius:11px; color:#7a8597; background:transparent; cursor:pointer; font-size:13px; font-weight:600; transition:color 220ms ease-in-out; }
-.status-tabs button:hover,.status-tabs button.is-active { color:var(--color-primary); }
-.view-actions,.view-controls,.view-switch { display:flex; align-items:center; gap:7px; }
-.update-status { display:inline-flex; width:54px; align-items:center; justify-content:flex-end; gap:6px; color:#7b8495; font-size:12px; opacity:0; visibility:hidden; transition:opacity 160ms ease-in-out,visibility 160ms ease-in-out; }
-.update-status.is-visible { opacity:1; visibility:visible; }
-.update-status i { color:var(--color-primary); animation:loading-rotate 800ms linear infinite; }
-.view-switch button { display:grid; width:40px; height:40px; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
-.view-switch button:hover,.view-switch button.is-active { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
-.refresh-button { display:grid; flex:0 0 auto; width:40px; height:40px; padding:0; border:0; border-radius:11px; color:#8a94a6; background:transparent; cursor:pointer; place-items:center; }
-.refresh-button:hover { color:var(--color-primary); background:white; box-shadow:0 7px 18px rgb(71 85 105 / 7%); }
-.refresh-button:disabled { cursor:wait; opacity:.7; }
-.refresh-button .is-spinning { animation:loading-rotate 800ms linear infinite; }
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 18px;
+}
+
+.status-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(88px, 1fr));
+  gap: 5px;
+  padding: 5px;
+  overflow: hidden;
+  border: 1px solid rgb(226 232 240 / 65%);
+  border-radius: 15px;
+  background: white;
+  box-shadow: 0 8px 22px rgb(71 85 105 / 5%);
+}
+
+.tab-indicator {
+  position: absolute;
+  z-index: 0;
+  top: 5px;
+  left: 5px;
+  width: calc((100% - 30px) / 5);
+  height: 36px;
+  border-radius: 11px;
+  background: #eeeeff;
+  box-shadow: 0 6px 15px rgb(99 102 241 / 10%);
+  transform: translateX(calc(var(--tab-index) * (100% + 5px)));
+  transition: transform 300ms ease-in-out;
+}
+
+.status-tabs button {
+  position: relative;
+  z-index: 1;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  color: #7a8597;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  transition: color 220ms ease-in-out;
+}
+
+.status-tabs button:hover,
+.status-tabs button.is-active {
+  color: var(--color-primary);
+}
+
+.view-actions,
+.view-controls,
+.view-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.update-status {
+  display: inline-flex;
+  width: 54px;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  color: #7b8495;
+  font-size: 12px;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 160ms ease-in-out, visibility 160ms ease-in-out;
+}
+
+.update-status.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.update-status i {
+  color: var(--color-primary);
+  animation: loading-rotate 800ms linear infinite;
+}
+
+.view-switch button {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 11px;
+  color: #8a94a6;
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+}
+
+.view-switch button:hover,
+.view-switch button.is-active {
+  color: var(--color-primary);
+  background: white;
+  box-shadow: 0 7px 18px rgb(71 85 105 / 7%);
+}
+
+.refresh-button {
+  display: grid;
+  flex: 0 0 auto;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  color: #8a94a6;
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+}
+
+.refresh-button:hover {
+  color: var(--color-primary);
+  background: white;
+  box-shadow: 0 7px 18px rgb(71 85 105 / 7%);
+}
+
+.refresh-button:disabled {
+  cursor: wait;
+  opacity: .7;
+}
+
+.refresh-button .is-spinning {
+  animation: loading-rotate 800ms linear infinite;
+}
 
 /* ============ 用户卡片 ============ */
-.user-collection.is-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
-.content-switch { min-height:0; }
-.user-card { min-width:0; padding:21px; border:1px solid transparent; border-radius:20px; outline:0; background:white; box-shadow:0 12px 32px rgb(71 85 105 / 7%); cursor:pointer; transition:border-color 240ms ease-in-out,box-shadow 240ms ease-in-out,transform 240ms ease-in-out; }
-.user-card:hover,.user-card:focus-visible { border-color:rgb(99 102 241 / 30%); box-shadow:0 12px 34px rgb(99 102 241 / 11%),inset 0 0 0 1px rgb(99 102 241 / 5%); transform:none; }
-.card-top { display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
-.avatar-wrap { position:relative; display:block; width:54px; height:54px; }
-.avatar-wrap img,.user-avatar { display:grid; width:54px; height:54px; border-radius:50%; object-fit:cover; place-items:center; }
-.user-avatar { color:#5d63b6; background:#eeeeff; font-size:16px; font-weight:700; }
-.status-dot { position:absolute; right:-1px; bottom:-1px; width:15px; height:15px; border:3px solid white; border-radius:50%; }
-.dot-active { background:#16a37b; box-shadow:0 0 0 2px rgb(22 163 123 / 13%),0 0 8px rgb(22 163 123 / 24%); }
-.dot-pending_review { background:#d39831; box-shadow:0 0 0 2px rgb(211 152 49 / 14%),0 0 8px rgb(211 152 49 / 20%); }
-.dot-disabled { background:#9b7a84; box-shadow:0 0 0 2px rgb(155 122 132 / 12%); }
-.dot-rejected { background:#c44f66; box-shadow:0 0 0 2px rgb(196 79 102 / 13%),0 0 8px rgb(196 79 102 / 20%); }
-.card-top > button { display:grid; width:34px; height:34px; border:0; border-radius:10px; color:#8490a3; background:#f7f8fa; cursor:pointer; place-items:center; }
-.user-info { margin-top:14px; }
-.user-info h2 { margin:0; overflow:hidden; color:var(--color-heading); font-size:17px; text-overflow:ellipsis; white-space:nowrap; }
-.mobile-list-role { display:none; }
-.user-info p { margin:4px 0 0; overflow:hidden; color:#6f7b8f; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
-.role-badge { display:inline-flex; min-height:26px; align-items:center; margin-top:11px; padding:0 9px; border-radius:8px; font-size:12px; font-weight:700; }
-.role-root { color:#555bb2; background:#eeeeff; }
-.role-assigned { color:#157b62; background:#eaf8f3; }
-.role-unassigned { color:#9b6715; background:#fff5df; }
-.card-facts { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }
-.card-facts small { display:block; color:#7f8a9d; font-size:12px; }
-.card-facts strong { display:block; margin-top:3px; overflow:hidden; color:#465368; font-size:13px; text-overflow:ellipsis; white-space:nowrap; }
-.card-facts .role-badge,.card-facts .status-text { display:inline-flex; min-height:23px; align-items:center; margin-top:3px; padding:0 8px; border-radius:7px; font-size:12px; font-weight:700; }
-.card-facts .role-root { color:#555bb2; background:#eeeeff; }
-.card-facts .role-assigned { color:#157b62; background:#eaf8f3; }
-.card-facts .role-unassigned { color:#9b6715; background:#fff5df; }
-.card-facts .text-active { color:#16805b; background:#eaf8f3; }
-.card-facts .text-pending_review { color:#a66c13; background:#fff5df; }
-.card-facts .text-disabled { color:#a14d5e; background:#fbeef1; }
-.card-facts .text-rejected { color:#c44f66; background:#fff0f3; }
-.card-footer { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:15px; padding-top:13px; border-top:1px solid #edf0f5; }
-.card-footer span { display:flex; align-items:center; gap:5px; color:#7f899b; font-size:12px; }
-.card-footer strong { display:flex; align-items:center; gap:5px; color:var(--color-primary); font-size:12px; opacity:0; transform:translateX(-4px); transition:opacity 180ms ease-in-out,transform 180ms ease-in-out; }
-.user-card:hover .card-footer strong,.user-card:focus-visible .card-footer strong { opacity:1; transform:none; }
+.user-collection.is-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.content-switch {
+  min-height: 0;
+}
+
+.user-card {
+  min-width: 0;
+  padding: 21px;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  outline: 0;
+  background: white;
+  box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
+  cursor: pointer;
+  transition: border-color 240ms ease-in-out, box-shadow 240ms ease-in-out, transform 240ms ease-in-out;
+}
+
+.user-card:hover,
+.user-card:focus-visible {
+  border-color: rgb(99 102 241 / 30%);
+  box-shadow: 0 12px 34px rgb(99 102 241 / 11%), inset 0 0 0 1px rgb(99 102 241 / 5%);
+  transform: none;
+}
+
+.card-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.avatar-wrap {
+  position: relative;
+  display: block;
+  width: 54px;
+  height: 54px;
+}
+
+.avatar-wrap img,
+.user-avatar {
+  display: grid;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  object-fit: cover;
+  place-items: center;
+}
+
+.user-avatar {
+  color: #5d63b6;
+  background: #eeeeff;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.status-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 15px;
+  height: 15px;
+  border: 3px solid white;
+  border-radius: 50%;
+}
+
+.dot-active {
+  background: #16a37b;
+  box-shadow: 0 0 0 2px rgb(22 163 123 / 13%), 0 0 8px rgb(22 163 123 / 24%);
+}
+
+.dot-pending_review {
+  background: #d39831;
+  box-shadow: 0 0 0 2px rgb(211 152 49 / 14%), 0 0 8px rgb(211 152 49 / 20%);
+}
+
+.dot-disabled {
+  background: #9b7a84;
+  box-shadow: 0 0 0 2px rgb(155 122 132 / 12%);
+}
+
+.dot-rejected {
+  background: #c44f66;
+  box-shadow: 0 0 0 2px rgb(196 79 102 / 13%), 0 0 8px rgb(196 79 102 / 20%);
+}
+
+.card-top>button {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 10px;
+  color: #8490a3;
+  background: #f7f8fa;
+  cursor: pointer;
+  place-items: center;
+}
+
+.user-info {
+  margin-top: 14px;
+}
+
+.user-info h2 {
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-heading);
+  font-size: 17px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mobile-list-role {
+  display: none;
+}
+
+.user-info p {
+  margin: 4px 0 0;
+  overflow: hidden;
+  color: #6f7b8f;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.role-badge {
+  display: inline-flex;
+  min-height: 26px;
+  align-items: center;
+  margin-top: 11px;
+  padding: 0 9px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.role-root {
+  color: #555bb2;
+  background: #eeeeff;
+}
+
+.role-assigned {
+  color: #157b62;
+  background: #eaf8f3;
+}
+
+.role-unassigned {
+  color: #9b6715;
+  background: #fff5df;
+}
+
+.card-facts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f5;
+}
+
+.card-facts small {
+  display: block;
+  color: #7f8a9d;
+  font-size: 12px;
+}
+
+.card-facts strong {
+  display: block;
+  margin-top: 3px;
+  overflow: hidden;
+  color: #465368;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-facts .role-badge,
+.card-facts .status-text {
+  display: inline-flex;
+  min-height: 23px;
+  align-items: center;
+  margin-top: 3px;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.card-facts .role-root {
+  color: #555bb2;
+  background: #eeeeff;
+}
+
+.card-facts .role-assigned {
+  color: #157b62;
+  background: #eaf8f3;
+}
+
+.card-facts .role-unassigned {
+  color: #9b6715;
+  background: #fff5df;
+}
+
+.card-facts .text-active {
+  color: #16805b;
+  background: #eaf8f3;
+}
+
+.card-facts .text-pending_review {
+  color: #a66c13;
+  background: #fff5df;
+}
+
+.card-facts .text-disabled {
+  color: #a14d5e;
+  background: #fbeef1;
+}
+
+.card-facts .text-rejected {
+  color: #c44f66;
+  background: #fff0f3;
+}
+
+.card-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 15px;
+  padding-top: 13px;
+  border-top: 1px solid #edf0f5;
+}
+
+.card-footer span {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: #7f899b;
+  font-size: 12px;
+}
+
+.card-footer strong {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--color-primary);
+  font-size: 12px;
+  opacity: 0;
+  transform: translateX(-4px);
+  transition: opacity 180ms ease-in-out, transform 180ms ease-in-out;
+}
+
+.user-card:hover .card-footer strong,
+.user-card:focus-visible .card-footer strong {
+  opacity: 1;
+  transform: none;
+}
 
 /* ============ 卡片式身份信息放在头像右侧 ============ */
 .user-collection.is-grid .user-card {
-  display:grid;
-  grid-template-columns:54px minmax(0,1fr) 34px;
-  align-items:center;
-  gap:0 12px;
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 34px;
+  align-items: center;
+  gap: 0 12px;
 }
 
 .user-collection.is-grid .card-top {
-  display:contents;
+  display: contents;
 }
 
 .user-collection.is-grid .avatar-wrap {
-  grid-column:1;
-  grid-row:1;
+  grid-column: 1;
+  grid-row: 1;
 }
 
-.user-collection.is-grid .card-top > .app-select {
-  grid-column:3;
-  grid-row:1;
-  align-self:center;
+.user-collection.is-grid .card-top>.app-select {
+  grid-column: 3;
+  grid-row: 1;
+  align-self: center;
 }
 
 .user-collection.is-grid .user-info {
-  grid-column:2;
-  grid-row:1;
-  min-width:0;
-  margin:0;
+  grid-column: 2;
+  grid-row: 1;
+  min-width: 0;
+  margin: 0;
 }
 
 .user-collection.is-grid .card-facts,
 .user-collection.is-grid .card-footer {
-  grid-column:1 / -1;
+  grid-column: 1 / -1;
 }
 
 /* ============ 列表视图 ============ */
-.user-collection.is-list { display:grid; gap:10px; }
-.is-list .user-card { display:grid; grid-template-columns:60px minmax(190px,1fr) minmax(0,1.4fr) 34px; align-items:center; gap:14px; padding:13px 16px; }
-.is-list .card-top { display:contents; }.is-list .avatar-wrap { grid-column:1; width:46px; height:46px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:46px; height:46px; }
-.is-list .card-top > .app-select { grid-column:4; grid-row:1; }.is-list .user-info { grid-column:2; grid-row:1; margin:0; }.is-list .card-facts { grid-column:3; grid-row:1; margin:0; padding:0; border:0; }.is-list .card-footer { display:none; }
+.user-collection.is-list {
+  display: grid;
+  gap: 10px;
+}
+
+.is-list .user-card {
+  display: grid;
+  grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) 34px;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+}
+
+.is-list .card-top {
+  display: contents;
+}
+
+.is-list .avatar-wrap {
+  grid-column: 1;
+  width: 46px;
+  height: 46px;
+}
+
+.is-list .avatar-wrap img,
+.is-list .user-avatar {
+  width: 46px;
+  height: 46px;
+}
+
+.is-list .card-top>.app-select {
+  grid-column: 4;
+  grid-row: 1;
+}
+
+.is-list .user-info {
+  grid-column: 2;
+  grid-row: 1;
+  margin: 0;
+}
+
+.is-list .card-facts {
+  grid-column: 3;
+  grid-row: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.is-list .card-footer {
+  display: none;
+}
 
 /* ============ 状态和分页 ============ */
-.list-state { display:flex; min-height:260px; align-items:center; justify-content:center; gap:9px; color:var(--color-text-muted); flex-direction:column; text-align:center; }
-.list-state > i { color:var(--color-primary); font-size:28px; }.list-state .error-icon { color:var(--color-message-error); }.list-state span { font-size:13px; }.list-state button { margin-top:4px; padding:8px 14px; border:0; border-radius:9px; color:white; background:var(--color-primary); cursor:pointer; }
-.loading-icon { animation:loading-rotate 800ms linear infinite; } @keyframes loading-rotate { to { transform:rotate(360deg); } }
-.pagination-bar { display:flex; align-items:center; justify-content:space-between; gap:18px; margin-top:auto; padding:20px 2px 0; color:#7b8495; font-size:13px; }.pagination-bar > div { display:flex; align-items:center; gap:10px; }.pagination-bar button { display:grid; width:36px; height:36px; border:1px solid #dfe4ee; border-radius:10px; color:#596274; background:white; cursor:pointer; place-items:center; }.pagination-bar button:disabled { cursor:not-allowed; opacity:.4; }.pagination-bar strong { min-width:58px; color:#596274; text-align:center; }
+.list-state {
+  display: flex;
+  min-height: 260px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  color: var(--color-text-muted);
+  flex-direction: column;
+  text-align: center;
+}
+
+.list-state>i {
+  color: var(--color-primary);
+  font-size: 28px;
+}
+
+.list-state .error-icon {
+  color: var(--color-message-error);
+}
+
+.list-state span {
+  font-size: 13px;
+}
+
+.list-state button {
+  margin-top: 4px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 9px;
+  color: white;
+  background: var(--color-primary);
+  cursor: pointer;
+}
+
+.loading-icon {
+  animation: loading-rotate 800ms linear infinite;
+}
+
+@keyframes loading-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-top: auto;
+  padding: 20px 2px 0;
+  color: #7b8495;
+  font-size: 13px;
+}
+
+.pagination-bar>div {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.pagination-bar button {
+  display: grid;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #dfe4ee;
+  border-radius: 10px;
+  color: #596274;
+  background: white;
+  cursor: pointer;
+  place-items: center;
+}
+
+.pagination-bar button:disabled {
+  cursor: not-allowed;
+  opacity: .4;
+}
+
+.pagination-bar strong {
+  min-width: 58px;
+  color: #596274;
+  text-align: center;
+}
 
 /* ============ 用户详情弹出层 ============ */
-.detail-content { min-height:min(400px,calc(100dvh - 190px)); }
-.detail-action-button{display:inline-flex;min-height:38px;align-items:center;justify-content:center;padding:0 14px;border:0;border-radius:10px;color:#555bb2;background:#eeeeff;font-size:13px;font-weight:600;transition:background-color 180ms ease,color 180ms ease}.detail-action-button:hover{color:var(--color-primary);background:#e5e5ff}.detail-action-button.is-danger{color:var(--color-status-danger);background:var(--color-status-danger-background)}.detail-action-button.is-danger:hover{background:#ffe4e9}
-.detail-profile { display:flex; align-items:center; gap:14px; padding-bottom:22px; }.detail-profile > img,.detail-profile > span { display:grid; flex:0 0 auto; width:66px; height:66px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-weight:700; place-items:center; }.detail-profile h3,.detail-profile p { margin:0; }.detail-profile h3 { color:var(--color-heading); font-size:19px; }.detail-profile p { margin-top:3px; color:#6f7b8f; font-size:13px; }.detail-profile em { display:inline-flex; margin-top:7px; padding:3px 8px; border-radius:7px; color:#555bb2; background:#eeeeff; font-size:12px; font-style:normal; font-weight:700; }
-.detail-profile em.role-root { color:#555bb2; background:#eeeeff; }
-.detail-profile em.role-assigned { color:#157b62; background:#eaf8f3; }
-.detail-profile em.role-unassigned { color:#9b6715; background:#fff5df; }
-.detail-tabs { display:flex; gap:24px; border-bottom:1px solid var(--color-border); }.detail-tabs button { position:relative; min-height:48px; padding:0; border:0; color:#7b8698; background:transparent; cursor:pointer; font-size:13px; font-weight:600; }.detail-tabs button::after { position:absolute; right:0; bottom:-1px; left:0; height:2px; background:var(--color-primary); content:''; opacity:0; transform:scaleX(.4); transition:opacity 200ms ease-in-out,transform 200ms ease-in-out; }.detail-tabs button.is-active { color:var(--color-primary); }.detail-tabs button.is-active::after { opacity:1; transform:scaleX(1); }
-.detail-list { display:grid; grid-template-columns:1fr 1fr; gap:0 24px; margin:12px 0 0; }.detail-list div { padding:15px 0; border-bottom:1px solid #edf0f5; }.detail-list .detail-full { grid-column:1 / -1; }.detail-list dt { color:#8b94a5; font-size:12px; }.detail-list dd { margin:4px 0 0; color:var(--color-heading); font-size:14px; overflow-wrap:anywhere; }
-.detail-status { display:inline-flex; min-height:24px; align-items:center; padding:0 8px; border-radius:7px; font-size:12px; font-weight:700; }
-.detail-status.role-root { color:#555bb2; background:#eeeeff; }
-.detail-status.role-assigned,.detail-status.text-active { color:#157b62; background:#eaf8f3; }
-.detail-status.role-unassigned,.detail-status.text-pending_review { color:#9b6715; background:#fff5df; }
-.detail-status.text-disabled { color:#a14d5e; background:#fbeef1; }
-.detail-status.text-rejected { color:#c44f66; background:#fff0f3; }
+.detail-content {
+  min-height: min(400px, calc(100dvh - 190px));
+}
+
+.detail-action-button {
+  display: inline-flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 10px;
+  color: #555bb2;
+  background: #eeeeff;
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 180ms ease, color 180ms ease
+}
+
+.detail-action-button:hover {
+  color: var(--color-primary);
+  background: #e5e5ff
+}
+
+.detail-action-button.is-danger {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background)
+}
+
+.detail-action-button.is-danger:hover {
+  background: #ffe4e9
+}
+
+.detail-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-bottom: 22px;
+}
+
+.detail-profile>img,
+.detail-profile>span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 66px;
+  height: 66px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: var(--color-primary);
+  background: #eeeeff;
+  font-weight: 700;
+  place-items: center;
+}
+
+.detail-profile h3,
+.detail-profile p {
+  margin: 0;
+}
+
+.detail-profile h3 {
+  color: var(--color-heading);
+  font-size: 19px;
+}
+
+.detail-profile p {
+  margin-top: 3px;
+  color: #6f7b8f;
+  font-size: 13px;
+}
+
+.detail-profile em {
+  display: inline-flex;
+  margin-top: 7px;
+  padding: 3px 8px;
+  border-radius: 7px;
+  color: #555bb2;
+  background: #eeeeff;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.detail-profile em.role-root {
+  color: #555bb2;
+  background: #eeeeff;
+}
+
+.detail-profile em.role-assigned {
+  color: #157b62;
+  background: #eaf8f3;
+}
+
+.detail-profile em.role-unassigned {
+  color: #9b6715;
+  background: #fff5df;
+}
+
+.detail-tabs {
+  display: flex;
+  gap: 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.detail-tabs button {
+  position: relative;
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  color: #7b8698;
+  background: transparent;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.detail-tabs button::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--color-primary);
+  content: '';
+  opacity: 0;
+  transform: scaleX(.4);
+  transition: opacity 200ms ease-in-out, transform 200ms ease-in-out;
+}
+
+.detail-tabs button.is-active {
+  color: var(--color-primary);
+}
+
+.detail-tabs button.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
+.detail-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  margin: 12px 0 0;
+}
+
+.detail-list div {
+  padding: 15px 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.detail-list .detail-full {
+  grid-column: 1 / -1;
+}
+
+.detail-list dt {
+  color: #8b94a5;
+  font-size: 12px;
+}
+
+.detail-list dd {
+  margin: 4px 0 0;
+  color: var(--color-heading);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.detail-status {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.detail-status.role-root {
+  color: #555bb2;
+  background: #eeeeff;
+}
+
+.detail-status.role-assigned,
+.detail-status.text-active {
+  color: #157b62;
+  background: #eaf8f3;
+}
+
+.detail-status.role-unassigned,
+.detail-status.text-pending_review {
+  color: #9b6715;
+  background: #fff5df;
+}
+
+.detail-status.text-disabled {
+  color: #a14d5e;
+  background: #fbeef1;
+}
+
+.detail-status.text-rejected {
+  color: #c44f66;
+  background: #fff0f3;
+}
 
 /* ============ 分配用户角色弹出层 ============ */
-.role-assignment { display:grid; gap:20px; }
-.role-user { display:flex; align-items:center; gap:13px; padding-bottom:18px; border-bottom:1px solid var(--color-border); }
-.role-user > img,.role-user > span { display:grid; flex:0 0 auto; width:52px; height:52px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-size:13px; font-weight:700; place-items:center; }
-.role-user h3,.role-user p { margin:0; }.role-user h3 { color:var(--color-heading); font-size:17px; }.role-user p { margin-top:3px; color:var(--color-text-muted); font-size:12px; }
-.role-field label { display:block; margin-bottom:8px; color:var(--color-heading); font-size:13px; font-weight:600; }
-.role-field > .app-select { width:100%; }
-.role-field > small { display:block; margin-top:8px; color:#7f899b; font-size:12px; line-height:1.5; }
-.role-error { margin:0; padding:10px 12px; border-radius:9px; color:var(--color-message-error); background:#fff0f3; font-size:12px; }
-.role-error button { margin-left:6px; padding:0; border:0; color:inherit; background:transparent; cursor:pointer; font-weight:700; text-decoration:underline; }
+.role-assignment {
+  display: grid;
+  gap: 20px;
+}
+
+.role-user {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.role-user>img,
+.role-user>span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: var(--color-primary);
+  background: #eeeeff;
+  font-size: 13px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.role-user h3,
+.role-user p {
+  margin: 0;
+}
+
+.role-user h3 {
+  color: var(--color-heading);
+  font-size: 17px;
+}
+
+.role-user p {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.role-field label {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--color-heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.role-field>.app-select {
+  width: 100%;
+}
+
+.role-field>small {
+  display: block;
+  margin-top: 8px;
+  color: #7f899b;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.role-error {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 9px;
+  color: var(--color-message-error);
+  background: #fff0f3;
+  font-size: 12px;
+}
+
+.role-error button {
+  margin-left: 6px;
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: underline;
+}
 
 /* ============ 停用和恢复确认弹出层 ============ */
-.status-confirm { padding:8px 4px 4px; text-align:center; }
-.status-confirm-icon { display:grid; width:58px; height:58px; margin:0 auto 15px; border-radius:18px; font-size:25px; place-items:center; }
-.status-confirm-icon.is-disable { color:#c44f66; background:#fff0f3; }
-.status-confirm-icon.is-restore { color:#168667; background:#eaf8f3; }
-.delete-user-confirm{text-align:center}.delete-user-confirm>span{display:grid;width:58px;height:58px;margin:0 auto 14px;border-radius:18px;color:var(--color-status-danger);background:var(--color-status-danger-background);font-size:23px;place-items:center}.delete-user-confirm h3,.delete-user-confirm p,.delete-user-confirm small{margin:0}.delete-user-confirm h3{color:var(--color-heading);font-size:18px}.delete-user-confirm p{margin-top:9px;color:var(--color-heading);font-size:14px}.delete-user-confirm small{display:block;margin-top:6px;color:var(--color-text-muted);font-size:12px;line-height:1.65}
-.status-confirm h3,.status-confirm p { margin:0; }
-.status-confirm h3 { color:var(--color-heading); font-size:18px; }
-.status-confirm p { max-width:330px; margin:8px auto 0; color:#778399; font-size:13px; line-height:1.7; }
-.status-confirm p strong { color:var(--color-heading); }
-.modal-primary-button.is-danger { background:#c44f66; box-shadow:0 7px 17px rgb(196 79 102 / 20%); }
+.status-confirm {
+  padding: 8px 4px 4px;
+  text-align: center;
+}
+
+.status-confirm-icon {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 15px;
+  border-radius: 18px;
+  font-size: 25px;
+  place-items: center;
+}
+
+.status-confirm-icon.is-disable {
+  color: #c44f66;
+  background: #fff0f3;
+}
+
+.status-confirm-icon.is-restore {
+  color: #168667;
+  background: #eaf8f3;
+}
+
+.delete-user-confirm {
+  text-align: center
+}
+
+.delete-user-confirm>span {
+  display: grid;
+  width: 58px;
+  height: 58px;
+  margin: 0 auto 14px;
+  border-radius: 18px;
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background);
+  font-size: 23px;
+  place-items: center
+}
+
+.delete-user-confirm h3,
+.delete-user-confirm p,
+.delete-user-confirm small {
+  margin: 0
+}
+
+.delete-user-confirm h3 {
+  color: var(--color-heading);
+  font-size: 18px
+}
+
+.delete-user-confirm p {
+  margin-top: 9px;
+  color: var(--color-heading);
+  font-size: 14px
+}
+
+.delete-user-confirm small {
+  display: block;
+  margin-top: 6px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.65
+}
+
+.status-confirm h3,
+.status-confirm p {
+  margin: 0;
+}
+
+.status-confirm h3 {
+  color: var(--color-heading);
+  font-size: 18px;
+}
+
+.status-confirm p {
+  max-width: 330px;
+  margin: 8px auto 0;
+  color: #778399;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.status-confirm p strong {
+  color: var(--color-heading);
+}
+
+.modal-primary-button.is-danger {
+  background: #c44f66;
+  box-shadow: 0 7px 17px rgb(196 79 102 / 20%);
+}
 
 /* ============ 用户审核弹出层 ============ */
-.review-content { min-height:min(400px,calc(100dvh - 190px)); }
-.review-user { display:flex; align-items:center; gap:13px; padding-bottom:20px; border-bottom:1px solid var(--color-border); }
-.review-user > img,.review-user > span { display:grid; flex:0 0 auto; width:52px; height:52px; border-radius:50%; object-fit:cover; color:var(--color-primary); background:#eeeeff; font-size:13px; font-weight:700; place-items:center; }
-.review-user h3,.review-user p { margin:0; }.review-user h3 { color:var(--color-heading); font-size:17px; }.review-user p { margin-top:3px; color:var(--color-text-muted); font-size:12px; }
-.review-choice { display:grid; gap:10px; margin-top:20px; }
-.review-choice button { display:grid; grid-template-columns:24px 1fr; align-items:center; min-height:64px; gap:10px; padding:11px 13px; border:1px solid #e1e5ed; border-radius:11px; color:#697487; background:white; cursor:pointer; text-align:left; transition:border-color 180ms ease-in-out,background 180ms ease-in-out,box-shadow 180ms ease-in-out; }
-.review-choice button > i { font-size:19px; }.review-choice strong,.review-choice small { display:block; }.review-choice strong { color:var(--color-heading); font-size:14px; }.review-choice small { margin-top:2px; font-size:12px; }
-.review-choice button.is-approved { border-color:rgb(22 134 103 / 32%); color:#168667; background:#f2fbf7; box-shadow:0 0 0 3px rgb(22 134 103 / 7%); }
-.review-choice button.is-rejected { border-color:rgb(196 79 102 / 30%); color:#c44f66; background:#fff5f7; box-shadow:0 0 0 3px rgb(196 79 102 / 7%); }
-.reason-field { position:relative; margin-top:18px; }.reason-field label { display:block; margin-bottom:7px; color:var(--color-heading); font-size:13px; font-weight:600; }.reason-field textarea { width:100%; min-height:104px; padding:11px 12px 26px; resize:vertical; border:1px solid #dfe4ee; border-radius:11px; outline:0; color:var(--color-heading); background:#fafbfe; font-size:13px; line-height:1.6; }.reason-field textarea::placeholder { color:#929cad; font-size:13px; }.reason-field textarea:focus { border-color:rgb(99 102 241 / 45%); background:white; box-shadow:0 0 0 4px rgb(99 102 241 / 10%); }.reason-field > span { position:absolute; right:10px; bottom:8px; color:#9aa2b1; font-size:11px; }
-.review-error { margin:10px 0 0; color:var(--color-message-error); font-size:12px; font-weight:600; }
-.modal-secondary-button,.modal-primary-button { min-width:88px; min-height:40px; padding:8px 15px; border:0; border-radius:10px; cursor:pointer; font-weight:600; }
-.modal-secondary-button { color:#596274; background:#edf0f5; }.modal-primary-button { display:inline-flex; align-items:center; justify-content:center; gap:7px; color:white; background:var(--color-primary); box-shadow:0 7px 17px rgb(99 102 241 / 20%); }.modal-secondary-button:disabled,.modal-primary-button:disabled { cursor:wait; opacity:.65; }
+.review-content {
+  min-height: min(400px, calc(100dvh - 190px));
+}
 
-@media (max-width:1180px) { .user-collection.is-grid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
-@media (max-width:900px) { .page-header { align-items:stretch; flex-direction:column; }.search-box { width:100%; }.user-collection.is-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }.toolbar { align-items:stretch; flex-direction:column; }.status-tabs { overflow-x:auto; }.view-actions { justify-content:space-between; } }
-@media (max-width:620px) { .stats { display:grid; grid-template-columns:1fr 1fr; }.stat-card { min-width:0; }.stat-card:first-child { grid-column:1 / -1; }.status-tabs { grid-template-columns:repeat(5,100px); }.tab-indicator { display:none; }.status-tabs button.is-active { background:#eeeeff; }.user-collection.is-grid { grid-template-columns:1fr; }.is-list .user-card { display:block; }.is-list .card-top { display:flex; }.is-list .avatar-wrap { width:54px; height:54px; }.is-list .avatar-wrap img,.is-list .user-avatar { width:54px; height:54px; }.is-list .user-info { margin-top:14px; }.is-list .role-badge { margin-top:11px; }.is-list .card-facts { display:grid; margin-top:16px; padding-top:14px; border-top:1px solid #edf0f5; }.is-list .card-footer { display:flex; }.pagination-bar { align-items:flex-start; flex-direction:column; }.detail-list { grid-template-columns:1fr; }.detail-list .detail-full { grid-column:auto; } }
+.review-user {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--color-border);
+}
 
-/* ============ 手机端状态 Tab ============ */
-@media (max-width:620px) {
+.review-user>img,
+.review-user>span {
+  display: grid;
+  flex: 0 0 auto;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  object-fit: cover;
+  color: var(--color-primary);
+  background: #eeeeff;
+  font-size: 13px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.review-user h3,
+.review-user p {
+  margin: 0;
+}
+
+.review-user h3 {
+  color: var(--color-heading);
+  font-size: 17px;
+}
+
+.review-user p {
+  margin-top: 3px;
+  color: var(--color-text-muted);
+  font-size: 12px;
+}
+
+.review-choice {
+  display: grid;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.review-choice button {
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  align-items: center;
+  min-height: 64px;
+  gap: 10px;
+  padding: 11px 13px;
+  border: 1px solid #e1e5ed;
+  border-radius: 11px;
+  color: #697487;
+  background: white;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 180ms ease-in-out, background 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.review-choice button>i {
+  font-size: 19px;
+}
+
+.review-choice strong,
+.review-choice small {
+  display: block;
+}
+
+.review-choice strong {
+  color: var(--color-heading);
+  font-size: 14px;
+}
+
+.review-choice small {
+  margin-top: 2px;
+  font-size: 12px;
+}
+
+.review-choice button.is-approved {
+  border-color: rgb(22 134 103 / 32%);
+  color: #168667;
+  background: #f2fbf7;
+  box-shadow: 0 0 0 3px rgb(22 134 103 / 7%);
+}
+
+.review-choice button.is-rejected {
+  border-color: rgb(196 79 102 / 30%);
+  color: #c44f66;
+  background: #fff5f7;
+  box-shadow: 0 0 0 3px rgb(196 79 102 / 7%);
+}
+
+.reason-field {
+  position: relative;
+  margin-top: 18px;
+}
+
+.reason-field label {
+  display: block;
+  margin-bottom: 7px;
+  color: var(--color-heading);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.reason-field textarea {
+  width: 100%;
+  min-height: 104px;
+  padding: 11px 12px 26px;
+  resize: vertical;
+  border: 1px solid #dfe4ee;
+  border-radius: 11px;
+  outline: 0;
+  color: var(--color-heading);
+  background: #fafbfe;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.reason-field textarea::placeholder {
+  color: #929cad;
+  font-size: 13px;
+}
+
+.reason-field textarea:focus {
+  border-color: rgb(99 102 241 / 45%);
+  background: white;
+  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%);
+}
+
+.reason-field>span {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  color: #9aa2b1;
+  font-size: 11px;
+}
+
+.review-error {
+  margin: 10px 0 0;
+  color: var(--color-message-error);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.modal-secondary-button,
+.modal-primary-button {
+  min-width: 88px;
+  min-height: 40px;
+  padding: 8px 15px;
+  border: 0;
+  border-radius: 10px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.modal-secondary-button {
+  color: #596274;
+  background: #edf0f5;
+}
+
+.modal-primary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: white;
+  background: var(--color-primary);
+  box-shadow: 0 7px 17px rgb(99 102 241 / 20%);
+}
+
+.modal-secondary-button:disabled,
+.modal-primary-button:disabled {
+  cursor: wait;
+  opacity: .65;
+}
+
+@media (max-width:1180px) {
+  .user-collection.is-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width:900px) {
+  .page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search-box {
+    width: 100%;
+  }
+
+  .user-collection.is-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .status-tabs {
-    grid-template-columns:repeat(3,minmax(0,1fr));
-    width:100%;
-    overflow:visible;
+    overflow-x: auto;
   }
 
-  .status-tabs button {
-    min-width:0;
-    padding-inline:8px;
-    white-space:nowrap;
+  .view-actions {
+    justify-content: space-between;
+  }
+}
+
+@media (max-width:620px) {
+  .stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
   }
 
-  /* ============ 手机端紧凑列表视图 ============ */
-  .user-collection.is-list {
-    gap:8px;
+  .stat-card {
+    min-width: 0;
+  }
+
+  .stat-card:first-child {
+    grid-column: 1 / -1;
+  }
+
+  .status-tabs {
+    grid-template-columns: repeat(5, 100px);
+  }
+
+  .tab-indicator {
+    display: none;
+  }
+
+  .status-tabs button.is-active {
+    background: #eeeeff;
+  }
+
+  .user-collection.is-grid {
+    grid-template-columns: 1fr;
   }
 
   .is-list .user-card {
-    display:grid;
-    grid-template-columns:48px minmax(0,1fr) 34px;
-    grid-template-rows:auto auto;
-    align-items:center;
-    gap:3px 11px;
-    padding:12px 13px;
-    border-radius:14px;
+    display: block;
   }
 
   .is-list .card-top {
-    display:contents;
+    display: flex;
   }
 
   .is-list .avatar-wrap {
-    grid-column:1;
-    grid-row:1 / span 2;
-    width:44px;
-    height:44px;
+    width: 54px;
+    height: 54px;
   }
 
   .is-list .avatar-wrap img,
   .is-list .user-avatar {
-    width:44px;
-    height:44px;
-  }
-
-  .is-list .card-top > .app-select {
-    grid-column:3;
-    grid-row:1 / span 2;
-    align-self:center;
+    width: 54px;
+    height: 54px;
   }
 
   .is-list .user-info {
-    grid-column:2;
-    grid-row:1;
-    margin:0;
-  }
-
-  .is-list .user-info h2 {
-    display:flex;
-    min-width:0;
-    align-items:center;
-    gap:7px;
-    font-size:15px;
-  }
-
-  .is-list .user-info h2 > span {
-    min-width:0;
-    overflow:hidden;
-    text-overflow:ellipsis;
-  }
-
-  .is-list .mobile-list-role {
-    display:inline-flex;
-    flex:0 0 auto;
-    min-height:20px;
-    align-items:center;
-    padding:0 7px;
-    border-radius:6px;
-    font-size:10px;
-    font-weight:700;
-  }
-
-  .is-list .user-info p {
-    margin-top:1px;
-    font-size:12px;
+    margin-top: 14px;
   }
 
   .is-list .role-badge {
-    grid-column:2;
-    grid-row:2;
-    justify-self:start;
-    min-height:22px;
-    margin:2px 0 0;
-    font-size:11px;
+    margin-top: 11px;
+  }
+
+  .is-list .card-facts {
+    display: grid;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid #edf0f5;
+  }
+
+  .is-list .card-footer {
+    display: flex;
+  }
+
+  .pagination-bar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .detail-list {
+    grid-template-columns: 1fr;
+  }
+
+  .detail-list .detail-full {
+    grid-column: auto;
+  }
+}
+
+/* ============ 手机端状态 Tab ============ */
+@media (max-width:620px) {
+  .status-tabs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    width: 100%;
+    overflow: visible;
+  }
+
+  .status-tabs button {
+    min-width: 0;
+    padding-inline: 8px;
+    white-space: nowrap;
+  }
+
+  /* ============ 手机端紧凑列表视图 ============ */
+  .user-collection.is-list {
+    gap: 8px;
+  }
+
+  .is-list .user-card {
+    display: grid;
+    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-rows: auto auto;
+    align-items: center;
+    gap: 3px 11px;
+    padding: 12px 13px;
+    border-radius: 14px;
+  }
+
+  .is-list .card-top {
+    display: contents;
+  }
+
+  .is-list .avatar-wrap {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 44px;
+    height: 44px;
+  }
+
+  .is-list .avatar-wrap img,
+  .is-list .user-avatar {
+    width: 44px;
+    height: 44px;
+  }
+
+  .is-list .card-top>.app-select {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    align-self: center;
+  }
+
+  .is-list .user-info {
+    grid-column: 2;
+    grid-row: 1;
+    margin: 0;
+  }
+
+  .is-list .user-info h2 {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+  }
+
+  .is-list .user-info h2>span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .is-list .mobile-list-role {
+    display: inline-flex;
+    flex: 0 0 auto;
+    min-height: 20px;
+    align-items: center;
+    padding: 0 7px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: 700;
+  }
+
+  .is-list .user-info p {
+    margin-top: 1px;
+    font-size: 12px;
+  }
+
+  .is-list .role-badge {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    min-height: 22px;
+    margin: 2px 0 0;
+    font-size: 11px;
   }
 
   .is-list .card-facts,
   .is-list .card-footer {
-    display:none;
+    display: none;
   }
 
   /* ============ 手机端分页 ============ */
   .pagination-bar {
-    width:100%;
-    align-items:center;
-    justify-content:space-between;
-    gap:10px;
-    flex-direction:row;
+    width: 100%;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-direction: row;
   }
 
-  .pagination-bar > span {
-    min-width:0;
-    white-space:nowrap;
+  .pagination-bar>span {
+    min-width: 0;
+    white-space: nowrap;
   }
 
-  .pagination-bar > div {
-    flex:0 0 auto;
-    gap:6px;
+  .pagination-bar>div {
+    flex: 0 0 auto;
+    gap: 6px;
   }
 
   .pagination-bar button {
-    width:32px;
-    height:32px;
+    width: 32px;
+    height: 32px;
   }
 
   .pagination-bar strong {
-    min-width:44px;
+    min-width: 44px;
   }
 
   /* ============ 手机端更新提示不占位置 ============ */
   .view-actions {
-    position:relative;
+    position: relative;
   }
 
   .update-status {
-    position:absolute;
-    top:-22px;
-    right:2px;
-    width:auto;
+    position: absolute;
+    top: -22px;
+    right: 2px;
+    width: auto;
   }
 }
+
 /* ============ 用户状态使用全站状态色 ============ */
-.card-facts .text-active,.detail-status.text-active{color:var(--color-status-success);background:var(--color-status-success-background)}.card-facts .text-pending_review,.detail-status.text-pending_review{color:var(--color-status-warning);background:var(--color-status-warning-background)}.card-facts .text-disabled,.detail-status.text-disabled{color:var(--color-status-disabled);background:var(--color-status-disabled-background)}.card-facts .text-rejected,.detail-status.text-rejected{color:var(--color-status-danger);background:var(--color-status-danger-background)}
+.card-facts .text-active,
+.detail-status.text-active {
+  color: var(--color-status-success);
+  background: var(--color-status-success-background)
+}
+
+.card-facts .text-pending_review,
+.detail-status.text-pending_review {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-background)
+}
+
+.card-facts .text-disabled,
+.detail-status.text-disabled {
+  color: var(--color-status-disabled);
+  background: var(--color-status-disabled-background)
+}
+
+.card-facts .text-rejected,
+.detail-status.text-rejected {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background)
+}
+
 /* ============ 全站统一 Tab、状态和列表字段 ============ */
-.status-tabs button{color:var(--color-tab-text);font-family:inherit;font-size:var(--font-size-tab);font-weight:var(--font-weight-tab);transition:color 180ms ease-in-out,background-color 180ms ease-in-out}.status-tabs button:hover:not(.is-active){color:var(--color-tab-hover);background:var(--color-tab-hover-background)}.status-tabs button.is-active{color:var(--color-primary)}.is-list .user-card{gap:var(--list-field-gap)}.is-list .card-facts{gap:var(--list-field-gap)}.card-facts small{color:var(--list-label-color);font-size:var(--list-label-size)}.card-facts strong{font-size:var(--list-value-size)}.role-assigned{color:var(--color-status-success);background:var(--color-status-success-background)}.role-unassigned{color:var(--color-status-warning);background:var(--color-status-warning-background)}.dot-active{background:var(--color-status-success);box-shadow:0 0 0 2px rgb(22 163 74 / 12%),0 0 8px rgb(22 163 74 / 18%)}.dot-pending_review{background:var(--color-status-warning);box-shadow:0 0 0 2px rgb(217 119 6 / 12%),0 0 8px rgb(217 119 6 / 16%)}.dot-disabled{background:var(--color-status-disabled);box-shadow:0 0 0 2px rgb(100 116 139 / 12%)}.dot-rejected{background:var(--color-status-danger);box-shadow:0 0 0 2px rgb(220 76 100 / 12%),0 0 8px rgb(220 76 100 / 16%)}
+.status-tabs button {
+  color: var(--color-tab-text);
+  font-family: inherit;
+  font-size: var(--font-size-tab);
+  font-weight: var(--font-weight-tab);
+  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
+}
+
+.status-tabs button:hover:not(.is-active) {
+  color: var(--color-tab-hover);
+  background: var(--color-tab-hover-background)
+}
+
+.status-tabs button.is-active {
+  color: var(--color-primary)
+}
+
+.is-list .user-card {
+  gap: var(--list-field-gap)
+}
+
+.is-list .card-facts {
+  gap: var(--list-field-gap)
+}
+
+.card-facts small {
+  color: var(--list-label-color);
+  font-size: var(--list-label-size)
+}
+
+.card-facts strong {
+  font-size: var(--list-value-size)
+}
+
+.role-assigned {
+  color: var(--color-status-success);
+  background: var(--color-status-success-background)
+}
+
+.role-unassigned {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-background)
+}
+
+.dot-active {
+  background: var(--color-status-success);
+  box-shadow: 0 0 0 2px rgb(22 163 74 / 12%), 0 0 8px rgb(22 163 74 / 18%)
+}
+
+.dot-pending_review {
+  background: var(--color-status-warning);
+  box-shadow: 0 0 0 2px rgb(217 119 6 / 12%), 0 0 8px rgb(217 119 6 / 16%)
+}
+
+.dot-disabled {
+  background: var(--color-status-disabled);
+  box-shadow: 0 0 0 2px rgb(100 116 139 / 12%)
+}
+
+.dot-rejected {
+  background: var(--color-status-danger);
+  box-shadow: 0 0 0 2px rgb(220 76 100 / 12%), 0 0 8px rgb(220 76 100 / 16%)
+}
+
 /* ============ 用户列表统一等分字段 ============ */
-.user-card{
-  border-color:rgb(226 232 240 / 75%);
-  box-shadow:var(--shadow-card);
-  transform:none;
-  transition:var(--transition-hover);
+.user-card {
+  border-color: rgb(226 232 240 / 75%);
+  box-shadow: var(--shadow-card);
+  transform: none;
+  transition: var(--transition-hover);
 }
+
 .user-card:hover,
-.user-card:focus-visible{
-  border-color:var(--color-hover-border);
-  box-shadow:var(--shadow-card-hover);
-  transform:none;
+.user-card:focus-visible {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+  transform: none;
 }
-@media (min-width:1001px){.is-list .user-card{grid-template-columns:60px minmax(0,1fr) minmax(0,3fr) 34px}.is-list .card-facts{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
+
+@media (min-width:1001px) {
+  .is-list .user-card {
+    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 3fr) 34px
+  }
+
+  .is-list .card-facts {
+    grid-template-columns: repeat(3, minmax(0, 1fr))
+  }
+}
+
+@media (max-width:620px) {
+  .stats>:first-child {
+    grid-column: 1/-1
+  }
+}
 
 /* ============ 手机端卡片身份信息放在头像右侧 ============ */
 @media (max-width:620px) {
   .user-collection.is-grid .user-card {
-    padding:16px;
+    padding: 16px;
   }
 
   .user-collection.is-grid .user-info h2 {
-    font-size:14px;
+    font-size: 14px;
   }
 
   .user-collection.is-grid .user-info p {
-    margin-top:3px;
+    margin-top: 3px;
   }
 
   .user-collection.is-grid .card-facts {
-    margin-top:14px;
-    padding-top:13px;
+    margin-top: 14px;
+    padding-top: 13px;
   }
 
   .user-collection.is-grid .card-footer {
-    margin-top:12px;
-    padding-top:11px;
+    margin-top: 12px;
+    padding-top: 11px;
   }
 }
+
 /* ============ 管理页面卡片标题统一 ============ */
-.search-box{border-radius:10px}
-.list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
-.list-state>i{font-size:30px}
-.list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}
-.list-state>span{font-size:var(--font-size-sm);line-height:1.5}
-.list-state>button{margin-top:5px;border-radius:10px;font-size:var(--font-size-body);font-weight:600}
-.user-info h2,
-.is-list .user-info h2{
-  font-size:var(--font-size-base);
-  font-weight:700;
-  line-height:1.35;
+.search-box {
+  border-radius: 10px
 }
+
+.list-state {
+  min-height: 280px;
+  gap: 6px;
+  color: var(--color-text-muted)
+}
+
+.list-state>i {
+  font-size: 30px
+}
+
+.list-state>strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.35
+}
+
+.list-state>span {
+  font-size: var(--font-size-sm);
+  line-height: 1.5
+}
+
+.list-state>button {
+  margin-top: 5px;
+  border-radius: 10px;
+  font-size: var(--font-size-body);
+  font-weight: 600
+}
+
+.user-info h2,
+.is-list .user-info h2 {
+  font-size: var(--font-size-base);
+  font-weight: 700;
+  line-height: 1.35;
+}
+
 .user-info p,
-.is-list .user-info p{
-  margin-top:3px;
-  font-size:var(--font-size-sm);
-  line-height:1.35;
+.is-list .user-info p {
+  margin-top: 3px;
+  font-size: var(--font-size-sm);
+  line-height: 1.35;
 }
 </style>

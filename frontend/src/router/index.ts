@@ -7,9 +7,49 @@ import {
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
+import type { PageNode } from '@/modules/rbac/types'
+import { pageComponentRegistry } from '@/router/pageComponents'
 import { usePermissionStore } from '@/stores/permission'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import LoginView from '@/views/auth/LoginView.vue'
+
+// ============ 根据后端页面树登记前端路由 ============
+function registerPageRoutes(nodes: PageNode[]) {
+  let addedRoute = false
+
+  function register(items: PageNode[]) {
+    items.forEach((page) => {
+      if (page.page_type === 'directory') {
+        register(page.children)
+        return
+      }
+
+      const definition = page.component_key
+        ? pageComponentRegistry[page.component_key]
+        : undefined
+      const routeName = `managed-page-${page.code}`
+
+      if (!definition || router.hasRoute(routeName)) return
+
+      router.addRoute('admin', {
+        path: page.route_path,
+        name: routeName,
+        component: definition.component,
+        meta: {
+          title: `Estrella · ${page.name}`,
+          pageTitle: page.name,
+          pageCode: page.code,
+          pageIcon: page.icon,
+          permissionCode: definition.permissionCode,
+        },
+      })
+      addedRoute = true
+    })
+  }
+
+  register(nodes)
+  return addedRoute
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -55,54 +95,6 @@ const router = createRouter({
           meta: {
             title: 'Estrella · 个人资料',
             pageTitle: '个人资料',
-          },
-        },
-        {
-          path: 'users',
-          name: 'user-management',
-          component: () =>
-            import('@/views/user-management/UserManagementView.vue'),
-          meta: {
-            title: 'Estrella · 用户与权限',
-            pageTitle: '用户与权限',
-            pageCode: 'system_user',
-            permissionCode: 'users.view',
-          },
-        },
-        {
-          path: 'roles',
-          name: 'role-management',
-          component: () =>
-            import('@/views/rbac/RoleManagementView.vue'),
-          meta: {
-            title: 'Estrella · 角色管理',
-            pageTitle: '角色管理',
-            pageCode: 'system_role',
-            permissionCode: 'roles.view',
-          },
-        },
-        {
-          path: 'pages',
-          name: 'page-management',
-          component: () =>
-            import('@/views/rbac/PageManagementView.vue'),
-          meta: {
-            title: 'Estrella · 页面管理',
-            pageTitle: '页面管理',
-            pageCode: 'system_page',
-            permissionCode: 'pages.view',
-          },
-        },
-        {
-          path: 'permissions',
-          name: 'permission-management',
-          component: () =>
-            import('@/views/rbac/PermissionManagementView.vue'),
-          meta: {
-            title: 'Estrella · 权限管理',
-            pageTitle: '权限管理',
-            pageCode: 'system_permission',
-            permissionCode: 'permissions.view',
           },
         },
       ],
@@ -154,6 +146,13 @@ router.beforeEach(async (to) => {
     } catch {
       // 权限加载失败交给具体页面显示，不能误判为退出登录。
     }
+  }
+
+  const addedRoute = registerPageRoutes(permissionStore.pages)
+
+  // 刷新动态页面时，第一次匹配发生在路由注册之前，需要重新匹配一次。
+  if (addedRoute && !to.name) {
+    return to.fullPath
   }
 
   const pageCode = typeof to.meta.pageCode === 'string'

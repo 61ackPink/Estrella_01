@@ -115,8 +115,9 @@ const workspaceTitle = computed(() => {
 const workspaceIcon = computed(() => {
   if (route.name === 'dashboard') return 'bi-speedometer2'
   if (route.name === 'profile') return 'bi-person'
-  if (route.name === 'user-management') return 'bi-people'
-  if (route.name === 'role-management') return 'bi-person-badge'
+  if (typeof route.meta.pageIcon === 'string') {
+    return resolveMenuIcon(route.meta.pageIcon)
+  }
   return 'bi-grid'
 })
 
