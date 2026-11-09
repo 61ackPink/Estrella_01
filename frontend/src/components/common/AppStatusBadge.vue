@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 全站共用的状态标签，只表达成功、等待、停用、危险和信息五种语义
+// 全站共用的状态标签，颜色统一从当前主题文件中读取
 
 withDefaults(defineProps<{
   variant?: 'success' | 'warning' | 'neutral' | 'danger' | 'info' | 'directory'
@@ -56,13 +56,13 @@ withDefaults(defineProps<{
 }
 
 .app-status-badge.is-info {
-  color: #5b61b5;
-  background: #f0f0ff
+  color: var(--color-status-info);
+  background: var(--color-status-info-background)
 }
 
 .app-status-badge.is-directory {
-  color: #b66b08;
-  background: #fff5df
+  color: var(--color-status-directory);
+  background: var(--color-status-directory-background)
 }
 
 .app-status-badge.is-compact {

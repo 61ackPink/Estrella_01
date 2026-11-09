@@ -30,6 +30,10 @@
   --color-status-disabled-background: #f1f5f9;
   --color-status-danger: #dc4c64;
   --color-status-danger-background: #fff1f3;
+  --color-status-info: #5b61b5;
+  --color-status-info-background: #f0f0ff;
+  --color-status-directory: #b66b08;
+  --color-status-directory-background: #fff5df;
 
   /* ============ 全站 Tab 和列表尺寸 ============ */
   --color-tab-text: #778399;
