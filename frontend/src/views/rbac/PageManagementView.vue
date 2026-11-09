@@ -12,7 +12,7 @@ import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
-import { createPage, deletePage, getPageList, getPageTree, updatePage } from '@/modules/rbac/api'
+import { createPage, deletePage, getPageDetail, getPageList, getPageTree, updatePage } from '@/modules/rbac/api'
 import type { PageItem, PageNode, PagePayload, PageType } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
 
@@ -227,6 +227,27 @@ watch(searchKeyword, () => {
   }, 260)
 })
 
+// ============ 查看页面详情 ============
+const isDetailOpen = ref(false)
+const isDetailLoading = ref(false)
+const detailError = ref('')
+const selectedPage = ref<PageItem | null>(null)
+
+async function openPageDetail(pageItem: PageItem) {
+  selectedPage.value = pageItem
+  detailError.value = ''
+  isDetailOpen.value = true
+  isDetailLoading.value = true
+  try {
+    const result = await getPageDetail(pageItem.id)
+    selectedPage.value = result.data
+  } catch (error) {
+    detailError.value = getApiErrorMessage(error)
+  } finally {
+    isDetailLoading.value = false
+  }
+}
+
 // ============ 新建和编辑页面 ============
 const isFormOpen = ref(false)
 const formMode = ref<FormMode>('create')
@@ -391,17 +412,17 @@ onUnmounted(() => {
         <div v-if="!isLoading && !errorMessage && pages.length">
           <!-- ============ 卡片式：一个目录是一组页面 ============ -->
           <div v-if="viewMode === 'grid'" class="tree-card-grid">
-            <article v-for="group in pageGroups" :key="group.root.id" class="tree-card" :class="{ 'is-disabled': !group.root.is_active }">
+            <article v-for="group in pageGroups" :key="group.root.id" class="tree-card" :class="{ 'is-disabled': !group.root.is_active }" tabindex="0" @click="openPageDetail(group.root)" @keydown.enter="openPageDetail(group.root)">
               <header>
                 <span class="tree-card-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                 <span class="tree-card-title"><strong>{{ group.root.name }}</strong><code>{{ group.root.route_path || group.root.code }}</code></span>
-                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @click.stop @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
               </header>
               <div v-if="group.children.length" class="tree-children">
-                <div v-for="child in group.children" :key="child.id" class="tree-child">
+                <div v-for="child in group.children" :key="child.id" class="tree-child" tabindex="0" @click.stop="openPageDetail(child)" @keydown.enter.stop="openPageDetail(child)">
                   <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code }}</code></span>
                   <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{ child.is_active ? '正常' : '停用' }}</AppStatusBadge>
-                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @click.stop @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
                 </div>
               </div>
               <div v-else class="tree-empty">当前目录还没有下级页面</div>
@@ -412,20 +433,20 @@ onUnmounted(() => {
           <div v-else class="tree-table">
             <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span>操作</span></header>
             <section v-for="group in pageGroups" :key="group.root.id">
-              <div class="tree-row is-root">
+              <div class="tree-row is-root" tabindex="0" @click="openPageDetail(group.root)" @keydown.enter="openPageDetail(group.root)">
                 <div class="tree-name">
-                  <button v-if="group.children.length" type="button" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }" @click="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span v-else class="tree-spacer"></span>
+                  <button v-if="group.children.length" type="button" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }" @click.stop="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span v-else class="tree-spacer"></span>
                   <span class="row-icon"><i :class="group.root.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
                   <span><strong>{{ group.root.name }}</strong><code>{{ group.root.code }}</code></span>
                 </div>
                 <code>{{ group.root.route_path || '—' }}</code><AppStatusBadge class="type-label" :variant="group.root.page_type === 'directory' ? 'directory' : 'info'">{{ group.root.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{ group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
-                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon" :options="getPageActions(group.root)" aria-label="页面快捷操作" @click.stop @update:model-value="handlePageAction($event, group.root)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
               </div>
               <div class="tree-collapse" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }"><div>
-                <div v-for="child in group.children" :key="child.id" class="tree-row is-child">
+                <div v-for="child in group.children" :key="child.id" class="tree-row is-child" tabindex="0" @click="openPageDetail(child)" @keydown.enter="openPageDetail(child)">
                   <div class="tree-name"><span class="child-branch"></span><span class="row-icon"><i class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code }}</code></span></div>
                   <code>{{ child.route_path || '—' }}</code><AppStatusBadge class="type-label" variant="info">{{ child.page_type_label }}</AppStatusBadge><AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{ child.is_active ? '正常' : '已停用' }}</AppStatusBadge>
-                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
+                  <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @click.stop @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
                 </div>
               </div></div>
             </section>
@@ -440,6 +461,31 @@ onUnmounted(() => {
     </Transition>
 
     <footer class="pagination"><span>{{ pageDescription }}</span><div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i class="bi bi-chevron-right"></i></button></div></footer>
+
+    <!-- ============ 页面详情 ============ -->
+    <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
+      <div v-if="isDetailLoading" class="detail-state"><i class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面详情</strong></div>
+      <div v-else-if="detailError" class="detail-state is-error"><i class="bi bi-exclamation-circle"></i><strong>页面详情加载失败</strong><span>{{ detailError }}</span></div>
+      <div v-else-if="selectedPage" class="page-detail">
+        <header>
+          <span :class="{ 'is-directory': selectedPage.page_type === 'directory' }"><i :class="selectedPage.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+          <div><h3>{{ selectedPage.name }}</h3><code>{{ selectedPage.code }}</code></div>
+          <AppStatusBadge :variant="selectedPage.is_active ? 'success' : 'warning'">{{ selectedPage.is_active ? '正常' : '已停用' }}</AppStatusBadge>
+        </header>
+        <dl>
+          <div><dt>页面类型</dt><dd>{{ selectedPage.page_type_label }}</dd></div>
+          <div><dt>上级目录</dt><dd>{{ selectedPage.parent_name || '无' }}</dd></div>
+          <div class="full"><dt>路由路径</dt><dd>{{ selectedPage.route_path || '未设置' }}</dd></div>
+          <div><dt>图标名称</dt><dd>{{ selectedPage.icon || '未设置' }}</dd></div>
+          <div><dt>排序数字</dt><dd>{{ selectedPage.sort_order }}</dd></div>
+          <div><dt>菜单显示</dt><dd>{{ selectedPage.is_visible ? '显示' : '隐藏' }}</dd></div>
+          <div><dt>下级数量</dt><dd>{{ selectedPage.children_count }}</dd></div>
+          <div><dt>创建时间</dt><dd>{{ formatDate(selectedPage.created_at) }}</dd></div>
+          <div><dt>最近更新</dt><dd>{{ formatDate(selectedPage.updated_at) }}</dd></div>
+        </dl>
+      </div>
+      <template #footer><button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button></template>
+    </AppModal>
 
     <!-- ============ 新建和编辑页面弹窗 ============ -->
     <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建页面' : '编辑页面'" size="large">
@@ -622,6 +668,17 @@ onUnmounted(() => {
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 /* ============ 管理页面卡片标题统一 ============ */
 .search{border-radius:10px}
+.tree-card,.tree-row,.tree-child{cursor:pointer}
+.tree-card:focus-visible,.tree-row:focus-visible,.tree-child:focus-visible{border-color:var(--color-hover-border);outline:0;box-shadow:var(--shadow-card-hover)}
+.detail-state{display:flex;min-height:220px;align-items:center;justify-content:center;gap:7px;color:var(--color-text-muted);flex-direction:column;text-align:center}
+.detail-state>i{color:var(--color-primary);font-size:30px}.detail-state>strong{color:var(--color-heading);font-size:var(--font-size-base)}.detail-state>span{font-size:var(--font-size-sm)}.detail-state.is-error>i{color:var(--color-status-danger)}
+.page-detail{font-family:var(--font-family-base)}
+.page-detail>header{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:center;gap:13px;padding-bottom:17px;border-bottom:1px solid var(--color-border)}
+.page-detail>header>span{display:grid;width:52px;height:52px;border-radius:14px;color:var(--color-primary);background:#eeeeff;font-size:18px;place-items:center}
+.page-detail>header>span.is-directory{color:#f59e0b;background:#fff8e8}
+.page-detail h3,.page-detail code{display:block;margin:0}.page-detail h3{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}.page-detail code{margin-top:3px;color:var(--color-text-muted);font:var(--font-size-sm) var(--font-family-base);line-height:1.35}
+.page-detail dl{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;margin:8px 0 0}.page-detail dl>div{min-width:0;padding:13px 0;border-bottom:1px solid #edf0f5}.page-detail dl .full{grid-column:1/-1}.page-detail dt{color:var(--list-label-color);font-size:var(--list-label-size)}.page-detail dd{margin:4px 0 0;overflow-wrap:anywhere;color:var(--color-text);font-size:var(--list-value-size);font-weight:500}
+@media(max-width:620px){.page-detail>header{grid-template-columns:46px minmax(0,1fr) auto;gap:10px}.page-detail>header>span{width:46px;height:46px}.page-detail dl{grid-template-columns:1fr}.page-detail dl .full{grid-column:auto}}
 .list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
 .list-state>i{font-size:30px}
 .list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}

@@ -77,6 +77,11 @@ export async function getPageList(params?: PageListParams) {
   return response.data
 }
 
+export async function getPageDetail(pageId: number) {
+  const response = await request.get<ApiResponse<PageItem>>(`/rbac/pages/${pageId}/`)
+  return response.data
+}
+
 export async function createPage(params: PagePayload) {
   const response = await request.post<ApiResponse<PageItem>>('/rbac/pages/', params)
   return response.data
