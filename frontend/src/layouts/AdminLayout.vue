@@ -260,7 +260,7 @@ onUnmounted(() => {
       <nav aria-label="工作空间">
         <ul class="nav-list">
           <li v-for="item in workspaceMenus" :key="item.label">
-            <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
+            <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
               :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
               <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
               <span class="nav-text">{{ item.label }}</span>
@@ -276,7 +276,7 @@ onUnmounted(() => {
           <nav :aria-label="section.label">
             <ul class="nav-list">
               <li v-for="item in section.items" :key="item.code || item.label">
-                <button class="nav-link" :class="{ 'is-active': isMenuActive(item) }" type="button"
+                <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
                   :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
                   <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
                   <span class="nav-text">{{ item.label }}</span>

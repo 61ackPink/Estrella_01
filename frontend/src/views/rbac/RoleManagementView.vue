@@ -877,7 +877,7 @@ onUnmounted(() => {
             <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search" placeholder="查找页面" /></div>
             <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length }}</span></div>
             <TransitionGroup name="auth-tree" tag="div" class="page-tree-list">
-              <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button"
+              <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button" class="app-navigation-item"
                 :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory', 'is-granted': selectedPageIds.has(pageItem.id) }"
                 :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
                 <span class="page-type-icon"><i :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
@@ -1391,6 +1391,35 @@ onUnmounted(() => {
 
 @media(prefers-reduced-motion:reduce){
   .directory-collapse i,.auth-tree-enter-active,.auth-tree-leave-active,.auth-tree-move,.status-text-enter-active,.status-text-leave-active{transition-duration:.01ms!important}
+}
+
+/* ============ 授权页面选中项使用侧边栏选中样式 ============ */
+.page-tree-list > button {
+  border:0;
+  border-radius:16px;
+  transition:color 200ms ease-in-out,background-color 200ms ease-in-out,box-shadow 200ms ease-in-out,transform 200ms ease-in-out;
+}
+
+.page-tree-list > button:hover {
+  color:var(--color-primary);
+  background:rgb(99 102 241 / 10%);
+  box-shadow:0 9px 22px rgb(99 102 241 / 10%);
+  transform:translateY(-1px);
+}
+
+.page-tree-list > button.is-active {
+  color:var(--color-primary);
+  background:rgb(99 102 241 / 10%);
+  box-shadow:0 9px 22px rgb(99 102 241 / 10%);
+}
+
+.page-tree-list > button.is-active strong {
+  color:var(--color-primary);
+}
+
+.page-tree-list > button.is-active .page-type-icon {
+  color:var(--color-primary);
+  background:var(--color-tab-active-background);
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .role-search{border-radius:10px}

@@ -70,3 +70,33 @@ textarea,
 select {
   font: inherit;
 }
+
+/* ============ 全站导航项悬浮和选中样式 ============ */
+.app-navigation-item {
+  position: relative;
+  border: 1px solid transparent !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  transform: none !important;
+  transition:
+    color 180ms ease,
+    border-color 180ms ease,
+    background-color 180ms ease,
+    box-shadow 180ms ease !important;
+}
+
+.app-navigation-item:hover:not(.is-active) {
+  color: var(--color-primary) !important;
+  border-color: rgb(99 102 241 / 8%) !important;
+  background: var(--color-navigation-hover-background) !important;
+  box-shadow: none !important;
+  transform: none !important;
+}
+
+.app-navigation-item.is-active {
+  color: var(--color-primary) !important;
+  border-color: var(--color-navigation-active-border) !important;
+  background: var(--color-navigation-active-background) !important;
+  box-shadow: inset 3px 0 0 var(--color-navigation-active-marker), var(--shadow-navigation-active) !important;
+  transform: none !important;
+}

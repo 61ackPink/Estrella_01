@@ -35,6 +35,13 @@
   --color-status-directory: #b66b08;
   --color-status-directory-background: #fff5df;
 
+  /* ============ 全站导航项交互颜色 ============ */
+  --color-navigation-hover-background: #f8f8ff;
+  --color-navigation-active-background: #f0f0ff;
+  --color-navigation-active-border: rgb(99 102 241 / 18%);
+  --color-navigation-active-marker: var(--color-primary);
+  --shadow-navigation-active: 0 6px 18px rgb(99 102 241 / 7%);
+
   /* ============ 全站 Tab 和列表尺寸 ============ */
   --color-tab-text: #778399;
   --color-tab-hover: #555bb2;
