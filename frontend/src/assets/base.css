@@ -110,7 +110,7 @@ select {
 .app-field-control.is-error:not(.app-select):focus,
 .app-select.app-field-control.is-error .select-trigger {
   border-color: var(--color-status-danger) !important;
-  box-shadow: 0 0 0 2px rgb(220 76 100 / 8%) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-status-danger) 14%, transparent) !important;
 }
 
 .app-field-error-inline {
@@ -136,6 +136,21 @@ select {
 .app-field-error-inline i {
   flex: 0 0 auto;
   font-size: 13px;
+}
+
+.app-field-helper {
+  display: block !important;
+  margin: 6px 2px 0 !important;
+  color: var(--color-text-muted) !important;
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 18px !important;
+}
+
+.app-form-caption {
+  font-size: 12px !important;
+  font-weight: 400 !important;
+  line-height: 18px !important;
 }
 
 @keyframes app-field-error-in {
