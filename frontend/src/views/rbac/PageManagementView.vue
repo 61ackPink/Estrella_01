@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppIconPicker from '@/components/common/AppIconPicker.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -491,7 +492,7 @@ onUnmounted(() => {
       <form class="page-form" @submit.prevent="submitPageForm">
         <div class="form-grid"><label><span>页面名称 <em>*</em></span><input v-model="pageForm.name" maxlength="50" placeholder="例如：页面管理" /><small v-if="formErrors.name" class="field-error">{{ formErrors.name }}</small></label><label><span>页面编码 <em>*</em></span><input v-model="pageForm.code" maxlength="100" placeholder="例如：system_page" /><small v-if="formErrors.code" class="field-error">{{ formErrors.code }}</small></label></div>
         <div class="form-grid"><label><span>页面类型</span><AppSelect :model-value="pageForm.page_type" :options="[{ label: '目录', value: 'directory' }, { label: '普通页面', value: 'page' }]" @update:model-value="pageForm.page_type = String($event) as PageType" /></label><label><span>上级目录</span><AppSelect :model-value="pageForm.parent_id === null ? '' : String(pageForm.parent_id)" :options="parentOptions" @update:model-value="pageForm.parent_id = $event === '' ? null : Number($event)" /></label></div>
-        <div class="form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255" placeholder="/admin/pages" /></label><label><span>图标名称</span><input v-model="pageForm.icon" maxlength="100" placeholder="例如：window" /></label></div>
+        <div class="form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255" placeholder="/admin/pages" /></label><label><span>页面图标</span><AppIconPicker v-model="pageForm.icon" /></label></div>
         <label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small>数字越小越靠前。</small></label>
         <div class="switch-list"><div><span><strong>菜单中显示</strong><small>关闭后页面仍可存在，但不会出现在菜单。</small></span><button type="button" role="switch" :class="{ 'is-on': pageForm.is_visible }" @click="pageForm.is_visible = !pageForm.is_visible"><span></span></button></div><div><span><strong>立即启用</strong><small>停用后页面不能继续授权或访问。</small></span><button type="button" role="switch" :class="{ 'is-on': pageForm.is_active }" @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div></div>
         <p v-if="formError" class="form-error">{{ formError }}</p>

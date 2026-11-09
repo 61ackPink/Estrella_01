@@ -67,7 +67,7 @@ const isLoggingOut = ref(false)
 
 function resolveMenuIcon(icon: string) {
   if (icon.startsWith('bi-')) return icon
-  return menuIconMap[icon] || 'bi-circle'
+  return menuIconMap[icon] || (icon ? `bi-${icon}` : 'bi-circle')
 }
 
 function collectPageMenus(nodes: PageNode[]): MenuItem[] {
