@@ -331,8 +331,7 @@ async function handleRequest() {
                     @input="clearLoginError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.login ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.login" @click="togglePassword('login')">
-                    <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash' : 'bi-eye'"
-                      aria-hidden="true"></i>
+                    <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
@@ -392,8 +391,7 @@ async function handleRequest() {
                     :aria-invalid="Boolean(requestErrors.password)" @input="clearRequestError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.request ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.request" @click="togglePassword('request')">
-                    <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash' : 'bi-eye'"
-                      aria-hidden="true"></i>
+                    <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="requestErrors.password" class="field-error">
@@ -413,8 +411,7 @@ async function handleRequest() {
                     @input="clearRequestError('passwordConfirm')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.confirm ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.confirm" @click="togglePassword('confirm')">
-                    <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash' : 'bi-eye'"
-                      aria-hidden="true"></i>
+                    <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
                 <p v-if="requestErrors.passwordConfirm" class="field-error">

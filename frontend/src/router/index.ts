@@ -38,6 +38,16 @@ const router = createRouter({
       },
       children: [
         {
+          path: '',
+          name: 'dashboard',
+          component: () =>
+            import('@/views/dashboard/DashboardView.vue'),
+          meta: {
+            title: 'Estrella · 仪表盘',
+            pageTitle: '仪表盘',
+          },
+        },
+        {
           path: 'profile',
           name: 'profile',
           component: () =>
