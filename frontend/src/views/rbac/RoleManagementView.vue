@@ -796,9 +796,6 @@ onUnmounted(() => {
             <h3>{{ detailTarget.name }}</h3>
             <code>{{ detailTarget.code }}</code>
           </div>
-          <AppStatusBadge :variant="detailTarget.is_active ? 'success' : 'neutral'">
-            {{ detailTarget.is_active ? '正常' : '已停用' }}
-          </AppStatusBadge>
         </header>
 
         <section class="role-detail-description">
@@ -1397,6 +1394,8 @@ onUnmounted(() => {
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .role-search{border-radius:10px}
+.role-detail>header{grid-template-columns:52px minmax(0,1fr)}
+@media(max-width:520px){.role-detail>header{grid-template-columns:46px minmax(0,1fr)}}
 .role-badges span,
 .is-list .role-badges>div>span{
   min-height:22px;

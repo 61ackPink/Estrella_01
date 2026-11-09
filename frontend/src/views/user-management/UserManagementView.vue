@@ -715,7 +715,6 @@ onUnmounted(() => {
           <div>
             <h3>{{ selectedUser.nickname || selectedUser.username }}</h3>
             <p>{{ selectedUser.email || '未填写邮箱' }}</p>
-            <AppStatusBadge :variant="getRoleVariant(selectedUser)">{{ getRoleName(selectedUser) }}</AppStatusBadge>
           </div>
         </div>
 

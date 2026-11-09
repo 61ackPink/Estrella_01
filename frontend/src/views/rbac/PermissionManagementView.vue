@@ -357,7 +357,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
-      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi bi-shield-check"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div><AppStatusBadge :variant="detailTarget.is_active ? 'success' : 'neutral'">{{ detailTarget.is_active ? '正常' : '已停用' }}</AppStatusBadge></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
+      <div v-if="detailTarget" class="detail-content"><header><span><i class="bi bi-shield-check"></i></span><div><h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code></div></header><dl><div><dt>所属页面</dt><dd>{{ detailTarget.page_name || '纯后端权限' }}</dd></div><div><dt>权限类型</dt><dd>{{ detailTarget.is_system ? '系统权限' : '普通权限' }}</dd></div><div><dt>关联角色</dt><dd>{{ detailTarget.role_count }} 个角色</dd></div><div><dt>创建时间</dt><dd>{{ formatDate(detailTarget.created_at) }}</dd></div><div class="full"><dt>权限说明</dt><dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd></div></dl></div>
       <template #footer><button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button></template>
     </AppModal>
 
@@ -430,6 +430,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 /* ============ 管理页面卡片标题统一 ============ */
 .search-box{border-radius:10px}
+.detail-content>header{grid-template-columns:52px minmax(0,1fr)}
 .list-state{min-height:280px;gap:6px;color:var(--color-text-muted)}
 .list-state>i{font-size:30px}
 .list-state>strong{color:var(--color-heading);font-size:var(--font-size-base);font-weight:700;line-height:1.35}

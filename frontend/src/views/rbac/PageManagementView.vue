@@ -470,7 +470,6 @@ onUnmounted(() => {
         <header>
           <span :class="{ 'is-directory': selectedPage.page_type === 'directory' }"><i :class="selectedPage.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
           <div><h3>{{ selectedPage.name }}</h3><code>{{ selectedPage.code }}</code></div>
-          <AppStatusBadge :variant="selectedPage.is_active ? 'success' : 'warning'">{{ selectedPage.is_active ? '正常' : '已停用' }}</AppStatusBadge>
         </header>
         <dl>
           <div><dt>页面类型</dt><dd>{{ selectedPage.page_type_label }}</dd></div>
@@ -668,6 +667,8 @@ onUnmounted(() => {
 @media (max-width:620px){.stats>:first-child{grid-column:1/-1}}
 /* ============ 管理页面卡片标题统一 ============ */
 .search{border-radius:10px}
+.page-detail>header{grid-template-columns:52px minmax(0,1fr)}
+@media(max-width:620px){.page-detail>header{grid-template-columns:46px minmax(0,1fr)}}
 /* 页面类型和状态全部使用公共徽章尺寸，不再由页面局部样式缩小 */
 .page-management :deep(.app-status-badge.status-label),
 .page-management :deep(.app-status-badge.type-label){
