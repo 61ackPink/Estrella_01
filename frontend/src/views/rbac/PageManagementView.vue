@@ -425,7 +425,7 @@ onUnmounted(() => {
                   <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon" :options="getPageActions(child)" aria-label="子页面快捷操作" @click.stop @update:model-value="handlePageAction($event, child)"><template #trigger><i class="bi bi-three-dots"></i></template></AppSelect>
                 </div>
               </div>
-              <div v-else class="tree-empty">当前目录还没有下级页面</div>
+              <div v-else-if="group.root.page_type === 'directory' && typeFilter === 'all'" class="tree-empty">当前目录还没有下级页面</div>
             </article>
           </div>
 
@@ -680,6 +680,35 @@ onUnmounted(() => {
 }
 .tree-card,.tree-row,.tree-child{cursor:pointer}
 .tree-card:focus-visible,.tree-row:focus-visible,.tree-child:focus-visible{border-color:var(--color-hover-border);outline:0;box-shadow:var(--shadow-card-hover)}
+/* 卡片式里每个子页面都要有独立的可点击提示 */
+.tree-card-grid .tree-child{
+  margin-right:8px;
+  padding:0 8px;
+  border-radius:10px;
+  box-shadow:inset 0 0 0 1px transparent;
+  transition:background-color 180ms ease,border-color 180ms ease,box-shadow 180ms ease;
+}
+.tree-card-grid .tree-card:has(.tree-child:hover),
+.tree-card-grid .tree-card:has(.tree-child:focus-visible){
+  border-color:rgb(226 232 240 / 70%);
+  box-shadow:0 12px 32px rgb(71 85 105 / 7%);
+}
+.tree-card-grid .tree-card>header>.app-select{transform:translateX(-12px)}
+.tree-card-grid .tree-child:hover,
+.tree-card-grid .tree-child:focus-visible{
+  background:var(--color-hover-background);
+  box-shadow:inset 3px 0 0 rgb(99 102 241 / 48%),inset 0 0 0 1px var(--color-hover-border),0 7px 18px rgb(99 102 241 / 7%);
+}
+.tree-card-grid .tree-child:hover strong,
+.tree-card-grid .tree-child:focus-visible strong{color:#526178}
+
+/* 树枝从竖线开始，不再向左突出 */
+.tree-card-grid .tree-child::before{left:-18px;width:18px}
+.tree-card-grid .tree-child:last-child::after{left:-18px}
+@media(max-width:620px){
+  .tree-card-grid .tree-child::before{left:-15px;width:15px}
+  .tree-card-grid .tree-child:last-child::after{left:-15px}
+}
 .detail-state{display:flex;min-height:220px;align-items:center;justify-content:center;gap:7px;color:var(--color-text-muted);flex-direction:column;text-align:center}
 .detail-state>i{color:var(--color-primary);font-size:30px}.detail-state>strong{color:var(--color-heading);font-size:var(--font-size-base)}.detail-state>span{font-size:var(--font-size-sm)}.detail-state.is-error>i{color:var(--color-status-danger)}
 .page-detail{font-family:var(--font-family-base)}
