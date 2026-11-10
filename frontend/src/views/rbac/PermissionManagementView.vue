@@ -1471,4 +1471,267 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--font-size-sm);
   line-height: 1.35;
 }
+
+/* ============ 本阶段统一操作权限管理视觉规范 ============ */
+.permission-page {
+  font-size: var(--font-size-body);
+}
+
+.page-header {
+  gap: var(--space-6);
+  margin-bottom: var(--space-5);
+  padding-top: 0;
+}
+
+.stats {
+  gap: var(--space-3);
+}
+
+.header-actions {
+  gap: var(--space-3);
+}
+
+.search-box {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.search-box input {
+  min-height: calc(var(--control-height-default) - 2px);
+  font-size: var(--font-size-body);
+}
+
+.primary-button,
+.secondary-button {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+.toolbar {
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.toolbar-right,
+.view-switch {
+  gap: var(--space-2);
+}
+
+.icon-button,
+.view-switch button {
+  border-radius: var(--radius-control);
+}
+
+.icon-button:hover,
+.view-switch button:hover,
+.view-switch button.is-active {
+  box-shadow: var(--shadow-card);
+}
+
+.permission-collection.is-grid {
+  gap: var(--space-4);
+}
+
+.permission-card,
+.is-list .permission-card {
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.permission-card {
+  padding: var(--space-5);
+}
+
+.permission-card:hover,
+.permission-card:focus-visible {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card-top {
+  gap: var(--space-3);
+}
+
+.permission-mark {
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-section-title);
+}
+
+.card-top h2,
+.is-list .card-top h2 {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.card-top code,
+.is-list .card-top code {
+  font-size: var(--font-size-caption);
+}
+
+.description {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+}
+
+.page-field {
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-secondary);
+}
+
+.page-field>span,
+.badges {
+  gap: var(--space-2);
+}
+
+.badges {
+  margin-top: var(--space-3);
+}
+
+.permission-card>footer {
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+}
+
+.permission-card>footer>span>span {
+  font-size: var(--font-size-caption);
+}
+
+.permission-collection.is-list {
+  gap: var(--space-3);
+}
+
+.is-list .permission-card {
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.is-list .list-label {
+  margin-bottom: var(--space-1);
+  font-size: var(--font-size-caption);
+}
+
+.is-list .description>span,
+.is-list .page-field>span,
+.is-list .permission-card>footer>span>span {
+  font-size: var(--font-size-body);
+}
+
+.list-state {
+  gap: var(--space-2);
+}
+
+.list-state span,
+.pagination {
+  font-size: var(--font-size-secondary);
+}
+
+.list-state button,
+.pagination button {
+  border-radius: var(--radius-control);
+}
+
+.detail-content>header {
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.detail-content>header>span {
+  border-radius: var(--radius-control);
+}
+
+.detail-content h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.detail-content code,
+.detail-content dt {
+  font-size: var(--font-size-caption);
+}
+
+.detail-content dd {
+  font-size: var(--font-size-body);
+}
+
+.detail-content dl>div {
+  padding: var(--space-3) 0;
+}
+
+.permission-form {
+  gap: var(--space-4);
+}
+
+.permission-form label>span {
+  margin-bottom: var(--space-2);
+  font-size: var(--font-size-secondary);
+}
+
+.permission-form input,
+.permission-form textarea {
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+.permission-form label>small,
+.switch-row small,
+.form-error {
+  font-size: var(--font-size-caption);
+}
+
+.switch-row {
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+}
+
+.switch-row strong {
+  font-size: var(--font-size-body);
+}
+
+.form-error {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+}
+
+@media (max-width: 620px) {
+  .search-box {
+    min-height: var(--control-height-large);
+  }
+
+  .icon-button,
+  .view-switch button,
+  .pagination button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
+
+  .permission-card {
+    padding: var(--space-4);
+  }
+
+  .is-list .permission-card {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+  }
+
+  .is-list .badges {
+    gap: var(--space-2);
+  }
+}
 </style>
