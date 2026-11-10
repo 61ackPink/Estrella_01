@@ -68,7 +68,7 @@ const visiblePasswords = reactive<Record<PasswordField, boolean>>({
 const pageTitle = computed(() => (mode.value === 'login' ? '欢迎回来' : '申请加入'))
 
 const pageSubtitle = computed(() =>
-  mode.value === 'login' ? '登录 Estrella 仪表盘' : '提交后由管理员审核',
+  mode.value === 'login' ? '登录 Estrella 系统' : '提交后由管理员审核',
 )
 
 // ============ 登录和申请加入切换 ============
@@ -1004,6 +1004,202 @@ button:focus-visible {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+  }
+}
+
+/* ============ 本阶段统一登录和申请加入视觉规范 ============ */
+.auth-page {
+  padding: var(--space-3) 0;
+  font-size: var(--font-size-body);
+  letter-spacing: normal;
+  line-height: 1.6;
+}
+
+.page-shell {
+  width: min(1180px, calc(100% - var(--space-8)));
+  height: min(760px, calc(100dvh - var(--space-6)));
+  border-radius: var(--radius-panel);
+  box-shadow: var(--shadow-modal);
+}
+
+.visual-side {
+  padding: var(--space-10);
+}
+
+.brand,
+.mobile-brand {
+  gap: var(--space-3);
+  font-size: var(--font-size-section-title);
+  font-weight: 600;
+}
+
+.brand-mark {
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
+}
+
+.brand-mark i {
+  font-size: var(--font-size-page-title);
+}
+
+.form-side {
+  padding: var(--space-5);
+}
+
+.auth-card {
+  padding: var(--space-5);
+}
+
+.auth-head {
+  margin-bottom: var(--space-6);
+}
+
+.auth-head h1 {
+  font-size: var(--font-size-page-title);
+  font-weight: 600;
+}
+
+.auth-head p {
+  margin-top: var(--space-2);
+  font-size: var(--font-size-body);
+}
+
+.auth-switch {
+  gap: var(--space-1);
+  margin-bottom: var(--space-6);
+  padding: var(--space-1);
+  border-radius: var(--radius-control);
+}
+
+.auth-switch::before {
+  top: var(--space-1);
+  bottom: var(--space-1);
+  left: var(--space-1);
+  border-radius: var(--radius-small);
+  box-shadow: var(--shadow-navigation-active);
+}
+
+.switch-button {
+  min-height: var(--control-height-large);
+  border-radius: var(--radius-small);
+  font-size: var(--font-size-body);
+  transition: color 180ms ease-in-out, background-color 180ms ease-in-out;
+}
+
+.switch-button:hover,
+.switch-button:active {
+  transform: none;
+}
+
+.field {
+  margin-bottom: var(--space-3);
+}
+
+.field-top {
+  margin-bottom: var(--space-2);
+}
+
+label {
+  font-size: var(--font-size-secondary);
+}
+
+.optional {
+  font-size: var(--font-size-caption);
+}
+
+.input-icon {
+  left: var(--space-4);
+  font-size: var(--font-size-section-title);
+}
+
+input {
+  min-height: var(--control-height-large);
+  padding: 0 48px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+input:focus {
+  border-color: rgb(99 102 241 / 45%);
+  box-shadow: var(--shadow-focus);
+}
+
+.field-error {
+  margin-top: var(--space-1);
+  font-size: var(--font-size-caption);
+}
+
+.eye-button {
+  width: var(--control-height-default);
+  height: var(--control-height-default);
+  border-radius: var(--radius-small);
+}
+
+.eye-button:hover {
+  box-shadow: none;
+}
+
+.eye-button i,
+.loading-icon {
+  font-size: var(--font-size-card-title);
+}
+
+.primary-button {
+  min-height: var(--control-height-large);
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card-hover);
+  font-size: var(--font-size-body);
+  transition: background-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.primary-button:hover {
+  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-card-hover);
+  transform: none;
+}
+
+.primary-button:active {
+  box-shadow: var(--shadow-card);
+  transform: none;
+}
+
+button:focus-visible {
+  box-shadow: var(--shadow-focus);
+}
+
+@media (max-width: 900px) {
+  .form-side {
+    padding: var(--space-5) var(--space-6) var(--space-8);
+  }
+
+  .mobile-brand {
+    margin-bottom: var(--space-3);
+    font-size: var(--font-size-card-title);
+  }
+
+  .mobile-brand .brand-mark {
+    border-radius: var(--radius-control);
+  }
+}
+
+@media (max-width: 560px) {
+  .form-side {
+    padding: var(--space-4) var(--space-4) var(--space-6);
+  }
+
+  .auth-card {
+    padding: var(--space-4) 0 var(--space-6);
+  }
+
+  .auth-head {
+    margin-bottom: var(--space-5);
+  }
+
+  .auth-head h1 {
+    font-size: var(--font-size-page-title);
   }
 }
 </style>
