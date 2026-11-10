@@ -169,11 +169,6 @@ function toggleAccountMenu() {
   isAccountMenuOpen.value = !isAccountMenuOpen.value
 }
 
-function showPendingFeature(name: string) {
-  isAccountMenuOpen.value = false
-  message.info(`${name}功能还没接入`)
-}
-
 // ============ 打开个人资料 ============
 async function openProfile() {
   isAccountMenuOpen.value = false

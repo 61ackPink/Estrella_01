@@ -85,7 +85,9 @@ const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
 ]
 
 const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
+const canUpdate = computed(() => permissionStore.hasPermission('roles.update'))
 const canAuthorize = computed(() => permissionStore.hasPermission('roles.authorize'))
+const canDelete = computed(() => permissionStore.hasPermission('roles.delete'))
 
 function canAuthorizeRole(role: RoleItem) {
   return canAuthorize.value && (
@@ -328,26 +330,30 @@ async function submitDeleteRole() {
 
 function getRoleActions(role: RoleItem) {
   const actions: Array<{ label: string; value: string; disabled?: boolean }> = []
-  if (permissionStore.hasPermission('roles.update')) {
+  if (canUpdate.value) {
     actions.push({ label: '编辑角色', value: 'edit' })
   }
   if (canAuthorizeRole(role)) {
     actions.push({ label: '配置权限', value: 'authorize' })
   }
-  if (permissionStore.hasPermission('roles.update')) {
+  if (canUpdate.value) {
     actions.push({ label: role.is_active ? '停用角色' : '启用角色', value: 'toggle' })
   }
-  if (permissionStore.hasPermission('roles.delete')) {
-    actions.push({ label: '删除角色', value: 'delete', disabled: role.is_system })
+  if (canDelete.value) {
+    actions.push({
+      label: role.is_system ? '系统角色不可删除' : '删除角色',
+      value: 'delete',
+      disabled: role.is_system,
+    })
   }
   return actions
 }
 
 function handleRoleAction(action: string, role: RoleItem) {
-  if (action === 'edit') openEditModal(role)
-  if (action === 'authorize') openAuthorizationModal(role)
-  if (action === 'toggle') openStatusModal(role)
-  if (action === 'delete') openDeleteModal(role)
+  if (action === 'edit' && canUpdate.value) openEditModal(role)
+  if (action === 'authorize' && canAuthorizeRole(role)) openAuthorizationModal(role)
+  if (action === 'toggle' && canUpdate.value) openStatusModal(role)
+  if (action === 'delete' && canDelete.value && !role.is_system) openDeleteModal(role)
 }
 
 // ============ 角色授权 ============
@@ -3323,12 +3329,12 @@ onUnmounted(() => {
   display: grid;
   width: 44px;
   height: 44px;
-  border-radius: 50%;
+  border-radius: var(--radius-round);
   color: var(--color-primary);
-  background: #eeeeff;
-  font-size: 17px;
-  font-weight: 800;
-  box-shadow: 0 8px 20px rgb(99 102 241 / 12%);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  box-shadow: var(--shadow-navigation-active);
   place-items: center
 }
 
@@ -3338,21 +3344,22 @@ onUnmounted(() => {
 }
 
 .authorization-title h2 {
-  color: #273449;
-  font-size: 19px;
+  color: var(--color-heading);
+  font-size: var(--font-size-section-title);
+  font-weight: 600;
   line-height: 1.25
 }
 
 .authorization-title p {
   margin-top: 2px;
-  color: #8490a3;
-  font-size: 11px
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption)
 }
 
 .authorization {
   height: min(680px, calc(100dvh - 220px));
-  color: #526178;
-  font-size: 14px;
+  color: var(--color-text);
+  font-size: var(--font-size-body);
   line-height: 1.6
 }
 
@@ -3370,14 +3377,15 @@ onUnmounted(() => {
 }
 
 .authorization-summary>span strong {
-  color: #273449;
-  font-size: 15px
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600
 }
 
 .authorization-summary>span small {
   margin-top: 1px;
-  color: #7b8799;
-  font-size: 12px
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption)
 }
 
 .authorization-summary>div {
@@ -3395,8 +3403,8 @@ onUnmounted(() => {
 
 .page-tree {
   padding: 16px;
-  background: #fafbfc;
-  border-right: 1px solid #e8ecf3
+  background: var(--color-surface-muted);
+  border-right: 1px solid var(--color-divider)
 }
 
 .page-search {
@@ -3413,7 +3421,7 @@ onUnmounted(() => {
   position: absolute;
   top: 11px;
   left: 12px;
-  color: #909aab
+  color: var(--color-text-muted)
 }
 
 .page-search input {
@@ -3421,17 +3429,18 @@ onUnmounted(() => {
   height: 40px;
   flex: 1;
   padding: 0 10px 0 35px;
-  border: 0;
-  border-radius: 13px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
   outline: 0;
-  color: #273449;
-  background: #f0f2f6;
+  color: var(--color-text);
+  background: var(--color-surface);
   font: inherit
 }
 
 .page-search input:focus {
-  background: #fff;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 12%)
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus)
 }
 
 .page-search button {
@@ -3451,14 +3460,14 @@ onUnmounted(() => {
 }
 
 .page-tree-heading>strong {
-  color: #8993a4;
-  font-size: 11px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
   font-weight: 500
 }
 
 .page-tree-heading>span {
-  color: #636f84;
-  font-size: 11px;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
   font-weight: 700
 }
 
@@ -3562,13 +3571,13 @@ onUnmounted(() => {
   align-items: center;
   gap: 9px;
   padding: 9px 11px;
-  border-radius: 13px;
-  background: #f7f8fa
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted)
 }
 
 .compact-page-switch>strong {
-  color: #59677b;
-  font-size: 11px
+  color: var(--color-text);
+  font-size: var(--font-size-secondary)
 }
 
 .compact-page-switch>button {
@@ -3606,10 +3615,10 @@ onUnmounted(() => {
   gap: 10px;
   margin-top: 17px;
   padding: 13px 14px;
-  border-radius: 15px;
-  color: #59667a;
-  background: #f7f8fa;
-  font-size: 12px
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-caption)
 }
 
 .access-note i {
@@ -3617,10 +3626,10 @@ onUnmounted(() => {
   width: 28px;
   height: 28px;
   flex: 0 0 auto;
-  border-radius: 50%;
-  color: #5c63b2;
-  background: #eeeeff;
-  font-size: 12px;
+  border-radius: var(--radius-round);
+  color: var(--color-info);
+  background: var(--color-info-soft);
+  font-size: var(--font-size-caption);
   place-items: center
 }
 
@@ -3649,8 +3658,8 @@ onUnmounted(() => {
 }
 
 .permission-grid code {
-  color: #8a94a5;
-  font-size: 10px
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption)
 }
 
 @media(max-width:700px) {
@@ -4840,35 +4849,6 @@ onUnmounted(() => {
   }
 }
 
-/* ============ 授权页面选中项使用侧边栏选中样式 ============ */
-.page-tree-list>button {
-  border: 0;
-  border-radius: 16px;
-  transition: color 200ms ease-in-out, background-color 200ms ease-in-out, box-shadow 200ms ease-in-out, transform 200ms ease-in-out;
-}
-
-.page-tree-list>button:hover {
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
-  box-shadow: 0 9px 22px rgb(99 102 241 / 10%);
-  transform: translateY(-1px);
-}
-
-.page-tree-list>button.is-active {
-  color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
-  box-shadow: 0 9px 22px rgb(99 102 241 / 10%);
-}
-
-.page-tree-list>button.is-active strong {
-  color: var(--color-primary);
-}
-
-.page-tree-list>button.is-active .page-type-icon {
-  color: var(--color-primary);
-  background: var(--color-tab-active-background);
-}
-
 /* ============ 页面开启后锁定基础查看权限 ============ */
 .permission-grid>button.is-required:disabled {
   cursor: default;
@@ -4881,11 +4861,7 @@ onUnmounted(() => {
   background: var(--color-tab-active-background);
 }
 
-/* ============ 管理页面卡片标题统一 ============ */
-.role-search {
-  border-radius: 10px
-}
-
+/* ============ 角色详情头部网格 ============ */
 .role-detail>header {
   grid-template-columns: 52px minmax(0, 1fr)
 }
@@ -4894,59 +4870,6 @@ onUnmounted(() => {
   .role-detail>header {
     grid-template-columns: 46px minmax(0, 1fr)
   }
-}
-
-.role-badges span,
-.is-list .role-badges>div>span {
-  min-height: 22px;
-  padding: 1px 8px 0;
-  border-radius: 6px;
-  font-size: 12px !important;
-  font-weight: 600;
-  line-height: 20px;
-}
-
-.role-state {
-  min-height: 280px;
-  gap: 6px;
-  color: var(--color-text-muted)
-}
-
-.role-state>i {
-  font-size: 30px
-}
-
-.role-state>strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35
-}
-
-.role-state>span {
-  font-size: var(--font-size-sm);
-  line-height: 1.5
-}
-
-.role-state>button {
-  margin-top: 5px;
-  border-radius: 10px;
-  font-size: var(--font-size-body);
-  font-weight: 600
-}
-
-.role-identity h2,
-.is-list .role-identity h2 {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.role-identity code,
-.is-list .role-identity code {
-  margin-top: 3px;
-  font-size: var(--font-size-sm);
-  line-height: 1.35;
 }
 
 /* ============ 本阶段统一角色管理视觉规范 ============ */
@@ -5125,10 +5048,63 @@ onUnmounted(() => {
 }
 
 .role-state {
+  min-height: 280px;
   gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
 }
 
-.role-state>button,
+.role-state>i {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.role-state>i.is-error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.role-state>strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.role-state>span {
+  max-width: 420px;
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+}
+
+.role-state>button {
+  min-height: var(--control-height-default);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  transition: var(--transition-hover);
+}
+
+.role-state>button:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-card);
+}
+
 .pagination-bar button {
   border-radius: var(--radius-control);
 }
@@ -5169,8 +5145,28 @@ onUnmounted(() => {
 .page-tree-list>button:hover,
 .page-tree-list>button.is-active {
   background: var(--color-navigation-active-background);
-  box-shadow: var(--shadow-navigation-active);
   transform: none;
+}
+
+.page-tree-list>button:hover:not(.is-active) {
+  border-color: rgb(99 102 241 / 8%);
+  background: var(--color-navigation-hover-background);
+  box-shadow: none;
+}
+
+.page-tree-list>button.is-active {
+  border-color: var(--color-navigation-active-border);
+  color: var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-navigation-active-marker), var(--shadow-navigation-active);
+}
+
+.page-tree-list>button.is-active strong {
+  color: var(--color-primary);
+}
+
+.page-tree-list>button.is-active .page-type-icon {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
 }
 
 .page-tree-list>button strong {
@@ -5232,6 +5228,118 @@ onUnmounted(() => {
   border-radius: var(--radius-small);
 }
 
+/* ============ 角色详情和编辑表单统一规范 ============ */
+.role-detail {
+  gap: var(--space-5);
+  font-size: var(--font-size-body);
+}
+
+.role-detail>header {
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom-color: var(--color-divider);
+}
+
+.role-detail>header>span {
+  border-radius: var(--radius-round);
+  font-size: var(--font-size-card-title);
+}
+
+.role-detail h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.role-detail code,
+.role-detail small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.role-detail-description {
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.role-detail-description p,
+.role-detail-fields strong {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+}
+
+.role-detail-fields {
+  gap: var(--space-4);
+}
+
+.role-detail-fields>div {
+  gap: var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom-color: var(--color-divider);
+}
+
+.role-form {
+  gap: var(--space-4);
+  font-size: var(--font-size-body);
+}
+
+.role-form label>span,
+.switch-row strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.role-form input,
+.role-form textarea {
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+}
+
+.role-form input {
+  min-height: var(--control-height-large);
+}
+
+.role-form textarea {
+  min-height: 108px;
+  padding: var(--space-3);
+  line-height: 1.6;
+}
+
+.role-form input:focus,
+.role-form textarea:focus {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-focus);
+}
+
+.role-form label>small,
+.app-form-caption {
+  font-size: var(--font-size-caption);
+}
+
+.switch-row {
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.authorization-state {
+  gap: var(--space-3);
+  padding: var(--space-6);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-body);
+}
+
+.authorization-state.is-error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
 @media (max-width: 700px) {
   .role-search {
     min-height: var(--control-height-large);
@@ -5264,16 +5372,87 @@ onUnmounted(() => {
     font-size: var(--font-size-caption) !important;
   }
 
+  .authorization {
+    height: min(720px, calc(100dvh - 150px));
+  }
+
+  .authorization-layout {
+    min-height: 0;
+  }
+
+  .page-tree {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .page-tree-heading {
+    margin-bottom: var(--space-2);
+  }
+
+  .page-tree-list>button {
+    min-height: var(--control-height-large);
+    gap: var(--space-2);
+    margin-right: var(--space-2);
+    padding: 0 var(--space-3);
+  }
+
+  .page-tree-list>button.is-active {
+    border-color: var(--color-navigation-active-border);
+    box-shadow: var(--shadow-navigation-active);
+  }
+
   .permission-panel {
-    padding: var(--space-4);
+    padding: var(--space-4) var(--space-4) calc(var(--space-8) + var(--space-6));
   }
 
   .permission-pane-head h3 {
     font-size: var(--font-size-card-title);
   }
 
+  .permission-pane-head {
+    gap: var(--space-3);
+  }
+
+  .access-note {
+    min-height: var(--control-height-default);
+    margin-top: 0;
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .compact-page-switch {
+    min-height: var(--control-height-large);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+  }
+
+  .permission-heading {
+    margin-top: var(--space-4);
+  }
+
   .permission-grid {
+    gap: var(--space-2);
     padding: var(--space-3);
+  }
+
+  .permission-grid>button {
+    min-height: 52px;
+    padding: var(--space-3);
+  }
+
+  .role-detail {
+    gap: var(--space-4);
+  }
+
+  .role-detail-fields {
+    gap: var(--space-3);
+  }
+
+  .role-form {
+    gap: var(--space-3);
+  }
+
+  .role-state {
+    min-height: 220px;
+    padding: var(--space-5) var(--space-4);
   }
 }
 </style>

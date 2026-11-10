@@ -6,7 +6,7 @@ import bootstrapIcons from 'bootstrap-icons/font/bootstrap-icons.json'
 
 import AppModal from '@/components/common/AppModal.vue'
 
-const props = defineProps<{
+defineProps<{
   modelValue: string
 }>()
 

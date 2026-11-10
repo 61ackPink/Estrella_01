@@ -347,27 +347,35 @@ const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 
 function getPageActions(pageItem: PageItem) {
-  const options: Array<{ label: string; value: string; icon?: string; danger?: boolean }> = []
+  const options: Array<{ label: string; value: string; icon?: string; danger?: boolean; disabled?: boolean }> = []
   if (canUpdate.value) {
     options.push({ label: '编辑页面', value: 'edit', icon: 'bi bi-pencil' })
     options.push({ label: pageItem.is_active ? '停用页面' : '启用页面', value: 'status', icon: pageItem.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle' })
   }
-  if (canDelete.value) options.push({ label: '删除页面', value: 'delete', icon: 'bi bi-trash', danger: true })
+  if (canDelete.value) {
+    options.push({
+      label: pageItem.children_count ? '包含下级页面，暂不可删除' : '删除页面',
+      value: 'delete',
+      icon: 'bi bi-trash',
+      danger: !pageItem.children_count,
+      disabled: Boolean(pageItem.children_count),
+    })
+  }
   return options
 }
 function handlePageAction(action: string | number, pageItem: PageItem) {
-  if (action === 'edit') openEditModal(pageItem)
-  if (action === 'status') {
+  if (action === 'edit' && canUpdate.value) openEditModal(pageItem)
+  if (action === 'status' && canUpdate.value) {
     statusTarget.value = pageItem
     isStatusOpen.value = true
   }
-  if (action === 'delete') {
+  if (action === 'delete' && canDelete.value && !pageItem.children_count) {
     deleteTarget.value = pageItem
     isDeleteOpen.value = true
   }
 }
 async function submitStatusChange() {
-  if (!statusTarget.value) return
+  if (!statusTarget.value || !canUpdate.value || isStatusSubmitting.value) return
   isStatusSubmitting.value = true
   try {
     await updatePage(statusTarget.value.id, { is_active: !statusTarget.value.is_active })
@@ -381,7 +389,7 @@ async function submitStatusChange() {
   }
 }
 async function submitDelete() {
-  if (!deleteTarget.value) return
+  if (!deleteTarget.value || !canDelete.value || deleteTarget.value.children_count || isDeleteSubmitting.value) return
   isDeleteSubmitting.value = true
   try {
     await deletePage(deleteTarget.value.id)
@@ -432,10 +440,13 @@ onUnmounted(() => {
           @update:model-value="changeStatus" />
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
           @update:model-value="changePageSize" />
-        <button class="refresh-button" type="button" :disabled="isLoading || isUpdating" @click="refreshData"><i
+        <button class="refresh-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新页面数据"
+          @click="refreshData"><i
             class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
-        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }"
+        <div class="view-switch" aria-label="页面显示方式"><button type="button" aria-label="卡片视图"
+            :aria-pressed="viewMode === 'grid'" :class="{ 'is-active': viewMode === 'grid' }"
             @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
+            aria-label="列表视图" :aria-pressed="viewMode === 'list'"
             :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
               class="bi bi-list-ul"></i></button></div>
       </div>
@@ -488,6 +499,8 @@ onUnmounted(() => {
                 @keydown.enter="openPageDetail(group.root)">
                 <div class="tree-name">
                   <button v-if="group.children.length" type="button"
+                    :aria-label="collapsedGroupIds.has(group.root.id) ? `展开${group.root.name}` : `折叠${group.root.name}`"
+                    :aria-expanded="!collapsedGroupIds.has(group.root.id)"
                     :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }"
                     @click.stop="toggleGroup(group.root.id)"><i class="bi bi-chevron-down"></i></button><span
                     v-else-if="typeFilter === 'all'" class="tree-spacer"></span>
@@ -1146,30 +1159,6 @@ onUnmounted(() => {
 .is-list .page-actions {
   position: static;
   grid-column: 6
-}
-
-.list-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #7b8799;
-  flex-direction: column;
-  text-align: center
-}
-
-.list-state>i {
-  color: #6366f1;
-  font-size: 28px
-}
-
-.list-state button {
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 9px;
-  color: #fff;
-  background: #6366f1
 }
 
 .pagination {
@@ -2765,11 +2754,7 @@ onUnmounted(() => {
   }
 }
 
-/* ============ 管理页面卡片标题统一 ============ */
-.search {
-  border-radius: 10px
-}
-
+/* ============ 页面详情头部网格 ============ */
 .page-detail>header {
   grid-template-columns: 52px minmax(0, 1fr)
 }
@@ -2778,17 +2763,6 @@ onUnmounted(() => {
   .page-detail>header {
     grid-template-columns: 46px minmax(0, 1fr)
   }
-}
-
-/* 页面类型和状态全部使用公共徽章尺寸，不再由页面局部样式缩小 */
-.page-management :deep(.app-status-badge.status-label),
-.page-management :deep(.app-status-badge.type-label) {
-  min-height: 22px;
-  padding: 1px 8px 0;
-  border-radius: 6px;
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  line-height: 20px;
 }
 
 .tree-card,
@@ -2854,35 +2828,6 @@ onUnmounted(() => {
   .tree-card-grid .tree-child:last-child::after {
     left: -15px
   }
-}
-
-.detail-state {
-  display: flex;
-  min-height: 220px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center
-}
-
-.detail-state>i {
-  color: var(--color-primary);
-  font-size: 30px
-}
-
-.detail-state>strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-base)
-}
-
-.detail-state>span {
-  font-size: var(--font-size-sm)
-}
-
-.detail-state.is-error>i {
-  color: var(--color-status-danger)
 }
 
 .page-detail {
@@ -2984,55 +2929,6 @@ onUnmounted(() => {
   }
 }
 
-.list-state {
-  min-height: 280px;
-  gap: 6px;
-  color: var(--color-text-muted)
-}
-
-.list-state>i {
-  font-size: 30px
-}
-
-.list-state>strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35
-}
-
-.list-state>span {
-  font-size: var(--font-size-sm);
-  line-height: 1.5
-}
-
-.list-state>button {
-  margin-top: 5px;
-  border-radius: 10px;
-  font-size: var(--font-size-body);
-  font-weight: 600
-}
-
-.list-state .error-icon {
-  color: var(--color-status-danger)
-}
-
-.page-identity h2,
-.is-list .page-identity h2,
-.tree-card-title strong {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.page-identity code,
-.is-list .page-identity code,
-.tree-card-title code {
-  margin-top: 3px;
-  font-size: var(--font-size-sm);
-  line-height: 1.35;
-}
-
 /* ============ 目录和普通页面使用不同的图标颜色 ============ */
 .tree-card-icon:not(.is-directory),
 .row-icon.is-page {
@@ -3066,8 +2962,8 @@ onUnmounted(() => {
 
 @keyframes tree-name-in {
   from {
-    opacity: .75;
-    transform: translateX(-10px);
+    opacity: .84;
+    transform: translateX(-6px);
   }
 
   to {
@@ -3078,8 +2974,8 @@ onUnmounted(() => {
 
 @keyframes flat-name-in {
   from {
-    opacity: .75;
-    transform: translateX(10px);
+    opacity: .84;
+    transform: translateX(6px);
   }
 
   to {
@@ -3111,16 +3007,6 @@ onUnmounted(() => {
     left: 12px;
     width: 7px;
   }
-}
-
-/* ============ 页面编码统一字号 ============ */
-.tree-name code,
-.tree-card-title code,
-.tree-child code,
-.page-identity code,
-.page-detail code {
-  font-size: 12px;
-  line-height: 1.35;
 }
 
 /* ============ 卡片式页面树重新整理间距和列对齐 ============ */
@@ -3477,7 +3363,72 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
-.list-state>button,
+.list-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  flex-direction: column;
+  text-align: center;
+}
+
+.list-state>i,
+.detail-state>i {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.list-state>i.error-icon,
+.detail-state.is-error>i {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.list-state>strong,
+.detail-state>strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.list-state>span,
+.detail-state>span {
+  max-width: 420px;
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+}
+
+.list-state>button {
+  min-height: var(--control-height-default);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  transition: var(--transition-hover);
+}
+
+.list-state>button:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-card);
+}
+
 .pagination button {
   border-radius: var(--radius-control);
 }
@@ -3489,10 +3440,56 @@ onUnmounted(() => {
 
 .page-form {
   gap: var(--space-4);
+  font-size: var(--font-size-body);
 }
 
 .form-grid {
   gap: var(--space-4);
+}
+
+.page-form label>span,
+.switch-list strong {
+  margin-bottom: var(--space-2);
+  color: var(--color-heading);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.page-form input {
+  min-height: var(--control-height-large);
+  padding: 0 var(--space-3);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-body);
+}
+
+.page-form input:focus {
+  border-color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus);
+}
+
+.page-form label>small,
+.switch-list small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.switch-list {
+  gap: var(--space-3);
+}
+
+.switch-list>div {
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
+}
+
+.switch-list strong {
+  margin-bottom: 0;
 }
 
 .page-detail>header {
@@ -3509,8 +3506,35 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
+.page-detail>header>span {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.page-detail>header>span.is-directory {
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
+}
+
+.page-detail dl {
+  gap: 0 var(--space-5);
+  margin-top: var(--space-2);
+}
+
 .page-detail dl>div {
   padding: var(--space-3) 0;
+  border-bottom-color: var(--color-divider);
+}
+
+.page-detail dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.page-detail dd {
+  margin-top: var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
 }
 
 @media (max-width: 620px) {
@@ -3548,6 +3572,17 @@ onUnmounted(() => {
 
   .tree-row {
     padding-inline: var(--space-3);
+  }
+
+  .list-state {
+    min-height: 220px;
+    padding: var(--space-5) var(--space-4);
+  }
+
+  .form-grid,
+  .switch-list {
+    grid-template-columns: 1fr;
+    gap: var(--space-3);
   }
 }
 </style>

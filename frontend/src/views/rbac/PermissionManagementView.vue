@@ -65,12 +65,10 @@ const pageOptions = computed(() => [
     value: String(item.id),
   })),
 ])
-const formPageOptions = computed(() => [
-  ...availablePages.value.map((item) => ({
+const formPageOptions = computed(() => availablePages.value.map((item) => ({
     label: item.is_active ? item.name : `${item.name}（已停用）`,
     value: String(item.id),
-  })),
-])
+  })))
 const pageIconMap = computed(() => new Map(availablePages.value.map((item) => [item.id, item.icon])))
 
 function getPermissionIcon(permission: PermissionItem) {
@@ -507,7 +505,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   display: flex;
   min-height: calc(100dvh - 112px);
   font-family: var(--font-family-base);
-  font-size: 15px;
+  font-size: var(--font-size-body);
   flex-direction: column
 }
 
@@ -682,10 +680,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   display: grid;
   width: 48px;
   height: 48px;
-  border-radius: 15px;
+  border-radius: var(--radius-control);
   color: var(--color-primary);
-  background: #eeeeff;
-  font-size: 17px;
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
   place-items: center
 }
 
@@ -697,7 +695,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .card-top h2 {
   overflow: hidden;
   color: var(--color-heading);
-  font-size: 17px;
+  font-size: var(--font-size-body);
   text-overflow: ellipsis;
   white-space: nowrap
 }
@@ -706,8 +704,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   display: block;
   margin-top: 2px;
   overflow: hidden;
-  color: #7b8798;
-  font: 12px var(--font-family-base);
+  color: var(--color-text-muted);
+  font: var(--font-size-caption) var(--font-family-base);
   text-overflow: ellipsis;
   white-space: nowrap
 }
@@ -859,38 +857,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .is-list .permission-card>footer>span>span {
   color: #4d596c;
   font-size: var(--list-value-size)
-}
-
-.list-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center
-}
-
-.list-state>i {
-  color: var(--color-primary);
-  font-size: 28px
-}
-
-.list-state .is-error {
-  color: var(--color-status-danger)
-}
-
-.list-state span {
-  font-size: 13px
-}
-
-.list-state button {
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 9px;
-  color: #fff;
-  background: var(--color-primary)
 }
 
 .pagination {
@@ -1269,16 +1235,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--font-size-base)
 }
 
-.card-top h2 {
-  font-size: 17px;
-  font-weight: 700
-}
-
-.card-top code {
-  font-size: var(--font-size-sm);
-  font-weight: 400
-}
-
 .description {
   color: var(--color-text-muted);
   font-size: var(--font-size-body);
@@ -1308,15 +1264,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   color: var(--color-text);
   font-size: var(--list-value-size);
   font-weight: 500
-}
-
-.list-state {
-  font-size: var(--font-size-base)
-}
-
-.list-state span,
-.pagination {
-  font-size: var(--font-size-body)
 }
 
 .detail-content h3 {
@@ -1420,56 +1367,9 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   }
 }
 
-/* ============ 管理页面卡片标题统一 ============ */
-.search-box {
-  border-radius: 10px
-}
-
+/* ============ 权限详情头部网格 ============ */
 .detail-content>header {
   grid-template-columns: 52px minmax(0, 1fr)
-}
-
-.list-state {
-  min-height: 280px;
-  gap: 6px;
-  color: var(--color-text-muted)
-}
-
-.list-state>i {
-  font-size: 30px
-}
-
-.list-state>strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35
-}
-
-.list-state>span {
-  font-size: var(--font-size-sm);
-  line-height: 1.5
-}
-
-.list-state>button {
-  margin-top: 5px;
-  border-radius: 10px;
-  font-size: var(--font-size-body);
-  font-weight: 600
-}
-
-.card-top h2,
-.is-list .card-top h2 {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35;
-}
-
-.card-top code,
-.is-list .card-top code {
-  margin-top: 3px;
-  font-size: var(--font-size-sm);
-  line-height: 1.35;
 }
 
 /* ============ 本阶段统一操作权限管理视觉规范 ============ */
@@ -1632,7 +1532,18 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 .list-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
   gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  flex-direction: column;
+  text-align: center;
 }
 
 .list-state span,
@@ -1640,9 +1551,56 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--font-size-secondary);
 }
 
+.list-state>i {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.list-state>i.is-error {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.list-state>strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.list-state>span {
+  max-width: 420px;
+  line-height: 1.6;
+}
+
 .list-state button,
 .pagination button {
   border-radius: var(--radius-control);
+}
+
+.list-state>button {
+  min-height: var(--control-height-default);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  transition: var(--transition-hover);
+}
+
+.list-state>button:hover {
+  border-color: var(--color-hover-border);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .detail-content>header {
