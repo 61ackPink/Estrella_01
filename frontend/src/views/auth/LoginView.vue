@@ -930,6 +930,7 @@ button:focus-visible {
     min-height: 100svh;
     margin: 0;
     border-radius: 0;
+    background: var(--color-page-background);
     box-shadow: none;
   }
 
@@ -965,6 +966,10 @@ button:focus-visible {
 
   .auth-card {
     margin: 0 auto;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
   .panel-stack {
@@ -1068,7 +1073,9 @@ button:focus-visible {
   gap: var(--space-1);
   margin-bottom: var(--space-6);
   padding: var(--space-1);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
+  background: var(--color-divider);
 }
 
 .auth-switch::before {
@@ -1076,6 +1083,7 @@ button:focus-visible {
   bottom: var(--space-1);
   left: var(--space-1);
   border-radius: var(--radius-small);
+  background: var(--color-surface);
   box-shadow: var(--shadow-navigation-active);
 }
 
@@ -1200,6 +1208,31 @@ button:focus-visible {
 
   .auth-head h1 {
     font-size: var(--font-size-page-title);
+  }
+}
+
+/* ============ 手机端直接使用页面布局，不显示外层卡片 ============ */
+@media (max-width: 900px) {
+  .auth-page {
+    padding: 0;
+    background: var(--color-page-background);
+  }
+
+  .page-shell {
+    width: 100%;
+    min-height: 100dvh;
+    border: 0;
+    border-radius: 0;
+    background: var(--color-page-background);
+    box-shadow: none;
+  }
+
+  .form-side,
+  .auth-card {
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
   }
 }
 </style>
