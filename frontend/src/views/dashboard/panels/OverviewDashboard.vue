@@ -445,7 +445,7 @@ onMounted(loadOverview)
 .overview-state i { color: var(--color-status-danger); font-size: 25px; }
 .overview-state strong { color: var(--color-heading); font-size: 14px; }
 .overview-state p { margin: 0; font-size: 13px; }
-.overview-state button { min-height: var(--control-height); margin-top: var(--space-1); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text); background: #fff; font: 600 var(--font-size-body) inherit; cursor: pointer; }
+.overview-state button { min-height: var(--control-height-default); margin-top: var(--space-1); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text); background: #fff; font: 600 var(--font-size-body) inherit; cursor: pointer; }
 
 @media (max-width: 1050px) {
   .summary-card,

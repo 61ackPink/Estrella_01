@@ -4948,4 +4948,332 @@ onUnmounted(() => {
   font-size: var(--font-size-sm);
   line-height: 1.35;
 }
+
+/* ============ 本阶段统一角色管理视觉规范 ============ */
+.role-page {
+  font-size: var(--font-size-body);
+}
+
+.primary-button,
+.secondary-button {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+.role-page-header {
+  gap: var(--space-6);
+  margin-bottom: var(--space-5);
+  padding-top: 0;
+}
+
+.role-stats {
+  gap: var(--space-3);
+}
+
+.role-stats article {
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.role-stats small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.role-stats strong {
+  font-size: var(--font-size-metric);
+}
+
+.role-header-actions {
+  gap: var(--space-3);
+}
+
+.role-search {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.role-search input {
+  min-height: calc(var(--control-height-default) - 2px);
+  font-size: var(--font-size-body);
+}
+
+.role-toolbar {
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.status-tabs {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tab-indicator {
+  top: var(--space-1);
+  left: var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-navigation-active);
+}
+
+.status-tabs button {
+  border-radius: var(--radius-small);
+  font-size: var(--font-size-secondary);
+}
+
+.toolbar-right,
+.view-switch {
+  gap: var(--space-2);
+}
+
+.refresh-button,
+.view-switch button {
+  border-radius: var(--radius-control);
+}
+
+.refresh-button:hover,
+.view-switch button:hover,
+.view-switch button.is-active {
+  box-shadow: var(--shadow-card);
+}
+
+.role-collection.is-grid {
+  gap: var(--space-4);
+}
+
+.role-card,
+.is-list .role-card {
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.role-card {
+  padding: var(--space-5);
+}
+
+.role-card:hover,
+.is-list .role-card:hover {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.card-top {
+  gap: var(--space-3);
+}
+
+.role-identity h2,
+.is-list .role-identity h2 {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.role-identity code,
+.is-list .role-identity code {
+  font-size: var(--font-size-caption);
+}
+
+.role-description {
+  margin-top: var(--space-4);
+  font-size: var(--font-size-secondary);
+}
+
+.role-badges {
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.role-badges span,
+.is-list .role-badges>div>span {
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-round);
+  font-size: var(--font-size-caption) !important;
+  line-height: 24px;
+}
+
+.role-collection.is-list {
+  gap: var(--space-3);
+}
+
+.is-list .role-card {
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.is-list .list-field-label,
+.is-list .card-footer small {
+  font-size: var(--font-size-caption);
+}
+
+.role-state {
+  gap: var(--space-2);
+}
+
+.role-state>button,
+.pagination-bar button {
+  border-radius: var(--radius-control);
+}
+
+.pagination-bar {
+  gap: var(--space-4);
+  font-size: var(--font-size-secondary);
+}
+
+/* 授权弹窗左侧相当于页面内导航，使用统一导航反馈但不做位移。 */
+.authorization {
+  font-size: var(--font-size-body);
+}
+
+.authorization-summary>div span {
+  border-radius: var(--radius-round) !important;
+  font-size: var(--font-size-caption) !important;
+}
+
+.page-search input,
+.page-search button {
+  height: var(--control-height-default);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+.page-tree-list {
+  gap: var(--space-1);
+}
+
+.page-tree-list>button {
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-radius: var(--radius-control);
+  transition: color 180ms ease-in-out, background-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.page-tree-list>button:hover,
+.page-tree-list>button.is-active {
+  background: var(--color-navigation-active-background);
+  box-shadow: var(--shadow-navigation-active);
+  transform: none;
+}
+
+.page-tree-list>button strong {
+  font-size: var(--font-size-body);
+}
+
+.page-tree-list>button small,
+.page-count,
+.tree-divider {
+  font-size: var(--font-size-caption);
+}
+
+.page-type-icon,
+.directory-collapse,
+.page-access-check {
+  border-radius: var(--radius-small);
+}
+
+.permission-panel {
+  padding: var(--space-6);
+}
+
+.permission-pane-head h3 {
+  font-size: var(--font-size-section-title);
+}
+
+.permission-pane-head p,
+.access-note,
+.permission-heading small,
+.permission-group>header small,
+.authorization-footer-summary,
+.unsaved-hint {
+  font-size: var(--font-size-caption);
+}
+
+.permission-heading strong,
+.permission-group>header strong,
+.permission-grid strong {
+  font-size: var(--font-size-body);
+}
+
+.permission-quick button,
+.permission-group>header button {
+  min-height: var(--control-height-small);
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-small);
+  font-size: var(--font-size-caption);
+}
+
+.permission-grid {
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+}
+
+.permission-grid>button {
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: var(--radius-small);
+}
+
+@media (max-width: 700px) {
+  .role-search {
+    min-height: var(--control-height-large);
+  }
+
+  .refresh-button,
+  .view-switch button,
+  .pagination-bar button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
+
+  .is-list .role-card {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+  }
+
+  .is-list .role-badges {
+    gap: var(--space-2);
+  }
+
+  .is-list .role-badges>div>span {
+    min-height: 24px;
+    padding-inline: var(--space-2);
+    font-size: var(--font-size-caption) !important;
+  }
+
+  .authorization-summary>div span {
+    font-size: var(--font-size-caption) !important;
+  }
+
+  .permission-panel {
+    padding: var(--space-4);
+  }
+
+  .permission-pane-head h3 {
+    font-size: var(--font-size-card-title);
+  }
+
+  .permission-grid {
+    padding: var(--space-3);
+  }
+}
 </style>

@@ -985,7 +985,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   width: min(330px, 100%);
-  min-height: var(--control-height);
+  min-height: var(--control-height-default);
   padding: 0 var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
@@ -1596,7 +1596,7 @@ onUnmounted(() => {
 
 .detail-action-button {
   display: inline-flex;
-  min-height: var(--control-height);
+  min-height: var(--control-height-default);
   align-items: center;
   justify-content: center;
   padding: 0 14px;
