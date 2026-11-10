@@ -33,19 +33,13 @@ def get_user_data():
     )
 
 
-def get_role_data(*, include_unassigned_users=False):
+def get_role_data():
     """统计角色数量。"""
-    data = Role.objects.aggregate(
+    return Role.objects.aggregate(
         total=Count("id"),
         active=Count("id", filter=Q(is_active=True)),
         disabled=Count("id", filter=Q(is_active=False)),
     )
-    if include_unassigned_users:
-        data["unassigned_users"] = User.objects.filter(
-            role__isnull=True,
-        ).count()
-
-    return data
 
 
 def get_page_data():
@@ -65,23 +59,12 @@ def get_page_data():
     )
 
 
-def get_permission_data(*, include_unassigned=False):
+def get_permission_data():
     """统计操作权限数量。"""
-    fields = {
-        "total": Count("id"),
-        "active": Count("id", filter=Q(is_active=True)),
-        "disabled": Count("id", filter=Q(is_active=False)),
-    }
-
-    if include_unassigned:
-        fields["unassigned"] = Count(
-            "id",
-            filter=Q(roles__isnull=True),
-            distinct=True,
-        )
-
     return Permission.objects.aggregate(
-        **fields,
+        total=Count("id"),
+        active=Count("id", filter=Q(is_active=True)),
+        disabled=Count("id", filter=Q(is_active=False)),
     )
 
 
@@ -155,34 +138,6 @@ def get_system_dashboard(user):
         ),
         "permissions": (
             get_permission_data()
-            if "permissions.view" in permission_codes
-            else None
-        ),
-    }
-
-
-def get_dashboard_summary(user):
-    """保留旧仪表盘接口的返回结构。"""
-    permission_codes = get_dashboard_permission_codes(user)
-
-    return {
-        "users": (
-            get_user_data()
-            if "users.view" in permission_codes
-            else None
-        ),
-        "roles": (
-            get_role_data(include_unassigned_users=True)
-            if "roles.view" in permission_codes
-            else None
-        ),
-        "pages": (
-            get_page_data()
-            if "pages.view" in permission_codes
-            else None
-        ),
-        "permissions": (
-            get_permission_data(include_unassigned=True)
             if "permissions.view" in permission_codes
             else None
         ),

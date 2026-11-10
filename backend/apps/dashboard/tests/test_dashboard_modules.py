@@ -186,6 +186,12 @@ class DashboardModuleApiTests(TestCase):
         self.assertEqual(system["code"], 200)
         self.assertEqual(system["message"], "获取系统仪表盘成功。")
 
+    def test_old_summary_endpoint_is_removed(self):
+        """旧仪表盘汇总接口不再提供访问。"""
+        response = self.client.get("/api/dashboard/summary/")
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
 
 class DashboardEmptyDataTests(TestCase):
     """空数据和无权限返回值区分测试。"""
