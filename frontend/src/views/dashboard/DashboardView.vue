@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import AppSelect from '@/components/common/AppSelect.vue'
+import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import FinanceDashboard from '@/views/dashboard/panels/FinanceDashboard.vue'
 import InventoryDashboard from '@/views/dashboard/panels/InventoryDashboard.vue'
 import OrderDashboard from '@/views/dashboard/panels/OrderDashboard.vue'
@@ -45,6 +46,7 @@ const activeView = ref<DashboardViewKey>(
 const activeComponent = computed(() => dashboardComponents[activeView.value])
 const activePanel = ref<{ refresh?: () => Promise<void> } | null>(null)
 const isRefreshing = ref(false)
+const isRefreshAnimating = ref(false)
 const canRefresh = computed(() => activeView.value === 'overview' || activeView.value === 'system')
 
 function changeDashboard(value: string) {
@@ -65,6 +67,10 @@ async function refreshDashboard() {
     await activePanel.value.refresh()
   } finally {
     isRefreshing.value = false
+    isRefreshAnimating.value = true
+    window.setTimeout(() => {
+      isRefreshAnimating.value = false
+    }, 360)
   }
 }
 
@@ -89,21 +95,23 @@ onMounted(() => {
         aria-label="选择仪表盘"
         @update:model-value="changeDashboard"
       />
-      <button
-        class="dashboard-refresh"
-        type="button"
-        aria-label="刷新当前仪表盘"
+      <AppRefreshButton
+        label="刷新当前仪表盘"
         :disabled="!canRefresh || isRefreshing"
-        @click="refreshDashboard"
-      >
-        <i class="bi bi-arrow-clockwise" :class="{ 'is-loading': isRefreshing }" aria-hidden="true"></i>
-      </button>
+        :loading="isRefreshing"
+        @refresh="refreshDashboard"
+      />
     </header>
 
     <!-- ============ 当前仪表盘内容 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <KeepAlive>
-        <component :is="activeComponent" :key="activeView" ref="activePanel" />
+        <component
+          :is="activeComponent"
+          :key="activeView"
+          ref="activePanel"
+          :class="{ 'app-refresh-feedback': isRefreshAnimating }"
+        />
       </KeepAlive>
     </Transition>
   </section>
@@ -130,40 +138,6 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
-.dashboard-refresh {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  flex: 0 0 auto;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  cursor: pointer;
-  place-items: center;
-  transition: var(--transition-hover);
-}
-
-.dashboard-refresh:hover:not(:disabled) {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.dashboard-refresh:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.dashboard-refresh .is-loading {
-  animation: dashboard-refresh-rotate 800ms linear infinite;
-}
-
-@keyframes dashboard-refresh-rotate {
-  to { transform: rotate(360deg); }
-}
-
 @media (max-width: 620px) {
   .dashboard-header {
     display: flex;
@@ -175,9 +149,5 @@ onMounted(() => {
     flex: 1;
   }
 
-  .dashboard-refresh {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
 }
 </style>

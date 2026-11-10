@@ -23,3 +23,36 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+/* 数据刷新后使用：保持当前内容，只重放与页面切换一致的淡出、淡入轨迹。 */
+.app-refresh-feedback {
+  animation: app-refresh-feedback 360ms ease-in-out;
+}
+
+@keyframes app-refresh-feedback {
+  0% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+
+  50% {
+    opacity: 0;
+    transform: translateX(-8px);
+  }
+
+  50.01% {
+    opacity: 0;
+    transform: translateX(10px);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-refresh-feedback {
+    animation-duration: 0.01ms !important;
+  }
+}

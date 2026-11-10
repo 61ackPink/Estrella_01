@@ -2466,12 +2466,18 @@ onUnmounted(() => {
   font-size: var(--list-value-size)
 }
 
-.role-assigned {
+.role-assigned,
+.card-facts .role-assigned,
+.detail-profile em.role-assigned,
+.detail-status.role-assigned {
   color: var(--color-status-success);
   background: var(--color-status-success-background)
 }
 
-.role-unassigned {
+.role-unassigned,
+.card-facts .role-unassigned,
+.detail-profile em.role-unassigned,
+.detail-status.role-unassigned {
   color: var(--color-status-warning);
   background: var(--color-status-warning-background)
 }
