@@ -3218,4 +3218,336 @@ onUnmounted(() => {
     padding-inline: 5px;
   }
 }
+
+/* ============ 本阶段统一页面管理视觉规范 ============ */
+.page-management {
+  font-size: var(--font-size-body);
+}
+
+.page-header {
+  gap: var(--space-6);
+  margin-bottom: var(--space-5);
+  padding-top: 0;
+}
+
+.stats {
+  gap: var(--space-3);
+}
+
+.stats article {
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.stats small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.stats strong {
+  font-size: var(--font-size-metric);
+}
+
+.header-actions {
+  gap: var(--space-3);
+}
+
+.search {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.search input {
+  min-height: calc(var(--control-height-default) - 2px);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-body);
+}
+
+.primary-button,
+.secondary-button {
+  min-height: var(--control-height-default);
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
+}
+
+.toolbar {
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
+}
+
+.type-tabs {
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.tab-indicator {
+  top: var(--space-1);
+  left: var(--space-1);
+  border-radius: var(--radius-small);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-navigation-active);
+}
+
+.type-tabs button {
+  border-radius: var(--radius-small);
+  font-size: var(--font-size-secondary);
+}
+
+.toolbar-right,
+.view-switch {
+  gap: var(--space-2);
+}
+
+.refresh-button,
+.view-switch button {
+  border-radius: var(--radius-control);
+}
+
+.refresh-button:hover,
+.view-switch button:hover,
+.view-switch button.is-active {
+  box-shadow: var(--shadow-card);
+}
+
+.page-collection.is-grid,
+.tree-card-grid {
+  gap: var(--space-4);
+}
+
+.page-card,
+.is-list .page-card,
+.tree-card {
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.page-card,
+.tree-card {
+  padding: var(--space-5);
+}
+
+.page-card:hover,
+.page-card:focus-visible,
+.is-list .page-card:hover,
+.tree-card:hover,
+.tree-card:focus-visible {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.page-main,
+.tree-card>header {
+  gap: var(--space-3);
+}
+
+.page-identity h2,
+.is-list .page-identity h2,
+.tree-card-title strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.page-identity code,
+.is-list .page-identity code,
+.tree-card-title code,
+.tree-child code,
+.tree-name code,
+.tree-row>code,
+.page-detail code {
+  font-size: var(--font-size-caption);
+}
+
+.page-badges {
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+}
+
+.page-badges span,
+.tree-child>span:nth-child(2),
+.status-label,
+.type-label,
+.page-management :deep(.app-status-badge.status-label),
+.page-management :deep(.app-status-badge.type-label) {
+  min-height: 24px;
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-round);
+  font-size: var(--font-size-caption);
+  line-height: 24px;
+}
+
+.page-collection.is-list {
+  gap: var(--space-3);
+}
+
+.is-list .page-card {
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+}
+
+.tree-table {
+  border-color: var(--color-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+.tree-table>header {
+  min-height: var(--control-height-large);
+  padding: 0 var(--space-5);
+  font-size: var(--font-size-caption);
+}
+
+.tree-row {
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5);
+}
+
+.tree-name {
+  gap: var(--space-2);
+}
+
+.tree-name strong,
+.tree-child strong {
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+.tree-name>button,
+.tree-spacer,
+.row-icon,
+.tree-card-icon {
+  border-radius: var(--radius-small);
+}
+
+.tree-card-meta {
+  gap: var(--space-3);
+  margin-top: var(--space-4);
+  padding: var(--space-3);
+  border-radius: var(--radius-control);
+}
+
+.tree-card-meta small {
+  font-size: var(--font-size-caption);
+}
+
+.tree-card-meta strong {
+  font-size: var(--font-size-secondary);
+}
+
+.tree-children {
+  margin-top: var(--space-4);
+}
+
+.tree-card-grid .tree-child {
+  gap: var(--space-2);
+  border-radius: var(--radius-small);
+}
+
+.tree-card-grid .tree-child:hover,
+.tree-card-grid .tree-child:focus-visible {
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+
+.tree-empty {
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-caption);
+}
+
+.list-state,
+.detail-state {
+  gap: var(--space-2);
+}
+
+.list-state>button,
+.pagination button {
+  border-radius: var(--radius-control);
+}
+
+.pagination {
+  gap: var(--space-4);
+  font-size: var(--font-size-secondary);
+}
+
+.page-form {
+  gap: var(--space-4);
+}
+
+.form-grid {
+  gap: var(--space-4);
+}
+
+.page-detail>header {
+  gap: var(--space-3);
+  padding-bottom: var(--space-4);
+}
+
+.page-detail>header>span {
+  border-radius: var(--radius-control);
+}
+
+.page-detail h3 {
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.page-detail dl>div {
+  padding: var(--space-3) 0;
+}
+
+@media (max-width: 620px) {
+  .search {
+    min-height: var(--control-height-large);
+  }
+
+  .refresh-button,
+  .view-switch button,
+  .pagination button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
+
+  .is-list .page-card {
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
+  }
+
+  .is-list .page-badges {
+    gap: var(--space-2);
+  }
+
+  .is-list .page-badges span {
+    min-height: 24px;
+    padding-inline: var(--space-2);
+    font-size: var(--font-size-caption);
+  }
+
+  .tree-card,
+  .page-card {
+    padding: var(--space-4);
+  }
+
+  .tree-row {
+    padding-inline: var(--space-3);
+  }
+}
 </style>
