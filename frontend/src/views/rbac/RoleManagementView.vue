@@ -16,6 +16,7 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -819,10 +820,8 @@ onUnmounted(() => {
       <div class="toolbar-right">
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
-        <button class="refresh-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新角色数据"
-          @click="refreshData">
-          <i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i>
-        </button>
+        <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
+          @refresh="refreshData" />
         <div class="view-switch" aria-label="角色显示方式">
           <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
             @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
@@ -1314,7 +1313,6 @@ onUnmounted(() => {
   gap: 7px
 }
 
-.refresh-button,
 .view-switch button {
   display: grid;
   width: 40px;
@@ -1326,7 +1324,6 @@ onUnmounted(() => {
   place-items: center
 }
 
-.refresh-button:hover,
 .view-switch button:hover,
 .view-switch button.is-active {
   color: var(--color-primary);
@@ -1334,11 +1331,6 @@ onUnmounted(() => {
   box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
-.refresh-button:disabled {
-  opacity: .55
-}
-
-.is-spinning,
 .loading-icon {
   animation: loading-rotate .8s linear infinite
 }
@@ -2826,7 +2818,7 @@ onUnmounted(() => {
     justify-self: start
   }
 
-  .refresh-button {
+  .toolbar-right :deep(.app-refresh-button) {
     grid-column: 2
   }
 
@@ -4965,12 +4957,10 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
-.refresh-button,
 .view-switch button {
   border-radius: var(--radius-control);
 }
 
-.refresh-button:hover,
 .view-switch button:hover,
 .view-switch button.is-active {
   box-shadow: var(--shadow-card);
@@ -5345,7 +5335,6 @@ onUnmounted(() => {
     min-height: var(--control-height-large);
   }
 
-  .refresh-button,
   .view-switch button,
   .pagination-bar button {
     width: var(--control-height-large);

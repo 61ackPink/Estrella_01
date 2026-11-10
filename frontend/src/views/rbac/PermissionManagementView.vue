@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppModal from '@/components/common/AppModal.vue'
+import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -353,8 +354,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
           @update:model-value="pageFilter = String($event); resetAndLoad()" />
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
           @update:model-value="pageSize = Number($event); resetAndLoad()" />
-        <button class="icon-button" type="button" :disabled="isLoading || isUpdating" aria-label="刷新权限数据"
-          @click="refreshData"><i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }"></i></button>
+        <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
+          @refresh="refreshData" />
         <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
             @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
             :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
@@ -604,7 +605,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: 7px
 }
 
-.icon-button,
 .view-switch button {
   display: grid;
   width: 40px;
@@ -617,7 +617,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   place-items: center
 }
 
-.icon-button:hover,
 .view-switch button:hover,
 .view-switch button.is-active {
   color: var(--color-primary);
@@ -1201,7 +1200,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     flex: 0 0 calc(50% - 4px)
   }
 
-  .toolbar-right>.icon-button {
+  .toolbar-right > :deep(.app-refresh-button) {
     margin-left: auto
   }
 
@@ -1425,12 +1424,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: var(--space-2);
 }
 
-.icon-button,
 .view-switch button {
   border-radius: var(--radius-control);
 }
 
-.icon-button:hover,
 .view-switch button:hover,
 .view-switch button.is-active {
   box-shadow: var(--shadow-card);
@@ -1672,7 +1669,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     min-height: var(--control-height-large);
   }
 
-  .icon-button,
   .view-switch button,
   .pagination button {
     width: var(--control-height-large);

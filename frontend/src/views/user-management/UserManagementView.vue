@@ -17,6 +17,7 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -624,10 +625,8 @@ onUnmounted(() => {
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
         <div class="view-controls">
-          <button class="refresh-button" type="button" aria-label="刷新用户数据" :disabled="isLoading || isUpdating"
-            @click="refreshData">
-            <i class="bi bi-arrow-clockwise" :class="{ 'is-spinning': isUpdating }" aria-hidden="true"></i>
-          </button>
+          <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
           <div class="view-switch" aria-label="列表显示方式">
             <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
               @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
@@ -1134,35 +1133,6 @@ onUnmounted(() => {
   color: var(--color-primary);
   background: white;
   box-shadow: var(--shadow-card);
-}
-
-.refresh-button {
-  display: grid;
-  flex: 0 0 auto;
-  width: 40px;
-  height: 40px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: #8a94a6;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.refresh-button:hover {
-  color: var(--color-primary);
-  background: white;
-  box-shadow: var(--shadow-card);
-}
-
-.refresh-button:disabled {
-  cursor: wait;
-  opacity: .7;
-}
-
-.refresh-button .is-spinning {
-  animation: loading-rotate 800ms linear infinite;
 }
 
 /* ============ 用户卡片 ============ */
@@ -2176,8 +2146,7 @@ onUnmounted(() => {
     min-height: var(--control-height-large);
   }
 
-  .view-switch button,
-  .refresh-button {
+  .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
   }
