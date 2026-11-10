@@ -43,6 +43,9 @@ const activeView = ref<DashboardViewKey>(
 )
 
 const activeComponent = computed(() => dashboardComponents[activeView.value])
+const activePanel = ref<{ refresh?: () => Promise<void> } | null>(null)
+const isRefreshing = ref(false)
+const canRefresh = computed(() => activeView.value === 'overview' || activeView.value === 'system')
 
 function changeDashboard(value: string) {
   const nextView = viewKeys.includes(value as DashboardViewKey)
@@ -51,6 +54,18 @@ function changeDashboard(value: string) {
 
   activeView.value = nextView
   localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, nextView)
+}
+
+async function refreshDashboard() {
+  if (!canRefresh.value || !activePanel.value?.refresh || isRefreshing.value) return
+
+  isRefreshing.value = true
+
+  try {
+    await activePanel.value.refresh()
+  } finally {
+    isRefreshing.value = false
+  }
 }
 
 onMounted(() => {
@@ -74,11 +89,22 @@ onMounted(() => {
         aria-label="选择仪表盘"
         @update:model-value="changeDashboard"
       />
+      <button
+        class="dashboard-refresh"
+        type="button"
+        aria-label="刷新当前仪表盘"
+        :disabled="!canRefresh || isRefreshing"
+        @click="refreshDashboard"
+      >
+        <i class="bi bi-arrow-clockwise" :class="{ 'is-loading': isRefreshing }" aria-hidden="true"></i>
+      </button>
     </header>
 
     <!-- ============ 当前仪表盘内容 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
-      <component :is="activeComponent" :key="activeView" />
+      <KeepAlive>
+        <component :is="activeComponent" :key="activeView" ref="activePanel" />
+      </KeepAlive>
     </Transition>
   </section>
 </template>
@@ -94,6 +120,8 @@ onMounted(() => {
 .dashboard-header {
   display: flex;
   justify-content: flex-end;
+  align-items: center;
+  gap: var(--space-2);
   margin-bottom: var(--space-5);
 }
 
@@ -102,13 +130,54 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
+.dashboard-refresh {
+  display: grid;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
+  flex: 0 0 auto;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  cursor: pointer;
+  place-items: center;
+  transition: var(--transition-hover);
+}
+
+.dashboard-refresh:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  color: var(--color-primary);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.dashboard-refresh:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
+.dashboard-refresh .is-loading {
+  animation: dashboard-refresh-rotate 800ms linear infinite;
+}
+
+@keyframes dashboard-refresh-rotate {
+  to { transform: rotate(360deg); }
+}
+
 @media (max-width: 620px) {
   .dashboard-header {
-    display: block;
+    display: flex;
   }
 
   .dashboard-switcher {
-    width: 100%;
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .dashboard-refresh {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
   }
 }
 </style>

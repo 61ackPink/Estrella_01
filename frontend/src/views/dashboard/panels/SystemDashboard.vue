@@ -12,18 +12,21 @@ const errorMessage = ref('')
 const summary = ref<SystemDashboardSummary | null>(null)
 
 async function loadSystemSummary() {
-  isLoading.value = true
+  const isInitialLoad = summary.value === null
+  if (isInitialLoad) isLoading.value = true
   errorMessage.value = ''
 
   try {
     const result = await getSystemDashboard()
     summary.value = result.data
   } catch (error) {
-    errorMessage.value = getApiErrorMessage(error)
+    if (isInitialLoad) errorMessage.value = getApiErrorMessage(error)
   } finally {
-    isLoading.value = false
+    if (isInitialLoad) isLoading.value = false
   }
 }
+
+defineExpose({ refresh: loadSystemSummary })
 
 onMounted(loadSystemSummary)
 </script>
@@ -73,6 +76,13 @@ onMounted(loadSystemSummary)
         <footer><span>正常 {{ summary.permissions.active }}</span><span>停用 {{ summary.permissions.disabled }}</span></footer>
       </article>
     </div>
+
+    <div v-else class="system-state">
+      <i class="bi bi-inbox" aria-hidden="true"></i>
+      <strong>暂无系统数据</strong>
+      <p>当前接口没有返回可展示的统计信息。</p>
+      <button type="button" @click="loadSystemSummary">重新加载</button>
+    </div>
   </section>
 </template>
 
@@ -109,29 +119,29 @@ onMounted(loadSystemSummary)
   width: 42px;
   height: 42px;
   border-radius: var(--radius-control);
-  font-size: 17px;
+  font-size: var(--font-size-section-title);
   place-items: center;
 }
 
 .system-grid header strong {
   color: var(--color-heading);
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .is-user,
 .is-permission {
   color: var(--color-primary);
-  background: #efefff;
+  background: var(--color-primary-soft);
 }
 
 .is-role {
-  color: #138265;
-  background: #e9f8f2;
+  color: var(--color-success);
+  background: var(--color-success-soft);
 }
 
 .is-page {
-  color: #a66c13;
-  background: #fff3de;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
 }
 
 .main-number {
@@ -161,7 +171,7 @@ onMounted(loadSystemSummary)
   padding: 5px 7px;
   border-radius: var(--radius-pill);
   color: var(--color-text-muted);
-  background: #f4f6f9;
+  background: var(--color-surface-muted);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -169,7 +179,7 @@ onMounted(loadSystemSummary)
 .system-grid.is-loading span {
   height: 190px;
   border-radius: var(--radius-card);
-  background: linear-gradient(100deg, #f3f5f8 30%, #fafbfc 50%, #f3f5f8 70%);
+  background: linear-gradient(100deg, var(--color-surface-muted) 30%, var(--color-surface) 50%, var(--color-surface-muted) 70%);
   background-size: 220% 100%;
   animation: skeleton 1.4s ease infinite;
 }
@@ -187,36 +197,43 @@ onMounted(loadSystemSummary)
   border: 1px dashed var(--color-border);
   border-radius: var(--radius-card);
   color: var(--color-text-muted);
-  background: rgb(255 255 255 / 60%);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
   flex-direction: column;
   text-align: center;
 }
 
 .system-state i {
-  color: var(--color-status-danger);
-  font-size: 25px;
+  color: var(--color-danger);
+  font-size: var(--font-size-section-title);
 }
 
 .system-state strong {
   color: var(--color-heading);
-  font-size: 14px;
+  font-size: var(--font-size-card-title);
 }
 
 .system-state p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
 }
 
 .system-state button {
-  min-height: 38px;
-  margin-top: 5px;
-  padding: 0 13px;
-  border: 1px solid var(--color-border);
+  min-height: var(--control-height-default);
+  margin-top: var(--space-1);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
   border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: #fff;
-  font: 600 13px inherit;
+  color: var(--color-primary);
+  background: var(--color-surface);
+  font: 600 var(--font-size-body) inherit;
   cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.system-state button:hover {
+  border-color: var(--color-hover-border);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
 }
 
 @media (max-width: 1100px) {
