@@ -140,23 +140,23 @@ function submitConfirm() {
 }
 
 .confirm-modal-content h3 {
+  max-width: 100%;
   margin: 0;
   color: var(--color-heading);
   font-size: var(--font-size-card-title);
   font-weight: 600;
   line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 
 .confirm-modal-subject {
   max-width: 100%;
   margin: var(--space-2) 0 0;
-  overflow: hidden;
   color: var(--color-heading);
   font-size: var(--font-size-body);
   font-weight: 600;
   line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .confirm-modal-description {
@@ -165,6 +165,7 @@ function submitConfirm() {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   line-height: 1.6;
+  overflow-wrap: anywhere;
 }
 
 /* ============ 确认弹窗按钮 ============ */
@@ -257,12 +258,16 @@ function submitConfirm() {
 }
 
 @media(max-width:640px) {
+  .confirm-modal-content {
+    padding-block: 0 var(--space-1);
+  }
+
   .confirm-modal-icon {
-    width: 52px;
-    height: 52px;
-    margin-bottom: 14px;
+    width: 48px;
+    height: 48px;
+    margin-bottom: var(--space-3);
     border-radius: var(--radius-card);
-    font-size: 21px
+    font-size: 20px
   }
 
   .confirm-modal-content h3 {
@@ -270,8 +275,9 @@ function submitConfirm() {
   }
 
   .confirm-button {
-    min-width: 86px;
-    min-height: var(--control-height-large)
+    min-width: 0;
+    min-height: var(--control-height-large);
+    flex: 1 1 0
   }
 }
 </style>
