@@ -239,21 +239,25 @@ function openUserDetail(user: ManagedUser) {
 
 function handleUserAction(action: string, user: ManagedUser) {
   if (action === 'audit') {
+    if (!canReviewUser(user)) return
     openReviewModal(user)
     return
   }
 
   if (action === 'disable' || action === 'restore') {
+    if (!canChangeUserStatus(user)) return
     openStatusModal(user, action)
     return
   }
 
   if (action === 'assign-role') {
+    if (!canAssignUserRole(user)) return
     openRoleModal(user)
     return
   }
 
   if (action === 'delete') {
+    if (!canDeleteUser(user)) return
     openDeleteModal(user)
     return
   }
@@ -351,6 +355,8 @@ async function loadRoles() {
 }
 
 function openRoleModal(user: ManagedUser) {
+  if (!canAssignUserRole(user)) return
+
   roleTarget.value = user
   selectedRoleId.value = user.role_id ? String(user.role_id) : ''
   roleError.value = ''
@@ -362,7 +368,7 @@ function openRoleModal(user: ManagedUser) {
 }
 
 async function submitRoleAssignment() {
-  if (!roleTarget.value || isRoleSubmitting.value) return
+  if (!roleTarget.value || isRoleSubmitting.value || !canAssignUserRole(roleTarget.value)) return
 
   const nextRoleId = selectedRoleId.value ? Number(selectedRoleId.value) : null
 
@@ -391,13 +397,15 @@ async function submitRoleAssignment() {
 
 // ============ 停用和恢复用户 ============
 function openStatusModal(user: ManagedUser, action: StatusAction) {
+  if (!canChangeUserStatus(user)) return
+
   statusTarget.value = user
   statusAction.value = action
   isStatusModalOpen.value = true
 }
 
 async function submitStatusAction() {
-  if (!statusTarget.value || isStatusSubmitting.value) return
+  if (!statusTarget.value || isStatusSubmitting.value || !canChangeUserStatus(statusTarget.value)) return
 
   isStatusSubmitting.value = true
 
@@ -421,12 +429,14 @@ async function submitStatusAction() {
 
 // ============ 删除待审核或审核拒绝的用户 ============
 function openDeleteModal(user: ManagedUser) {
+  if (!canDeleteUser(user)) return
+
   deleteTarget.value = user
   isDeleteModalOpen.value = true
 }
 
 async function submitDeleteUser() {
-  if (!deleteTarget.value || isDeleteSubmitting.value) return
+  if (!deleteTarget.value || isDeleteSubmitting.value || !canDeleteUser(deleteTarget.value)) return
 
   isDeleteSubmitting.value = true
 
@@ -449,6 +459,8 @@ async function submitDeleteUser() {
 
 // ============ 审核用户 ============
 function openReviewModal(user: ManagedUser) {
+  if (!canReviewUser(user)) return
+
   reviewTarget.value = user
   reviewResult.value = 'approved'
   reviewReason.value = ''
@@ -462,7 +474,7 @@ function selectReviewResult(result: UserReviewResult) {
 }
 
 async function submitReview() {
-  if (!reviewTarget.value || isReviewSubmitting.value) return
+  if (!reviewTarget.value || isReviewSubmitting.value || !canReviewUser(reviewTarget.value)) return
 
   const reason = reviewReason.value.trim()
 
@@ -1505,40 +1517,6 @@ onUnmounted(() => {
 }
 
 /* ============ 状态和分页 ============ */
-.list-state {
-  display: flex;
-  min-height: 260px;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center;
-}
-
-.list-state>i {
-  color: var(--color-primary);
-  font-size: 28px;
-}
-
-.list-state .error-icon {
-  color: var(--color-message-error);
-}
-
-.list-state span {
-  font-size: 13px;
-}
-
-.list-state button {
-  margin-top: 4px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: white;
-  background: var(--color-primary);
-  cursor: pointer;
-}
-
 .loading-icon {
   animation: loading-rotate 800ms linear infinite;
 }
@@ -2574,51 +2552,171 @@ onUnmounted(() => {
   }
 }
 
-/* ============ 管理页面卡片标题统一 ============ */
+/* ============ 本阶段统一用户管理视觉规范 ============ */
 .search-box {
-  border-radius: var(--radius-control)
+  min-height: var(--control-height-default);
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .list-state {
+  display: flex;
   min-height: 280px;
-  gap: 6px;
-  color: var(--color-text-muted)
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  flex-direction: column;
+  text-align: center;
 }
 
 .list-state>i {
-  font-size: 30px
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.list-state>i.error-icon {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
 }
 
 .list-state>strong {
   color: var(--color-heading);
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .list-state>span {
-  font-size: var(--font-size-sm);
-  line-height: 1.5
+  max-width: 420px;
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
 }
 
 .list-state>button {
-  margin-top: 5px;
+  min-height: var(--control-height-default);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
   border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: var(--color-surface);
   font-size: var(--font-size-body);
-  font-weight: 600
+  font-weight: 600;
+  cursor: pointer;
+  transition: var(--transition-hover);
+}
+
+.list-state>button:hover {
+  border-color: var(--color-hover-border);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.pagination-bar {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.pagination-bar button {
+  border-color: var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
+  transition: var(--transition-hover);
+}
+
+.pagination-bar button:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  color: var(--color-primary);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.pagination-bar strong {
+  color: var(--color-text-secondary);
 }
 
 .user-info h2,
 .is-list .user-info h2 {
-  font-size: var(--font-size-base);
-  font-weight: 700;
-  line-height: 1.35;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  line-height: 1.4;
 }
 
 .user-info p,
 .is-list .user-info p {
-  margin-top: 3px;
-  font-size: var(--font-size-sm);
-  line-height: 1.35;
+  margin-top: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+}
+
+.detail-content,
+.review-modal-content,
+.role-modal-content {
+  font-family: var(--font-family-base);
+}
+
+.detail-grid dt,
+.review-information dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.detail-grid dd,
+.review-information dd {
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+}
+
+.modal-secondary-button,
+.modal-primary-button,
+.detail-action-button {
+  min-height: var(--control-height-default);
+  border-radius: var(--radius-control);
+  font-family: inherit;
+  font-size: var(--font-size-body);
+  transition: var(--transition-hover);
+}
+
+.modal-secondary-button:hover:not(:disabled),
+.detail-action-button:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (max-width:620px) {
+  .search-box {
+    min-height: var(--control-height-large);
+  }
+
+  .user-collection.is-grid .user-card {
+    padding: var(--space-4);
+  }
+
+  .user-collection.is-grid .card-facts {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+  }
+
+  .user-collection.is-grid .card-footer {
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
+  }
 }
 </style>
