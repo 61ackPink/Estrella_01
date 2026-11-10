@@ -68,7 +68,7 @@ const visiblePasswords = reactive<Record<PasswordField, boolean>>({
 const pageTitle = computed(() => (mode.value === 'login' ? '欢迎回来' : '申请加入'))
 
 const pageSubtitle = computed(() =>
-  mode.value === 'login' ? '登录 Estrella 工作台' : '提交后由管理员审核',
+  mode.value === 'login' ? '登录 Estrella 仪表盘' : '提交后由管理员审核',
 )
 
 // ============ 登录和申请加入切换 ============
@@ -344,7 +344,7 @@ async function handleRequest() {
                 </template>
 
                 <template v-else>
-                  进入工作台 <span aria-hidden="true">→</span>
+                  进入仪表盘 <span aria-hidden="true">→</span>
                 </template>
               </button>
             </form>

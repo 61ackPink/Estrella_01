@@ -1,0 +1,35 @@
+.dashboard-placeholder {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px dashed var(--color-border);
+  border-radius: 16px;
+  color: var(--color-text-muted);
+  background: rgb(255 255 255 / 60%);
+  flex-direction: column;
+  text-align: center;
+}
+
+.dashboard-placeholder > span {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  margin-bottom: 3px;
+  border-radius: 14px;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: 19px;
+  place-items: center;
+}
+
+.dashboard-placeholder strong {
+  color: var(--color-heading);
+  font-size: 14px;
+}
+
+.dashboard-placeholder p {
+  margin: 0;
+  font-size: 13px;
+}

@@ -33,7 +33,7 @@ interface MenuSection {
 
 // ============ 后台菜单 ============
 const workspaceMenus: MenuItem[] = [
-  { label: '工作台', icon: 'bi-grid', path: '/admin' },
+  { label: '仪表盘', icon: 'bi-grid', path: '/admin' },
 ]
 
 // ============ 布局状态 ============
@@ -42,7 +42,7 @@ const isSidebarCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
 const isAccountMenuOpen = ref(false)
 const accountArea = ref<HTMLElement | null>(null)
-const activeMenu = ref('工作台')
+const activeMenu = ref('仪表盘')
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -159,7 +159,7 @@ async function selectMenu(item: MenuItem) {
     return
   }
 
-  if (item.label !== '工作台') {
+  if (item.label !== '仪表盘') {
     message.info(`${item.label}页面还没接入`)
   }
 }
