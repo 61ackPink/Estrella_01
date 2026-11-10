@@ -1,70 +1,130 @@
 :root,
 [data-theme='default'] {
   /* ============ 全站字体和字号 ============ */
-  --font-family-base: 'Nunito Sans', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
-  --font-size-xs: 11px;
-  --font-size-sm: 12px;
-  --font-size-body: 13px;
-  --font-size-base: 14px;
-  --font-size-title: 16px;
-  --font-size-page-title: 20px;
+  --font-family-base: 'Noto Sans SC', 'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --font-size-caption: 12px;
+  --font-size-secondary: 13px;
+  --font-size-body: 14px;
+  --font-size-card-title: 16px;
+  --font-size-section-title: 18px;
+  --font-size-page-title: 22px;
+  --font-size-metric: 28px;
 
+  /* 兼容现有页面，后续阶段逐步改成上面的语义 token。 */
+  --font-size-xs: var(--font-size-caption);
+  --font-size-sm: var(--font-size-caption);
+  --font-size-base: var(--font-size-body);
+  --font-size-title: var(--font-size-card-title);
+
+  /* ============ 全站间距 ============ */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-10: 40px;
+
+  /* ============ 全站圆角 ============ */
+  --radius-small: 8px;
+  --radius-control: 12px;
+  --radius-card: 16px;
+  --radius-panel: 20px;
+  --radius-round: 9999px;
+
+  /* ============ 全站基础颜色 ============ */
   --color-primary: #6366f1;
+  --color-primary-hover: #5558dd;
+  --color-primary-soft: #eeeeff;
   --color-page-background: #f1f5f9;
   --color-surface: #ffffff;
+  --color-surface-muted: #f8fafc;
   --color-heading: #1f2937;
   --color-text: #4b5563;
-  --color-text-muted: #6b7280;
-  --color-input-background: #f5f7fb;
+  --color-text-secondary: #6b7280;
+  --color-text-muted: #778399;
+  --color-input-background: #f8fafc;
   --color-border: #dfe4ec;
+  --color-divider: #e8ebf1;
+
+  /* ============ 全站状态颜色 ============ */
+  --color-success: #168667;
+  --color-success-soft: #e9f8f2;
+  --color-warning: #a66c13;
+  --color-warning-soft: #fff3de;
+  --color-danger: #c44f66;
+  --color-danger-soft: #fff1f3;
+  --color-info: #555db0;
+  --color-info-soft: #f0f0ff;
+
+  /* 兼容现有状态组件和页面。 */
+  --color-status-success: var(--color-success);
+  --color-status-success-background: var(--color-success-soft);
+  --color-status-warning: var(--color-warning);
+  --color-status-warning-background: var(--color-warning-soft);
+  --color-status-danger: var(--color-danger);
+  --color-status-danger-background: var(--color-danger-soft);
+  --color-status-info: var(--color-info);
+  --color-status-info-background: var(--color-info-soft);
+  --color-status-disabled: var(--color-text-secondary);
+  --color-status-disabled-background: var(--color-surface-muted);
+  --color-status-directory: var(--color-warning);
+  --color-status-directory-background: var(--color-warning-soft);
+
+  /* 旧页面仍在使用的强调色，下一阶段由状态 token 接管。 */
   --color-accent-pink: #ec4899;
-  --color-accent-green: #10b981;
-  --color-accent-amber: #f59e0b;
+  --color-accent-green: var(--color-success);
+  --color-accent-amber: var(--color-warning);
 
-  /* ============ 全站状态标签颜色 ============ */
-  --color-status-success: #16a34a;
-  --color-status-success-background: #f0fdf4;
-  --color-status-warning: #d97706;
-  --color-status-warning-background: #fff7ed;
-  --color-status-disabled: #64748b;
-  --color-status-disabled-background: #f1f5f9;
-  --color-status-danger: #dc4c64;
-  --color-status-danger-background: #fff1f3;
-  --color-status-info: #5b61b5;
-  --color-status-info-background: #f0f0ff;
-  --color-status-directory: #b66b08;
-  --color-status-directory-background: #fff5df;
+  /* ============ 全站阴影 ============ */
+  --shadow-card: 0 10px 30px rgb(71 85 105 / 7%);
+  --shadow-card-hover: 0 14px 36px rgb(99 102 241 / 13%);
+  --shadow-dropdown: 0 16px 38px rgb(15 23 42 / 13%);
+  --shadow-modal: 0 24px 70px rgb(15 23 42 / 18%);
+  --shadow-focus: 0 0 0 4px rgb(99 102 241 / 14%);
 
-  /* ============ 全站导航项交互颜色 ============ */
+  /* ============ 全站控件尺寸 ============ */
+  --control-height-small: 36px;
+  --control-height-default: 40px;
+  --control-height-large: 44px;
+  --control-padding-inline: 14px;
+  --control-padding-inline-large: 18px;
+
+  /* ============ 全站导航项 ============ */
+  --navigation-item-height: 44px;
+  --navigation-item-gap: 12px;
   --color-navigation-hover-background: #f8f8ff;
-  --color-navigation-active-background: #f0f0ff;
+  --color-navigation-active-background: var(--color-primary-soft);
   --color-navigation-active-border: rgb(99 102 241 / 18%);
   --color-navigation-active-marker: var(--color-primary);
   --shadow-navigation-active: 0 6px 18px rgb(99 102 241 / 7%);
 
-  /* ============ 全站浮层层级 ============ */
-  --z-index-message: 10000;
-
-  /* ============ 全站 Tab 和列表尺寸 ============ */
-  --color-tab-text: #778399;
-  --color-tab-hover: #555bb2;
+  /* ============ 全站 Tab 和列表字段 ============ */
+  --color-tab-text: var(--color-text-muted);
+  --color-tab-hover: var(--color-info);
   --color-tab-hover-background: rgb(99 102 241 / 6%);
-  --color-tab-active-background: #eeeeff;
-  --font-size-tab: 13px;
+  --color-tab-active-background: var(--color-primary-soft);
+  --font-size-tab: var(--font-size-secondary);
   --font-weight-tab: 600;
-  --list-field-gap: 14px;
-  --list-label-color: #7f8a9d;
-  --list-label-size: 12px;
-  --list-value-size: 13px;
+  --list-field-gap: var(--space-4);
+  --list-label-color: var(--color-text-muted);
+  --list-label-size: var(--font-size-secondary);
+  --list-value-size: var(--font-size-body);
 
-  /* ============ 全站圆角和阴影 ============ */
-  --radius-control: 11px;
-  --radius-card: 20px;
-  --shadow-card: 0 12px 32px rgb(71 85 105 / 7%);
-  --shadow-card-hover: 0 16px 40px rgb(99 102 241 / 16%), 0 0 0 1px rgb(99 102 241 / 8%);
+  /* ============ 全站交互效果 ============ */
   --color-hover-border: rgb(99 102 241 / 42%);
   --color-hover-background: #f3f4ff;
-  --transition-hover: border-color 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+  --transition-hover:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    background-color 180ms ease,
+    color 180ms ease;
+
+  /* ============ 全站响应式断点说明 ============ */
+  --breakpoint-mobile: 640px;
+  --breakpoint-tablet: 820px;
+  --breakpoint-desktop: 1024px;
 
   /* ============ 全站滚动条颜色 ============ */
   --color-scrollbar-track: transparent;
@@ -76,13 +136,16 @@
   --color-message-info: #4f7ee8;
   --color-message-info-background: #eef5ff;
   --color-message-info-icon: #dceaff;
-  --color-message-success: var(--color-status-success);
-  --color-message-success-background: var(--color-status-success-background);
+  --color-message-success: var(--color-success);
+  --color-message-success-background: var(--color-success-soft);
   --color-message-success-icon: #dcfce7;
-  --color-message-warning: var(--color-status-warning);
-  --color-message-warning-background: var(--color-status-warning-background);
+  --color-message-warning: var(--color-warning);
+  --color-message-warning-background: var(--color-warning-soft);
   --color-message-warning-icon: #ffedd5;
-  --color-message-error: var(--color-status-danger);
-  --color-message-error-background: var(--color-status-danger-background);
+  --color-message-error: var(--color-danger);
+  --color-message-error-background: var(--color-danger-soft);
   --color-message-error-icon: #ffe4e6;
+
+  /* ============ 全站浮层层级 ============ */
+  --z-index-message: 10000;
 }

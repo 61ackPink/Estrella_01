@@ -3186,7 +3186,7 @@ onUnmounted(() => {
   display: flex;
   height: min(650px, calc(100dvh - 238px));
   min-height: 430px;
-  font-family: 'Nunito Sans', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  font-family: var(--font-family-base);
   flex-direction: column
 }
 

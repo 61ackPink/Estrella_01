@@ -1497,7 +1497,7 @@ onUnmounted(() => {
 .page-management {
   width: 100%;
   margin: 0 auto;
-  font-family: 'Nunito Sans', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif
+  font-family: var(--font-family-base)
 }
 
 .page-management button,

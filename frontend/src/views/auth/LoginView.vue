@@ -449,7 +449,7 @@ async function handleRequest() {
   padding: 12px 0;
   color: var(--color-text);
   background: var(--color-page-background);
-  font-family: 'Nunito Sans', 'HarmonyOS Sans SC', 'Noto Sans SC', 'Microsoft YaHei UI', sans-serif;
+  font-family: var(--font-family-base);
   font-size: 15px;
   font-synthesis: none;
   letter-spacing: 0.012em;

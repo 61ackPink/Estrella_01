@@ -21,35 +21,19 @@ const displayName = computed(() => (
 const pendingCount = computed(() => summary.value?.system?.pending_user_count ?? 0)
 
 const systemStats = computed(() => [
-  {
-    label: '用户',
-    value: summary.value?.system?.user_total,
-    unit: '位',
-    icon: 'bi-people',
-    tone: 'purple',
-  },
-  {
-    label: '角色',
-    value: summary.value?.system?.role_total,
-    unit: '个',
-    icon: 'bi-person-badge',
-    tone: 'green',
-  },
-  {
-    label: '页面',
-    value: summary.value?.system?.page_total,
-    unit: '个',
-    icon: 'bi-files',
-    tone: 'orange',
-  },
-  {
-    label: '操作权限',
-    value: summary.value?.system?.permission_total,
-    unit: '项',
-    icon: 'bi-shield-check',
-    tone: 'blue',
-  },
+  { label: '用户', value: summary.value?.system?.user_total, unit: '位', icon: 'bi-people', tone: 'purple' },
+  { label: '角色', value: summary.value?.system?.role_total, unit: '个', icon: 'bi-person-badge', tone: 'green' },
+  { label: '页面', value: summary.value?.system?.page_total, unit: '个', icon: 'bi-files', tone: 'orange' },
+  { label: '操作权限', value: summary.value?.system?.permission_total, unit: '项', icon: 'bi-shield-check', tone: 'blue' },
 ].filter((item) => item.value !== undefined && item.value !== null))
+
+const connectedModuleCount = computed(() => [
+  summary.value?.system,
+  summary.value?.products,
+  summary.value?.inventory,
+  summary.value?.orders,
+  summary.value?.finance,
+].filter(Boolean).length)
 
 async function loadOverview() {
   isLoading.value = true
@@ -72,7 +56,7 @@ onMounted(loadOverview)
   <section class="overview-dashboard">
     <!-- ============ 综合总览加载状态 ============ -->
     <div v-if="isLoading" class="overview-skeleton">
-      <span class="is-welcome"></span><span class="is-todo"></span><span></span><span></span>
+      <span class="is-summary"></span><span class="is-todo"></span><span class="is-system"></span><span class="is-modules"></span>
     </div>
 
     <div v-else-if="errorMessage" class="overview-state">
@@ -84,51 +68,45 @@ onMounted(loadOverview)
 
     <!-- ============ 综合总览便当盒 ============ -->
     <div v-else class="overview-grid">
-      <article class="welcome-card">
-        <div class="welcome-copy">
-          <span class="welcome-tag"><i class="bi bi-stars" aria-hidden="true"></i> 今日概况</span>
+      <!-- ============ 今日概况 ============ -->
+      <article class="summary-card">
+        <div class="summary-copy">
+          <span class="summary-label"><i class="bi bi-stars" aria-hidden="true"></i> 综合总览</span>
           <h2>{{ displayName }}，欢迎回来</h2>
-          <p>从这里查看各模块最重要的数据和需要处理的事项。</p>
+          <p>当前已接入 {{ connectedModuleCount }} 个业务模块，重要信息都集中在这里。</p>
         </div>
 
-        <div class="welcome-mark" aria-hidden="true">
-          <span class="mark-ring is-outer"></span>
-          <span class="mark-ring is-inner"></span>
-          <span class="mark-core"><i class="bi bi-star-fill"></i></span>
-          <i class="mark-dot is-one"></i>
-          <i class="mark-dot is-two"></i>
+        <div class="summary-status">
+          <span class="status-icon"><i class="bi bi-check2" aria-hidden="true"></i></span>
+          <div><small>系统状态</small><strong>运行正常</strong></div>
         </div>
       </article>
 
       <!-- ============ 当前待办 ============ -->
       <article class="todo-card">
-        <header>
+        <header class="card-heading">
           <div>
             <span class="card-icon is-warning"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span>
             <div><strong>当前待办</strong><small>需要关注的事项</small></div>
           </div>
-          <span class="todo-total">{{ pendingCount }}</span>
+          <b>{{ pendingCount }}</b>
         </header>
 
-        <div v-if="pendingCount" class="todo-item">
+        <div v-if="pendingCount" class="todo-content has-todo">
           <span><i class="bi bi-person-check" aria-hidden="true"></i></span>
-          <div><strong>用户审核</strong><small>有新用户等待审核</small></div>
-          <b>{{ pendingCount }}</b>
+          <div><strong>用户审核</strong><small>{{ pendingCount }} 位用户等待审核</small></div>
         </div>
-        <div v-else class="todo-empty">
+        <div v-else class="todo-content is-empty">
           <i class="bi bi-check-circle" aria-hidden="true"></i>
           <span>当前没有待处理事项</span>
         </div>
       </article>
 
       <!-- ============ 系统核心数据 ============ -->
-      <article class="system-summary-card">
+      <article class="system-card">
         <header class="section-heading">
-          <div>
-            <strong>系统管理</strong>
-            <small>当前系统的基础数据</small>
-          </div>
-          <span><i class="bi bi-activity" aria-hidden="true"></i> 数据正常</span>
+          <div><strong>系统概况</strong><small>用户与权限体系的核心数据</small></div>
+          <span class="status-badge"><i></i>数据正常</span>
         </header>
 
         <div class="system-stat-grid">
@@ -136,23 +114,27 @@ onMounted(loadOverview)
             <span class="card-icon" :class="`is-${item.tone}`">
               <i class="bi" :class="item.icon" aria-hidden="true"></i>
             </span>
-            <div><small>{{ item.label }}</small><strong>{{ item.value }}<b>{{ item.unit }}</b></strong></div>
+            <div>
+              <small>{{ item.label }}</small>
+              <strong>{{ item.value }}<b>{{ item.unit }}</b></strong>
+            </div>
           </div>
         </div>
       </article>
 
-      <!-- ============ 模块范围 ============ -->
+      <!-- ============ 模块接入情况 ============ -->
       <article class="module-card">
         <header class="section-heading">
-          <div><strong>业务模块</strong><small>综合总览的数据范围</small></div>
+          <div><strong>业务模块</strong><small>当前综合总览的数据来源</small></div>
+          <b>{{ connectedModuleCount }} / 5</b>
         </header>
 
         <div class="module-list">
-          <div class="is-ready"><i class="bi bi-gear"></i><span>系统</span><b>已接入</b></div>
-          <div><i class="bi bi-box"></i><span>商品</span><b>待接入</b></div>
-          <div><i class="bi bi-archive"></i><span>库存</span><b>待接入</b></div>
-          <div><i class="bi bi-bag"></i><span>订单</span><b>待接入</b></div>
-          <div><i class="bi bi-bar-chart"></i><span>财务</span><b>待接入</b></div>
+          <div class="is-ready"><span><i class="bi bi-gear"></i></span><div><strong>系统</strong><small>已接入</small></div><i class="bi bi-check-circle"></i></div>
+          <div><span><i class="bi bi-box"></i></span><div><strong>商品</strong><small>等待接入</small></div></div>
+          <div><span><i class="bi bi-archive"></i></span><div><strong>库存</strong><small>等待接入</small></div></div>
+          <div><span><i class="bi bi-bag"></i></span><div><strong>订单</strong><small>等待接入</small></div></div>
+          <div><span><i class="bi bi-bar-chart"></i></span><div><strong>财务</strong><small>等待接入</small></div></div>
         </div>
       </article>
     </div>
@@ -175,131 +157,129 @@ onMounted(loadOverview)
 
 .overview-grid article {
   min-width: 0;
-  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: 16px;
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
-.welcome-card {
-  position: relative;
-  display: grid;
-  min-height: 215px;
+.summary-card {
+  display: flex;
+  min-height: 156px;
+  align-items: center;
+  justify-content: space-between;
   grid-column: span 8;
-  grid-template-columns: 1fr 260px;
-  padding: 28px;
-  background:
-    radial-gradient(circle at 82% 50%, rgb(99 102 241 / 8%), transparent 34%),
-    var(--color-surface) !important;
+  gap: 24px;
+  padding: 24px 26px;
 }
 
-.welcome-copy {
-  z-index: 1;
-  align-self: center;
-}
-
-.welcome-tag {
+.summary-label {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 9px;
-  border-radius: 8px;
   color: var(--color-primary);
-  background: #efefff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 700;
 }
 
-.welcome-copy h2 {
-  margin: 16px 0 7px;
+.summary-copy h2 {
+  margin: 10px 0 5px;
   color: var(--color-heading);
-  font-size: 23px;
+  font-size: 21px;
   line-height: 1.4;
 }
 
-.welcome-copy p {
+.summary-copy p {
   margin: 0;
   color: var(--color-text-muted);
   font-size: 13px;
 }
 
-.welcome-mark {
-  position: relative;
-}
-
-.mark-ring,
-.mark-core,
-.mark-dot {
-  position: absolute;
-  border-radius: 50%;
-}
-
-.mark-ring {
-  top: 50%;
-  left: 50%;
-  border: 1px solid #dfdefe;
-  transform: translate(-50%, -50%);
-}
-
-.mark-ring.is-outer { width: 168px; height: 168px; }
-.mark-ring.is-inner { width: 105px; height: 105px; }
-
-.mark-core {
-  display: grid;
-  top: 50%;
-  left: 50%;
-  width: 52px;
-  height: 52px;
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: 0 12px 25px rgb(99 102 241 / 25%);
-  place-items: center;
-  transform: translate(-50%, -50%);
-}
-
-.mark-dot { width: 10px; height: 10px; border: 3px solid #fff; }
-.mark-dot.is-one { top: 16%; right: 19%; background: var(--color-status-danger); }
-.mark-dot.is-two { bottom: 14%; left: 18%; background: var(--color-status-success); }
-
-.todo-card {
-  grid-column: span 4;
-  padding: 21px;
-}
-
-.todo-card header,
-.todo-card header > div,
-.section-heading,
-.system-stat {
+.summary-status {
   display: flex;
+  min-width: 150px;
   align-items: center;
+  gap: 10px;
+  padding: 13px 15px;
+  border-radius: 12px;
+  background: #f1faf6;
 }
 
-.todo-card header { justify-content: space-between; gap: 12px; }
-.todo-card header > div { gap: 10px; }
-.todo-card header > div > div,
+.status-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  color: #138265;
+  background: #e2f6ed;
+  place-items: center;
+}
+
+.summary-status div,
+.card-heading > div > div,
 .section-heading > div,
-.system-stat > div { display: flex; min-width: 0; gap: 2px; flex-direction: column; }
-
-.todo-card header strong,
-.section-heading strong {
-  color: var(--color-heading);
-  font-size: 14px;
+.system-stat > div,
+.module-list > div > div {
+  display: flex;
+  min-width: 0;
+  gap: 2px;
+  flex-direction: column;
 }
 
-.todo-card header small,
+.summary-status small,
+.card-heading small,
 .section-heading small,
-.system-stat small {
+.system-stat small,
+.module-list small {
   color: var(--color-text-muted);
   font-size: 11px;
 }
 
+.summary-status strong,
+.card-heading strong,
+.section-heading strong,
+.module-list strong {
+  color: var(--color-heading);
+  font-size: 14px;
+}
+
+.todo-card {
+  min-height: 156px;
+  grid-column: span 4;
+  padding: 20px;
+}
+
+.card-heading,
+.card-heading > div,
+.section-heading,
+.system-stat,
+.module-list > div {
+  display: flex;
+  align-items: center;
+}
+
+.card-heading,
+.section-heading {
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.card-heading > div {
+  gap: 9px;
+}
+
+.card-heading > b {
+  color: var(--color-heading);
+  font-size: 25px;
+}
+
 .card-icon {
   display: grid;
-  width: 41px;
-  height: 41px;
+  width: 40px;
+  height: 40px;
   flex: 0 0 auto;
-  border-radius: 12px;
+  border-radius: 11px;
   font-size: 16px;
   place-items: center;
 }
@@ -310,45 +290,32 @@ onMounted(loadOverview)
 .card-icon.is-orange { color: #a66c13; background: #fff3de; }
 .card-icon.is-blue { color: #3476a8; background: #eaf5fc; }
 
-.todo-total {
-  color: var(--color-heading);
-  font-size: 27px;
-  font-weight: 750;
-}
-
-.todo-item,
-.todo-empty {
+.todo-content {
   display: flex;
-  min-height: 72px;
+  min-height: 57px;
   align-items: center;
-  margin-top: 24px;
-  border-radius: 12px;
+  margin-top: 18px;
+  border-radius: 11px;
   background: #f7f8fb;
 }
 
-.todo-item { gap: 10px; padding: 12px; }
-.todo-item > span { display: grid; width: 34px; height: 34px; border-radius: 10px; color: #a66c13; background: #fff3de; place-items: center; }
-.todo-item > div { display: flex; min-width: 0; gap: 2px; flex: 1; flex-direction: column; }
-.todo-item strong { color: var(--color-heading); font-size: 13px; }
-.todo-item small { color: var(--color-text-muted); font-size: 11px; }
-.todo-item b { color: #a66c13; font-size: 16px; }
-.todo-empty { justify-content: center; gap: 8px; color: var(--color-text-muted); font-size: 12px; }
-.todo-empty i { color: var(--color-status-success); }
+.todo-content.has-todo { gap: 9px; padding: 10px 12px; }
+.todo-content.has-todo > span { display: grid; width: 32px; height: 32px; border-radius: 9px; color: #a66c13; background: #fff3de; place-items: center; }
+.todo-content.has-todo > div { display: flex; gap: 2px; flex-direction: column; }
+.todo-content.has-todo strong { color: var(--color-heading); font-size: 13px; }
+.todo-content.has-todo small { color: var(--color-text-muted); font-size: 11px; }
+.todo-content.is-empty { justify-content: center; gap: 7px; color: var(--color-text-muted); font-size: 12px; }
+.todo-content.is-empty i { color: var(--color-status-success); }
 
-.system-summary-card {
+.system-card {
   grid-column: span 8;
   padding: 21px;
 }
 
-.section-heading {
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.section-heading > span {
+.status-badge {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   padding: 5px 8px;
   border-radius: 7px;
   color: #138265;
@@ -357,17 +324,24 @@ onMounted(loadOverview)
   font-weight: 700;
 }
 
+.status-badge i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-status-success);
+}
+
 .system-stat-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 9px;
-  margin-top: 19px;
+  margin-top: 18px;
 }
 
 .system-stat {
   gap: 9px;
   padding: 12px;
-  border-radius: 12px;
+  border-radius: 11px;
   background: #f7f8fb;
 }
 
@@ -389,35 +363,58 @@ onMounted(loadOverview)
   padding: 21px;
 }
 
+.module-card .section-heading > b {
+  color: var(--color-primary);
+  font-size: 13px;
+}
+
 .module-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  margin-top: 19px;
+  gap: 7px;
+  margin-top: 17px;
 }
 
 .module-list > div {
-  display: grid;
-  min-height: 60px;
-  align-content: center;
-  gap: 2px 7px;
-  padding: 10px;
-  border: 1px solid #edf0f4;
-  border-radius: 11px;
+  min-height: 48px;
+  gap: 9px;
+  padding: 7px 9px;
+  border-radius: 10px;
   color: var(--color-text-muted);
-  background: #fafbfc;
-  grid-template-columns: auto 1fr;
+  background: #f7f8fb;
 }
 
-.module-list i { grid-row: span 2; align-self: center; font-size: 15px; }
-.module-list span { color: var(--color-text); font-size: 12px; font-weight: 650; }
-.module-list b { font-size: 10px; font-weight: 500; }
-.module-list .is-ready { border-color: #dcefe7; color: #138265; background: #f1faf6; }
-.module-list .is-ready span,
-.module-list .is-ready b { color: #138265; }
+.module-list > div > span {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  color: #7d8798;
+  background: #fff;
+  place-items: center;
+}
+
+.module-list > div > .bi-check-circle {
+  margin-left: auto;
+  color: var(--color-status-success);
+}
+
+.module-list .is-ready {
+  background: #f1faf6;
+}
+
+.module-list .is-ready > span {
+  color: #138265;
+  background: #e2f6ed;
+}
+
+.module-list .is-ready strong,
+.module-list .is-ready small {
+  color: #138265;
+}
 
 .overview-skeleton span {
-  height: 190px;
+  height: 180px;
   grid-column: span 4;
   border-radius: 16px;
   background: linear-gradient(100deg, #f3f5f8 30%, #fafbfc 50%, #f3f5f8 70%);
@@ -425,9 +422,9 @@ onMounted(loadOverview)
   animation: skeleton 1.4s ease infinite;
 }
 
-.overview-skeleton .is-welcome { height: 215px; grid-column: span 8; }
-.overview-skeleton .is-todo { height: 215px; }
-.overview-skeleton span:nth-child(3) { grid-column: span 8; }
+.overview-skeleton .is-summary { height: 156px; grid-column: span 8; }
+.overview-skeleton .is-todo { height: 156px; }
+.overview-skeleton .is-system { grid-column: span 8; }
 
 @keyframes skeleton { to { background-position: -220% 0; } }
 
@@ -451,16 +448,18 @@ onMounted(loadOverview)
 .overview-state button { min-height: 38px; margin-top: 5px; padding: 0 13px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-text); background: #fff; font: 600 13px inherit; cursor: pointer; }
 
 @media (max-width: 1050px) {
-  .welcome-card,
+  .summary-card,
   .todo-card,
-  .system-summary-card,
+  .system-card,
   .module-card { grid-column: span 12; }
+
+  .module-list { grid-template-columns: 1fr 1fr; }
 }
 
 @media (max-width: 700px) {
-  .welcome-card { min-height: auto; grid-template-columns: 1fr; padding: 21px; }
-  .welcome-mark { display: none; }
-  .welcome-copy h2 { font-size: 20px; }
+  .summary-card { min-height: auto; align-items: flex-start; padding: 20px; flex-direction: column; }
+  .summary-status { width: 100%; }
+  .summary-copy h2 { font-size: 19px; }
   .system-stat-grid { grid-template-columns: 1fr 1fr; }
 }
 
