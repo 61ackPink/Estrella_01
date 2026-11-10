@@ -291,11 +291,12 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .modal-overlay {
     align-items: end;
-    padding: var(--space-3);
+    padding: var(--space-5);
   }
 
   .modal-panel {
-    max-height: calc(100dvh - 24px);
+    width: min(100%, calc(100vw - var(--space-5) - var(--space-5)));
+    max-height: calc(100dvh - var(--space-5) - var(--space-5));
     border-radius: var(--radius-panel);
   }
 

@@ -239,14 +239,29 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 /* ============ 手机样式 ============ */
 @media (max-width: 560px) {
   .message-region {
-    top: var(--space-3);
-    width: calc(100vw - 24px);
+    top: var(--space-4);
+    width: min(320px, calc(100vw - 48px));
     gap: var(--space-2);
   }
 
   .message-item {
-    padding: var(--space-3);
+    gap: var(--space-2);
+    padding: 10px var(--space-3);
     border-radius: var(--radius-card);
+  }
+
+  .message-icon {
+    width: 28px;
+    height: 28px;
+  }
+
+  .message-icon i {
+    font-size: 15px;
+  }
+
+  .message-close {
+    width: 36px;
+    height: 36px;
   }
 }
 
