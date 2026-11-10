@@ -10,6 +10,7 @@ from django.db.models import Count, Q
 
 from apps.rbac.models import Page, Permission, Role
 from apps.users.models import User
+from apps.dashboard.permissions import get_dashboard_permission_codes
 
 
 def get_user_data():
@@ -32,16 +33,17 @@ def get_user_data():
     )
 
 
-def get_role_data():
-    """统计角色数量和未分配角色的用户数量。"""
+def get_role_data(*, include_unassigned_users=False):
+    """统计角色数量。"""
     data = Role.objects.aggregate(
         total=Count("id"),
         active=Count("id", filter=Q(is_active=True)),
         disabled=Count("id", filter=Q(is_active=False)),
     )
-    data["unassigned_users"] = User.objects.filter(
-        role__isnull=True,
-    ).count()
+    if include_unassigned_users:
+        data["unassigned_users"] = User.objects.filter(
+            role__isnull=True,
+        ).count()
 
     return data
 
@@ -63,53 +65,77 @@ def get_page_data():
     )
 
 
-def get_permission_data():
+def get_permission_data(*, include_unassigned=False):
     """统计操作权限数量。"""
-    return Permission.objects.aggregate(
-        total=Count("id"),
-        active=Count("id", filter=Q(is_active=True)),
-        disabled=Count("id", filter=Q(is_active=False)),
-        unassigned=Count(
+    fields = {
+        "total": Count("id"),
+        "active": Count("id", filter=Q(is_active=True)),
+        "disabled": Count("id", filter=Q(is_active=False)),
+    }
+
+    if include_unassigned:
+        fields["unassigned"] = Count(
             "id",
             filter=Q(roles__isnull=True),
             distinct=True,
-        ),
+        )
+
+    return Permission.objects.aggregate(
+        **fields,
     )
 
 
+def get_system_overview(permission_codes):
+    """返回综合总览中的系统摘要。"""
+    if not permission_codes:
+        return None
 
-def get_dashboard_summary(user):
-    """按照当前用户的查看权限返回仪表盘统计。"""
-    if user.is_root:
-        permission_codes = {
-            "users.view",
-            "roles.view",
-            "pages.view",
-            "permissions.view",
-        }
-    elif user.role is None or not user.role.is_active:
-        permission_codes = set()
-    else:
-        selected_page_ids = user.role.pages.filter(
-            is_active=True,
-        ).values_list(
-            "id",
-            flat=True,
+    data = {
+        "user_total": None,
+        "pending_user_count": None,
+        "role_total": None,
+        "page_total": None,
+        "permission_total": None,
+    }
+
+    if "users.view" in permission_codes:
+        user_data = User.objects.aggregate(
+            user_total=Count("id"),
+            pending_user_count=Count(
+                "id",
+                filter=Q(status=User.Status.PENDING_REVIEW),
+            ),
         )
-        permission_codes = set(
-            user.role.permissions.filter(
-                is_active=True,
-            ).filter(
-                Q(page__isnull=True)
-                | Q(
-                    page_id__in=selected_page_ids,
-                    page__is_active=True,
-                )
-            ).values_list(
-                "code",
-                flat=True,
-            )
-        )
+        data.update(user_data)
+
+    if "roles.view" in permission_codes:
+        data["role_total"] = Role.objects.count()
+
+    if "pages.view" in permission_codes:
+        data["page_total"] = Page.objects.count()
+
+    if "permissions.view" in permission_codes:
+        data["permission_total"] = Permission.objects.count()
+
+    return data
+
+
+def get_dashboard_overview(user):
+    """返回当前已开发业务模块的综合摘要。"""
+    permission_codes = get_dashboard_permission_codes(user)
+
+    return {
+        "system": get_system_overview(permission_codes),
+        "products": None,
+        "inventory": None,
+        "orders": None,
+        "finance": None,
+    }
+
+
+def get_system_dashboard(user):
+    """按照查看权限返回完整的系统管理统计。"""
+    permission_codes = get_dashboard_permission_codes(user)
 
     return {
         "users": (
@@ -129,6 +155,34 @@ def get_dashboard_summary(user):
         ),
         "permissions": (
             get_permission_data()
+            if "permissions.view" in permission_codes
+            else None
+        ),
+    }
+
+
+def get_dashboard_summary(user):
+    """保留旧仪表盘接口的返回结构。"""
+    permission_codes = get_dashboard_permission_codes(user)
+
+    return {
+        "users": (
+            get_user_data()
+            if "users.view" in permission_codes
+            else None
+        ),
+        "roles": (
+            get_role_data(include_unassigned_users=True)
+            if "roles.view" in permission_codes
+            else None
+        ),
+        "pages": (
+            get_page_data()
+            if "pages.view" in permission_codes
+            else None
+        ),
+        "permissions": (
+            get_permission_data(include_unassigned=True)
             if "permissions.view" in permission_codes
             else None
         ),
