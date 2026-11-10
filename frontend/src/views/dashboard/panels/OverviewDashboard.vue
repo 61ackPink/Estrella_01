@@ -145,20 +145,20 @@ onMounted(loadOverview)
 .overview-dashboard {
   width: 100%;
   font-family: var(--font-family-base);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 
 .overview-grid,
 .overview-skeleton {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 15px;
+  gap: var(--space-4);
 }
 
 .overview-grid article {
   min-width: 0;
   border: 1px solid var(--color-border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
@@ -169,8 +169,8 @@ onMounted(loadOverview)
   align-items: center;
   justify-content: space-between;
   grid-column: span 8;
-  gap: 24px;
-  padding: 24px 26px;
+  gap: var(--space-6);
+  padding: var(--space-6);
 }
 
 .summary-label {
@@ -178,21 +178,21 @@ onMounted(loadOverview)
   align-items: center;
   gap: 6px;
   color: var(--color-primary);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
 .summary-copy h2 {
   margin: 10px 0 5px;
   color: var(--color-heading);
-  font-size: 21px;
+  font-size: var(--font-size-heading);
   line-height: 1.4;
 }
 
 .summary-copy p {
   margin: 0;
   color: var(--color-text-muted);
-  font-size: 13px;
+  font-size: var(--font-size-body);
 }
 
 .summary-status {
@@ -201,7 +201,7 @@ onMounted(loadOverview)
   align-items: center;
   gap: 10px;
   padding: 13px 15px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   background: #f1faf6;
 }
 
@@ -210,7 +210,7 @@ onMounted(loadOverview)
   width: 34px;
   height: 34px;
   flex: 0 0 auto;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   color: #138265;
   background: #e2f6ed;
   place-items: center;
@@ -233,7 +233,7 @@ onMounted(loadOverview)
 .system-stat small,
 .module-list small {
   color: var(--color-text-muted);
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .summary-status strong,
@@ -241,13 +241,13 @@ onMounted(loadOverview)
 .section-heading strong,
 .module-list strong {
   color: var(--color-heading);
-  font-size: 14px;
+  font-size: var(--font-size-body);
 }
 
 .todo-card {
   min-height: 156px;
   grid-column: span 4;
-  padding: 20px;
+  padding: var(--space-5);
 }
 
 .card-heading,
@@ -279,7 +279,7 @@ onMounted(loadOverview)
   width: 40px;
   height: 40px;
   flex: 0 0 auto;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   font-size: 16px;
   place-items: center;
 }
@@ -295,21 +295,21 @@ onMounted(loadOverview)
   min-height: 57px;
   align-items: center;
   margin-top: 18px;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   background: #f7f8fb;
 }
 
 .todo-content.has-todo { gap: 9px; padding: 10px 12px; }
-.todo-content.has-todo > span { display: grid; width: 32px; height: 32px; border-radius: 9px; color: #a66c13; background: #fff3de; place-items: center; }
+.todo-content.has-todo > span { display: grid; width: 32px; height: 32px; border-radius: var(--radius-small); color: #a66c13; background: #fff3de; place-items: center; }
 .todo-content.has-todo > div { display: flex; gap: 2px; flex-direction: column; }
 .todo-content.has-todo strong { color: var(--color-heading); font-size: 13px; }
-.todo-content.has-todo small { color: var(--color-text-muted); font-size: 11px; }
+.todo-content.has-todo small { color: var(--color-text-muted); font-size: var(--font-size-caption); }
 .todo-content.is-empty { justify-content: center; gap: 7px; color: var(--color-text-muted); font-size: 12px; }
 .todo-content.is-empty i { color: var(--color-status-success); }
 
 .system-card {
   grid-column: span 8;
-  padding: 21px;
+  padding: var(--space-5);
 }
 
 .status-badge {
@@ -317,10 +317,10 @@ onMounted(loadOverview)
   align-items: center;
   gap: 6px;
   padding: 5px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   color: #138265;
   background: #e9f8f2;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -341,7 +341,7 @@ onMounted(loadOverview)
 .system-stat {
   gap: 9px;
   padding: 12px;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   background: #f7f8fb;
 }
 
@@ -354,13 +354,13 @@ onMounted(loadOverview)
 .system-stat strong b {
   margin-left: 3px;
   color: var(--color-text-muted);
-  font-size: 10px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
 }
 
 .module-card {
   grid-column: span 4;
-  padding: 21px;
+  padding: var(--space-5);
 }
 
 .module-card .section-heading > b {
@@ -378,7 +378,7 @@ onMounted(loadOverview)
   min-height: 48px;
   gap: 9px;
   padding: 7px 9px;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   color: var(--color-text-muted);
   background: #f7f8fb;
 }
@@ -388,7 +388,7 @@ onMounted(loadOverview)
   width: 32px;
   height: 32px;
   flex: 0 0 auto;
-  border-radius: 9px;
+  border-radius: var(--radius-small);
   color: #7d8798;
   background: #fff;
   place-items: center;
@@ -416,7 +416,7 @@ onMounted(loadOverview)
 .overview-skeleton span {
   height: 180px;
   grid-column: span 4;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: linear-gradient(100deg, #f3f5f8 30%, #fafbfc 50%, #f3f5f8 70%);
   background-size: 220% 100%;
   animation: skeleton 1.4s ease infinite;
@@ -435,7 +435,7 @@ onMounted(loadOverview)
   justify-content: center;
   gap: 7px;
   border: 1px dashed var(--color-border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   color: var(--color-text-muted);
   background: rgb(255 255 255 / 60%);
   flex-direction: column;
@@ -445,7 +445,7 @@ onMounted(loadOverview)
 .overview-state i { color: var(--color-status-danger); font-size: 25px; }
 .overview-state strong { color: var(--color-heading); font-size: 14px; }
 .overview-state p { margin: 0; font-size: 13px; }
-.overview-state button { min-height: 38px; margin-top: 5px; padding: 0 13px; border: 1px solid var(--color-border); border-radius: 10px; color: var(--color-text); background: #fff; font: 600 13px inherit; cursor: pointer; }
+.overview-state button { min-height: var(--control-height); margin-top: var(--space-1); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text); background: #fff; font: 600 var(--font-size-body) inherit; cursor: pointer; }
 
 @media (max-width: 1050px) {
   .summary-card,

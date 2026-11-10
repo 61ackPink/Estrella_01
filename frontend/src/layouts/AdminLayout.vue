@@ -391,10 +391,10 @@ button {
   height: 100vh;
   height: 100dvh;
   flex-direction: column;
-  padding: 20px 12px;
+  padding: var(--space-5) var(--space-3);
   overflow: hidden;
   background: var(--color-surface);
-  box-shadow: 12px 0 34px rgb(99 102 241 / 6%);
+  box-shadow: var(--shadow-card);
   transition:
     padding 300ms ease-in-out,
     transform 300ms ease-in-out;
@@ -404,11 +404,11 @@ button {
   display: flex;
   align-items: center;
   min-height: 42px;
-  gap: 12px;
-  padding: 0 10px 24px;
+  gap: var(--space-3);
+  padding: 0 var(--space-2) var(--space-6);
   overflow: hidden;
   color: var(--color-heading);
-  font-size: 19px;
+  font-size: var(--font-size-title);
   font-weight: 700;
   letter-spacing: 0.025em;
 }
@@ -418,10 +418,10 @@ button {
   flex: 0 0 auto;
   width: 42px;
   height: 42px;
-  border-radius: 15px;
+  border-radius: var(--radius-control);
   color: var(--color-primary);
   background: var(--color-surface);
-  box-shadow: 0 10px 24px rgb(99 102 241 / 18%);
+  box-shadow: var(--shadow-card);
   place-items: center;
 }
 
@@ -446,8 +446,8 @@ button {
   max-height: 24px;
   margin: 10px 12px 8px;
   overflow: hidden;
-  color: #8a92a2;
-  font-size: 13px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
   opacity: 1;
   white-space: nowrap;
   transition:
@@ -550,22 +550,23 @@ button {
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 16px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   color: var(--color-primary);
   background: rgb(99 102 241 / 9%);
-  box-shadow: 0 9px 22px rgb(99 102 241 / 12%);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   place-items: center;
   transition:
     background 200ms ease-in-out,
     box-shadow 200ms ease-in-out,
-    transform 200ms ease-in-out;
+    border-color 180ms ease-in-out;
 }
 
 .sidebar-collapse:hover {
   background: rgb(99 102 241 / 13%);
-  box-shadow: 0 14px 28px rgb(99 102 241 / 18%);
-  transform: translateY(-2px);
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
 }
 
 /* ============ 折叠菜单样式 ============ */
@@ -618,10 +619,11 @@ button {
   align-items: center;
   justify-content: space-between;
   min-height: 62px;
-  gap: 18px;
-  padding: 9px 20px;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-5);
   background: rgb(255 255 255 / 94%);
-  box-shadow: 0 8px 26px rgb(99 102 241 / 6%);
+  border-bottom: 1px solid rgb(226 232 240 / 72%);
+  box-shadow: var(--shadow-card);
   backdrop-filter: blur(12px);
 }
 
@@ -636,12 +638,12 @@ button {
   display: inline-flex;
   align-items: center;
   min-height: 42px;
-  gap: 8px;
-  padding: 9px 14px;
-  border-radius: 14px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
   color: var(--color-primary);
   background: rgb(99 102 241 / 10%);
-  box-shadow: 0 8px 20px rgb(99 102 241 / 10%);
+  box-shadow: var(--shadow-navigation-active);
   font-weight: 600;
 }
 
@@ -650,10 +652,10 @@ button {
   width: 44px;
   height: 44px;
   border: 0;
-  border-radius: 15px;
+  border-radius: var(--radius-control);
   color: #596274;
   background: var(--color-surface);
-  box-shadow: 0 8px 20px rgb(71 85 105 / 7%);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   place-items: center;
 }
@@ -673,21 +675,21 @@ button {
   display: flex;
   align-items: center;
   min-height: 44px;
-  gap: 10px;
-  padding: 5px 8px 5px 6px;
-  border: 0;
-  border-radius: 16px;
+  gap: var(--space-2);
+  padding: 5px var(--space-2) 5px 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
   color: var(--color-text);
   background: #f7f8fc;
   cursor: pointer;
   transition:
-    box-shadow 200ms ease-in-out,
-    transform 200ms ease-in-out;
+    border-color 180ms ease-in-out,
+    box-shadow 180ms ease-in-out;
 }
 
 .account-button:hover {
-  box-shadow: 0 10px 24px rgb(99 102 241 / 13%);
-  transform: translateY(-1px);
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
 }
 
 .account-avatar {
@@ -725,13 +727,13 @@ button {
 
 .account-name {
   color: var(--color-heading);
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 700;
 }
 
 .account-role {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
 .account-chevron {
@@ -750,22 +752,22 @@ button {
   right: 0;
   display: grid;
   width: 168px;
-  gap: 4px;
-  padding: 7px;
-  border: 1px solid rgb(233 237 245 / 80%);
-  border-radius: 16px;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
   background: var(--color-surface);
-  box-shadow: 0 18px 42px rgb(71 85 105 / 14%);
+  box-shadow: var(--shadow-dropdown);
 }
 
 .account-menu button {
   display: flex;
   align-items: center;
   min-height: 40px;
-  gap: 10px;
-  padding: 8px 11px;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 12px;
+  border-radius: var(--radius-small);
   color: #596274;
   background: transparent;
   cursor: pointer;
@@ -795,7 +797,7 @@ button {
 /* ============ 后台内容区域 ============ */
 .admin-content {
   min-height: calc(100dvh - 62px);
-  padding: 18px 20px 32px;
+  padding: var(--space-5) var(--space-5) var(--space-8);
 }
 
 .mobile-overlay {
@@ -896,7 +898,7 @@ button:focus-visible {
 
   .admin-content {
     min-height: calc(100dvh - 60px);
-    padding: 15px 14px 28px;
+    padding: var(--space-4) var(--space-3) var(--space-6);
   }
 }
 

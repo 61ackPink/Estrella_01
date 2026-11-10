@@ -80,28 +80,22 @@ onMounted(loadSystemSummary)
 .system-dashboard {
   width: 100%;
   font-family: var(--font-family-base);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 
 .system-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 15px;
+  gap: var(--space-4);
 }
 
 .system-grid article {
   min-width: 0;
-  padding: 20px;
+  padding: var(--space-5);
   border: 1px solid var(--color-border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
-  transition: var(--transition-hover);
-}
-
-.system-grid article:hover {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
 }
 
 .system-grid header {
@@ -114,7 +108,7 @@ onMounted(loadSystemSummary)
   display: grid;
   width: 42px;
   height: 42px;
-  border-radius: 12px;
+  border-radius: var(--radius-control);
   font-size: 17px;
   place-items: center;
 }
@@ -146,14 +140,14 @@ onMounted(loadSystemSummary)
   gap: 7px;
   margin: 25px 0 19px;
   color: var(--color-heading);
-  font-size: 30px;
+  font-size: var(--font-size-metric);
   font-weight: 750;
   line-height: 1;
 }
 
 .main-number small {
   color: var(--color-text-muted);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
   font-weight: 500;
 }
 
@@ -165,16 +159,16 @@ onMounted(loadSystemSummary)
 
 .system-grid footer span {
   padding: 5px 7px;
-  border-radius: 7px;
+  border-radius: var(--radius-pill);
   color: var(--color-text-muted);
   background: #f4f6f9;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 600;
 }
 
 .system-grid.is-loading span {
   height: 190px;
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   background: linear-gradient(100deg, #f3f5f8 30%, #fafbfc 50%, #f3f5f8 70%);
   background-size: 220% 100%;
   animation: skeleton 1.4s ease infinite;
@@ -191,7 +185,7 @@ onMounted(loadSystemSummary)
   justify-content: center;
   gap: 7px;
   border: 1px dashed var(--color-border);
-  border-radius: 16px;
+  border-radius: var(--radius-card);
   color: var(--color-text-muted);
   background: rgb(255 255 255 / 60%);
   flex-direction: column;
@@ -218,7 +212,7 @@ onMounted(loadSystemSummary)
   margin-top: 5px;
   padding: 0 13px;
   border: 1px solid var(--color-border);
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: var(--color-text);
   background: #fff;
   font: 600 13px inherit;

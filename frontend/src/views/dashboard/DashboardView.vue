@@ -88,13 +88,13 @@ onMounted(() => {
   width: 100%;
   min-width: 0;
   font-family: var(--font-family-base);
-  font-size: 15px;
+  font-size: var(--font-size-body);
 }
 
 .dashboard-header {
   display: flex;
   justify-content: flex-end;
-  margin-bottom: 18px;
+  margin-bottom: var(--space-5);
 }
 
 .dashboard-switcher {
