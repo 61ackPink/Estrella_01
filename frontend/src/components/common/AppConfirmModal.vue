@@ -102,7 +102,7 @@ function submitConfirm() {
 .confirm-modal-content {
   display: flex;
   align-items: center;
-  padding: 4px 2px 6px;
+  padding: var(--space-1) 0 var(--space-2);
   color: var(--color-text);
   font-family: var(--font-family-base);
   text-align: center;
@@ -113,15 +113,15 @@ function submitConfirm() {
   display: grid;
   width: 56px;
   height: 56px;
-  margin-bottom: 16px;
-  border-radius: 17px;
+  margin-bottom: var(--space-4);
+  border-radius: var(--radius-card);
   font-size: 23px;
   place-items: center;
 }
 
 .confirm-modal-content.is-info .confirm-modal-icon {
-  color: #5b61b5;
-  background: #f0f0ff
+  color: var(--color-info);
+  background: var(--color-info-soft)
 }
 
 .confirm-modal-content.is-success .confirm-modal-icon {
@@ -142,18 +142,18 @@ function submitConfirm() {
 .confirm-modal-content h3 {
   margin: 0;
   color: var(--color-heading);
-  font-size: 18px;
-  font-weight: 700;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
   line-height: 1.45;
 }
 
 .confirm-modal-subject {
   max-width: 100%;
-  margin: 9px 0 0;
+  margin: var(--space-2) 0 0;
   overflow: hidden;
   color: var(--color-heading);
-  font-size: 14px;
-  font-weight: 700;
+  font-size: var(--font-size-body);
+  font-weight: 600;
   line-height: 1.5;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -161,78 +161,79 @@ function submitConfirm() {
 
 .confirm-modal-description {
   max-width: 340px;
-  margin: 7px 0 0;
-  color: #738096;
-  font-size: 13px;
-  line-height: 1.75;
+  margin: var(--space-2) 0 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
 }
 
 /* ============ 确认弹窗按钮 ============ */
 .confirm-button {
   display: inline-flex;
   min-width: 92px;
-  min-height: 42px;
+  min-height: var(--control-height-default);
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 0 16px;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
   border: 1px solid transparent;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   cursor: pointer;
   font-family: var(--font-family-base);
-  font-size: 14px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
 }
 
 .confirm-button.is-secondary {
-  color: #59677b;
-  background: #edf0f5
+  color: var(--color-text);
+  background: var(--color-surface-muted)
 }
 
 .confirm-button.is-primary {
   color: #fff;
   background: var(--color-primary);
-  box-shadow: 0 8px 20px rgb(99 102 241 / 18%)
+  box-shadow: none
 }
 
 .confirm-button.is-primary.is-success {
-  background: var(--color-status-success);
-  box-shadow: 0 8px 20px rgb(22 134 103 / 17%)
+  background: var(--color-status-success)
 }
 
 .confirm-button.is-primary.is-warning {
-  background: var(--color-status-warning);
-  box-shadow: 0 8px 20px rgb(182 107 8 / 17%)
+  background: var(--color-status-warning)
 }
 
 .confirm-button.is-primary.is-danger {
-  background: var(--color-status-danger);
-  box-shadow: 0 8px 20px rgb(196 79 102 / 17%)
+  background: var(--color-status-danger)
 }
 
 .confirm-button.is-secondary:hover:not(:disabled) {
-  border-color: #d8deea;
-  color: #46546a;
-  background: #f5f6f9;
-  box-shadow: 0 8px 20px rgb(71 85 105 / 10%)
+  border-color: var(--color-border);
+  color: var(--color-heading);
+  background: #f3f5f8;
+  box-shadow: var(--shadow-card)
 }
 
 .confirm-button.is-primary:hover:not(:disabled) {
   border-color: rgb(255 255 255 / 42%);
-  box-shadow: 0 10px 24px rgb(99 102 241 / 28%), 0 0 0 3px rgb(99 102 241 / 8%)
+  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-success:hover:not(:disabled) {
-  box-shadow: 0 10px 24px rgb(22 134 103 / 25%), 0 0 0 3px rgb(22 134 103 / 8%)
+  background: var(--color-success);
+  box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-warning:hover:not(:disabled) {
-  box-shadow: 0 10px 24px rgb(217 119 6 / 25%), 0 0 0 3px rgb(217 119 6 / 8%)
+  background: var(--color-warning);
+  box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-danger:hover:not(:disabled) {
-  box-shadow: 0 10px 24px rgb(196 79 102 / 25%), 0 0 0 3px rgb(196 79 102 / 8%)
+  background: var(--color-danger);
+  box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button:disabled {
@@ -242,7 +243,7 @@ function submitConfirm() {
 
 .confirm-button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 14%)
+  box-shadow: var(--shadow-focus)
 }
 
 .loading-icon {
@@ -260,16 +261,17 @@ function submitConfirm() {
     width: 52px;
     height: 52px;
     margin-bottom: 14px;
-    border-radius: 16px;
+    border-radius: var(--radius-card);
     font-size: 21px
   }
 
   .confirm-modal-content h3 {
-    font-size: 17px
+    font-size: var(--font-size-card-title)
   }
 
   .confirm-button {
-    min-width: 86px
+    min-width: 86px;
+    min-height: var(--control-height-large)
   }
 }
 </style>

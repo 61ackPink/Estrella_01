@@ -23,22 +23,22 @@ withDefaults(defineProps<{
   display: flex;
   width: 150px;
   min-width: 150px;
-  height: 64px;
+  min-height: 76px;
   align-items: center;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 17px;
-  background: #fff;
-  box-shadow: 0 9px 25px rgb(71 85 105 / 6%)
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card)
 }
 
 .app-stat-icon {
   display: grid;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  border-radius: 50%;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border-radius: var(--radius-round);
   place-items: center
 }
 
@@ -48,20 +48,21 @@ withDefaults(defineProps<{
 }
 
 .app-stat-card small {
-  color: #778399;
-  font-size: var(--font-size-body)
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary)
 }
 
 .app-stat-card strong {
   margin-top: 2px;
   color: var(--color-heading);
-  font-size: 20px;
+  font-size: var(--font-size-metric);
+  font-weight: 600;
   line-height: 1.2
 }
 
 .is-primary .app-stat-icon {
   color: var(--color-primary);
-  background: #eeeeff
+  background: var(--color-primary-soft)
 }
 
 .is-success .app-stat-icon {

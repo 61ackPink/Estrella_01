@@ -118,7 +118,7 @@ onUnmounted(() => {
   z-index: 1000;
   inset: 0;
   display: grid;
-  padding: 24px;
+  padding: var(--space-6);
   overflow-y: auto;
   background: rgb(15 23 42 / 42%);
   backdrop-filter: blur(3px);
@@ -132,13 +132,17 @@ onUnmounted(() => {
 
 /* ============ 弹出层主体 ============ */
 .modal-panel {
+  display: flex;
   width: 100%;
   max-height: calc(100dvh - 48px);
   overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 90%);
-  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
   background: var(--color-surface);
-  box-shadow: 0 24px 70px rgb(15 23 42 / 20%);
+  box-shadow: var(--shadow-modal);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
+  flex-direction: column;
 }
 
 .modal-small {
@@ -162,7 +166,7 @@ onUnmounted(() => {
   max-height: none;
   border-block: 0;
   border-right: 0;
-  border-radius: 18px 0 0 18px;
+  border-radius: var(--radius-panel) 0 0 var(--radius-panel);
 }
 
 .is-right .modal-small {
@@ -190,28 +194,30 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 66px;
-  gap: 20px;
-  padding: 16px 20px 16px 24px;
-  border-bottom: 1px solid var(--color-border);
+  min-height: 68px;
+  flex: 0 0 auto;
+  gap: var(--space-5);
+  padding: var(--space-4) var(--space-5) var(--space-4) var(--space-6);
+  border-bottom: 1px solid var(--color-divider);
 }
 
 .modal-header h2 {
   margin: 0;
   color: var(--color-heading);
-  font-size: 18px;
+  font-size: var(--font-size-section-title);
+  font-weight: 600;
   line-height: 1.4;
 }
 
 .modal-close {
   display: grid;
   flex: 0 0 auto;
-  width: 36px;
-  height: 36px;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  color: #7b8495;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
   background: transparent;
   cursor: pointer;
   place-items: center;
@@ -219,18 +225,20 @@ onUnmounted(() => {
 
 .modal-close:hover {
   color: var(--color-heading);
-  background: #f1f3f8;
+  background: var(--color-surface-muted);
 }
 
 .modal-close:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 14%);
+  box-shadow: var(--shadow-focus);
 }
 
 /* ============ 弹出层内容和底部 ============ */
 .modal-body {
+  min-height: 0;
+  flex: 1 1 auto;
   max-height: calc(100dvh - 190px);
-  padding: 24px;
+  padding: var(--space-6);
   overflow: hidden;
 }
 
@@ -242,11 +250,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  min-height: 70px;
-  gap: 12px;
-  padding: 14px 24px;
-  border-top: 1px solid var(--color-border);
-  background: #fafbfe;
+  min-height: 68px;
+  flex: 0 0 auto;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-6);
+  border-top: 1px solid var(--color-divider);
+  background: var(--color-surface-muted);
 }
 
 /* ============ 打开和关闭动画 ============ */
@@ -282,12 +291,12 @@ onUnmounted(() => {
 @media (max-width: 640px) {
   .modal-overlay {
     align-items: end;
-    padding: 12px;
+    padding: var(--space-3);
   }
 
   .modal-panel {
     max-height: calc(100dvh - 24px);
-    border-radius: 16px;
+    border-radius: var(--radius-panel);
   }
 
 
@@ -299,20 +308,22 @@ onUnmounted(() => {
   .is-right .modal-panel {
     width: min(92vw, 480px);
     max-height: 100dvh;
-    border-radius: 16px 0 0 16px;
+    border-radius: var(--radius-panel) 0 0 var(--radius-panel);
   }
 
   .modal-header {
-    padding-inline: 18px 14px;
+    min-height: 64px;
+    padding: var(--space-3) var(--space-4);
   }
 
   .modal-body {
     max-height: calc(100dvh - 166px);
-    padding: 20px 18px;
+    padding: var(--space-4);
   }
 
   .modal-footer {
-    padding-inline: 18px;
+    min-height: 68px;
+    padding: var(--space-3) var(--space-4);
   }
 }
 

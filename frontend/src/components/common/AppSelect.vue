@@ -223,16 +223,17 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 42px;
-  gap: 18px;
-  padding: 9px 12px 9px 14px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
+  min-height: var(--control-height-default);
+  gap: var(--space-4);
+  padding: 0 var(--space-3) 0 var(--control-padding-inline);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
   outline: none;
-  color: #596274;
-  background: white;
+  color: var(--color-text);
+  background: var(--color-surface);
   cursor: pointer;
-  font-size: 13px;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
   text-align: left;
   transition:
     border-color 180ms ease-in-out,
@@ -243,24 +244,24 @@ onUnmounted(() => {
 .select-trigger:hover,
 .app-select.is-open .select-trigger {
   border-color: rgb(99 102 241 / 45%);
-  background: #fcfcff;
+  background: var(--color-surface);
 }
 
 .app-select.is-open .select-trigger {
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%);
+  box-shadow: var(--shadow-focus);
 }
 
 .select-trigger:focus-visible {
   border-color: rgb(99 102 241 / 45%);
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 12%);
+  box-shadow: var(--shadow-focus);
 }
 
 .select-trigger .is-placeholder {
-  color: #9aa2b1;
+  color: var(--color-text-muted);
 }
 
 .select-trigger i {
-  color: #8b94a5;
+  color: var(--color-text-muted);
   font-size: 12px;
   transition: transform 180ms ease-in-out;
 }
@@ -278,14 +279,14 @@ onUnmounted(() => {
 }
 
 .is-icon .select-trigger {
-  width: 34px;
-  min-height: 34px;
+  width: var(--control-height-default);
+  min-height: var(--control-height-default);
   justify-content: center;
   gap: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
-  background: #f7f8fa;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted);
 }
 
 .is-icon .select-menu {
@@ -299,15 +300,15 @@ onUnmounted(() => {
   position: fixed;
   z-index: 1100;
   display: grid;
-  gap: 3px;
+  gap: var(--space-1);
   min-width: 180px;
   max-height: 260px;
-  padding: 6px;
+  padding: var(--space-2);
   overflow-y: auto;
-  border: 1px solid rgb(226 232 240 / 95%);
-  border-radius: 12px;
-  background: white;
-  box-shadow: 0 16px 38px rgb(15 23 42 / 13%);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dropdown);
 }
 
 .select-menu.opens-upward {
@@ -319,15 +320,16 @@ onUnmounted(() => {
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 38px;
-  gap: 12px;
-  padding: 8px 10px;
+  min-height: var(--control-height-default);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: 8px;
-  color: #596274;
+  color: var(--color-text);
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
   text-align: left;
 }
 
@@ -335,12 +337,12 @@ onUnmounted(() => {
 .select-menu button:focus-visible {
   outline: none;
   color: var(--color-primary);
-  background: rgb(99 102 241 / 8%);
+  background: var(--color-navigation-hover-background);
 }
 
 .select-menu button.is-selected {
   color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
+  background: var(--color-primary-soft);
   font-weight: 600;
 }
 

@@ -20,11 +20,11 @@ withDefaults(defineProps<{
 /* ============ 徽章文字和尺寸 ============ */
 .app-status-badge {
   display: inline-flex;
-  min-height: 22px;
+  min-height: 24px;
   align-items: center;
   justify-content: center;
-  padding: 1px 8px 0;
-  border-radius: 6px;
+  padding: 1px var(--space-2) 0;
+  border-radius: var(--radius-round);
   font-family: var(--font-family-base);
   font-size: 12px;
   font-weight: 600;
@@ -66,9 +66,9 @@ withDefaults(defineProps<{
 }
 
 .app-status-badge.is-compact {
-  min-height: 20px;
-  padding: 1px 7px 0;
-  font-size: 11px;
-  line-height: 18px
+  min-height: 24px;
+  padding: 1px var(--space-2) 0;
+  font-size: var(--font-size-caption);
+  line-height: 20px
 }
 </style>

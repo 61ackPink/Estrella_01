@@ -76,6 +76,46 @@ select {
   font: inherit;
 }
 
+/* ============ 公共按钮和表单控件基础类 ============ */
+.app-button {
+  display: inline-flex;
+  min-height: var(--control-height-default);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding-inline: var(--control-padding-inline);
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  transition: var(--transition-hover);
+}
+
+.app-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.app-control {
+  width: 100%;
+  min-height: var(--control-height-default);
+  padding-inline: var(--control-padding-inline);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface-muted);
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-body);
+  transition: var(--transition-hover);
+}
+
+.app-control:focus-visible {
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+}
+
 button:focus-visible,
 a:focus-visible,
 input:focus-visible,

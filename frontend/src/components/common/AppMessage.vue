@@ -62,12 +62,12 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 .message-region {
   position: fixed;
   z-index: var(--z-index-message);
-  top: 18px;
+  top: var(--space-4);
   left: 50%;
   display: flex;
   width: min(360px, calc(100vw - 32px));
   flex-direction: column;
-  gap: 14px;
+  gap: var(--space-3);
   pointer-events: none;
   transform: translateX(-50%);
 }
@@ -77,13 +77,13 @@ const hasMessages = computed(() => message.messages.value.length > 0)
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
-  gap: 11px;
-  padding: 13px 12px 13px 14px;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
   overflow: hidden;
   color: var(--color-message-text);
   background: var(--message-background);
-  border-radius: 17px;
-  box-shadow: 0 15px 36px var(--message-shadow);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-dropdown);
   pointer-events: auto;
   animation: message-in 320ms ease-in-out both;
 }
@@ -146,54 +146,50 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 }
 
 .message-title {
-  margin: 0 0 4px;
+  margin: 0 0 var(--space-1);
   color: var(--message-color);
-  font-size: 14px;
-  font-weight: 800;
+  font-size: var(--font-size-body);
+  font-weight: 600;
   line-height: 1.3;
 }
 
 .message-text {
   margin: 0;
   color: var(--color-message-text);
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-size-body);
+  font-weight: 500;
   line-height: 1.55;
   overflow-wrap: anywhere;
 }
 
 .message-item.has-title .message-text {
-  font-size: 13px;
+  font-size: var(--font-size-secondary);
   font-weight: 400;
 }
 
 .message-close {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--radius-control);
   color: var(--color-text-muted);
   background: rgb(255 255 255 / 52%);
   cursor: pointer;
   place-items: center;
   transition:
-    background-color 200ms ease-in-out,
-    transform 200ms ease-in-out;
+    color 180ms ease-in-out,
+    background-color 180ms ease-in-out;
 }
 
 .message-close:hover {
+  color: var(--color-heading);
   background: rgb(255 255 255 / 86%);
-  transform: translateY(-1px);
-}
-
-.message-close:active {
-  transform: scale(0.92);
 }
 
 .message-close:focus-visible {
   outline: 0;
-  box-shadow: 0 0 0 5px rgb(99 102 241 / 20%);
+  box-shadow: var(--shadow-focus);
 }
 
 .message-close i {
@@ -243,14 +239,14 @@ const hasMessages = computed(() => message.messages.value.length > 0)
 /* ============ 手机样式 ============ */
 @media (max-width: 560px) {
   .message-region {
-    top: 10px;
+    top: var(--space-3);
     width: calc(100vw - 24px);
-    gap: 9px;
+    gap: var(--space-2);
   }
 
   .message-item {
-    padding: 12px 10px 12px 13px;
-    border-radius: 16px;
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
   }
 }
 

@@ -95,16 +95,16 @@ function handleIconScroll(event: Event) {
 .icon-picker-trigger {
   display: grid;
   width: 100%;
-  min-height: 44px;
+  min-height: var(--control-height-large);
   grid-template-columns: 30px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
-  padding: 6px 12px;
-  border: 1px solid #dfe4ee;
-  border-radius: 11px;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
   outline: 0;
   color: var(--color-text);
-  background: #fafbfe;
+  background: var(--color-surface-muted);
   cursor: pointer;
   text-align: left;
   transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease
@@ -113,17 +113,17 @@ function handleIconScroll(event: Event) {
 .icon-picker-trigger:hover,
 .icon-picker-trigger:focus-visible {
   border-color: rgb(99 102 241 / 45%);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%)
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus)
 }
 
 .icon-picker-trigger>span {
   display: grid;
   width: 30px;
   height: 30px;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-size: 15px;
   place-items: center
 }
@@ -137,8 +137,8 @@ function handleIconScroll(event: Event) {
 }
 
 .icon-picker-trigger>i {
-  color: #8a94a6;
-  font-size: 11px
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption)
 }
 
 .icon-picker-panel {
@@ -151,18 +151,18 @@ function handleIconScroll(event: Event) {
 
 .icon-search {
   display: flex;
-  min-height: 44px;
+  min-height: var(--control-height-large);
   flex: 0 0 auto;
   align-items: center;
-  gap: 9px;
-  padding: 0 13px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  background: #fafbfe
+  gap: var(--space-2);
+  padding: 0 var(--control-padding-inline);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-muted)
 }
 
 .icon-search>i {
-  color: #8a94a6
+  color: var(--color-text-muted)
 }
 
 .icon-search input {
@@ -173,7 +173,7 @@ function handleIconScroll(event: Event) {
   outline: 0;
   color: var(--color-heading);
   background: transparent;
-  font: var(--font-size-base) var(--font-family-base)
+  font: var(--font-size-body) var(--font-family-base)
 }
 
 .icon-search input::-webkit-search-cancel-button {
@@ -185,14 +185,14 @@ function handleIconScroll(event: Event) {
   width: 28px;
   height: 28px;
   border: 0;
-  border-radius: 8px;
-  color: #8a94a6;
+  border-radius: var(--radius-small);
+  color: var(--color-text-muted);
   background: transparent;
   place-items: center
 }
 
 .icon-result-text {
-  margin: 12px 2px;
+  margin: var(--space-3) 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-sm)
 }
@@ -203,8 +203,8 @@ function handleIconScroll(event: Event) {
   flex: 1;
   grid-template-columns: repeat(6, minmax(0, 1fr));
   align-content: start;
-  gap: 8px;
-  padding: 2px;
+  gap: var(--space-2);
+  padding: var(--space-1);
   overflow-y: auto
 }
 
@@ -214,12 +214,12 @@ function handleIconScroll(event: Event) {
   min-width: 0;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  padding: 9px 6px;
-  border: 1px solid #e8ebf1;
-  border-radius: 11px;
-  color: #59677b;
-  background: #fafbfc;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  color: var(--color-text);
+  background: var(--color-surface-muted);
   cursor: pointer;
   flex-direction: column
 }
@@ -227,13 +227,13 @@ function handleIconScroll(event: Event) {
 .icon-grid>button:hover {
   border-color: rgb(99 102 241 / 32%);
   color: var(--color-primary);
-  background: #f3f3ff
+  background: var(--color-hover-background)
 }
 
 .icon-grid>button.is-selected {
   border-color: rgb(99 102 241 / 38%);
   color: var(--color-primary);
-  background: #eeeeff
+  background: var(--color-primary-soft)
 }
 
 .icon-grid i {
@@ -251,11 +251,11 @@ function handleIconScroll(event: Event) {
 
 .auto-load-hint {
   display: flex;
-  min-height: 34px;
+  min-height: var(--control-height-small);
   grid-column: 1/-1;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   color: var(--color-primary);
   font-size: var(--font-size-sm);
   font-weight: 600
@@ -293,13 +293,15 @@ function handleIconScroll(event: Event) {
 .clear-button,
 .close-button {
   display: inline-flex;
-  min-height: 40px;
+  min-height: var(--control-height-default);
   align-items: center;
   justify-content: center;
-  padding: 0 15px;
+  padding: 0 var(--control-padding-inline);
   border: 0;
-  border-radius: 10px;
-  font: 600 var(--font-size-body) var(--font-family-base)
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  font: 600 var(--font-size-body) var(--font-family-base);
+  transition: var(--transition-hover)
 }
 
 .clear-button {
@@ -312,8 +314,20 @@ function handleIconScroll(event: Event) {
 }
 
 .close-button {
-  color: #59677b;
+  color: var(--color-text);
   background: #edf0f5
+}
+
+.clear-button:hover:not(:disabled),
+.close-button:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover)
+}
+
+.clear-button:focus-visible,
+.close-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus)
 }
 
 @media(max-width:620px) {
@@ -327,7 +341,12 @@ function handleIconScroll(event: Event) {
   }
 
   .icon-grid>button {
-    height: 74px
+    height: 76px
+  }
+
+  .clear-button,
+  .close-button {
+    min-height: var(--control-height-large)
   }
 }
 </style>
