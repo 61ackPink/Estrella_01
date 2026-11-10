@@ -1341,4 +1341,229 @@ onUnmounted(() => {
     color: var(--color-tab-hover);
     background: var(--color-tab-hover-background)
 }
+
+/* ============ 本阶段统一个人资料页面视觉规范 ============ */
+.profile-page {
+    font-size: var(--font-size-body);
+}
+
+.page-heading {
+    margin-bottom: var(--space-5);
+    padding-top: 0;
+}
+
+.page-heading h1 {
+    font-size: var(--font-size-page-title);
+    font-weight: 600;
+}
+
+.page-heading p {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-secondary);
+}
+
+.settings-shell {
+    border-color: var(--color-border);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-card);
+}
+
+.profile-summary {
+    padding: var(--space-8) var(--space-6) var(--space-6);
+    background: var(--color-surface-muted);
+}
+
+.account-card {
+    padding-bottom: var(--space-6);
+}
+
+.avatar-area {
+    margin-bottom: var(--space-4);
+    transition: box-shadow 180ms ease-in-out;
+}
+
+.avatar-area:hover {
+    box-shadow: var(--shadow-focus);
+    transform: none;
+}
+
+.avatar-area:focus-visible {
+    box-shadow: var(--shadow-focus);
+}
+
+.profile-avatar {
+    box-shadow: var(--shadow-card-hover);
+}
+
+.avatar-button {
+    width: var(--control-height-default);
+    height: var(--control-height-default);
+    box-shadow: var(--shadow-card);
+}
+
+.avatar-button:hover {
+    box-shadow: var(--shadow-card-hover);
+    transform: none;
+}
+
+.summary-name {
+    font-size: var(--font-size-card-title);
+    font-weight: 600;
+}
+
+.summary-email {
+    font-size: var(--font-size-secondary);
+}
+
+.avatar-help,
+.avatar-error {
+    font-size: var(--font-size-caption);
+}
+
+.profile-tabs {
+    gap: var(--space-2);
+    padding-top: var(--space-5);
+}
+
+.profile-tabs button {
+    min-height: var(--control-height-large);
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-body);
+    transition: color 180ms ease-in-out, background-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
+}
+
+.profile-tabs button.is-active {
+    box-shadow: inset 3px 0 0 var(--color-primary), var(--shadow-navigation-active);
+}
+
+.profile-tabs button:not(.is-active):hover {
+    transform: none;
+}
+
+.profile-tabs button>i:first-child {
+    font-size: var(--font-size-card-title);
+}
+
+.settings-form {
+    padding: var(--space-10) var(--space-10);
+}
+
+.form-heading {
+    gap: var(--space-3);
+    margin-bottom: var(--space-8);
+    padding-bottom: var(--space-5);
+}
+
+.heading-icon {
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-section-title);
+}
+
+.form-heading h2 {
+    font-size: var(--font-size-section-title);
+    font-weight: 600;
+}
+
+.form-heading p {
+    margin-top: var(--space-1);
+    font-size: var(--font-size-secondary);
+}
+
+.field {
+    margin-bottom: var(--space-5);
+}
+
+.field label {
+    margin-bottom: var(--space-2);
+    font-size: var(--font-size-body);
+}
+
+.field input {
+    min-height: var(--control-height-large);
+    padding: 0 var(--space-3);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-body);
+}
+
+.field input:focus,
+.password-input button:focus-visible {
+    box-shadow: var(--shadow-focus);
+}
+
+.password-input button {
+    width: var(--control-height-default);
+    height: var(--control-height-default);
+    border-radius: var(--radius-small);
+}
+
+.password-input button i {
+    font-size: var(--font-size-card-title);
+}
+
+.field-help,
+.field-error {
+    font-size: var(--font-size-caption);
+}
+
+.security-tip {
+    gap: var(--space-2);
+    margin-bottom: var(--space-6);
+    padding: var(--space-3) var(--space-4);
+    border-radius: var(--radius-control);
+    font-size: var(--font-size-secondary);
+}
+
+.save-button {
+    min-height: var(--control-height-large);
+    gap: var(--space-2);
+    padding: 0 var(--space-4);
+    border-radius: var(--radius-control);
+    box-shadow: var(--shadow-card);
+    font-size: var(--font-size-body);
+}
+
+.save-button:hover {
+    box-shadow: var(--shadow-card-hover);
+    transform: none;
+}
+
+@media (max-width: 920px) {
+    .profile-summary {
+        padding-inline: var(--space-5);
+    }
+
+    .settings-form {
+        padding: var(--space-8) var(--space-6);
+    }
+}
+
+@media (max-width: 760px) {
+    .profile-summary {
+        padding: var(--space-6) var(--space-4) var(--space-4);
+    }
+
+    .profile-tabs {
+        gap: var(--space-2);
+        padding-top: var(--space-3);
+    }
+
+    .profile-tabs button {
+        min-height: var(--control-height-large);
+    }
+
+    .settings-form {
+        padding: var(--space-6) var(--space-4);
+    }
+
+    .form-heading {
+        margin-bottom: var(--space-6);
+        padding-bottom: var(--space-4);
+    }
+
+    .save-button {
+        min-height: var(--control-height-large);
+    }
+}
 </style>
