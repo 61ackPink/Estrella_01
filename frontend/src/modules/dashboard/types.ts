@@ -1,4 +1,4 @@
-// 这个文件负责：仪表盘汇总接口使用的数据类型
+// 这个文件负责：各个仪表盘接口使用的数据类型
 
 export interface DashboardUserStats {
   total: number
@@ -28,9 +28,25 @@ export interface DashboardPermissionStats {
   disabled: number
 }
 
-export interface DashboardSummary {
+export interface SystemDashboardSummary {
   users: DashboardUserStats | null
   roles: DashboardRoleStats | null
   pages: DashboardPageStats | null
   permissions: DashboardPermissionStats | null
+}
+
+export interface OverviewSystemStats {
+  user_total: number | null
+  pending_user_count: number | null
+  role_total: number | null
+  page_total: number | null
+  permission_total: number | null
+}
+
+export interface OverviewDashboardSummary {
+  system: OverviewSystemStats | null
+  products: Record<string, unknown> | null
+  inventory: Record<string, unknown> | null
+  orders: Record<string, unknown> | null
+  finance: Record<string, unknown> | null
 }

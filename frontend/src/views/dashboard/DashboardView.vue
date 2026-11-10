@@ -1,8 +1,7 @@
 <script setup lang="ts">
-// 这个页面负责：切换不同业务的仪表盘，并把当前选择保存在地址里
+// 这个页面负责：切换不同业务的仪表盘，并记住用户上次的选择
 
-import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, onMounted, ref } from 'vue'
 
 import AppSelect from '@/components/common/AppSelect.vue'
 import FinanceDashboard from '@/views/dashboard/panels/FinanceDashboard.vue'
@@ -14,8 +13,7 @@ import SystemDashboard from '@/views/dashboard/panels/SystemDashboard.vue'
 
 type DashboardViewKey = 'overview' | 'system' | 'product' | 'inventory' | 'order' | 'finance'
 
-const route = useRoute()
-const router = useRouter()
+const DASHBOARD_VIEW_STORAGE_KEY = 'estrella:dashboard-view'
 
 const dashboardOptions = [
   { label: '综合总览', value: 'overview' },
@@ -37,12 +35,12 @@ const dashboardComponents = {
 
 const viewKeys = Object.keys(dashboardComponents) as DashboardViewKey[]
 
-const activeView = computed<DashboardViewKey>(() => {
-  const queryView = typeof route.query.view === 'string' ? route.query.view : ''
-  return viewKeys.includes(queryView as DashboardViewKey)
-    ? queryView as DashboardViewKey
-    : 'overview'
-})
+const savedView = localStorage.getItem(DASHBOARD_VIEW_STORAGE_KEY)
+const activeView = ref<DashboardViewKey>(
+  viewKeys.includes(savedView as DashboardViewKey)
+    ? savedView as DashboardViewKey
+    : 'overview',
+)
 
 const activeComponent = computed(() => dashboardComponents[activeView.value])
 
@@ -51,13 +49,18 @@ function changeDashboard(value: string) {
     ? value as DashboardViewKey
     : 'overview'
 
-  router.replace({
-    query: {
-      ...route.query,
-      view: nextView,
-    },
-  })
+  activeView.value = nextView
+  localStorage.setItem(DASHBOARD_VIEW_STORAGE_KEY, nextView)
 }
+
+onMounted(() => {
+  const url = new URL(window.location.href)
+
+  if (url.searchParams.has('view')) {
+    url.searchParams.delete('view')
+    window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`)
+  }
+})
 </script>
 
 <template>

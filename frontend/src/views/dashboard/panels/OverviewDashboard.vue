@@ -5,46 +5,46 @@ import { computed, onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import { useCurrentUser } from '@/composables/useCurrentUser'
-import { getDashboardSummary } from '@/modules/dashboard/api'
-import type { DashboardSummary } from '@/modules/dashboard/types'
+import { getOverviewDashboard } from '@/modules/dashboard/api'
+import type { OverviewDashboardSummary } from '@/modules/dashboard/types'
 
 const { currentUser } = useCurrentUser()
 
 const isLoading = ref(true)
 const errorMessage = ref('')
-const summary = ref<DashboardSummary | null>(null)
+const summary = ref<OverviewDashboardSummary | null>(null)
 
 const displayName = computed(() => (
   currentUser.value?.nickname || currentUser.value?.username || '你好'
 ))
 
-const pendingCount = computed(() => summary.value?.users?.pending ?? 0)
+const pendingCount = computed(() => summary.value?.system?.pending_user_count ?? 0)
 
 const systemStats = computed(() => [
   {
     label: '用户',
-    value: summary.value?.users?.total,
+    value: summary.value?.system?.user_total,
     unit: '位',
     icon: 'bi-people',
     tone: 'purple',
   },
   {
     label: '角色',
-    value: summary.value?.roles?.total,
+    value: summary.value?.system?.role_total,
     unit: '个',
     icon: 'bi-person-badge',
     tone: 'green',
   },
   {
     label: '页面',
-    value: summary.value?.pages?.total,
+    value: summary.value?.system?.page_total,
     unit: '个',
     icon: 'bi-files',
     tone: 'orange',
   },
   {
     label: '操作权限',
-    value: summary.value?.permissions?.total,
+    value: summary.value?.system?.permission_total,
     unit: '项',
     icon: 'bi-shield-check',
     tone: 'blue',
@@ -56,7 +56,7 @@ async function loadOverview() {
   errorMessage.value = ''
 
   try {
-    const result = await getDashboardSummary()
+    const result = await getOverviewDashboard()
     summary.value = result.data
   } catch (error) {
     errorMessage.value = getApiErrorMessage(error)

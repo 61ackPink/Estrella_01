@@ -4,19 +4,19 @@
 import { onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import { getDashboardSummary } from '@/modules/dashboard/api'
-import type { DashboardSummary } from '@/modules/dashboard/types'
+import { getSystemDashboard } from '@/modules/dashboard/api'
+import type { SystemDashboardSummary } from '@/modules/dashboard/types'
 
 const isLoading = ref(true)
 const errorMessage = ref('')
-const summary = ref<DashboardSummary | null>(null)
+const summary = ref<SystemDashboardSummary | null>(null)
 
 async function loadSystemSummary() {
   isLoading.value = true
   errorMessage.value = ''
 
   try {
-    const result = await getDashboardSummary()
+    const result = await getSystemDashboard()
     summary.value = result.data
   } catch (error) {
     errorMessage.value = getApiErrorMessage(error)
