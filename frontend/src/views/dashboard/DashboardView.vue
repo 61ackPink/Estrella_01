@@ -64,11 +64,6 @@ function changeDashboard(value: string) {
   <section class="dashboard-page">
     <!-- ============ 仪表盘标题和切换 ============ -->
     <header class="dashboard-header">
-      <div>
-        <h1>仪表盘</h1>
-        <p>选择不同模块，查看对应的业务概况。</p>
-      </div>
-
       <AppSelect
         class="dashboard-switcher"
         :model-value="activeView"
@@ -89,33 +84,14 @@ function changeDashboard(value: string) {
 .dashboard-page {
   width: 100%;
   min-width: 0;
-  font-family: inherit;
+  font-family: var(--font-family-base);
+  font-size: 15px;
 }
 
 .dashboard-header {
   display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 22px;
-  padding-top: 6px;
-}
-
-.dashboard-header h1,
-.dashboard-header p {
-  margin: 0;
-}
-
-.dashboard-header h1 {
-  color: var(--color-heading);
-  font-size: 24px;
-  line-height: 1.35;
-}
-
-.dashboard-header p {
-  margin-top: 5px;
-  color: var(--color-text-muted);
-  font-size: 13px;
+  justify-content: flex-end;
+  margin-bottom: 18px;
 }
 
 .dashboard-switcher {
@@ -125,13 +101,7 @@ function changeDashboard(value: string) {
 
 @media (max-width: 620px) {
   .dashboard-header {
-    align-items: stretch;
-    gap: 14px;
-    flex-direction: column;
-  }
-
-  .dashboard-header h1 {
-    font-size: 21px;
+    display: block;
   }
 
   .dashboard-switcher {

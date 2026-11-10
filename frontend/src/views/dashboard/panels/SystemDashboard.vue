@@ -79,6 +79,8 @@ onMounted(loadSystemSummary)
 <style scoped>
 .system-dashboard {
   width: 100%;
+  font-family: var(--font-family-base);
+  font-size: 15px;
 }
 
 .system-grid {
