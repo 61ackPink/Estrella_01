@@ -920,9 +920,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 26px;
-  margin-bottom: 22px;
-  padding-top: 6px;
+  gap: var(--space-6);
+  margin-bottom: var(--space-5);
 }
 
 .stats {
@@ -936,12 +935,12 @@ onUnmounted(() => {
   align-items: center;
   min-width: 150px;
   min-height: 64px;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 17px;
-  background: white;
-  box-shadow: 0 9px 25px rgb(71 85 105 / 6%);
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .stat-icon {
@@ -970,15 +969,15 @@ onUnmounted(() => {
 
 .stat-card small {
   display: block;
-  color: #778399;
-  font-size: 13px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
 }
 
 .stat-card strong {
   display: block;
   margin-top: 2px;
   color: var(--color-heading);
-  font-size: 20px;
+  font-size: var(--font-size-metric);
   line-height: 1.2;
 }
 
@@ -986,12 +985,12 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   width: min(330px, 100%);
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid rgb(226 232 240 / 80%);
-  border-radius: 22px;
-  background: white;
-  box-shadow: 0 9px 24px rgb(71 85 105 / 6%);
+  min-height: var(--control-height);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .search-box>i {
@@ -1001,7 +1000,7 @@ onUnmounted(() => {
 .search-box input {
   min-width: 0;
   flex: 1;
-  padding: 9px 11px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   outline: 0;
   background: transparent;
@@ -1024,33 +1023,33 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px;
+  gap: var(--space-4);
+  margin-bottom: var(--space-5);
 }
 
 .status-tabs {
   position: relative;
   display: grid;
   grid-template-columns: repeat(5, minmax(88px, 1fr));
-  gap: 5px;
-  padding: 5px;
+  gap: var(--space-1);
+  padding: var(--space-1);
   overflow: hidden;
   border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 15px;
-  background: white;
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .tab-indicator {
   position: absolute;
   z-index: 0;
-  top: 5px;
-  left: 5px;
+  top: var(--space-1);
+  left: var(--space-1);
   width: calc((100% - 30px) / 5);
   height: 36px;
-  border-radius: 11px;
-  background: #eeeeff;
-  box-shadow: 0 6px 15px rgb(99 102 241 / 10%);
+  border-radius: var(--radius-small);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-navigation-active);
   transform: translateX(calc(var(--tab-index) * (100% + 5px)));
   transition: transform 300ms ease-in-out;
 }
@@ -1061,7 +1060,7 @@ onUnmounted(() => {
   min-height: 36px;
   padding: 0 14px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-small);
   color: #7a8597;
   background: transparent;
   cursor: pointer;
@@ -1080,7 +1079,7 @@ onUnmounted(() => {
 .view-switch {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: var(--space-2);
 }
 
 .update-status {
@@ -1111,7 +1110,7 @@ onUnmounted(() => {
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   color: #8a94a6;
   background: transparent;
   cursor: pointer;
@@ -1122,7 +1121,7 @@ onUnmounted(() => {
 .view-switch button.is-active {
   color: var(--color-primary);
   background: white;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%);
+  box-shadow: var(--shadow-card);
 }
 
 .refresh-button {
@@ -1132,7 +1131,7 @@ onUnmounted(() => {
   height: 40px;
   padding: 0;
   border: 0;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   color: #8a94a6;
   background: transparent;
   cursor: pointer;
@@ -1142,7 +1141,7 @@ onUnmounted(() => {
 .refresh-button:hover {
   color: var(--color-primary);
   background: white;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%);
+  box-shadow: var(--shadow-card);
 }
 
 .refresh-button:disabled {
@@ -1158,7 +1157,7 @@ onUnmounted(() => {
 .user-collection.is-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: var(--space-4);
 }
 
 .content-switch {
@@ -1167,12 +1166,12 @@ onUnmounted(() => {
 
 .user-card {
   min-width: 0;
-  padding: 21px;
+  padding: var(--space-5);
   border: 1px solid transparent;
-  border-radius: 20px;
+  border-radius: var(--radius-card);
   outline: 0;
-  background: white;
-  box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
   cursor: pointer;
   transition: border-color 240ms ease-in-out, box-shadow 240ms ease-in-out, transform 240ms ease-in-out;
 }
@@ -1250,7 +1249,7 @@ onUnmounted(() => {
   width: 34px;
   height: 34px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-small);
   color: #8490a3;
   background: #f7f8fa;
   cursor: pointer;
@@ -1265,7 +1264,8 @@ onUnmounted(() => {
   margin: 0;
   overflow: hidden;
   color: var(--color-heading);
-  font-size: 17px;
+  font-size: var(--font-size-body);
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1287,10 +1287,10 @@ onUnmounted(() => {
   display: inline-flex;
   min-height: 26px;
   align-items: center;
-  margin-top: 11px;
-  padding: 0 9px;
-  border-radius: 8px;
-  font-size: 12px;
+  margin-top: var(--space-3);
+  padding: 0 var(--space-2);
+  border-radius: var(--radius-round);
+  font-size: var(--font-size-caption);
   font-weight: 700;
 }
 
@@ -1341,7 +1341,7 @@ onUnmounted(() => {
   align-items: center;
   margin-top: 3px;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-round);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1394,7 +1394,7 @@ onUnmounted(() => {
 .card-footer span {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   color: #7f899b;
   font-size: 12px;
 }
@@ -1402,7 +1402,7 @@ onUnmounted(() => {
 .card-footer strong {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--space-1);
   color: var(--color-primary);
   font-size: 12px;
   opacity: 0;
@@ -1454,15 +1454,15 @@ onUnmounted(() => {
 /* ============ 列表视图 ============ */
 .user-collection.is-list {
   display: grid;
-  gap: 10px;
+  gap: var(--space-3);
 }
 
 .is-list .user-card {
   display: grid;
   grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) 34px;
   align-items: center;
-  gap: 14px;
-  padding: 13px 16px;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
 }
 
 .is-list .card-top {
@@ -1510,7 +1510,7 @@ onUnmounted(() => {
   min-height: 260px;
   align-items: center;
   justify-content: center;
-  gap: 9px;
+  gap: var(--space-2);
   color: var(--color-text-muted);
   flex-direction: column;
   text-align: center;
@@ -1533,7 +1533,7 @@ onUnmounted(() => {
   margin-top: 4px;
   padding: 8px 14px;
   border: 0;
-  border-radius: 9px;
+  border-radius: var(--radius-control);
   color: white;
   background: var(--color-primary);
   cursor: pointer;
@@ -1553,7 +1553,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: var(--space-4);
   margin-top: auto;
   padding: 20px 2px 0;
   color: #7b8495;
@@ -1571,7 +1571,7 @@ onUnmounted(() => {
   width: 36px;
   height: 36px;
   border: 1px solid #dfe4ee;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: #596274;
   background: white;
   cursor: pointer;
@@ -1596,15 +1596,15 @@ onUnmounted(() => {
 
 .detail-action-button {
   display: inline-flex;
-  min-height: 38px;
+  min-height: var(--control-height);
   align-items: center;
   justify-content: center;
   padding: 0 14px;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   color: #555bb2;
   background: #eeeeff;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 600;
   transition: background-color 180ms ease, color 180ms ease
 }
@@ -1651,7 +1651,8 @@ onUnmounted(() => {
 
 .detail-profile h3 {
   color: var(--color-heading);
-  font-size: 19px;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
 }
 
 .detail-profile p {
@@ -1664,7 +1665,7 @@ onUnmounted(() => {
   display: inline-flex;
   margin-top: 7px;
   padding: 3px 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-round);
   color: #555bb2;
   background: #eeeeff;
   font-size: 12px;
@@ -1701,7 +1702,7 @@ onUnmounted(() => {
   color: #7b8698;
   background: transparent;
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   font-weight: 600;
 }
 
@@ -1735,7 +1736,7 @@ onUnmounted(() => {
 }
 
 .detail-list div {
-  padding: 15px 0;
+  padding: var(--space-4) 0;
   border-bottom: 1px solid #edf0f5;
 }
 
@@ -1760,7 +1761,7 @@ onUnmounted(() => {
   min-height: 24px;
   align-items: center;
   padding: 0 8px;
-  border-radius: 7px;
+  border-radius: var(--radius-round);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1801,7 +1802,7 @@ onUnmounted(() => {
 .role-user {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: var(--space-3);
   padding-bottom: 18px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -1828,7 +1829,8 @@ onUnmounted(() => {
 
 .role-user h3 {
   color: var(--color-heading);
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
 }
 
 .role-user p {
@@ -1860,7 +1862,7 @@ onUnmounted(() => {
 .role-error {
   margin: 0;
   padding: 10px 12px;
-  border-radius: 9px;
+  border-radius: var(--radius-small);
   color: var(--color-message-error);
   background: #fff0f3;
   font-size: 12px;
@@ -1887,9 +1889,9 @@ onUnmounted(() => {
   display: grid;
   width: 58px;
   height: 58px;
-  margin: 0 auto 15px;
-  border-radius: 18px;
-  font-size: 25px;
+  margin: 0 auto var(--space-4);
+  border-radius: var(--radius-card);
+  font-size: var(--font-size-page-title);
   place-items: center;
 }
 
@@ -1912,10 +1914,10 @@ onUnmounted(() => {
   width: 58px;
   height: 58px;
   margin: 0 auto 14px;
-  border-radius: 18px;
+  border-radius: var(--radius-card);
   color: var(--color-status-danger);
   background: var(--color-status-danger-background);
-  font-size: 23px;
+  font-size: var(--font-size-page-title);
   place-items: center
 }
 
@@ -1979,7 +1981,7 @@ onUnmounted(() => {
 .review-user {
   display: flex;
   align-items: center;
-  gap: 13px;
+  gap: var(--space-3);
   padding-bottom: 20px;
   border-bottom: 1px solid var(--color-border);
 }
@@ -2006,7 +2008,8 @@ onUnmounted(() => {
 
 .review-user h3 {
   color: var(--color-heading);
-  font-size: 17px;
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
 }
 
 .review-user p {
@@ -2027,9 +2030,9 @@ onUnmounted(() => {
   align-items: center;
   min-height: 64px;
   gap: 10px;
-  padding: 11px 13px;
+  padding: var(--space-3);
   border: 1px solid #e1e5ed;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   color: #697487;
   background: white;
   cursor: pointer;
@@ -2038,7 +2041,7 @@ onUnmounted(() => {
 }
 
 .review-choice button>i {
-  font-size: 19px;
+  font-size: var(--font-size-section-title);
 }
 
 .review-choice strong,
@@ -2077,7 +2080,7 @@ onUnmounted(() => {
 
 .reason-field label {
   display: block;
-  margin-bottom: 7px;
+  margin-bottom: var(--space-2);
   color: var(--color-heading);
   font-size: 13px;
   font-weight: 600;
@@ -2086,20 +2089,20 @@ onUnmounted(() => {
 .reason-field textarea {
   width: 100%;
   min-height: 104px;
-  padding: 11px 12px 26px;
+  padding: var(--space-3) var(--space-3) var(--space-6);
   resize: vertical;
   border: 1px solid #dfe4ee;
-  border-radius: 11px;
+  border-radius: var(--radius-control);
   outline: 0;
   color: var(--color-heading);
   background: #fafbfe;
-  font-size: 13px;
+  font-size: var(--font-size-body);
   line-height: 1.6;
 }
 
 .reason-field textarea::placeholder {
   color: #929cad;
-  font-size: 13px;
+  font-size: var(--font-size-body);
 }
 
 .reason-field textarea:focus {
@@ -2113,7 +2116,7 @@ onUnmounted(() => {
   right: 10px;
   bottom: 8px;
   color: #9aa2b1;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
 }
 
 .review-error {
@@ -2127,9 +2130,10 @@ onUnmounted(() => {
 .modal-primary-button {
   min-width: 88px;
   min-height: 40px;
-  padding: 8px 15px;
+  padding: 0 var(--space-4);
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
+  font-size: var(--font-size-body);
   cursor: pointer;
   font-weight: 600;
 }
@@ -2143,7 +2147,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 7px;
+  gap: var(--space-2);
   color: white;
   background: var(--color-primary);
   box-shadow: 0 7px 17px rgb(99 102 241 / 20%);
@@ -2190,6 +2194,16 @@ onUnmounted(() => {
 }
 
 @media (max-width:620px) {
+  .search-box {
+    min-height: var(--control-height-large);
+  }
+
+  .view-switch button,
+  .refresh-button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
+
   .stats {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -2295,9 +2309,9 @@ onUnmounted(() => {
     grid-template-columns: 48px minmax(0, 1fr) 34px;
     grid-template-rows: auto auto;
     align-items: center;
-    gap: 3px 11px;
-    padding: 12px 13px;
-    border-radius: 14px;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border-radius: var(--radius-card);
   }
 
   .is-list .card-top {
@@ -2333,8 +2347,8 @@ onUnmounted(() => {
     display: flex;
     min-width: 0;
     align-items: center;
-    gap: 7px;
-    font-size: 15px;
+    gap: var(--space-2);
+    font-size: var(--font-size-body);
   }
 
   .is-list .user-info h2>span {
@@ -2346,11 +2360,11 @@ onUnmounted(() => {
   .is-list .mobile-list-role {
     display: inline-flex;
     flex: 0 0 auto;
-    min-height: 20px;
+    min-height: 24px;
     align-items: center;
-    padding: 0 7px;
-    border-radius: 6px;
-    font-size: 10px;
+    padding: 0 var(--space-2);
+    border-radius: var(--radius-round);
+    font-size: var(--font-size-caption);
     font-weight: 700;
   }
 
@@ -2363,9 +2377,9 @@ onUnmounted(() => {
     grid-column: 2;
     grid-row: 2;
     justify-self: start;
-    min-height: 22px;
+    min-height: 24px;
     margin: 2px 0 0;
-    font-size: 11px;
+    font-size: var(--font-size-caption);
   }
 
   .is-list .card-facts,
@@ -2393,8 +2407,8 @@ onUnmounted(() => {
   }
 
   .pagination-bar button {
-    width: 32px;
-    height: 32px;
+    width: var(--control-height-large);
+    height: var(--control-height-large);
   }
 
   .pagination-bar strong {
@@ -2562,7 +2576,7 @@ onUnmounted(() => {
 
 /* ============ 管理页面卡片标题统一 ============ */
 .search-box {
-  border-radius: 10px
+  border-radius: var(--radius-control)
 }
 
 .list-state {
@@ -2589,7 +2603,7 @@ onUnmounted(() => {
 
 .list-state>button {
   margin-top: 5px;
-  border-radius: 10px;
+  border-radius: var(--radius-control);
   font-size: var(--font-size-body);
   font-weight: 600
 }
