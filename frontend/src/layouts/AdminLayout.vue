@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 后台页面共用的侧边栏、顶部栏和内容区域
 
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   RouterView,
   useRoute,
@@ -43,6 +43,7 @@ const isMobileMenuOpen = ref(false)
 const isAccountMenuOpen = ref(false)
 const accountArea = ref<HTMLElement | null>(null)
 const activeMenu = ref('仪表盘')
+const failedAvatarUrl = ref('')
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -104,6 +105,19 @@ const roleName = computed(() => {
 const avatarText = computed(() => {
   return displayName.value.trim().slice(0, 2).toUpperCase() || 'ES'
 })
+
+const accountAvatarUrl = computed(() => {
+  const avatar = currentUser.value?.avatar || ''
+
+  return avatar === failedAvatarUrl.value ? '' : avatar
+})
+
+watch(
+  () => currentUser.value?.avatar,
+  () => {
+    failedAvatarUrl.value = ''
+  },
+)
 
 // ============ 顶部当前页面 ============
 const workspaceTitle = computed(() => {
@@ -192,6 +206,10 @@ function handleOutsideAccountClick(event: MouseEvent) {
   ) {
     isAccountMenuOpen.value = false
   }
+}
+
+function handleAvatarError() {
+  failedAvatarUrl.value = currentUser.value?.avatar || ''
 }
 
 // ============ 退出登录 ============
@@ -311,8 +329,8 @@ onUnmounted(() => {
         <div ref="accountArea" class="account-area">
           <button class="account-button" type="button" aria-haspopup="menu" :aria-expanded="isAccountMenuOpen"
             @click="toggleAccountMenu">
-            <img v-if="currentUser?.avatar" class="account-avatar account-avatar-image" :src="currentUser.avatar"
-              alt="当前用户头像" />
+            <img v-if="accountAvatarUrl" class="account-avatar account-avatar-image" :src="accountAvatarUrl"
+              alt="当前用户头像" @error="handleAvatarError" />
             <span v-else class="account-avatar">{{ avatarText }}</span>
             <span class="account-copy">
               <span class="account-name">{{ displayName }}</span>

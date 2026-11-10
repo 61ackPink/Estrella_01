@@ -145,7 +145,24 @@ async function handleLogin() {
 
     await router.replace(getLoginRedirect())
   } catch (error) {
-    message.error(getApiErrorMessage(error))
+    const fieldErrors = getApiFieldErrors(error)
+
+    if (fieldErrors.username) {
+      loginErrors.username = fieldErrors.username
+    }
+
+    if (fieldErrors.password) {
+      loginErrors.password = fieldErrors.password
+    }
+
+    const handledFields = ['username', 'password']
+    const hasUnhandledError = Object.keys(fieldErrors).some(
+      (field) => !handledFields.includes(field),
+    )
+
+    if (Object.keys(fieldErrors).length === 0 || hasUnhandledError) {
+      message.error(getApiErrorMessage(error))
+    }
   } finally {
     isLoginSubmitting.value = false
   }
@@ -242,8 +259,18 @@ async function handleRequest() {
         fieldErrors.password_confirm
     }
 
-    // 没有对应字段时，使用顶部公共消息提示。
-    if (Object.keys(fieldErrors).length === 0) {
+    const handledFields = [
+      'username',
+      'email',
+      'password',
+      'password_confirm',
+    ]
+    const hasUnhandledError = Object.keys(fieldErrors).some(
+      (field) => !handledFields.includes(field),
+    )
+
+    // 没有对应字段或存在未知字段时，使用顶部公共消息提示。
+    if (Object.keys(fieldErrors).length === 0 || hasUnhandledError) {
       message.error(getApiErrorMessage(error))
     }
   } finally {

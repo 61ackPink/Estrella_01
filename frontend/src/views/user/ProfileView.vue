@@ -50,6 +50,7 @@ const passwordVisibility = reactive({
 const avatarInput = ref<HTMLInputElement | null>(null)
 const selectedAvatar = ref<File | null>(null)
 const avatarPreviewUrl = ref('')
+const failedAvatarUrl = ref('')
 
 const router = useRouter()
 const message = useMessage()
@@ -99,11 +100,13 @@ const avatarText = computed(() => {
 })
 
 const avatarUrl = computed(() => {
-    return (
+    const avatar = (
         avatarPreviewUrl.value ||
         currentUser.value?.avatar ||
         ''
     )
+
+    return avatar === failedAvatarUrl.value ? '' : avatar
 })
 
 const hasProfileChanges = computed(() => {
@@ -201,6 +204,14 @@ function handleAvatarChange(event: Event) {
     avatarPreviewUrl.value = URL.createObjectURL(file)
 }
 
+function handleAvatarError() {
+    failedAvatarUrl.value = avatarUrl.value
+
+    if (selectedAvatar.value) {
+        profileErrors.avatar = '无法预览这张图片，请重新选择'
+    }
+}
+
 // ============ 个人资料校验 ============
 function validateProfileForm() {
     Object.keys(profileErrors).forEach((key) => {
@@ -266,11 +277,15 @@ async function handleProfileSave() {
         }
 
         if (fieldErrors.avatar) {
-            profileErrors.avatar =
-                '头像上传失败，请重新选择 JPG、PNG 或 WebP 图片'
+            profileErrors.avatar = fieldErrors.avatar
         }
 
-        if (Object.keys(fieldErrors).length === 0) {
+        const handledFields = ['nickname', 'email', 'avatar']
+        const hasUnhandledError = Object.keys(fieldErrors).some(
+            (field) => !handledFields.includes(field),
+        )
+
+        if (Object.keys(fieldErrors).length === 0 || hasUnhandledError) {
             message.error(getApiErrorMessage(error))
         }
     } finally {
@@ -352,7 +367,16 @@ async function handlePasswordSave() {
                 fieldErrors.confirm_password
         }
 
-        if (Object.keys(fieldErrors).length === 0) {
+        const handledFields = [
+            'old_password',
+            'new_password',
+            'confirm_password',
+        ]
+        const hasUnhandledError = Object.keys(fieldErrors).some(
+            (field) => !handledFields.includes(field),
+        )
+
+        if (Object.keys(fieldErrors).length === 0 || hasUnhandledError) {
             message.error(getApiErrorMessage(error))
         }
     } finally {
@@ -372,7 +396,8 @@ onUnmounted(() => {
             <aside class="profile-summary">
                 <div class="account-card">
                     <button class="avatar-area" type="button" aria-label="更换头像" @click="openAvatarPicker">
-                        <img v-if="avatarUrl" class="profile-avatar" :src="avatarUrl" alt="当前用户头像" />
+                        <img v-if="avatarUrl" class="profile-avatar" :src="avatarUrl" alt="当前用户头像"
+                            @error="handleAvatarError" />
 
                         <span v-else class="profile-avatar avatar-placeholder">
                             {{ avatarText }}
@@ -451,9 +476,10 @@ onUnmounted(() => {
 
                             <input id="profile-nickname" v-model="profileForm.nickname" type="text" maxlength="100"
                                 :aria-invalid="Boolean(profileErrors.nickname)
-                                    " @input="clearProfileError('nickname')" />
+                                    " :aria-describedby="profileErrors.nickname ? 'profile-nickname-error' : undefined"
+                                @input="clearProfileError('nickname')" />
 
-                            <p v-if="profileErrors.nickname" class="field-error">
+                            <p v-if="profileErrors.nickname" id="profile-nickname-error" class="field-error">
                                 {{ profileErrors.nickname }}
                             </p>
                         </div>
@@ -462,9 +488,11 @@ onUnmounted(() => {
                             <label for="profile-email">邮箱</label>
 
                             <input id="profile-email" v-model="profileForm.email" type="email"
-                                :aria-invalid="Boolean(profileErrors.email)" @input="clearProfileError('email')" />
+                                :aria-invalid="Boolean(profileErrors.email)"
+                                :aria-describedby="profileErrors.email ? 'profile-email-error' : undefined"
+                                @input="clearProfileError('email')" />
 
-                            <p v-if="profileErrors.email" class="field-error">
+                            <p v-if="profileErrors.email" id="profile-email-error" class="field-error">
                                 {{ profileErrors.email }}
                             </p>
                         </div>
