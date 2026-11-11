@@ -188,6 +188,19 @@ class RoleAuthorizationApiTests(TestCase):
         self.assertIsNone(response.json()["data"])
         self.assertNotIn("errors", response.json())
 
+        operation_log = OperationLog.objects.get(
+            action="roles.authorize",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            operation_log.failure_code,
+            "cannot_change_own_role_authorization",
+        )
+        self.assertEqual(
+            operation_log.target_id,
+            str(self.operator_role.pk),
+        )
+
     def test_non_root_cannot_assign_page_outside_own_scope(self):
         """普通管理员不能分配自己没有的页面。"""
         response = self.client.put(
@@ -206,6 +219,19 @@ class RoleAuthorizationApiTests(TestCase):
         self.assertEqual(
             response.json()["message"],
             "不能分配自己没有的页面。",
+        )
+
+        operation_log = OperationLog.objects.get(
+            action="roles.authorize",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            operation_log.failure_code,
+            "page_outside_assignable_scope",
+        )
+        self.assertEqual(
+            operation_log.changes["attempted"]["page_ids"],
+            [self.finance_page.pk],
         )
 
     def test_non_root_cannot_assign_permission_outside_own_scope(self):
@@ -385,6 +411,29 @@ class RoleAuthorizationApiTests(TestCase):
             response.json()["errors"]["message"],
             f"请先选择页面的查看权限：[{self.role_page.pk}]。",
         )
+
+        operation_log = OperationLog.objects.get(
+            action="roles.authorize",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            operation_log.failure_code,
+            "page_view_permission_required",
+        )
+
+    def test_missing_role_does_not_create_failed_log(self):
+        """目标角色不存在时不记录普通不存在失败。"""
+        response = self.client.put(
+            "/api/rbac/roles/999999/authorization/",
+            {
+                "page_ids": [],
+                "permission_ids": [],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(OperationLog.objects.exists())
 
     def test_root_can_assign_all_access(self):
         """根管理员不受可分配范围限制。"""

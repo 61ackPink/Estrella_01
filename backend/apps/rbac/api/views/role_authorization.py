@@ -12,7 +12,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import (
+    build_audit_context,
+    create_operation_log,
+)
 from apps.rbac.api.serializers import (
     RoleAuthorizationInfoSerializer,
     RoleAuthorizationUpdateSerializer,
@@ -68,15 +72,24 @@ class RoleAuthorizationView(APIView):
             data=request.data,
         )
         serializer.is_valid(raise_exception=True)
+        audit_context = build_audit_context(request)
 
         try:
             role = update_role_authorization(
                 role_id=role_id,
                 operator=request.user,
-                audit_context=build_audit_context(request),
+                audit_context=audit_context,
                 **serializer.validated_data,
             )
         except RoleAuthorizationError as exc:
+            _record_role_authorization_failure(
+                request=request,
+                role_id=role_id,
+                failure=exc,
+                attempted=serializer.validated_data,
+                audit_context=audit_context,
+            )
+
             if exc.status_code == status.HTTP_403_FORBIDDEN:
                 return CustomResponse(
                     data=None,
@@ -111,3 +124,44 @@ class RoleAuthorizationView(APIView):
             message="角色授权保存成功。",
             status=status.HTTP_200_OK,
         )
+
+
+def _record_role_authorization_failure(
+    *,
+    request,
+    role_id,
+    failure,
+    attempted,
+    audit_context,
+):
+    """记录目标角色存在的授权业务失败。"""
+    if failure.code == "role_not_found":
+        return
+
+    role = Role.objects.filter(pk=role_id).first()
+
+    if role is None:
+        return
+
+    create_operation_log(
+        operator=request.user,
+        module="rbac",
+        action="roles.authorize",
+        action_name="配置角色授权",
+        summary=f"更新角色 {role.name} 的授权失败。",
+        target_type="role",
+        target_id=role.pk,
+        target_name=role.name,
+        changes={
+            "attempted": {
+                "page_ids": list(attempted["page_ids"]),
+                "permission_ids": list(
+                    attempted["permission_ids"]
+                ),
+            },
+        },
+        result=OperationLog.Result.FAILED,
+        failure_code=failure.code,
+        failure_message=failure.message,
+        audit_context=audit_context,
+    )
