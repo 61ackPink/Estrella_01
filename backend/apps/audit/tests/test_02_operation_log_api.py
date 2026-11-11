@@ -57,6 +57,7 @@ class OperationLogApiTests(TestCase):
             operator=self.other_user,
             operator_id_snapshot=str(self.other_user.pk),
             operator_username=self.other_user.username,
+            operator_nickname=self.other_user.nickname,
             module="users",
             action="users.update",
             action_name="修改用户",
@@ -64,12 +65,18 @@ class OperationLogApiTests(TestCase):
             target_id=str(self.target_user.pk),
             target_name=self.target_user.username,
             summary="修改目标用户。",
-            changes={"status": {"after": "disabled"}},
+            changes={
+                "status": {
+                    "before": "pending",
+                    "after": "disabled",
+                },
+            },
         )
         self.operator_log = OperationLog.objects.create(
             operator=self.target_user,
             operator_id_snapshot=str(self.target_user.pk),
             operator_username=self.target_user.username,
+            operator_nickname=self.target_user.nickname,
             module="rbac",
             action="roles.create",
             action_name="创建角色",
@@ -134,6 +141,65 @@ class OperationLogApiTests(TestCase):
         self.assertEqual(
             detail_response.data["changes"],
             self.target_log.changes,
+        )
+
+    def test_list_returns_structured_presentation(self):
+        """列表应返回可供前端语义化展示的结构。"""
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "target_type": "user",
+                "target_id": self.target_user.pk,
+            },
+        )
+
+        presentation = response.data["results"][0]["presentation"]
+        self.assertEqual(
+            presentation["template"],
+            "audit.operation.changed",
+        )
+        self.assertEqual(
+            presentation["operator"]["display_name"],
+            "其他用户",
+        )
+        self.assertEqual(presentation["target"]["name"], "TargetUser")
+        self.assertEqual(
+            presentation["changes"][0]["before"],
+            {"value": "pending", "label": "待审核"},
+        )
+
+    def test_failed_log_presentation_contains_failure_reason(self):
+        """失败日志展示结构应包含失败原因。"""
+        failed_log = OperationLog.objects.create(
+            operator=self.viewer,
+            operator_id_snapshot=str(self.viewer.pk),
+            operator_username=self.viewer.username,
+            operator_nickname=self.viewer.nickname,
+            module="rbac",
+            action="permissions.delete",
+            action_name="删除操作权限",
+            target_type="permission",
+            target_id="17",
+            target_name="查看用户",
+            summary="删除操作权限 查看用户 失败。",
+            result=OperationLog.Result.FAILED,
+            failure_code="system_permission_delete_protected",
+            failure_message="系统权限不能删除。",
+        )
+
+        response = self.client.get(
+            f"/api/audit/logs/{failed_log.pk}/",
+        )
+
+        presentation = response.data["presentation"]
+        self.assertEqual(presentation["template"], "audit.operation.failed")
+        self.assertEqual(presentation["operator"]["display_name"], "审计员")
+        self.assertEqual(
+            presentation["failure"],
+            {
+                "code": "system_permission_delete_protected",
+                "message": "系统权限不能删除。",
+            },
         )
 
     def test_user_without_permission_is_forbidden(self):

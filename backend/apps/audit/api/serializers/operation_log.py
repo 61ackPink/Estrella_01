@@ -8,6 +8,8 @@
 
 from rest_framework import serializers
 
+from apps.audit.services import build_operation_log_presentation
+
 
 class OperationLogQuerySerializer(serializers.Serializer):
     """检查操作日志列表查询参数。"""
@@ -101,10 +103,15 @@ class OperationLogListSerializer(serializers.Serializer):
     target_id = serializers.CharField(read_only=True)
     target_name = serializers.CharField(read_only=True)
     summary = serializers.CharField(read_only=True)
+    presentation = serializers.SerializerMethodField()
     result = serializers.CharField(read_only=True)
     failure_code = serializers.CharField(read_only=True)
     failure_message = serializers.CharField(read_only=True)
     created_at = serializers.DateTimeField(read_only=True)
+
+    def get_presentation(self, obj):
+        """返回供前端拼接和语义化高亮的展示结构。"""
+        return build_operation_log_presentation(obj)
 
 
 class OperationLogDetailSerializer(OperationLogListSerializer):

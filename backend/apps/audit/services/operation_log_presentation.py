@@ -1,0 +1,179 @@
+"""
+-*- coding: utf-8 -*-
+@File  : operation_log_presentation.py
+@Author: 61ackPink
+@Time  : 2026/11/11
+@Desc  : 操作日志前端展示结构
+"""
+
+
+FIELD_NAMES = {
+    "name": "名称",
+    "nickname": "昵称",
+    "email": "邮箱",
+    "status": "状态",
+    "role": "角色",
+    "code": "编码",
+    "is_active": "启用状态",
+    "is_visible": "菜单可见状态",
+    "page_type": "页面类型",
+    "parent": "上级目录",
+    "route_path": "路由路径",
+    "component_key": "组件标识",
+    "sort_order": "排序值",
+    "page": "所属页面",
+    "description": "说明",
+    "avatar": "头像",
+    "review_reason": "审核原因",
+    "pages": "页面授权",
+    "permissions": "操作权限授权",
+    "attempted": "尝试提交的数据",
+    "required_permission": "所需权限",
+    "active_sessions": "登录状态",
+    "token_version": "登录凭证版本",
+}
+
+VALUE_NAMES = {
+    "active": "正常",
+    "disabled": "停用",
+    "pending": "待审核",
+    "rejected": "审核拒绝",
+    "approved": "审核通过",
+    "directory": "目录",
+    "page": "普通页面",
+}
+
+
+def build_operation_log_presentation(operation_log):
+    """生成供前端拼接和语义化高亮的结构化数据。"""
+    return {
+        "template": _get_template(operation_log),
+        "operator": {
+            "id": operation_log.operator_id_snapshot,
+            "username": operation_log.operator_username,
+            "nickname": operation_log.operator_nickname,
+            "display_name": (
+                operation_log.operator_nickname
+                or operation_log.operator_username
+                or "未知用户"
+            ),
+            "role_name": operation_log.operator_role_name,
+        },
+        "action": {
+            "code": operation_log.action,
+            "name": operation_log.action_name,
+        },
+        "target": {
+            "type": operation_log.target_type,
+            "id": operation_log.target_id,
+            "name": operation_log.target_name,
+        },
+        "changes": _build_changes(operation_log.changes),
+        "result": operation_log.result,
+        "failure": (
+            {
+                "code": operation_log.failure_code,
+                "message": operation_log.failure_message,
+            }
+            if operation_log.result == "failed"
+            else None
+        ),
+    }
+
+
+def _get_template(operation_log):
+    """返回稳定的前端展示模板编码。"""
+    if operation_log.result == "failed":
+        return "audit.operation.failed"
+
+    action_suffix = operation_log.action.rsplit(".", 1)[-1]
+
+    if action_suffix == "create":
+        return "audit.operation.created"
+
+    if action_suffix == "delete":
+        return "audit.operation.deleted"
+
+    if _has_before_after_change(operation_log.changes):
+        return "audit.operation.changed"
+
+    return "audit.operation.succeeded"
+
+
+def _has_before_after_change(changes):
+    """判断日志中是否包含字段前后变化。"""
+    if not isinstance(changes, dict):
+        return False
+
+    return any(
+        isinstance(change, dict)
+        and "before" in change
+        and "after" in change
+        for change in changes.values()
+    )
+
+
+def _build_changes(changes):
+    """把不同业务日志的 changes 统一为字段数组。"""
+    if not isinstance(changes, dict):
+        return []
+
+    result = []
+
+    for field, change in changes.items():
+        item = {
+            "field": field,
+            "label": FIELD_NAMES.get(field, field),
+        }
+
+        if isinstance(change, dict) and (
+            "before" in change or "after" in change
+        ):
+            item["before"] = _build_value(change.get("before"))
+            item["after"] = _build_value(change.get("after"))
+
+            extra = {
+                key: value
+                for key, value in change.items()
+                if key not in {"before", "after"}
+            }
+
+            if extra:
+                item["extra"] = extra
+        else:
+            item["value"] = change
+
+        result.append(item)
+
+    return result
+
+
+def _build_value(value):
+    """同时返回原始值和用于展示的简短标签。"""
+    return {
+        "value": value,
+        "label": _get_value_label(value),
+    }
+
+
+def _get_value_label(value):
+    """生成常见值的中文展示标签。"""
+    if value is None or value == "":
+        return "无"
+
+    if isinstance(value, bool):
+        return "是" if value else "否"
+
+    if isinstance(value, dict):
+        return str(
+            value.get("name")
+            or value.get("username")
+            or value.get("code")
+            or value.get("id")
+            or "详情"
+        )
+
+    if isinstance(value, list):
+        return f"{len(value)} 项"
+
+    return VALUE_NAMES.get(str(value), str(value))
