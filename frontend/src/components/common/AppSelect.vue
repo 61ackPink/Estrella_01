@@ -56,8 +56,8 @@ function updateMenuPosition() {
   const trigger = selectRoot.value.getBoundingClientRect()
   const menuWidth = props.variant === 'icon'
     ? 180
-    : Math.max(trigger.width, 180)
-  const estimatedHeight = Math.min(props.options.length * 41 + 12, 260)
+    : trigger.width
+  const estimatedHeight = props.options.length * 44 + 16
   const spaceBelow = window.innerHeight - trigger.bottom - 12
   const spaceAbove = trigger.top - 12
 
@@ -260,6 +260,13 @@ onUnmounted(() => {
   color: var(--color-text-muted);
 }
 
+.select-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .select-trigger i {
   color: var(--color-text-muted);
   font-size: 12px;
@@ -301,10 +308,9 @@ onUnmounted(() => {
   z-index: 1100;
   display: grid;
   gap: var(--space-1);
-  min-width: 180px;
-  max-height: 260px;
+  min-width: 0;
   padding: var(--space-2);
-  overflow-y: auto;
+  overflow: visible;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface);
@@ -324,7 +330,7 @@ onUnmounted(() => {
   gap: var(--space-3);
   padding: var(--space-2) var(--space-3);
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   color: var(--color-text);
   background: transparent;
   cursor: pointer;
@@ -352,7 +358,15 @@ onUnmounted(() => {
 }
 
 .select-menu button i {
+  flex: 0 0 auto;
   font-size: 14px;
+}
+
+.select-menu button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 /* ============ 展开动画 ============ */
