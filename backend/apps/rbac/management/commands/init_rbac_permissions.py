@@ -57,6 +57,14 @@ SYSTEM_PAGES = [
         "component_key": "permission-management",
         "sort_order": 4,
     },
+    {
+        "name": "操作日志",
+        "code": "system_audit",
+        "route_path": "/admin/audit-logs",
+        "icon": "history",
+        "component_key": "audit-log-management",
+        "sort_order": 5,
+    },
 ]
 
 
@@ -162,6 +170,12 @@ SYSTEM_PERMISSIONS = [
         "code": "users.delete",
         "page_code": "system_user",
         "description": "删除待审核或审核拒绝的用户。",
+    },
+    {
+        "name": "查看操作日志",
+        "code": "audit_logs.view",
+        "page_code": "system_audit",
+        "description": "查看系统操作日志列表和详情。",
     },
 ]
 
