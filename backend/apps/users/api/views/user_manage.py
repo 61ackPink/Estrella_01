@@ -147,6 +147,7 @@ class UserManageDetailView(APIView):
             delete_managed_user(
                 user_id=user_id,
                 operator=request.user,
+                audit_context=build_audit_context(request),
             )
         except UserManageError as exc:
             raise ValidationError(

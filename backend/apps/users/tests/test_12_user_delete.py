@@ -6,8 +6,11 @@
 @Desc  : 用户删除测试
 """
 
+from unittest.mock import patch
+
 from django.test import TestCase
 
+from apps.audit.models import OperationLog
 from apps.users.exceptions import UserManageError
 from apps.users.models import RegistrationAttempt, User
 from apps.users.services import delete_managed_user
@@ -44,13 +47,32 @@ class UserDeleteTests(TestCase):
             username="PendingDelete",
             user_status=User.Status.PENDING_REVIEW,
         )
+        user_id = user.pk
 
         delete_managed_user(
-            user_id=user.pk,
+            user_id=user_id,
             operator=self.operator,
         )
 
-        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+        self.assertFalse(User.objects.filter(pk=user_id).exists())
+
+        operation_log = OperationLog.objects.get(
+            action="users.delete",
+            target_type="user",
+            target_id=str(user_id),
+        )
+        self.assertEqual(
+            operation_log.operator_id,
+            self.operator.pk,
+        )
+        self.assertEqual(
+            operation_log.target_name,
+            "PendingDelete",
+        )
+        self.assertEqual(
+            operation_log.changes["user"]["before"]["status"],
+            User.Status.PENDING_REVIEW,
+        )
 
     def test_rejected_user_can_be_deleted(self):
         """审核拒绝的用户可以删除。"""
@@ -58,13 +80,23 @@ class UserDeleteTests(TestCase):
             username="RejectedDelete",
             user_status=User.Status.REJECTED,
         )
+        user_id = user.pk
 
         delete_managed_user(
-            user_id=user.pk,
+            user_id=user_id,
             operator=self.operator,
         )
 
-        self.assertFalse(User.objects.filter(pk=user.pk).exists())
+        self.assertFalse(User.objects.filter(pk=user_id).exists())
+
+        operation_log = OperationLog.objects.get(
+            action="users.delete",
+            target_id=str(user_id),
+        )
+        self.assertEqual(
+            operation_log.changes["user"]["before"]["status"],
+            User.Status.REJECTED,
+        )
 
     def test_active_user_cannot_be_deleted(self):
         """正常用户不能直接删除。"""
@@ -132,3 +164,37 @@ class UserDeleteTests(TestCase):
 
         attempt.refresh_from_db()
         self.assertIsNone(attempt.user_id)
+
+    @patch(
+        "apps.users.services.user_manage_service."
+        "create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    def test_delete_rolls_back_when_log_write_fails(
+        self,
+        mocked_create_log,
+    ):
+        """日志写入失败时用户删除和头像清理都应回滚。"""
+        user = self.create_user(
+            username="RollbackDelete",
+            user_status=User.Status.PENDING_REVIEW,
+        )
+        user.avatar = "users/avatars/rollback.png"
+        user.save(update_fields=["avatar"])
+        user_id = user.pk
+        avatar_storage = user.avatar.storage
+
+        with patch.object(avatar_storage, "delete") as mocked_delete:
+            with self.captureOnCommitCallbacks(execute=True):
+                with self.assertRaises(RuntimeError):
+                    delete_managed_user(
+                        user_id=user_id,
+                        operator=self.operator,
+                        audit_context={},
+                    )
+
+            mocked_delete.assert_not_called()
+
+        self.assertTrue(User.objects.filter(pk=user_id).exists())
+        self.assertEqual(OperationLog.objects.count(), 0)
+        mocked_create_log.assert_called_once()

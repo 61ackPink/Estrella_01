@@ -167,7 +167,12 @@ def _build_role_snapshot(role):
 
 
 @transaction.atomic
-def delete_managed_user(*, user_id, operator):
+def delete_managed_user(
+    *,
+    user_id,
+    operator,
+    audit_context=None,
+):
     """删除待审核或审核拒绝的用户。"""
     try:
         user = User.objects.select_for_update().get(
@@ -197,10 +202,34 @@ def delete_managed_user(*, user_id, operator):
         )
 
     deleted_user_id = user.pk
+    deleted_username = user.username
+    deleted_user_snapshot = {
+        "username": user.username,
+        "nickname": user.nickname,
+        "status": user.status,
+        "role": _build_role_snapshot(user.role),
+    }
     avatar_name = user.avatar.name if user.avatar else ""
     avatar_storage = user.avatar.storage if user.avatar else None
 
     user.delete()
+
+    create_operation_log(
+        operator=operator,
+        module="users",
+        action="users.delete",
+        action_name="删除用户",
+        summary=f"删除用户 {deleted_username}。",
+        target_type="user",
+        target_id=deleted_user_id,
+        target_name=deleted_username,
+        changes={
+            "user": {
+                "before": deleted_user_snapshot,
+            },
+        },
+        audit_context=audit_context,
+    )
 
     if avatar_name and avatar_storage:
         transaction.on_commit(
