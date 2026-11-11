@@ -6,11 +6,15 @@
 @Desc  : 角色授权接口测试
 """
 
+from unittest.mock import patch
+
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.audit.models import OperationLog
 from apps.rbac.models import Page, Permission, Role
+from apps.rbac.services import update_role_authorization
 from apps.users.models import User
 
 
@@ -267,6 +271,91 @@ class RoleAuthorizationApiTests(TestCase):
             },
         )
 
+        operation_log = OperationLog.objects.get(
+            action="roles.authorize",
+            target_id=str(self.target_role.pk),
+        )
+        self.assertEqual(
+            {
+                item["code"]
+                for item in operation_log.changes["pages"]["added"]
+            },
+            {self.role_page.code},
+        )
+        self.assertEqual(
+            {
+                item["code"]
+                for item in operation_log.changes["pages"]["removed"]
+            },
+            {self.user_page.code},
+        )
+        self.assertEqual(
+            {
+                item["code"]
+                for item in operation_log.changes[
+                    "permissions"
+                ]["added"]
+            },
+            {
+                self.authorize_permission.code,
+                self.role_view_permission.code,
+            },
+        )
+        self.assertEqual(
+            {
+                item["code"]
+                for item in operation_log.changes[
+                    "permissions"
+                ]["removed"]
+            },
+            {self.user_view_permission.code},
+        )
+
+    @patch(
+        "apps.rbac.services.role_authorization_service."
+        "create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    def test_authorization_rolls_back_when_log_fails(
+        self,
+        mocked_create_log,
+    ):
+        """日志失败时角色授权替换不能提交。"""
+        old_page_ids = set(
+            self.target_role.pages.values_list("id", flat=True)
+        )
+        old_permission_ids = set(
+            self.target_role.permissions.values_list("id", flat=True)
+        )
+
+        with self.assertRaises(RuntimeError):
+            update_role_authorization(
+                role_id=self.target_role.pk,
+                page_ids=[self.role_page.pk],
+                permission_ids=[
+                    self.authorize_permission.pk,
+                    self.role_view_permission.pk,
+                ],
+                operator=self.operator,
+                audit_context={},
+            )
+
+        self.assertSetEqual(
+            set(self.target_role.pages.values_list("id", flat=True)),
+            old_page_ids,
+        )
+        self.assertSetEqual(
+            set(
+                self.target_role.permissions.values_list(
+                    "id",
+                    flat=True,
+                )
+            ),
+            old_permission_ids,
+        )
+        self.assertFalse(OperationLog.objects.exists())
+        mocked_create_log.assert_called_once()
+
     def test_page_requires_its_view_permission(self):
         """页面授权必须同时包含对应的查看权限。"""
         response = self.client.put(
@@ -322,3 +411,25 @@ class RoleAuthorizationApiTests(TestCase):
             response.status_code,
             status.HTTP_200_OK,
         )
+
+    def test_unchanged_authorization_does_not_create_log(self):
+        """重复保存相同授权时不应产生操作日志。"""
+        root_user = User.objects.create(
+            username="NoChangeAuthRoot",
+            nickname="无变化授权根管理员",
+            status=User.Status.ACTIVE,
+            is_root=True,
+        )
+        self.client.force_authenticate(root_user)
+
+        response = self.client.put(
+            f"/api/rbac/roles/{self.target_role.pk}/authorization/",
+            {
+                "page_ids": [self.user_page.pk],
+                "permission_ids": [self.user_view_permission.pk],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(OperationLog.objects.exists())

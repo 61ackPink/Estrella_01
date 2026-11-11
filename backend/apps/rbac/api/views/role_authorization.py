@@ -12,6 +12,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.rbac.api.serializers import (
     RoleAuthorizationInfoSerializer,
     RoleAuthorizationUpdateSerializer,
@@ -72,6 +73,7 @@ class RoleAuthorizationView(APIView):
             role = update_role_authorization(
                 role_id=role_id,
                 operator=request.user,
+                audit_context=build_audit_context(request),
                 **serializer.validated_data,
             )
         except RoleAuthorizationError as exc:

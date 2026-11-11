@@ -11,6 +11,7 @@ import logging
 from django.db import transaction
 from django.db.models import Count, Q
 
+from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import RoleAuthorizationError
 from apps.rbac.models import Page, Permission, Role
 from apps.rbac.services.page_service import build_page_tree
@@ -138,6 +139,7 @@ def update_role_authorization(
     page_ids,
     permission_ids,
     operator,
+    audit_context=None,
 ):
     """完整替换角色的页面和操作权限。"""
     try:
@@ -156,6 +158,15 @@ def update_role_authorization(
             code="cannot_change_own_role_authorization",
             status_code=403,
         )
+
+    old_pages = {
+        page.pk: page
+        for page in role.pages.all()
+    }
+    old_permissions = {
+        permission.pk: permission
+        for permission in role.permissions.all()
+    }
 
     pages = list(
         Page.objects.select_related("parent").filter(
@@ -323,6 +334,56 @@ def update_role_authorization(
     role.pages.set(all_pages.values())
     role.permissions.set(permissions)
 
+    new_permissions = {
+        permission.pk: permission
+        for permission in permissions
+    }
+    added_page_ids = set(all_pages) - set(old_pages)
+    removed_page_ids = set(old_pages) - set(all_pages)
+    added_permission_ids = set(new_permissions) - set(old_permissions)
+    removed_permission_ids = set(old_permissions) - set(new_permissions)
+
+    changes = {
+        "pages": {
+            "added": _build_page_audit_items(
+                all_pages,
+                added_page_ids,
+            ),
+            "removed": _build_page_audit_items(
+                old_pages,
+                removed_page_ids,
+            ),
+        },
+        "permissions": {
+            "added": _build_permission_audit_items(
+                new_permissions,
+                added_permission_ids,
+            ),
+            "removed": _build_permission_audit_items(
+                old_permissions,
+                removed_permission_ids,
+            ),
+        },
+    }
+
+    if any(
+        group[change_type]
+        for group in changes.values()
+        for change_type in ["added", "removed"]
+    ):
+        create_operation_log(
+            operator=operator,
+            module="rbac",
+            action="roles.authorize",
+            action_name="配置角色授权",
+            summary=f"更新角色 {role.name} 的页面和操作权限。",
+            target_type="role",
+            target_id=role.pk,
+            target_name=role.name,
+            changes=changes,
+            audit_context=audit_context,
+        )
+
     logger.info(
         "角色授权已更新，role_id=%s，operator_id=%s，"
         "page_count=%s，permission_count=%s",
@@ -333,3 +394,33 @@ def update_role_authorization(
     )
 
     return role
+
+
+def _build_page_audit_items(pages, page_ids):
+    """整理授权日志中的页面快照。"""
+    return [
+        {
+            "id": pages[page_id].pk,
+            "code": pages[page_id].code,
+            "name": pages[page_id].name,
+        }
+        for page_id in sorted(
+            page_ids,
+            key=lambda item: pages[item].code,
+        )
+    ]
+
+
+def _build_permission_audit_items(permissions, permission_ids):
+    """整理授权日志中的操作权限快照。"""
+    return [
+        {
+            "id": permissions[permission_id].pk,
+            "code": permissions[permission_id].code,
+            "name": permissions[permission_id].name,
+        }
+        for permission_id in sorted(
+            permission_ids,
+            key=lambda item: permissions[item].code,
+        )
+    ]
