@@ -1,0 +1,153 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_02_operation_log_api.py
+@Author: 61ackPink
+@Time  : 2026/11/11
+@Desc  : 操作日志查询接口测试
+"""
+
+from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.audit.models import OperationLog
+from apps.rbac.models import Page, Permission, Role
+from apps.users.models import User
+
+
+class OperationLogApiTests(TestCase):
+    """操作日志列表、详情和权限测试。"""
+
+    def setUp(self):
+        """准备查看权限、用户和日志。"""
+        self.client = APIClient()
+        page = Page.objects.create(
+            name="操作日志",
+            code="test_system_audit",
+        )
+        view_permission = Permission.objects.create(
+            name="查看操作日志",
+            code="audit_logs.view",
+            page=page,
+        )
+        role = Role.objects.create(
+            name="审计员",
+            code="audit_viewer",
+        )
+        role.permissions.add(view_permission)
+
+        self.viewer = User.objects.create(
+            username="AuditViewer",
+            nickname="审计员",
+            status=User.Status.ACTIVE,
+            role=role,
+        )
+        self.target_user = User.objects.create(
+            username="TargetUser",
+            nickname="目标用户",
+            status=User.Status.ACTIVE,
+        )
+        self.other_user = User.objects.create(
+            username="OtherUser",
+            nickname="其他用户",
+            status=User.Status.ACTIVE,
+        )
+
+        self.target_log = OperationLog.objects.create(
+            operator=self.other_user,
+            operator_id_snapshot=str(self.other_user.pk),
+            operator_username=self.other_user.username,
+            module="users",
+            action="users.update",
+            action_name="修改用户",
+            target_type="user",
+            target_id=str(self.target_user.pk),
+            target_name=self.target_user.username,
+            summary="修改目标用户。",
+            changes={"status": {"after": "disabled"}},
+        )
+        self.operator_log = OperationLog.objects.create(
+            operator=self.target_user,
+            operator_id_snapshot=str(self.target_user.pk),
+            operator_username=self.target_user.username,
+            module="rbac",
+            action="roles.create",
+            action_name="创建角色",
+            target_type="role",
+            target_id="8",
+            target_name="测试角色",
+            summary="创建测试角色。",
+        )
+
+        self.client.force_authenticate(self.viewer)
+
+    def test_related_user_query_returns_both_relations_once(self):
+        """用户相关查询应合并被操作和执行操作日志。"""
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "related_user_id": self.target_user.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        result_ids = {
+            item["id"]
+            for item in response.data["results"]
+        }
+        self.assertSetEqual(
+            result_ids,
+            {
+                self.target_log.pk,
+                self.operator_log.pk,
+            },
+        )
+
+    def test_relation_filter_can_only_return_target_logs(self):
+        """被操作筛选只返回用户作为目标的日志。"""
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "related_user_id": self.target_user.pk,
+                "relation": "target",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["id"],
+            self.target_log.pk,
+        )
+
+    def test_list_omits_changes_and_detail_returns_changes(self):
+        """列表只返回摘要，详情才返回字段变化。"""
+        list_response = self.client.get("/api/audit/logs/")
+        detail_response = self.client.get(
+            f"/api/audit/logs/{self.target_log.pk}/",
+        )
+
+        self.assertNotIn(
+            "changes",
+            list_response.data["results"][0],
+        )
+        self.assertEqual(
+            detail_response.data["changes"],
+            self.target_log.changes,
+        )
+
+    def test_user_without_permission_is_forbidden(self):
+        """没有查看权限的用户不能读取操作日志。"""
+        unauthorized_user = User.objects.create(
+            username="NoAuditAccess",
+            nickname="无审计权限",
+            status=User.Status.ACTIVE,
+        )
+        self.client.force_authenticate(unauthorized_user)
+
+        response = self.client.get("/api/audit/logs/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )

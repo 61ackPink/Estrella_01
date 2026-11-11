@@ -13,6 +13,9 @@ urlpatterns = [
 
     # 仪表盘模块
     path("api/dashboard/", include("apps.dashboard.api.urls")),
+
+    # 操作日志模块
+    path("api/audit/", include("apps.audit.api.urls")),
 ]
 
 # 本地开发时可以直接访问上传的文件

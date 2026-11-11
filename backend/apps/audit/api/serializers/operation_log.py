@@ -1,0 +1,120 @@
+"""
+-*- coding: utf-8 -*-
+@File  : operation_log.py
+@Author: 61ackPink
+@Time  : 2026/11/11
+@Desc  : 操作日志查询参数和返回内容
+"""
+
+from rest_framework import serializers
+
+
+class OperationLogQuerySerializer(serializers.Serializer):
+    """检查操作日志列表查询参数。"""
+
+    class Relation:
+        """用户与操作日志的关系筛选。"""
+
+        ALL = "all"
+        TARGET = "target"
+        OPERATOR = "operator"
+
+    keyword = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
+    module = serializers.CharField(
+        max_length=50,
+        required=False,
+    )
+    action = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+    result = serializers.ChoiceField(
+        choices=["success", "failed"],
+        required=False,
+    )
+    operator_id = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+    target_type = serializers.CharField(
+        max_length=50,
+        required=False,
+    )
+    target_id = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+    related_user_id = serializers.CharField(
+        max_length=100,
+        required=False,
+    )
+    relation = serializers.ChoiceField(
+        choices=[Relation.ALL, Relation.TARGET, Relation.OPERATOR],
+        required=False,
+        default=Relation.ALL,
+    )
+    start_time = serializers.DateTimeField(required=False)
+    end_time = serializers.DateTimeField(required=False)
+
+    def validate(self, attrs):
+        """检查组合查询条件。"""
+        if (
+            "relation" in self.initial_data
+            and not attrs.get("related_user_id")
+        ):
+            raise serializers.ValidationError(
+                {
+                    "relation": "筛选用户关系时必须提供用户编号。",
+                }
+            )
+
+        start_time = attrs.get("start_time")
+        end_time = attrs.get("end_time")
+
+        if start_time and end_time and start_time > end_time:
+            raise serializers.ValidationError(
+                {
+                    "end_time": "结束时间不能早于开始时间。",
+                }
+            )
+
+        return attrs
+
+
+class OperationLogListSerializer(serializers.Serializer):
+    """操作日志列表显示的信息。"""
+
+    id = serializers.IntegerField(read_only=True)
+    operator_id_snapshot = serializers.CharField(read_only=True)
+    operator_username = serializers.CharField(read_only=True)
+    operator_nickname = serializers.CharField(read_only=True)
+    operator_role_name = serializers.CharField(read_only=True)
+    module = serializers.CharField(read_only=True)
+    action = serializers.CharField(read_only=True)
+    action_name = serializers.CharField(read_only=True)
+    target_type = serializers.CharField(read_only=True)
+    target_id = serializers.CharField(read_only=True)
+    target_name = serializers.CharField(read_only=True)
+    summary = serializers.CharField(read_only=True)
+    result = serializers.CharField(read_only=True)
+    failure_code = serializers.CharField(read_only=True)
+    failure_message = serializers.CharField(read_only=True)
+    created_at = serializers.DateTimeField(read_only=True)
+
+
+class OperationLogDetailSerializer(OperationLogListSerializer):
+    """操作日志详情显示的信息。"""
+
+    changes = serializers.JSONField(read_only=True)
+    ip_address = serializers.IPAddressField(
+        read_only=True,
+        allow_null=True,
+    )
+    request_method = serializers.CharField(read_only=True)
+    request_path = serializers.CharField(read_only=True)
+    request_id = serializers.CharField(read_only=True)
