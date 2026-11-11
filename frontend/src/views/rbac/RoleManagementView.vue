@@ -1753,131 +1753,6 @@ onUnmounted(() => {
   text-align: center
 }
 
-.role-form {
-  display: grid;
-  gap: 17px
-}
-
-.role-form label>span {
-  display: block;
-  margin-bottom: 7px;
-  color: var(--color-heading);
-  font-size: 13px;
-  font-weight: 600
-}
-
-.role-form em {
-  color: #c44f66;
-  font-style: normal
-}
-
-.role-form input,
-.role-form textarea {
-  width: 100%;
-  padding: 11px 12px;
-  border: 1px solid #dfe4ee;
-  border-radius: 11px;
-  outline: 0;
-  color: var(--color-heading);
-  background: #fafbfe;
-  font-size: 13px
-}
-
-.role-form input {
-  min-height: 44px
-}
-
-.role-form textarea {
-  resize: vertical;
-  line-height: 1.6
-}
-
-.role-form input:focus,
-.role-form textarea:focus {
-  border-color: rgb(99 102 241 / 45%);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%)
-}
-
-.role-form input:disabled {
-  color: #8992a2;
-  background: #edf0f4
-}
-
-.role-form label>small {
-  display: block;
-  margin-top: 5px;
-  color: #8992a2;
-  font-size: 11px
-}
-
-.role-form .field-error {
-  color: var(--color-message-error)
-}
-
-.switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 15px;
-  padding: 13px 14px;
-  border-radius: 12px;
-  background: #f7f8fa
-}
-
-.switch-row strong,
-.switch-row small {
-  display: block
-}
-
-.switch-row strong {
-  color: var(--color-heading);
-  font-size: 13px
-}
-
-.switch-row small {
-  color: #8490a3;
-  font-size: 11px
-}
-
-.switch-row button {
-  position: relative;
-  width: 46px;
-  height: 27px;
-  flex: 0 0 auto;
-  border: 0;
-  border-radius: 999px;
-  background: #c9d0dc
-}
-
-.switch-row button span {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform .2s
-}
-
-.switch-row button.is-on {
-  background: var(--color-primary)
-}
-
-.switch-row button.is-on span {
-  transform: translateX(19px)
-}
-
-.modal-error {
-  margin: 0;
-  padding: 9px 11px;
-  border-radius: 9px;
-  color: var(--color-message-error);
-  background: #fff0f3;
-  font-size: 12px
-}
-
 /* ============ 角色详情 ============ */
 .role-card {
   cursor: pointer
@@ -5298,54 +5173,6 @@ onUnmounted(() => {
   border-bottom-color: var(--color-divider);
 }
 
-.role-form {
-  gap: var(--space-4);
-  font-size: var(--font-size-body);
-}
-
-.role-form label>span,
-.switch-row strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-}
-
-.role-form input,
-.role-form textarea {
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  font-size: var(--font-size-body);
-}
-
-.role-form input {
-  min-height: var(--control-height-large);
-}
-
-.role-form textarea {
-  min-height: 108px;
-  padding: var(--space-3);
-  line-height: 1.6;
-}
-
-.role-form input:focus,
-.role-form textarea:focus {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-focus);
-}
-
-.role-form label>small,
-.app-form-caption {
-  font-size: var(--font-size-caption);
-}
-
-.switch-row {
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-muted);
-}
-
 .authorization-state {
   gap: var(--space-3);
   padding: var(--space-6);
@@ -5461,10 +5288,6 @@ onUnmounted(() => {
   }
 
   .role-detail-fields {
-    gap: var(--space-3);
-  }
-
-  .role-form {
     gap: var(--space-3);
   }
 

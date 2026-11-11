@@ -1222,123 +1222,8 @@ onUnmounted(() => {
   text-align: center
 }
 
-.page-form {
-  display: grid;
-  gap: 17px
-}
-
-.form-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px
-}
-
-.page-form label>span {
-  display: block;
-  margin-bottom: 7px;
-  color: #273449;
-  font-size: 13px;
-  font-weight: 600
-}
-
-.page-form em {
-  color: #c44f66;
-  font-style: normal
-}
-
-.page-form input {
-  width: 100%;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid #dfe4ee;
-  border-radius: 11px;
-  outline: 0;
-  background: #fafbfe
-}
-
-.page-form input:focus {
-  border-color: rgb(99 102 241 / 45%);
-  background: #fff;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%)
-}
-
-.page-form label>small {
-  display: block;
-  margin-top: 5px;
-  color: #8992a2;
-  font-size: 11px
-}
-
 .field-error {
   color: #c44f66 !important
-}
-
-.switch-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px
-}
-
-.switch-list>div {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 13px;
-  border-radius: 12px;
-  background: #f7f8fa
-}
-
-.switch-list strong,
-.switch-list small {
-  display: block
-}
-
-.switch-list strong {
-  color: #273449;
-  font-size: 13px
-}
-
-.switch-list small {
-  color: #8490a3;
-  font-size: 11px
-}
-
-.switch-list button {
-  position: relative;
-  width: 46px;
-  height: 27px;
-  border: 0;
-  border-radius: 999px;
-  background: #c9d0dc
-}
-
-.switch-list button>span {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform .2s
-}
-
-.switch-list button.is-on {
-  background: #6366f1
-}
-
-.switch-list button.is-on>span {
-  transform: translateX(19px)
-}
-
-.form-error {
-  margin: 0;
-  padding: 10px;
-  border-radius: 9px;
-  color: #c44f66;
-  background: #fff0f3;
-  font-size: 12px
 }
 
 .confirm-box {
@@ -1499,11 +1384,6 @@ onUnmounted(() => {
 
   .pagination>span {
     min-width: 0
-  }
-
-  .form-grid,
-  .switch-list {
-    grid-template-columns: 1fr
   }
 }
 
@@ -3063,36 +2943,6 @@ onUnmounted(() => {
   place-items: center;
 }
 
-/* ============ 表单错误直接显示在输入框上 ============ */
-.page-form input.is-error,
-.page-form input.is-error:focus {
-  border-color: var(--color-status-danger);
-  background: var(--color-status-danger-background);
-  box-shadow: 0 0 0 3px rgb(220 76 100 / 10%);
-}
-
-.page-form .form-field {
-  position: relative;
-}
-
-.page-form .field-error-floating {
-  position: absolute;
-  z-index: 2;
-  right: 4px;
-  bottom: -16px;
-  left: 4px;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-status-danger) !important;
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 16px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  pointer-events: none;
-  animation: field-error-in 160ms ease both;
-}
-
 @keyframes field-error-in {
   from {
     opacity: 0;
@@ -3461,60 +3311,6 @@ onUnmounted(() => {
   font-size: var(--font-size-secondary);
 }
 
-.page-form {
-  gap: var(--space-4);
-  font-size: var(--font-size-body);
-}
-
-.form-grid {
-  gap: var(--space-4);
-}
-
-.page-form label>span,
-.switch-list strong {
-  margin-bottom: var(--space-2);
-  color: var(--color-heading);
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-}
-
-.page-form input {
-  min-height: var(--control-height-large);
-  padding: 0 var(--space-3);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface-muted);
-  font-size: var(--font-size-body);
-}
-
-.page-form input:focus {
-  border-color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-focus);
-}
-
-.page-form label>small,
-.switch-list small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.switch-list {
-  gap: var(--space-3);
-}
-
-.switch-list>div {
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-muted);
-}
-
-.switch-list strong {
-  margin-bottom: 0;
-}
-
 .page-detail>header {
   gap: var(--space-3);
   padding-bottom: var(--space-4);
@@ -3599,12 +3395,6 @@ onUnmounted(() => {
   .list-state {
     min-height: 220px;
     padding: var(--space-5) var(--space-4);
-  }
-
-  .form-grid,
-  .switch-list {
-    grid-template-columns: 1fr;
-    gap: var(--space-3);
   }
 }
 </style>
