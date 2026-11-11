@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.rbac.permissions import HasRBACPermission
 from apps.users.api.serializers import (
     UserReviewInfoSerializer,
@@ -41,6 +42,7 @@ class UserReviewView(APIView):
             user = review_user(
                 user_id=user_id,
                 reviewer=request.user,
+                audit_context=build_audit_context(request),
                 **serializer.validated_data,
             )
         except UserReviewError as exc:

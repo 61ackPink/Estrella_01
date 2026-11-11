@@ -7,13 +7,18 @@
 """
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.audit.models import OperationLog
 from apps.users.models import User
-from apps.users.services import create_access_token
+from apps.users.services import (
+    create_access_token,
+    review_user,
+)
 
 
 TEST_JWT_CONFIG = {
@@ -132,6 +137,36 @@ class UserReviewTests(TestCase):
             pending_user.reviewed_at,
         )
 
+        operation_log = OperationLog.objects.get(
+            action="users.review",
+            target_type="user",
+            target_id=str(pending_user.pk),
+        )
+
+        self.assertEqual(
+            operation_log.operator_id,
+            self.root_user.pk,
+        )
+        self.assertEqual(
+            operation_log.operator_username,
+            self.root_user.username,
+        )
+        self.assertEqual(
+            operation_log.target_name,
+            pending_user.username,
+        )
+        self.assertEqual(
+            operation_log.result,
+            OperationLog.Result.SUCCESS,
+        )
+        self.assertEqual(
+            operation_log.changes["status"],
+            {
+                "before": User.Status.PENDING_REVIEW,
+                "after": User.Status.ACTIVE,
+            },
+        )
+
     def test_root_user_can_reject_user(self):
         """审核拒绝后保存拒绝原因。"""
         pending_user = self.create_user(
@@ -170,6 +205,54 @@ class UserReviewTests(TestCase):
         self.assertIsNotNone(
             pending_user.reviewed_at,
         )
+
+        operation_log = OperationLog.objects.get(
+            action="users.review",
+            target_type="user",
+            target_id=str(pending_user.pk),
+        )
+
+        self.assertEqual(
+            operation_log.changes["status"]["after"],
+            User.Status.REJECTED,
+        )
+        self.assertEqual(
+            operation_log.changes["review_reason"]["after"],
+            "申请信息不完整",
+        )
+
+    @patch(
+        "apps.users.services.review_service."
+        "create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    def test_review_rolls_back_when_log_write_fails(
+        self,
+        mocked_create_log,
+    ):
+        """日志写入失败时审核结果不能提交。"""
+        pending_user = self.create_user(
+            username="RollbackReviewUser",
+        )
+
+        with self.assertRaises(RuntimeError):
+            review_user(
+                user_id=pending_user.pk,
+                reviewer=self.root_user,
+                result="approved",
+                reason="",
+                audit_context={},
+            )
+
+        pending_user.refresh_from_db()
+
+        self.assertEqual(
+            pending_user.status,
+            User.Status.PENDING_REVIEW,
+        )
+        self.assertIsNone(pending_user.reviewed_by_id)
+        self.assertEqual(OperationLog.objects.count(), 0)
+        mocked_create_log.assert_called_once()
 
     def test_normal_user_cannot_review_users(self):
         """普通用户不能查看和审核用户。"""
