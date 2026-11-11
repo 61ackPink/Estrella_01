@@ -9,7 +9,6 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
 from apps.rbac.services import (
     create_role,
@@ -179,13 +178,6 @@ class RoleUpdateSerializer(serializers.Serializer):
                 role_id=instance.pk,
                 **validated_data,
             )
-        except RoleManageError as exc:
-            raise serializers.ValidationError(
-                {
-                    "code": exc.code,
-                    "message": exc.message,
-                }
-            ) from exc
         except DjangoValidationError as exc:
             if hasattr(exc, "message_dict"):
                 raise serializers.ValidationError(
