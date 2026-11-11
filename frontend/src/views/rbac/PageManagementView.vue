@@ -13,6 +13,7 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { createPage, deletePage, getPageDetail, getPageList, getPageTree, updatePage } from '@/modules/rbac/api'
 import type { PageItem, PageNode, PagePayload, PageType } from '@/modules/rbac/types'
@@ -260,6 +261,20 @@ const formErrors = ref<Record<string, string>>({})
 const pageForm = reactive<PagePayload>({
   name: '', code: '', page_type: 'page', parent_id: null, route_path: '', icon: '', component_key: '', sort_order: 0, is_visible: true, is_active: true,
 })
+const pageFormElement = ref<HTMLFormElement | null>(null)
+const {
+  isDiscardOpen: isFormDiscardOpen,
+  captureInitialState: captureFormInitialState,
+  requestClose: requestCloseForm,
+  handleModelUpdate: handleFormModelUpdate,
+  discardChanges: discardFormChanges,
+  closeAfterSave: closeFormAfterSave,
+  focusFirstInvalidField,
+} = useFormModalGuard({
+  isOpen: isFormOpen,
+  isSubmitting: isFormSubmitting,
+  getSnapshot: () => ({ ...pageForm }),
+})
 
 function resetForm() {
   Object.assign(pageForm, { name: '', code: '', page_type: 'page', parent_id: null, route_path: '', icon: '', component_key: '', sort_order: 0, is_visible: true, is_active: true })
@@ -290,6 +305,7 @@ function openCreateModal() {
   formMode.value = 'create'
   editingPage.value = null
   resetForm()
+  captureFormInitialState()
   isFormOpen.value = true
 }
 function openEditModal(pageItem: PageItem) {
@@ -308,6 +324,7 @@ function openEditModal(pageItem: PageItem) {
     is_active: pageItem.is_active,
   })
   formErrors.value = {}
+  captureFormInitialState()
   isFormOpen.value = true
 }
 async function submitPageForm() {
@@ -316,6 +333,7 @@ async function submitPageForm() {
     if (!pageForm.name.trim()) formErrors.value.name = '请填写页面名称'
     if (!pageForm.code.trim()) formErrors.value.code = '请填写页面编码'
     if (pageForm.page_type === 'page' && !pageForm.component_key) formErrors.value.component_key = '请选择前端组件'
+    await focusFirstInvalidField(pageFormElement.value)
     return
   }
   isFormSubmitting.value = true
@@ -324,7 +342,7 @@ async function submitPageForm() {
     if (formMode.value === 'create') await createPage(payload)
     else if (editingPage.value) await updatePage(editingPage.value.id, payload)
     message.success(formMode.value === 'create' ? '页面创建成功' : '页面修改成功')
-    isFormOpen.value = false
+    closeFormAfterSave()
     await Promise.all([loadPages(), loadStats(), loadTree()])
   } catch (error) {
     const fieldErrors = getApiFieldErrors(error)
@@ -333,6 +351,8 @@ async function submitPageForm() {
     // 有具体字段错误时直接标记输入框，不再重复弹出笼统的 error。
     if (!Object.keys(fieldErrors).length) {
       message.error(getApiErrorMessage(error))
+    } else {
+      await focusFirstInvalidField(pageFormElement.value)
     }
   } finally {
     isFormSubmitting.value = false
@@ -622,14 +642,16 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 新建和编辑页面弹窗 ============ -->
-    <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建页面' : '编辑页面'" size="large">
-      <form class="page-form" @submit.prevent="submitPageForm">
+    <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建页面' : '编辑页面'" size="large"
+      initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
+      @update:model-value="handleFormModelUpdate">
+      <form ref="pageFormElement" class="page-form" @submit.prevent="submitPageForm">
         <div class="form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name"
               class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
               formErrors.name
               }}</small><input v-model="pageForm.name" class="app-field-control" maxlength="50" placeholder="例如：页面管理"
               :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-              @input="clearPageFieldError('name')" /></label><label class="app-form-field"><span>页面编码
+              data-modal-initial-focus @input="clearPageFieldError('name')" /></label><label class="app-form-field"><span>页面编码
               <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i
                 class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
               v-model="pageForm.code" class="app-field-control" maxlength="100" placeholder="例如：system_page"
@@ -651,6 +673,7 @@ onUnmounted(() => {
                 formErrors.component_key }}</small>
             <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.component_key }"
               :disabled="pageForm.page_type === 'directory'" :model-value="pageForm.component_key || ''"
+              :aria-invalid="Boolean(formErrors.component_key)"
               :options="pageComponentOptions" :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
               @update:model-value="updatePageComponent" />
           </label></div>
@@ -668,10 +691,15 @@ onUnmounted(() => {
         </div>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="isFormOpen = false">取消</button><button class="primary-button" type="button"
+          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面'
           }}</button></template>
     </AppModal>
+
+    <AppConfirmModal v-model="isFormDiscardOpen" title="放弃页面修改" heading="确定关闭页面表单？"
+      description="当前填写的内容还没有保存，关闭后本次修改将会丢失。" variant="danger"
+      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续编辑"
+      @confirm="discardFormChanges" />
 
     <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用页面' : '启用页面'"
       :heading="statusTarget.is_active ? '确认停用这个页面？' : '确认启用这个页面？'" :subject="statusTarget.name"

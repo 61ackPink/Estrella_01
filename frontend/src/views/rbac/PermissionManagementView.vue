@@ -12,6 +12,7 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { resolveBootstrapIcon } from '@/config/icons'
 import {
@@ -179,6 +180,20 @@ const formTarget = ref<PermissionItem | null>(null)
 const isFormSubmitting = ref(false)
 const formErrors = reactive<Record<string, string>>({})
 const permissionForm = reactive({ name: '', code: '', pageId: '', description: '', isActive: true })
+const permissionFormElement = ref<HTMLFormElement | null>(null)
+const {
+  isDiscardOpen: isFormDiscardOpen,
+  captureInitialState: captureFormInitialState,
+  requestClose: requestCloseForm,
+  handleModelUpdate: handleFormModelUpdate,
+  discardChanges: discardFormChanges,
+  closeAfterSave: closeFormAfterSave,
+  focusFirstInvalidField,
+} = useFormModalGuard({
+  isOpen: isFormOpen,
+  isSubmitting: isFormSubmitting,
+  getSnapshot: () => ({ ...permissionForm }),
+})
 
 function resetFormErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
@@ -198,6 +213,7 @@ function openCreateModal() {
   formTarget.value = null
   Object.assign(permissionForm, { name: '', code: '', pageId: '', description: '', isActive: true })
   resetFormErrors()
+  captureFormInitialState()
   isFormOpen.value = true
 }
 
@@ -212,6 +228,7 @@ function openEditModal(permission: PermissionItem) {
     isActive: permission.is_active,
   })
   resetFormErrors()
+  captureFormInitialState()
   isFormOpen.value = true
 }
 
@@ -226,7 +243,10 @@ function validateForm() {
 }
 
 async function submitForm() {
-  if (!validateForm() || isFormSubmitting.value) return
+  if (!validateForm() || isFormSubmitting.value) {
+    await focusFirstInvalidField(permissionFormElement.value)
+    return
+  }
   isFormSubmitting.value = true
   const payload: PermissionPayload = {
     name: permissionForm.name.trim(),
@@ -240,7 +260,7 @@ async function submitForm() {
     const result = formMode.value === 'create'
       ? await createPermission(payload)
       : await updatePermission(formTarget.value!.id, payload)
-    isFormOpen.value = false
+    closeFormAfterSave()
     message.success(result.message)
     await Promise.all([loadPermissions(), loadStats()])
   } catch (error) {
@@ -249,6 +269,8 @@ async function submitForm() {
 
     if (!Object.keys(fieldErrors).length) {
       message.error(getApiErrorMessage(error))
+    } else {
+      await focusFirstInvalidField(permissionFormElement.value)
     }
   } finally {
     isFormSubmitting.value = false
@@ -453,13 +475,15 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     </AppModal>
 
     <!-- ============ 新建和编辑权限 ============ -->
-    <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium">
-      <form class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
+    <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium"
+      initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
+      @update:model-value="handleFormModelUpdate">
+      <form ref="permissionFormElement" class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
             <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i
               class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input
             v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户"
             :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-            @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码
+            data-modal-initial-focus @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码
             <em>*</em></span><small v-if="formErrors.code" class="app-field-error-inline"><i
               class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
             v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view"
@@ -471,7 +495,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
               formErrors.page_id
             }}</small>
           <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.page_id }"
-            :model-value="permissionForm.pageId" :options="formPageOptions"
+            :model-value="permissionForm.pageId" :options="formPageOptions" :aria-invalid="Boolean(formErrors.page_id)"
             @update:model-value="updatePermissionPage" />
         </label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
             placeholder="说明这项权限允许执行什么操作"></textarea></label>
@@ -481,9 +505,14 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="isFormOpen = false">取消</button><button class="primary-button" type="button"
+          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
     </AppModal>
+
+    <AppConfirmModal v-model="isFormDiscardOpen" title="放弃权限修改" heading="确定关闭权限表单？"
+      description="当前填写的内容还没有保存，关闭后本次修改将会丢失。" variant="danger"
+      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续编辑"
+      @confirm="discardFormChanges" />
 
     <!-- ============ 启停和删除确认 ============ -->
     <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用权限' : '启用权限'"

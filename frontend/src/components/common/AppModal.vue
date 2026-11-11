@@ -26,6 +26,8 @@ interface Props {
   placement?: ModalPlacement
   closeOnOverlay?: boolean
   bodyScroll?: boolean
+  closeDisabled?: boolean
+  initialFocus?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -34,6 +36,8 @@ const props = withDefaults(defineProps<Props>(), {
   placement: 'center',
   closeOnOverlay: true,
   bodyScroll: true,
+  closeDisabled: false,
+  initialFocus: '',
 })
 
 const emit = defineEmits<{
@@ -43,6 +47,8 @@ const emit = defineEmits<{
 
 const modalId = Symbol('app-modal')
 const closeButton = ref<HTMLButtonElement | null>(null)
+const modalPanel = ref<HTMLElement | null>(null)
+const isNested = ref(false)
 let isRegistered = false
 let previousFocusedElement: HTMLElement | null = null
 
@@ -54,6 +60,7 @@ function registerModal() {
   previousFocusedElement = document.activeElement instanceof HTMLElement
     ? document.activeElement
     : null
+  isNested.value = openModalStack.length > 0
   openModalStack.push(modalId)
 
   if (bodyLockCount === 0) {
@@ -63,7 +70,12 @@ function registerModal() {
   bodyLockCount += 1
   document.body.style.overflow = 'hidden'
 
-  nextTick(() => closeButton.value?.focus())
+  nextTick(() => {
+    const initialElement = props.initialFocus
+      ? modalPanel.value?.querySelector<HTMLElement>(props.initialFocus)
+      : null
+    ;(initialElement || closeButton.value)?.focus()
+  })
 }
 
 function unregisterModal(restoreFocus = true) {
@@ -93,6 +105,7 @@ function unregisterModal(restoreFocus = true) {
 
 // ============ 关闭弹出层 ============
 function closeModal() {
+  if (props.closeDisabled) return
   emit('update:modelValue', false)
   emit('close')
 }
@@ -141,8 +154,9 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="modelValue" class="modal-overlay" :class="`is-${placement}`" @mousedown.self="handleOverlayClick">
-        <section class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true"
+      <div v-if="modelValue" class="modal-overlay" :class="[`is-${placement}`, { 'is-nested': isNested }]"
+        @mousedown.self="handleOverlayClick">
+        <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true"
           :aria-label="title || '弹出层'">
           <!-- ============ 弹出层顶部 ============ -->
           <header class="modal-header">
@@ -150,7 +164,8 @@ onUnmounted(() => {
               <h2 v-if="title">{{ title }}</h2>
             </slot>
 
-            <button ref="closeButton" class="modal-close" type="button" aria-label="关闭弹出层" @click="closeModal">
+            <button ref="closeButton" class="modal-close" type="button" aria-label="关闭弹出层"
+              :disabled="closeDisabled" @click="closeModal">
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
           </header>
@@ -187,6 +202,12 @@ onUnmounted(() => {
 .modal-overlay.is-right {
   padding: 0;
   place-items: stretch end;
+}
+
+/* 嵌套确认弹窗不重复模糊背景，避免两层滤镜造成掉帧。 */
+.modal-overlay.is-nested {
+  background: rgb(15 23 42 / 18%);
+  backdrop-filter: none;
 }
 
 /* ============ 弹出层主体 ============ */
@@ -287,6 +308,11 @@ onUnmounted(() => {
   background: var(--color-surface-muted);
 }
 
+.modal-close:disabled {
+  cursor: not-allowed;
+  opacity: .45;
+}
+
 .modal-close:focus-visible {
   outline: none;
   box-shadow: var(--shadow-focus);
@@ -344,6 +370,19 @@ onUnmounted(() => {
 .modal-fade-enter-from.is-right .modal-panel,
 .modal-fade-leave-to.is-right .modal-panel {
   transform: translateX(100%);
+}
+
+/* 嵌套弹窗只做轻量淡入，不再重复缩放和位移。 */
+.modal-fade-enter-active.is-nested,
+.modal-fade-leave-active.is-nested,
+.modal-fade-enter-active.is-nested .modal-panel,
+.modal-fade-leave-active.is-nested .modal-panel {
+  transition-duration: 120ms;
+}
+
+.modal-fade-enter-from.is-nested .modal-panel,
+.modal-fade-leave-to.is-nested .modal-panel {
+  transform: none;
 }
 
 /* ============ 手机样式 ============ */

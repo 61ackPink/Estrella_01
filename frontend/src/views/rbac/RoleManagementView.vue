@@ -22,6 +22,7 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   createRole,
@@ -194,6 +195,20 @@ const roleForm = reactive({
   description: '',
   isActive: true,
 })
+const roleFormElement = ref<HTMLFormElement | null>(null)
+const {
+  isDiscardOpen: isFormDiscardOpen,
+  captureInitialState: captureFormInitialState,
+  requestClose: requestCloseForm,
+  handleModelUpdate: handleFormModelUpdate,
+  discardChanges: discardFormChanges,
+  closeAfterSave: closeFormAfterSave,
+  focusFirstInvalidField,
+} = useFormModalGuard({
+  isOpen: isFormOpen,
+  isSubmitting: isFormSubmitting,
+  getSnapshot: () => ({ ...roleForm }),
+})
 
 function resetFormErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
@@ -211,6 +226,7 @@ function openCreateModal() {
   roleForm.description = ''
   roleForm.isActive = true
   resetFormErrors()
+  captureFormInitialState()
   isFormOpen.value = true
 }
 
@@ -222,6 +238,7 @@ function openEditModal(role: RoleItem) {
   roleForm.description = role.description
   roleForm.isActive = role.is_active
   resetFormErrors()
+  captureFormInitialState()
   isFormOpen.value = true
 }
 
@@ -239,7 +256,10 @@ function validateRoleForm() {
 }
 
 async function submitRoleForm() {
-  if (!validateRoleForm() || isFormSubmitting.value) return
+  if (!validateRoleForm() || isFormSubmitting.value) {
+    await focusFirstInvalidField(roleFormElement.value)
+    return
+  }
   isFormSubmitting.value = true
 
   try {
@@ -252,7 +272,7 @@ async function submitRoleForm() {
       ? await createRole({ ...params, code: roleForm.code.trim() })
       : await updateRole(formTarget.value!.id, params)
 
-    isFormOpen.value = false
+    closeFormAfterSave()
     message.success(result.message)
     await Promise.all([loadRoles(), loadStats()])
   } catch (error) {
@@ -261,6 +281,8 @@ async function submitRoleForm() {
 
     if (!Object.keys(fieldErrors).length) {
       message.error(getApiErrorMessage(error))
+    } else {
+      await focusFirstInvalidField(roleFormElement.value)
     }
   } finally {
     isFormSubmitting.value = false
@@ -923,13 +945,15 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 新建和编辑角色弹窗 ============ -->
-    <AppModal v-model="isFormOpen" :title="formMode === 'create' ? '新建角色' : '编辑角色'" size="medium">
-      <form class="role-form" @submit.prevent="submitRoleForm">
+    <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建角色' : '编辑角色'" size="medium"
+      initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
+      @update:model-value="handleFormModelUpdate">
+      <form ref="roleFormElement" class="role-form" @submit.prevent="submitRoleForm">
         <label class="app-form-field"><span>角色名称 <em>*</em></span><small v-if="formErrors.name"
             class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name
             }}</small><input v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
             placeholder="例如：订单专员" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-            @input="clearRoleFieldError('name')" /></label>
+            data-modal-initial-focus @input="clearRoleFieldError('name')" /></label>
         <label class="app-form-field"><span>角色编码 <em v-if="formMode === 'create'">*</em></span><small
             v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle"
               aria-hidden="true"></i>{{ formErrors.code
@@ -946,11 +970,16 @@ onUnmounted(() => {
             @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="isFormOpen = false">取消</button><button class="primary-button" type="button"
+          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting"
             class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' :
           '保存修改' }}</button></template>
     </AppModal>
+
+    <AppConfirmModal v-model="isFormDiscardOpen" title="放弃角色修改" heading="确定关闭角色表单？"
+      description="当前填写的内容还没有保存，关闭后本次修改将会丢失。" variant="danger"
+      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续编辑"
+      @confirm="discardFormChanges" />
 
     <!-- ============ 状态确认弹窗 ============ -->
     <AppConfirmModal v-if="statusTarget" v-model="isStatusOpen" :title="statusTarget.is_active ? '停用角色' : '启用角色'"
