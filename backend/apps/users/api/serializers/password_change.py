@@ -52,6 +52,7 @@ class PasswordChangeSerializer(serializers.Serializer):
         try:
             change_password(
                 user=self.context["request"].user,
+                audit_context=self.context.get("audit_context"),
                 **validated_data,
             )
         except PasswordChangeError as exc:
