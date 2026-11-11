@@ -11,15 +11,6 @@ from copy import deepcopy
 from apps.audit.models import OperationLog
 
 
-SENSITIVE_FIELD_NAMES = {
-    "authorization",
-    "key",
-    "password",
-    "secret",
-    "token",
-}
-
-
 def _sanitize_value(value):
     """递归移除操作日志中的敏感字段值。"""
     if isinstance(value, dict):
@@ -30,8 +21,17 @@ def _sanitize_value(value):
                 str(key).strip().lower().replace("-", "_")
             )
             key_parts = set(normalized_key.split("_"))
+            is_sensitive = (
+                "password" in key_parts
+                or "secret" in key_parts
+                or normalized_key == "authorization"
+                or normalized_key == "key"
+                or normalized_key.endswith("_key")
+                or normalized_key == "token"
+                or normalized_key.endswith("_token")
+            )
 
-            if key_parts & SENSITIVE_FIELD_NAMES:
+            if is_sensitive:
                 sanitized[key] = "***"
             else:
                 sanitized[key] = _sanitize_value(item)

@@ -89,6 +89,10 @@ class OperationLogTests(TestCase):
                     "before": "旧凭证",
                     "after": "新凭证",
                 },
+                "token_version": {
+                    "before": 1,
+                    "after": 2,
+                },
             },
         )
 
@@ -103,6 +107,13 @@ class OperationLogTests(TestCase):
         self.assertEqual(
             operation_log.changes["name"]["after"],
             "新凭证",
+        )
+        self.assertEqual(
+            operation_log.changes["token_version"],
+            {
+                "before": 1,
+                "after": 2,
+            },
         )
 
     def test_deleted_operator_keeps_snapshot(self):
