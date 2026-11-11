@@ -187,8 +187,9 @@ function submitConfirm() {
 }
 
 .confirm-button.is-secondary {
+  border-color: var(--color-border);
   color: var(--color-text);
-  background: var(--color-surface-muted)
+  background: var(--color-divider)
 }
 
 .confirm-button.is-primary {
@@ -212,28 +213,28 @@ function submitConfirm() {
 .confirm-button.is-secondary:hover:not(:disabled) {
   border-color: var(--color-border);
   color: var(--color-heading);
-  background: #f3f5f8;
+  background: var(--color-border);
   box-shadow: var(--shadow-card)
 }
 
 .confirm-button.is-primary:hover:not(:disabled) {
-  border-color: rgb(255 255 255 / 42%);
+  border-color: transparent;
   background: var(--color-primary-hover);
   box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-success:hover:not(:disabled) {
-  background: var(--color-success);
+  background: var(--color-success-hover);
   box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-warning:hover:not(:disabled) {
-  background: var(--color-warning);
+  background: var(--color-warning-hover);
   box-shadow: var(--shadow-card-hover)
 }
 
 .confirm-button.is-primary.is-danger:hover:not(:disabled) {
-  background: var(--color-danger);
+  background: var(--color-danger-hover);
   box-shadow: var(--shadow-card-hover)
 }
 

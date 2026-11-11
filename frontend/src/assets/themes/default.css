@@ -50,10 +50,13 @@
 
   /* ============ 全站状态颜色 ============ */
   --color-success: #22ad57;
+  --color-success-hover: #199a4a;
   --color-success-soft: #ecfbf2;
   --color-warning: #a66c13;
+  --color-warning-hover: #8f5b0f;
   --color-warning-soft: #fff3de;
   --color-danger: #c44f66;
+  --color-danger-hover: #ad4056;
   --color-danger-soft: #fff1f3;
   --color-info: #555db0;
   --color-info-soft: #f0f0ff;
