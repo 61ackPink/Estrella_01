@@ -645,8 +645,8 @@ onUnmounted(() => {
     <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建页面' : '编辑页面'" size="large"
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
-      <form ref="pageFormElement" class="page-form" @submit.prevent="submitPageForm">
-        <div class="form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name"
+      <form ref="pageFormElement" class="app-entity-form" @submit.prevent="submitPageForm">
+        <div class="app-form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name"
               class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
               formErrors.name
               }}</small><input v-model="pageForm.name" class="app-field-control" maxlength="50" placeholder="例如：页面管理"
@@ -657,7 +657,7 @@ onUnmounted(() => {
               v-model="pageForm.code" class="app-field-control" maxlength="100" placeholder="例如：system_page"
               :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)"
               @input="clearPageFieldError('code')" /></label></div>
-        <div class="form-grid"><label><span>页面类型</span>
+        <div class="app-form-grid"><label><span>页面类型</span>
             <AppSelect :model-value="pageForm.page_type"
               :options="[{ label: '目录', value: 'directory' }, { label: '普通页面', value: 'page' }]"
               @update:model-value="updatePageType" />
@@ -666,7 +666,7 @@ onUnmounted(() => {
               :options="parentOptions"
               @update:model-value="pageForm.parent_id = $event === '' ? null : Number($event)" />
           </label></div>
-        <div class="form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255"
+        <div class="app-form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255"
               placeholder="/admin/pages" /></label><label class="app-form-field"><span>前端组件 <em
                 v-if="pageForm.page_type === 'page'">*</em></span><small v-if="formErrors.component_key"
               class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
@@ -677,15 +677,15 @@ onUnmounted(() => {
               :options="pageComponentOptions" :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
               @update:model-value="updatePageComponent" />
           </label></div>
-        <div class="form-grid"><label><span>页面图标</span>
+        <div class="app-form-grid"><label><span>页面图标</span>
             <AppIconPicker v-model="pageForm.icon" />
           </label><label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small
               class="app-field-helper">数字越小越靠前。</small></label></div>
-        <div class="switch-list">
-          <div><span><strong>菜单中显示</strong><small class="app-form-caption">关闭后页面仍可存在，但不会出现在菜单。</small></span><button
+        <div class="app-switch-grid">
+          <div class="app-switch-row"><span><strong>菜单中显示</strong><small class="app-form-caption">关闭后页面仍可存在，但不会出现在菜单。</small></span><button
               type="button" role="switch" :class="{ 'is-on': pageForm.is_visible }"
               @click="pageForm.is_visible = !pageForm.is_visible"><span></span></button></div>
-          <div><span><strong>立即启用</strong><small class="app-form-caption">停用后页面不能继续授权或访问。</small></span><button
+          <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">停用后页面不能继续授权或访问。</small></span><button
               type="button" role="switch" :class="{ 'is-on': pageForm.is_active }"
               @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div>
         </div>

@@ -22,6 +22,7 @@ import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
+import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -75,6 +76,32 @@ const selectedRoleId = ref('')
 const isRoleLoading = ref(false)
 const isRoleSubmitting = ref(false)
 const roleError = ref('')
+
+const {
+  isDiscardOpen: isRoleDiscardOpen,
+  captureInitialState: captureRoleInitialState,
+  requestClose: requestCloseRoleModal,
+  handleModelUpdate: handleRoleModelUpdate,
+  discardChanges: discardRoleChanges,
+  closeAfterSave: closeRoleAfterSave,
+} = useFormModalGuard({
+  isOpen: isRoleModalOpen,
+  isSubmitting: isRoleSubmitting,
+  getSnapshot: () => selectedRoleId.value,
+})
+
+const {
+  isDiscardOpen: isReviewDiscardOpen,
+  captureInitialState: captureReviewInitialState,
+  requestClose: requestCloseReviewModal,
+  handleModelUpdate: handleReviewModelUpdate,
+  discardChanges: discardReviewChanges,
+  closeAfterSave: closeReviewAfterSave,
+} = useFormModalGuard({
+  isOpen: isReviewOpen,
+  isSubmitting: isReviewSubmitting,
+  getSnapshot: () => ({ result: reviewResult.value, reason: reviewReason.value }),
+})
 
 const message = useMessage()
 const { currentUser } = useCurrentUser()
@@ -361,6 +388,7 @@ function openRoleModal(user: ManagedUser) {
   roleTarget.value = user
   selectedRoleId.value = user.role_id ? String(user.role_id) : ''
   roleError.value = ''
+  captureRoleInitialState()
   isRoleModalOpen.value = true
 
   if (!roles.value.length) {
@@ -386,7 +414,7 @@ async function submitRoleAssignment() {
       role_id: nextRoleId,
     })
 
-    isRoleModalOpen.value = false
+    closeRoleAfterSave()
     message.success(result.message)
     await loadUsers()
   } catch (error) {
@@ -466,6 +494,7 @@ function openReviewModal(user: ManagedUser) {
   reviewResult.value = 'approved'
   reviewReason.value = ''
   reviewError.value = ''
+  captureReviewInitialState()
   isReviewOpen.value = true
 }
 
@@ -493,7 +522,7 @@ async function submitReview() {
       reason: reviewResult.value === 'rejected' ? reason : '',
     })
 
-    isReviewOpen.value = false
+    closeReviewAfterSave()
     message.success(result.message)
 
     await Promise.all([
@@ -811,7 +840,8 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 分配用户角色弹出层 ============ -->
-    <AppModal v-model="isRoleModalOpen" title="分配角色" size="small">
+    <AppModal :model-value="isRoleModalOpen" title="分配角色" size="small"
+      :close-disabled="isRoleSubmitting" @update:model-value="handleRoleModelUpdate">
       <div v-if="roleTarget" class="role-assignment">
         <div class="role-user">
           <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
@@ -840,7 +870,7 @@ onUnmounted(() => {
 
       <template #footer>
         <button class="modal-secondary-button" type="button" :disabled="isRoleSubmitting"
-          @click="isRoleModalOpen = false">取消</button>
+          @click="requestCloseRoleModal">取消</button>
         <button class="modal-primary-button" type="button"
           :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
           @click="submitRoleAssignment">
@@ -849,6 +879,11 @@ onUnmounted(() => {
         </button>
       </template>
     </AppModal>
+
+    <AppConfirmModal v-model="isRoleDiscardOpen" title="放弃角色修改" heading="确定关闭角色分配？"
+      description="当前选择的角色还没有保存，关闭后本次修改将会丢失。" variant="danger"
+      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续编辑"
+      @confirm="discardRoleChanges" />
 
     <!-- ============ 停用和恢复确认弹出层 ============ -->
     <AppConfirmModal v-if="statusTarget" v-model="isStatusModalOpen"
@@ -867,7 +902,8 @@ onUnmounted(() => {
       confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" @confirm="submitDeleteUser" />
 
     <!-- ============ 用户审核弹出层 ============ -->
-    <AppModal v-model="isReviewOpen" title="审核用户" size="small">
+    <AppModal :model-value="isReviewOpen" title="审核用户" size="small"
+      :close-disabled="isReviewSubmitting" @update:model-value="handleReviewModelUpdate">
       <div v-if="reviewTarget" class="review-content">
         <div class="review-user">
           <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像"
@@ -907,13 +943,18 @@ onUnmounted(() => {
 
       <template #footer>
         <button class="modal-secondary-button" type="button" :disabled="isReviewSubmitting"
-          @click="isReviewOpen = false">取消</button>
+          @click="requestCloseReviewModal">取消</button>
         <button class="modal-primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
           <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
           {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
         </button>
       </template>
     </AppModal>
+
+    <AppConfirmModal v-model="isReviewDiscardOpen" title="放弃审核修改" heading="确定关闭用户审核？"
+      description="当前审核选择还没有提交，关闭后本次修改将会丢失。" variant="danger"
+      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续审核"
+      @confirm="discardReviewChanges" />
   </section>
 </template>
 

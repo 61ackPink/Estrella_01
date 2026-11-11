@@ -478,7 +478,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium"
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
-      <form ref="permissionFormElement" class="permission-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
+      <form ref="permissionFormElement" class="app-entity-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
             <em>*</em></span><small v-if="formErrors.name" class="app-field-error-inline"><i
               class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input
             v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户"
@@ -499,7 +499,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             @update:model-value="updatePermissionPage" />
         </label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
             placeholder="说明这项权限允许执行什么操作"></textarea></label>
-        <div class="switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ?
+        <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ?
           '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch"
             :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
             @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
