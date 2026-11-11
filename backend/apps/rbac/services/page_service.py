@@ -9,6 +9,7 @@
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 
+from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
 
@@ -29,6 +30,8 @@ def create_page(
     sort_order=0,
     is_visible=True,
     is_active=True,
+    operator,
+    audit_context=None,
 ):
     """创建目录或页面。"""
     parent = None
@@ -64,6 +67,23 @@ def create_page(
     page.full_clean()
     page.save()
 
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="pages.create",
+        action_name="创建页面",
+        summary=f"创建页面 {page.name}。",
+        target_type="page",
+        target_id=page.pk,
+        target_name=page.name,
+        changes={
+            "page": {
+                "after": _build_page_snapshot(page),
+            },
+        },
+        audit_context=audit_context,
+    )
+
     return page
 
 
@@ -72,6 +92,8 @@ def update_page(
     *,
     page_id,
     parent_id=_PARENT_NOT_PROVIDED,
+    operator,
+    audit_context=None,
     **data,
 ):
     """修改目录或页面。"""
@@ -136,6 +158,7 @@ def update_page(
 
                 current_parent = current_parent.parent
 
+    old_snapshot = _build_page_snapshot(page)
     update_fields = []
 
     for field, value in data.items():
@@ -157,14 +180,42 @@ def update_page(
         )
 
     page.full_clean()
+    changed_fields = list(update_fields)
     update_fields.append("updated_at")
     page.save(update_fields=update_fields)
+
+    new_snapshot = _build_page_snapshot(page)
+    changes = {
+        field: {
+            "before": old_snapshot[field],
+            "after": new_snapshot[field],
+        }
+        for field in changed_fields
+    }
+
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="pages.update",
+        action_name="修改页面",
+        summary=f"修改页面 {old_snapshot['name']}。",
+        target_type="page",
+        target_id=page.pk,
+        target_name=page.name,
+        changes=changes,
+        audit_context=audit_context,
+    )
 
     return page
 
 
 @transaction.atomic
-def delete_page(*, page_id):
+def delete_page(
+    *,
+    page_id,
+    operator,
+    audit_context=None,
+):
     """删除没有被使用的页面。"""
     try:
         page = Page.objects.select_for_update().get(
@@ -194,6 +245,9 @@ def delete_page(*, page_id):
             code="page_has_permissions",
         )
 
+    page_id_snapshot = page.pk
+    page_snapshot = _build_page_snapshot(page)
+
     try:
         page.delete()
     except ProtectedError as exc:
@@ -201,6 +255,49 @@ def delete_page(*, page_id):
             "这个页面正在被其他数据使用，不能删除。",
             code="page_delete_protected",
         ) from exc
+
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="pages.delete",
+        action_name="删除页面",
+        summary=f"删除页面 {page_snapshot['name']}。",
+        target_type="page",
+        target_id=page_id_snapshot,
+        target_name=page_snapshot["name"],
+        changes={
+            "page": {
+                "before": page_snapshot,
+            },
+        },
+        audit_context=audit_context,
+    )
+
+
+def _build_page_snapshot(page):
+    """整理操作日志中的页面快照。"""
+    parent = page.parent
+
+    return {
+        "name": page.name,
+        "code": page.code,
+        "page_type": page.page_type,
+        "parent": (
+            {
+                "id": parent.pk,
+                "code": parent.code,
+                "name": parent.name,
+            }
+            if parent
+            else None
+        ),
+        "route_path": page.route_path,
+        "icon": page.icon,
+        "component_key": page.component_key,
+        "sort_order": page.sort_order,
+        "is_visible": page.is_visible,
+        "is_active": page.is_active,
+    }
 
 
 def build_page_tree(pages):

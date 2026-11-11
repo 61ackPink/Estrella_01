@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.rbac.api.serializers import (
     PageCreateSerializer,
     PageInfoSerializer,
@@ -114,7 +115,10 @@ class PageListCreateView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        page = serializer.save()
+        page = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
         page.children_count = 0
 
         return CustomResponse(
@@ -198,7 +202,10 @@ class PageDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        updated_page = serializer.save()
+        updated_page = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
         updated_page.children_count = (
             updated_page.children.count()
         )
@@ -219,6 +226,8 @@ class PageDetailView(APIView):
         try:
             delete_page(
                 page_id=page_id,
+                operator=request.user,
+                audit_context=build_audit_context(request),
             )
         except PageManageError as exc:
             raise ValidationError(
