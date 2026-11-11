@@ -29,6 +29,11 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/rbac/PermissionManagementView.vue'),
     permissionCode: 'permissions.view',
   },
+  'audit-log-management': {
+    label: '操作日志',
+    component: () => import('@/views/audit-log/AuditLogManagementView.vue'),
+    permissionCode: 'audit_logs.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(
