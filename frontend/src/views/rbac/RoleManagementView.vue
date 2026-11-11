@@ -1125,7 +1125,7 @@ onUnmounted(() => {
 <style scoped>
 .role-page {
   display: flex;
-  min-height: calc(100dvh - 112px);
+  min-height: var(--admin-page-min-height);
   font-family: inherit;
   font-size: 15px;
   flex-direction: column

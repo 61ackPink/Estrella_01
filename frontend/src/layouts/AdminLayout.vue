@@ -375,11 +375,15 @@ onUnmounted(() => {
 <style scoped>
 /* ============ 后台整体布局 ============ */
 .admin-layout {
+  --admin-page-min-height: calc(100dvh - 114px);
+
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
   min-width: 320px;
-  min-height: 100vh;
-  min-height: 100dvh;
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
   color: var(--color-text);
   background: var(--color-page-background);
   font-size: 14px;
@@ -621,7 +625,11 @@ button {
 
 /* ============ 顶部工作区样式 ============ */
 .admin-main {
+  height: 100vh;
+  height: 100dvh;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .workspace-bar {
@@ -809,8 +817,11 @@ button {
 
 /* ============ 后台内容区域 ============ */
 .admin-content {
-  min-height: calc(100dvh - 62px);
+  height: calc(100dvh - 62px);
+  min-height: 0;
   padding: var(--space-5) var(--space-5) var(--space-8);
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .mobile-overlay {
@@ -831,6 +842,8 @@ button:focus-visible {
 
   .admin-layout,
   .admin-layout.is-sidebar-collapsed {
+    --admin-page-min-height: calc(100dvh - 100px);
+
     display: block;
   }
 
@@ -910,7 +923,8 @@ button:focus-visible {
   }
 
   .admin-content {
-    min-height: calc(100dvh - 60px);
+    height: calc(100dvh - 60px);
+    min-height: 0;
     padding: var(--space-4) var(--space-3) var(--space-6);
   }
 }

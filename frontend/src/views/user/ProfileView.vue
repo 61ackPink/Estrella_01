@@ -995,7 +995,7 @@ onUnmounted(() => {
 .settings-shell {
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr);
-    min-height: calc(100dvh - 112px);
+    min-height: var(--admin-page-min-height);
     overflow: hidden;
     border: 1px solid rgb(226 232 240 / 90%);
     border-radius: 20px;

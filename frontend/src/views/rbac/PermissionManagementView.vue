@@ -536,7 +536,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 <style scoped>
 .permission-page {
   display: flex;
-  min-height: calc(100dvh - 112px);
+  min-height: var(--admin-page-min-height);
   font-family: var(--font-family-base);
   font-size: var(--font-size-body);
   flex-direction: column

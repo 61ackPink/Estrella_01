@@ -963,7 +963,7 @@ onUnmounted(() => {
 .user-page {
   display: flex;
   width: 100%;
-  min-height: calc(100dvh - 112px);
+  min-height: var(--admin-page-min-height);
   margin: 0 auto;
   flex-direction: column;
 }
