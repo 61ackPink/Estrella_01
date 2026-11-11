@@ -10,6 +10,7 @@ import logging
 
 from django.db import transaction
 
+from apps.audit.services import create_operation_log
 from apps.rbac.models import Role
 from apps.users.exceptions import UserManageError
 from apps.users.models import User
@@ -28,6 +29,7 @@ def update_managed_user(
     operator,
     status=None,
     role_id=_ROLE_NOT_PROVIDED,
+    audit_context=None,
 ):
     """修改用户状态或角色。"""
     try:
@@ -57,6 +59,8 @@ def update_managed_user(
             code="user_change_not_allowed",
         )
 
+    old_status = user.status
+    old_role = user.role
     update_fields = []
 
     if status is not None and status != user.status:
@@ -105,6 +109,39 @@ def update_managed_user(
         update_fields=update_fields,
     )
 
+    changes = {}
+    changed_names = []
+
+    if "status" in update_fields:
+        changes["status"] = {
+            "before": old_status,
+            "after": user.status,
+        }
+        changed_names.append("账号状态")
+
+    if "role" in update_fields:
+        changes["role"] = {
+            "before": _build_role_snapshot(old_role),
+            "after": _build_role_snapshot(user.role),
+        }
+        changed_names.append("角色")
+
+    create_operation_log(
+        operator=operator,
+        module="users",
+        action="users.update",
+        action_name="修改用户",
+        summary=(
+            f"修改用户 {user.username} 的"
+            f"{'和'.join(changed_names)}。"
+        ),
+        target_type="user",
+        target_id=user.pk,
+        target_name=user.username,
+        changes=changes,
+        audit_context=audit_context,
+    )
+
     logger.info(
         "用户信息已修改，user_id=%s，operator_id=%s，"
         "status=%s，role_id=%s",
@@ -115,6 +152,18 @@ def update_managed_user(
     )
 
     return user
+
+
+def _build_role_snapshot(role):
+    """整理操作日志中的角色快照。"""
+    if role is None:
+        return None
+
+    return {
+        "id": role.pk,
+        "name": role.name,
+        "code": role.code,
+    }
 
 
 @transaction.atomic

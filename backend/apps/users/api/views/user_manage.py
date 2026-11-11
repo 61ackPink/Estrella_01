@@ -13,6 +13,7 @@ from rest_framework.views import APIView
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 
+from apps.audit.services import build_audit_context
 from apps.users.api.serializers import UserManageUpdateSerializer
 from apps.rbac.permissions import HasRBACPermission
 from apps.users.exceptions import UserManageError
@@ -118,6 +119,7 @@ class UserManageDetailView(APIView):
             user = update_managed_user(
                 user_id=user_id,
                 operator=request.user,
+                audit_context=build_audit_context(request),
                 **serializer.validated_data,
             )
         except UserManageError as exc:

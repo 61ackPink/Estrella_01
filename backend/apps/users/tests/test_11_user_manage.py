@@ -7,13 +7,19 @@
 """
 
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.test import TestCase, override_settings
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.audit.models import OperationLog
+from apps.rbac.models import Role
 from apps.users.models import User
-from apps.users.services import create_access_token
+from apps.users.services import (
+    create_access_token,
+    update_managed_user,
+)
 
 
 TEST_JWT_CONFIG = {
@@ -104,6 +110,23 @@ class UserManageTests(TestCase):
             old_token_version + 1,
         )
 
+        operation_log = OperationLog.objects.get(
+            action="users.update",
+            target_type="user",
+            target_id=str(target_user.pk),
+        )
+        self.assertEqual(
+            operation_log.operator_id,
+            self.root_user.pk,
+        )
+        self.assertEqual(
+            operation_log.changes["status"],
+            {
+                "before": User.Status.ACTIVE,
+                "after": User.Status.DISABLED,
+            },
+        )
+
     def test_root_user_can_restore_user(self):
         """根管理员可以恢复已停用用户。"""
         target_user = self.create_user(
@@ -136,6 +159,133 @@ class UserManageTests(TestCase):
             target_user.token_version,
             token_version,
         )
+
+    def test_root_user_can_change_status_and_role_together(self):
+        """一次修改状态和角色时应记录两项变化。"""
+        old_role = Role.objects.create(
+            name="普通员工",
+            code="manage_employee",
+        )
+        new_role = Role.objects.create(
+            name="仓库管理员",
+            code="manage_warehouse_admin",
+        )
+        target_user = self.create_user(
+            username="StatusRoleUser",
+            user_status=User.Status.ACTIVE,
+        )
+        target_user.role = old_role
+        target_user.save(update_fields=["role"])
+        self.use_user_token(self.root_user)
+
+        response = self.client.patch(
+            f"/api/users/manage/{target_user.pk}/",
+            {
+                "status": "disabled",
+                "role_id": new_role.pk,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        target_user.refresh_from_db()
+        self.assertEqual(target_user.role_id, new_role.pk)
+
+        operation_log = OperationLog.objects.get(
+            action="users.update",
+            target_id=str(target_user.pk),
+        )
+        self.assertEqual(
+            operation_log.changes["status"]["after"],
+            User.Status.DISABLED,
+        )
+        self.assertEqual(
+            operation_log.changes["role"]["before"],
+            {
+                "id": old_role.pk,
+                "name": old_role.name,
+                "code": old_role.code,
+            },
+        )
+        self.assertEqual(
+            operation_log.changes["role"]["after"],
+            {
+                "id": new_role.pk,
+                "name": new_role.name,
+                "code": new_role.code,
+            },
+        )
+
+    def test_root_user_can_remove_role(self):
+        """取消用户角色时应记录旧角色和空的新角色。"""
+        role = Role.objects.create(
+            name="待取消角色",
+            code="manage_removable_role",
+        )
+        target_user = self.create_user(
+            username="RemoveRoleUser",
+            user_status=User.Status.ACTIVE,
+        )
+        target_user.role = role
+        target_user.save(update_fields=["role"])
+        self.use_user_token(self.root_user)
+
+        response = self.client.patch(
+            f"/api/users/manage/{target_user.pk}/",
+            {
+                "role_id": None,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        target_user.refresh_from_db()
+        self.assertIsNone(target_user.role_id)
+
+        operation_log = OperationLog.objects.get(
+            action="users.update",
+            target_id=str(target_user.pk),
+        )
+        self.assertEqual(
+            operation_log.changes["role"]["before"]["id"],
+            role.pk,
+        )
+        self.assertIsNone(
+            operation_log.changes["role"]["after"],
+        )
+
+    @patch(
+        "apps.users.services.user_manage_service."
+        "create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    def test_update_rolls_back_when_log_write_fails(
+        self,
+        mocked_create_log,
+    ):
+        """日志写入失败时用户修改不能提交。"""
+        target_user = self.create_user(
+            username="RollbackManageUser",
+            user_status=User.Status.ACTIVE,
+        )
+        old_token_version = target_user.token_version
+
+        with self.assertRaises(RuntimeError):
+            update_managed_user(
+                user_id=target_user.pk,
+                operator=self.root_user,
+                status=User.Status.DISABLED,
+                audit_context={},
+            )
+
+        target_user.refresh_from_db()
+        self.assertEqual(target_user.status, User.Status.ACTIVE)
+        self.assertEqual(
+            target_user.token_version,
+            old_token_version,
+        )
+        self.assertEqual(OperationLog.objects.count(), 0)
+        mocked_create_log.assert_called_once()
 
     def test_pending_user_cannot_skip_review(self):
         """待审核用户不能直接改成正常状态。"""
