@@ -950,23 +950,24 @@ onUnmounted(() => {
       @update:model-value="handleFormModelUpdate">
       <form ref="roleFormElement" class="app-entity-form" @submit.prevent="submitRoleForm">
         <label class="app-form-field"><span>角色名称 <em>*</em></span><small v-if="formErrors.name"
-            class="app-field-error-inline"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name
+            id="role-name-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name
             }}</small><input v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
             placeholder="例如：订单专员" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
+            :aria-describedby="formErrors.name ? 'role-name-error' : undefined"
             data-modal-initial-focus @input="clearRoleFieldError('name')" /></label>
         <label class="app-form-field"><span>角色编码 <em v-if="formMode === 'create'">*</em></span><small
-            v-if="formErrors.code" class="app-field-error-inline"><i class="bi bi-exclamation-circle"
+            v-if="formErrors.code" id="role-code-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle"
               aria-hidden="true"></i>{{ formErrors.code
             }}</small><input v-model="roleForm.code" class="app-field-control" type="text" maxlength="50"
             placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': formErrors.code }"
-            :aria-invalid="Boolean(formErrors.code)" @input="clearRoleFieldError('code')" /><small
-            class="app-field-helper">{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'
+            :aria-invalid="Boolean(formErrors.code)" :aria-describedby="formErrors.code ? 'role-code-error role-code-helper' : 'role-code-helper'"
+            @input="clearRoleFieldError('code')" /><small id="role-code-helper" class="app-field-helper">{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'
             }}</small></label>
         <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4"
             placeholder="说明职责范围及适用人员"></textarea></label>
         <div class="app-switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small
               class="app-form-caption">{{ roleForm.isActive ? '当前角色可以正常分配和使用' : '停用后不能分配给新用户' }}</small></span><button
-            type="button" role="switch" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
+            type="button" role="switch" aria-label="立即启用" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
             @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
       </form>
       <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"

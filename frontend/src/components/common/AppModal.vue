@@ -116,12 +116,53 @@ function handleOverlayClick() {
   }
 }
 
-function handleEscape(event: KeyboardEvent) {
+function getFocusableElements() {
+  const selector = [
+    'a[href]',
+    'button:not(:disabled)',
+    'input:not(:disabled)',
+    'select:not(:disabled)',
+    'textarea:not(:disabled)',
+    '[tabindex]:not([tabindex="-1"])',
+  ].join(',')
+
+  return Array.from(
+    modalPanel.value?.querySelectorAll<HTMLElement>(selector) ?? [],
+  ).filter((element) => element.getClientRects().length > 0)
+}
+
+function handleKeydown(event: KeyboardEvent) {
   const isTopModal = openModalStack.at(-1) === modalId
 
-  if (event.key === 'Escape' && props.modelValue && isTopModal) {
+  if (event.defaultPrevented || !props.modelValue || !isTopModal) return
+
+  if (event.key === 'Escape') {
     event.preventDefault()
     closeModal()
+    return
+  }
+
+  if (event.key !== 'Tab') return
+
+  const focusableElements = getFocusableElements()
+
+  if (!focusableElements.length) {
+    event.preventDefault()
+    modalPanel.value?.focus()
+    return
+  }
+
+  const firstElement = focusableElements[0]
+  const lastElement = focusableElements.at(-1)
+  const activeElement = document.activeElement
+  const focusIsInside = activeElement instanceof Node && modalPanel.value?.contains(activeElement)
+
+  if (event.shiftKey && (!focusIsInside || activeElement === firstElement)) {
+    event.preventDefault()
+    lastElement?.focus()
+  } else if (!event.shiftKey && (!focusIsInside || activeElement === lastElement)) {
+    event.preventDefault()
+    firstElement?.focus()
   }
 }
 
@@ -142,11 +183,11 @@ watch(
 )
 
 onMounted(() => {
-  window.addEventListener('keydown', handleEscape)
+  window.addEventListener('keydown', handleKeydown)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('keydown', handleEscape)
+  window.removeEventListener('keydown', handleKeydown)
   unregisterModal(false)
 })
 </script>
@@ -156,7 +197,7 @@ onUnmounted(() => {
     <Transition name="modal-fade">
       <div v-if="modelValue" class="modal-overlay" :class="[`is-${placement}`, { 'is-nested': isNested }]"
         @mousedown.self="handleOverlayClick">
-        <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true"
+        <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true" tabindex="-1"
           :aria-label="title || '弹出层'">
           <!-- ============ 弹出层顶部 ============ -->
           <header class="modal-header">

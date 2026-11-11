@@ -21,6 +21,8 @@ interface Props {
   options: SelectOption[]
   placeholder?: string
   ariaLabel?: string
+  ariaDescribedby?: string
+  ariaInvalid?: boolean
   disabled?: boolean
   variant?: 'default' | 'icon'
 }
@@ -38,6 +40,7 @@ const emit = defineEmits<{
 }>()
 
 const selectRoot = ref<HTMLElement | null>(null)
+const triggerButton = ref<HTMLButtonElement | null>(null)
 const menuRoot = ref<HTMLElement | null>(null)
 const optionElements = ref<HTMLButtonElement[]>([])
 const isOpen = ref(false)
@@ -96,9 +99,13 @@ function openSelect() {
   })
 }
 
-function closeSelect() {
+function closeSelect(restoreFocus = false) {
   isOpen.value = false
   activeIndex.value = -1
+
+  if (restoreFocus) {
+    nextTick(() => triggerButton.value?.focus())
+  }
 }
 
 function toggleSelect() {
@@ -116,7 +123,7 @@ function selectOption(option: SelectOption) {
 
   emit('update:modelValue', option.value)
   emit('change', option.value)
-  closeSelect()
+  closeSelect(true)
 }
 
 function moveActive(direction: 1 | -1) {
@@ -146,7 +153,9 @@ function handleKeydown(event: KeyboardEvent) {
     event.preventDefault()
     moveActive(-1)
   } else if (event.key === 'Escape') {
-    closeSelect()
+    event.preventDefault()
+    event.stopPropagation()
+    closeSelect(true)
   }
 }
 
@@ -183,7 +192,8 @@ onUnmounted(() => {
     :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon' }"
     @keydown="handleKeydown">
     <!-- ============ 下拉框按钮 ============ -->
-    <button class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel" aria-haspopup="listbox"
+    <button ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
+      :aria-describedby="ariaDescribedby" :aria-invalid="ariaInvalid || undefined" aria-haspopup="listbox"
       :aria-expanded="isOpen" @click="toggleSelect">
       <slot name="trigger" :selected-option="selectedOption">
         <span :class="{ 'is-placeholder': !selectedOption }">
@@ -197,7 +207,7 @@ onUnmounted(() => {
     <Teleport to="body">
       <Transition name="select-options">
         <div v-if="isOpen" ref="menuRoot" class="select-menu" :class="{ 'opens-upward': opensUpward }"
-          :style="menuStyle" role="listbox" :aria-label="ariaLabel">
+          :style="menuStyle" role="listbox" :aria-label="ariaLabel" @keydown="handleKeydown">
           <button v-for="(option, index) in options" :key="option.value"
             :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
             role="option" :disabled="option.disabled" :aria-selected="option.value === modelValue"
