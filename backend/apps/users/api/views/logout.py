@@ -10,6 +10,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.users.services import logout_user
 from common.api.responses import CustomResponse
 
@@ -23,6 +24,7 @@ class UserLogoutView(APIView):
         """使当前用户已经签发的Token全部失效。"""
         logout_user(
             user=request.user,
+            audit_context=build_audit_context(request),
         )
 
         return CustomResponse(
