@@ -13,7 +13,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import (
+    build_audit_context,
+    create_operation_log,
+)
 from apps.rbac.api.serializers import (
     PageCreateSerializer,
     PageInfoSerializer,
@@ -202,10 +206,30 @@ class PageDetailView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        updated_page = serializer.save(
-            operator=request.user,
-            audit_context=build_audit_context(request),
-        )
+        audit_context = build_audit_context(request)
+
+        try:
+            updated_page = serializer.save(
+                operator=request.user,
+                audit_context=audit_context,
+            )
+        except PageManageError as exc:
+            _record_page_manage_failure(
+                request=request,
+                page=page,
+                action="pages.update",
+                action_name="修改页面",
+                failure=exc,
+                attempted=serializer.validated_data,
+                audit_context=audit_context,
+                recorded_codes={"page_has_children"},
+            )
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
         updated_page.children_count = (
             updated_page.children.count()
         )
@@ -218,18 +242,34 @@ class PageDetailView(APIView):
 
     def delete(self, request, page_id):
         """删除页面。"""
-        get_object_or_404(
+        page = get_object_or_404(
             Page,
             pk=page_id,
         )
+        audit_context = build_audit_context(request)
 
         try:
             delete_page(
                 page_id=page_id,
                 operator=request.user,
-                audit_context=build_audit_context(request),
+                audit_context=audit_context,
             )
         except PageManageError as exc:
+            _record_page_manage_failure(
+                request=request,
+                page=page,
+                action="pages.delete",
+                action_name="删除页面",
+                failure=exc,
+                attempted={},
+                audit_context=audit_context,
+                recorded_codes={
+                    "page_has_children",
+                    "page_in_use_by_role",
+                    "page_has_permissions",
+                    "page_delete_protected",
+                },
+            )
             raise ValidationError(
                 {
                     "code": exc.code,
@@ -242,3 +282,35 @@ class PageDetailView(APIView):
             message="页面删除成功。",
             status=status.HTTP_200_OK,
         )
+
+
+def _record_page_manage_failure(
+    *,
+    request,
+    page,
+    action,
+    action_name,
+    failure,
+    attempted,
+    audit_context,
+    recorded_codes,
+):
+    """记录高风险页面管理业务失败。"""
+    if failure.code not in recorded_codes:
+        return
+
+    create_operation_log(
+        operator=request.user,
+        module="rbac",
+        action=action,
+        action_name=action_name,
+        summary=f"{action_name} {page.name} 失败。",
+        target_type="page",
+        target_id=page.pk,
+        target_name=page.name,
+        changes={"attempted": dict(attempted)},
+        result=OperationLog.Result.FAILED,
+        failure_code=failure.code,
+        failure_message=failure.message,
+        audit_context=audit_context,
+    )

@@ -179,13 +179,6 @@ class PermissionUpdateSerializer(serializers.Serializer):
                 permission_id=instance.pk,
                 **validated_data,
             )
-        except PermissionManageError as exc:
-            raise serializers.ValidationError(
-                {
-                    "code": exc.code,
-                    "message": exc.message,
-                }
-            ) from exc
         except DjangoValidationError as exc:
             if hasattr(exc, "message_dict"):
                 raise serializers.ValidationError(

@@ -13,7 +13,11 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import (
+    build_audit_context,
+    create_operation_log,
+)
 from apps.rbac.api.serializers import (
     PermissionCreateSerializer,
     PermissionInfoSerializer,
@@ -167,10 +171,30 @@ class PermissionDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        updated_permission = serializer.save(
-            operator=request.user,
-            audit_context=build_audit_context(request),
-        )
+        audit_context = build_audit_context(request)
+
+        try:
+            updated_permission = serializer.save(
+                operator=request.user,
+                audit_context=audit_context,
+            )
+        except PermissionManageError as exc:
+            _record_permission_manage_failure(
+                request=request,
+                permission=permission,
+                action="permissions.update",
+                action_name="修改操作权限",
+                failure=exc,
+                attempted=serializer.validated_data,
+                audit_context=audit_context,
+                recorded_codes={"system_permission_code_protected"},
+            )
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
         updated_permission.role_count = (
             updated_permission.roles.count()
         )
@@ -185,18 +209,33 @@ class PermissionDetailView(APIView):
 
     def delete(self, request, permission_id):
         """删除操作权限。"""
-        get_object_or_404(
+        permission = get_object_or_404(
             Permission,
             pk=permission_id,
         )
+        audit_context = build_audit_context(request)
 
         try:
             delete_permission(
                 permission_id=permission_id,
                 operator=request.user,
-                audit_context=build_audit_context(request),
+                audit_context=audit_context,
             )
         except PermissionManageError as exc:
+            _record_permission_manage_failure(
+                request=request,
+                permission=permission,
+                action="permissions.delete",
+                action_name="删除操作权限",
+                failure=exc,
+                attempted={},
+                audit_context=audit_context,
+                recorded_codes={
+                    "system_permission_delete_protected",
+                    "permission_in_use_by_role",
+                    "permission_delete_protected",
+                },
+            )
             raise ValidationError(
                 {
                     "code": exc.code,
@@ -209,3 +248,35 @@ class PermissionDetailView(APIView):
             message="操作权限删除成功。",
             status=status.HTTP_200_OK,
         )
+
+
+def _record_permission_manage_failure(
+    *,
+    request,
+    permission,
+    action,
+    action_name,
+    failure,
+    attempted,
+    audit_context,
+    recorded_codes,
+):
+    """记录高风险操作权限管理业务失败。"""
+    if failure.code not in recorded_codes:
+        return
+
+    create_operation_log(
+        operator=request.user,
+        module="rbac",
+        action=action,
+        action_name=action_name,
+        summary=f"{action_name} {permission.name} 失败。",
+        target_type="permission",
+        target_id=permission.pk,
+        target_name=permission.name,
+        changes={"attempted": dict(attempted)},
+        result=OperationLog.Result.FAILED,
+        failure_code=failure.code,
+        failure_message=failure.message,
+        audit_context=audit_context,
+    )

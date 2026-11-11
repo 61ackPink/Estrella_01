@@ -355,13 +355,6 @@ class PageUpdateSerializer(serializers.Serializer):
                 page_id=instance.pk,
                 **validated_data,
             )
-        except PageManageError as exc:
-            raise serializers.ValidationError(
-                {
-                    "code": exc.code,
-                    "message": exc.message,
-                }
-            ) from exc
         except DjangoValidationError as exc:
             if hasattr(exc, "message_dict"):
                 raise serializers.ValidationError(
