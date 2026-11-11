@@ -90,5 +90,6 @@ class UserUpdateSerializer(serializers.Serializer):
         """保存修改后的用户资料。"""
         return update_user_profile(
             user=instance,
+            audit_context=self.context.get("audit_context"),
             **validated_data,
         )

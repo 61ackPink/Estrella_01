@@ -10,6 +10,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.users.api.serializers import (
     UserInfoSerializer,
     UserUpdateSerializer,
@@ -45,6 +46,7 @@ class CurrentUserView(APIView):
             partial=True,
             context={
                 "request": request,
+                "audit_context": build_audit_context(request),
             },
         )
         serializer.is_valid(raise_exception=True)
