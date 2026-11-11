@@ -7,9 +7,11 @@
 """
 
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.test import TestCase
 
+from apps.audit.models import OperationLog
 from apps.rbac.models import Page, Permission, Role
 from apps.rbac.permissions import HasRBACPermission
 from apps.users.models import User
@@ -42,11 +44,21 @@ class HasRBACPermissionTests(TestCase):
         )
         self.role.permissions.add(self.permission)
 
-    def check_permission(self, user=None, method="GET", mapping=None):
+    def check_permission(
+        self,
+        user=None,
+        method="GET",
+        mapping=None,
+        view_kwargs=None,
+    ):
         """执行一次权限检查。"""
         request = SimpleNamespace(
             user=user or self.user,
             method=method,
+            path="/api/test/",
+            META={
+                "REMOTE_ADDR": "127.0.0.9",
+            },
         )
         view = SimpleNamespace(
             permission_map=(
@@ -54,6 +66,7 @@ class HasRBACPermissionTests(TestCase):
                 if mapping is not None
                 else {"GET": "roles.view"}
             ),
+            kwargs=view_kwargs or {},
         )
 
         return HasRBACPermission().has_permission(
@@ -123,3 +136,75 @@ class HasRBACPermissionTests(TestCase):
         self.assertFalse(
             self.check_permission(mapping={})
         )
+
+    def test_high_risk_write_denial_creates_log(self):
+        """高风险写操作被拒绝时应记录失败日志。"""
+        self.assertFalse(
+            self.check_permission(
+                method="DELETE",
+                mapping={"DELETE": "roles.delete"},
+                view_kwargs={"role_id": 88},
+            )
+        )
+
+        operation_log = OperationLog.objects.get(
+            action="roles.delete",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            operation_log.failure_code,
+            "rbac_permission_denied",
+        )
+        self.assertEqual(operation_log.target_type, "role")
+        self.assertEqual(operation_log.target_id, "88")
+        self.assertEqual(operation_log.ip_address, "127.0.0.9")
+
+    def test_high_risk_denial_without_role_creates_log(self):
+        """未分配角色的已登录用户尝试高风险操作也应记录。"""
+        self.user.role = None
+        self.user.save(update_fields=["role"])
+
+        self.assertFalse(
+            self.check_permission(
+                method="DELETE",
+                mapping={"DELETE": "users.delete"},
+                view_kwargs={"user_id": 99},
+            )
+        )
+
+        operation_log = OperationLog.objects.get(
+            action="users.delete",
+        )
+        self.assertEqual(
+            operation_log.failure_message,
+            "当前用户还没有分配角色。",
+        )
+
+    def test_read_denial_does_not_create_log(self):
+        """普通读取权限拒绝不应产生操作日志。"""
+        self.user.role = None
+        self.user.save(update_fields=["role"])
+
+        self.assertFalse(self.check_permission())
+        self.assertFalse(OperationLog.objects.exists())
+
+    @patch(
+        "apps.rbac.permissions.rbac_permission.create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    @patch("apps.rbac.permissions.rbac_permission.logger.exception")
+    def test_log_failure_does_not_change_denial_result(
+        self,
+        mocked_logger,
+        mocked_create_log,
+    ):
+        """审计写入失败时接口仍应按原规则拒绝。"""
+        self.assertFalse(
+            self.check_permission(
+                method="DELETE",
+                mapping={"DELETE": "roles.delete"},
+                view_kwargs={"role_id": 88},
+            )
+        )
+        mocked_create_log.assert_called_once()
+        mocked_logger.assert_called_once()

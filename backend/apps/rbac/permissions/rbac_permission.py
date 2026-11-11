@@ -6,8 +6,47 @@
 @Desc  : RBAC接口权限检查
 """
 
+import logging
+
 from django.db.models import Q
 from rest_framework.permissions import BasePermission
+
+from apps.audit.models import OperationLog
+from apps.audit.services import (
+    build_audit_context,
+    create_operation_log,
+)
+
+
+logger = logging.getLogger(__name__)
+
+HIGH_RISK_METHODS = {
+    "POST",
+    "PUT",
+    "PATCH",
+    "DELETE",
+}
+HIGH_RISK_PERMISSION_CODES = {
+    "users.review",
+    "users.update",
+    "users.delete",
+    "roles.create",
+    "roles.update",
+    "roles.delete",
+    "roles.authorize",
+    "pages.create",
+    "pages.update",
+    "pages.delete",
+    "permissions.create",
+    "permissions.update",
+    "permissions.delete",
+}
+TARGET_CONFIG = {
+    "users": ("user", "user_id"),
+    "roles": ("role", "role_id"),
+    "pages": ("page", "page_id"),
+    "permissions": ("permission", "permission_id"),
+}
 
 
 class HasRBACPermission(BasePermission):
@@ -25,16 +64,6 @@ class HasRBACPermission(BasePermission):
         if user.is_root:
             return True
 
-        role = user.role
-
-        if role is None:
-            self.message = "当前用户还没有分配角色。"
-            return False
-
-        if not role.is_active:
-            self.message = "当前角色已经停用。"
-            return False
-
         permission_map = getattr(
             view,
             "permission_map",
@@ -48,6 +77,26 @@ class HasRBACPermission(BasePermission):
             self.message = "接口没有配置操作权限。"
             return False
 
+        role = user.role
+
+        if role is None:
+            self.message = "当前用户还没有分配角色。"
+            self._record_high_risk_denial(
+                request,
+                view,
+                permission_code,
+            )
+            return False
+
+        if not role.is_active:
+            self.message = "当前角色已经停用。"
+            self._record_high_risk_denial(
+                request,
+                view,
+                permission_code,
+            )
+            return False
+
         has_permission = role.permissions.filter(
             code=permission_code,
             is_active=True,
@@ -58,5 +107,55 @@ class HasRBACPermission(BasePermission):
 
         if not has_permission:
             self.message = "当前角色没有这个操作权限。"
+            self._record_high_risk_denial(
+                request,
+                view,
+                permission_code,
+            )
 
         return has_permission
+
+    def _record_high_risk_denial(
+        self,
+        request,
+        view,
+        permission_code,
+    ):
+        """尽力记录高风险写接口的权限拒绝。"""
+        if (
+            request.method not in HIGH_RISK_METHODS
+            or permission_code not in HIGH_RISK_PERMISSION_CODES
+        ):
+            return
+
+        module = permission_code.split(".", 1)[0]
+        target_type, target_kwarg = TARGET_CONFIG[module]
+        view_kwargs = getattr(view, "kwargs", {})
+        target_id = view_kwargs.get(target_kwarg, "")
+
+        try:
+            create_operation_log(
+                operator=request.user,
+                module="rbac",
+                action=permission_code,
+                action_name="接口权限拒绝",
+                summary=(
+                    f"尝试执行 {permission_code} 时被权限系统拒绝。"
+                ),
+                target_type=target_type,
+                target_id=target_id,
+                changes={
+                    "required_permission": permission_code,
+                },
+                result=OperationLog.Result.FAILED,
+                failure_code="rbac_permission_denied",
+                failure_message=self.message,
+                audit_context=build_audit_context(request),
+            )
+        except Exception:
+            logger.exception(
+                "高风险接口权限拒绝日志写入失败，"
+                "permission_code=%s，user_id=%s",
+                permission_code,
+                request.user.pk,
+            )

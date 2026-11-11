@@ -49,13 +49,14 @@ def _sanitize_value(value):
 
 def build_audit_context(request):
     """从请求中提取写入日志需要的安全上下文。"""
-    ip_address = request.META.get("REMOTE_ADDR")
+    request_meta = getattr(request, "META", {})
+    ip_address = request_meta.get("REMOTE_ADDR")
 
     return {
         "ip_address": ip_address or None,
-        "request_method": request.method,
-        "request_path": request.path,
-        "request_id": request.META.get(
+        "request_method": getattr(request, "method", ""),
+        "request_path": getattr(request, "path", ""),
+        "request_id": request_meta.get(
             "HTTP_X_REQUEST_ID",
             "",
         )[:100],
