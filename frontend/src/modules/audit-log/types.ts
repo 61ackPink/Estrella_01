@@ -2,6 +2,53 @@
 
 export type AuditLogResult = 'success' | 'failed'
 
+export type AuditPresentationTemplate =
+  | 'audit.operation.created'
+  | 'audit.operation.changed'
+  | 'audit.operation.deleted'
+  | 'audit.operation.succeeded'
+  | 'audit.operation.failed'
+
+export interface AuditPresentationValue {
+  value: unknown
+  label: string
+}
+
+export interface AuditPresentationChange {
+  field: string
+  label: string
+  before?: AuditPresentationValue
+  after?: AuditPresentationValue
+  value?: unknown
+  extra?: unknown
+}
+
+export interface AuditPresentation {
+  template: AuditPresentationTemplate | string
+  operator: {
+    id: string
+    username: string
+    nickname: string
+    display_name: string
+    role_name: string
+  }
+  action: {
+    code: string
+    name: string
+  }
+  target: {
+    type: string
+    id: string
+    name: string
+  }
+  changes: AuditPresentationChange[]
+  result: AuditLogResult
+  failure: {
+    code: string
+    message: string
+  } | null
+}
+
 export interface AuditLogItem {
   id: number
   operator_id_snapshot: string | null
@@ -15,6 +62,7 @@ export interface AuditLogItem {
   target_id: string
   target_name: string
   summary: string
+  presentation: AuditPresentation | null
   result: AuditLogResult
   failure_code: string
   failure_message: string
