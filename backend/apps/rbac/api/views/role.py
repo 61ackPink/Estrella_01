@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.rbac.api.serializers import (
     RoleCreateSerializer,
     RoleInfoSerializer,
@@ -93,7 +94,10 @@ class RoleListCreateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        role = serializer.save()
+        role = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
 
         # 新创建的角色还没有关联用户。
         role.user_count = 0
@@ -147,7 +151,10 @@ class RoleDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        updated_role = serializer.save()
+        updated_role = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
         updated_role.user_count = updated_role.users.count()
 
         return CustomResponse(
@@ -166,6 +173,8 @@ class RoleDetailView(APIView):
         try:
             delete_role(
                 role_id=role_id,
+                operator=request.user,
+                audit_context=build_audit_context(request),
             )
         except RoleManageError as exc:
             raise ValidationError(
