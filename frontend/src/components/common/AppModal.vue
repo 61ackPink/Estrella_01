@@ -1,9 +1,18 @@
+<script lang="ts">
+// 多层弹窗共用同一个打开顺序，确保 Esc 只关闭最上层弹窗。
+const openModalStack: symbol[] = []
+let bodyLockCount = 0
+let originalBodyOverflow = ''
+</script>
+
 <script setup lang="ts">
 // 全项目共用的弹出层，负责遮罩、关闭操作和弹出层大小
 
 import {
+  nextTick,
   onMounted,
   onUnmounted,
+  ref,
   watch,
 } from 'vue'
 
@@ -32,7 +41,55 @@ const emit = defineEmits<{
   close: []
 }>()
 
-let previousBodyOverflow = ''
+const modalId = Symbol('app-modal')
+const closeButton = ref<HTMLButtonElement | null>(null)
+let isRegistered = false
+let previousFocusedElement: HTMLElement | null = null
+
+// ============ 管理多层弹窗和页面滚动 ============
+function registerModal() {
+  if (isRegistered) return
+
+  isRegistered = true
+  previousFocusedElement = document.activeElement instanceof HTMLElement
+    ? document.activeElement
+    : null
+  openModalStack.push(modalId)
+
+  if (bodyLockCount === 0) {
+    originalBodyOverflow = document.body.style.overflow
+  }
+
+  bodyLockCount += 1
+  document.body.style.overflow = 'hidden'
+
+  nextTick(() => closeButton.value?.focus())
+}
+
+function unregisterModal(restoreFocus = true) {
+  if (!isRegistered) return
+
+  isRegistered = false
+  const stackIndex = openModalStack.lastIndexOf(modalId)
+
+  if (stackIndex >= 0) {
+    openModalStack.splice(stackIndex, 1)
+  }
+
+  bodyLockCount = Math.max(bodyLockCount - 1, 0)
+
+  if (bodyLockCount === 0) {
+    document.body.style.overflow = originalBodyOverflow
+  }
+
+  if (restoreFocus) {
+    nextTick(() => {
+      if (previousFocusedElement?.isConnected) {
+        previousFocusedElement.focus()
+      }
+    })
+  }
+}
 
 // ============ 关闭弹出层 ============
 function closeModal() {
@@ -47,7 +104,10 @@ function handleOverlayClick() {
 }
 
 function handleEscape(event: KeyboardEvent) {
-  if (event.key === 'Escape' && props.modelValue) {
+  const isTopModal = openModalStack.at(-1) === modalId
+
+  if (event.key === 'Escape' && props.modelValue && isTopModal) {
+    event.preventDefault()
     closeModal()
   }
 }
@@ -57,12 +117,11 @@ watch(
   () => props.modelValue,
   (isOpen) => {
     if (isOpen) {
-      previousBodyOverflow = document.body.style.overflow
-      document.body.style.overflow = 'hidden'
+      registerModal()
       return
     }
 
-    document.body.style.overflow = previousBodyOverflow
+    unregisterModal()
   },
   {
     immediate: true,
@@ -75,7 +134,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   window.removeEventListener('keydown', handleEscape)
-  document.body.style.overflow = previousBodyOverflow
+  unregisterModal(false)
 })
 </script>
 
@@ -91,7 +150,7 @@ onUnmounted(() => {
               <h2 v-if="title">{{ title }}</h2>
             </slot>
 
-            <button class="modal-close" type="button" aria-label="关闭弹出层" @click="closeModal">
+            <button ref="closeButton" class="modal-close" type="button" aria-label="关闭弹出层" @click="closeModal">
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
           </header>

@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 全项目共用的 Bootstrap 图标选择器，负责搜索、预览和选择图标
 
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import bootstrapIcons from 'bootstrap-icons/font/bootstrap-icons.json'
 
 import AppModal from '@/components/common/AppModal.vue'
 
-defineProps<{
+const props = defineProps<{
   modelValue: string
 }>()
 
@@ -17,6 +17,9 @@ const emit = defineEmits<{
 const isOpen = ref(false)
 const keyword = ref('')
 const visibleCount = ref(96)
+const searchInput = ref<HTMLInputElement | null>(null)
+const iconGrid = ref<HTMLElement | null>(null)
+const iconButtons = ref<HTMLButtonElement[]>([])
 const iconNames = Object.keys(bootstrapIcons).sort((first, second) => first.localeCompare(second))
 
 const filteredIcons = computed(() => {
@@ -26,8 +29,25 @@ const filteredIcons = computed(() => {
 })
 const visibleIcons = computed(() => filteredIcons.value.slice(0, visibleCount.value))
 
-watch(keyword, () => {
+watch(keyword, async () => {
   visibleCount.value = 96
+  iconButtons.value = []
+  await nextTick()
+  iconGrid.value?.scrollTo({ top: 0 })
+})
+
+watch(isOpen, async (open) => {
+  if (!open) return
+
+  keyword.value = ''
+  visibleCount.value = 96
+  iconButtons.value = []
+
+  // 等公共弹窗完成初始聚焦后，再把焦点放到搜索框。
+  await nextTick()
+  await nextTick()
+  iconGrid.value?.scrollTo({ top: 0 })
+  searchInput.value?.focus()
 })
 
 function selectIcon(iconName: string) {
@@ -47,32 +67,70 @@ function handleIconScroll(event: Event) {
     visibleCount.value = Math.min(visibleCount.value + 96, filteredIcons.value.length)
   }
 }
+
+// ============ 使用方向键浏览图标 ============
+async function handleIconKeydown(event: KeyboardEvent, index: number) {
+  const columns = window.innerWidth <= 620 ? 3 : 6
+  let nextIndex = index
+
+  if (event.key === 'ArrowRight') nextIndex += 1
+  else if (event.key === 'ArrowLeft') nextIndex -= 1
+  else if (event.key === 'ArrowDown') nextIndex += columns
+  else if (event.key === 'ArrowUp') nextIndex -= columns
+  else if (event.key === 'Home') nextIndex = 0
+  else if (event.key === 'End') nextIndex = visibleIcons.value.length - 1
+  else return
+
+  event.preventDefault()
+
+  if (
+    nextIndex >= visibleIcons.value.length &&
+    visibleCount.value < filteredIcons.value.length
+  ) {
+    visibleCount.value = Math.min(
+      visibleCount.value + 96,
+      filteredIcons.value.length,
+    )
+    await nextTick()
+  }
+
+  const safeIndex = Math.min(
+    Math.max(nextIndex, 0),
+    visibleIcons.value.length - 1,
+  )
+  iconButtons.value[safeIndex]?.focus()
+}
 </script>
 
 <template>
   <div class="icon-picker">
     <!-- ============ 当前选择 ============ -->
-    <button class="icon-picker-trigger" type="button" @click="isOpen = true">
-      <span><i :class="modelValue ? `bi bi-${modelValue}` : 'bi bi-grid'"></i></span>
-      <strong>{{ modelValue || '选择 Bootstrap 图标' }}</strong>
-      <i class="bi bi-chevron-down"></i>
+    <button class="icon-picker-trigger" type="button" aria-haspopup="dialog" :aria-expanded="isOpen"
+      @click="isOpen = true">
+      <span><i :class="props.modelValue ? `bi bi-${props.modelValue}` : 'bi bi-grid'" aria-hidden="true"></i></span>
+      <strong>{{ props.modelValue || '选择 Bootstrap 图标' }}</strong>
+      <i class="bi bi-chevron-down" aria-hidden="true"></i>
     </button>
 
     <!-- ============ 图标搜索和列表 ============ -->
     <AppModal v-model="isOpen" title="选择图标" size="large">
       <div class="icon-picker-panel">
         <label class="icon-search">
-          <i class="bi bi-search"></i>
-          <input v-model="keyword" type="search" placeholder="搜索图标名称，例如 person、apple、shield" />
+          <i class="bi bi-search" aria-hidden="true"></i>
+          <input ref="searchInput" v-model="keyword" type="search" aria-label="搜索图标"
+            placeholder="搜索图标名称，例如 person、apple、shield" />
           <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''"><i
               class="bi bi-x-lg"></i></button>
         </label>
 
         <div class="icon-result-text">找到 {{ filteredIcons.length }} 个图标，点击图标即可选择</div>
-        <div v-if="visibleIcons.length" class="icon-grid" @scroll.passive="handleIconScroll">
-          <button v-for="iconName in visibleIcons" :key="iconName" type="button"
-            :class="{ 'is-selected': iconName === modelValue }" :title="iconName" @click="selectIcon(iconName)">
-            <i :class="`bi bi-${iconName}`"></i><span>{{ iconName }}</span>
+        <div v-if="visibleIcons.length" ref="iconGrid" class="icon-grid" @scroll.passive="handleIconScroll">
+          <button v-for="(iconName, index) in visibleIcons" :key="iconName"
+            :ref="(element) => { if (element) iconButtons[index] = element as HTMLButtonElement }" type="button"
+            :class="{ 'is-selected': iconName === props.modelValue }" :title="iconName"
+            :tabindex="iconName === props.modelValue || (index === 0 && !visibleIcons.includes(props.modelValue)) ? 0 : -1"
+            @click="selectIcon(iconName)" @keydown="handleIconKeydown($event, index)">
+            <i :class="`bi bi-${iconName}`" aria-hidden="true"></i><span>{{ iconName }}</span>
           </button>
           <div v-if="visibleIcons.length < filteredIcons.length" class="auto-load-hint"><i
               class="bi bi-arrow-down"></i>继续向下滚动加载更多</div>
@@ -80,7 +138,7 @@ function handleIconScroll(event: Event) {
         <div v-else class="icon-empty"><i class="bi bi-search"></i><strong>没有找到对应图标</strong><span>换一个关键词试试。</span></div>
       </div>
       <template #footer>
-        <button class="clear-button" type="button" :disabled="!modelValue" @click="clearIcon">清除图标</button>
+        <button class="clear-button" type="button" :disabled="!props.modelValue" @click="clearIcon">清除图标</button>
         <button class="close-button" type="button" @click="isOpen = false">关闭</button>
       </template>
     </AppModal>
@@ -158,7 +216,14 @@ function handleIconScroll(event: Event) {
   padding: 0 var(--control-padding-inline);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  background: var(--color-surface-muted)
+  background: var(--color-surface-muted);
+  transition: border-color 180ms ease-in-out, background-color 180ms ease-in-out, box-shadow 180ms ease-in-out
+}
+
+.icon-search:focus-within {
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus)
 }
 
 .icon-search>i {
@@ -171,9 +236,16 @@ function handleIconScroll(event: Event) {
   appearance: none;
   border: 0;
   outline: 0;
+  box-shadow: none;
   color: var(--color-heading);
   background: transparent;
   font: var(--font-size-body) var(--font-family-base)
+}
+
+.icon-search input:focus,
+.icon-search input:focus-visible {
+  outline: 0;
+  box-shadow: none
 }
 
 .icon-search input::-webkit-search-cancel-button {
@@ -297,7 +369,7 @@ function handleIconScroll(event: Event) {
   align-items: center;
   justify-content: center;
   padding: 0 var(--control-padding-inline);
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--radius-control);
   cursor: pointer;
   font: 600 var(--font-size-body) var(--font-family-base);
@@ -310,12 +382,13 @@ function handleIconScroll(event: Event) {
 }
 
 .clear-button:disabled {
+  cursor: not-allowed;
   opacity: .45
 }
 
 .close-button {
   color: var(--color-text);
-  background: #edf0f5
+  background: var(--color-divider)
 }
 
 .clear-button:hover:not(:disabled),
@@ -332,8 +405,8 @@ function handleIconScroll(event: Event) {
 
 @media(max-width:620px) {
   .icon-picker-panel {
-    height: 56dvh;
-    min-height: 320px
+    height: min(440px, calc(100dvh - 180px));
+    min-height: 0
   }
 
   .icon-grid {
