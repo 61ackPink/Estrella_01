@@ -1,0 +1,18 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/11
+@Desc  : 操作日志服务统一导出
+"""
+
+from apps.audit.services.operation_log_service import (
+    build_audit_context,
+    create_operation_log,
+)
+
+
+__all__ = [
+    "build_audit_context",
+    "create_operation_log",
+]

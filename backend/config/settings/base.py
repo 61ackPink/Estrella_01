@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "apps.users",
     "apps.rbac",
     "apps.dashboard",
+    "apps.audit",
 ]
 
 AUTH_USER_MODEL = "users.User"
