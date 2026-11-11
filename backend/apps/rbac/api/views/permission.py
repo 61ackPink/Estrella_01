@@ -13,6 +13,7 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.rbac.api.serializers import (
     PermissionCreateSerializer,
     PermissionInfoSerializer,
@@ -105,7 +106,10 @@ class PermissionListCreateView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        permission = serializer.save()
+        permission = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
         permission.role_count = 0
 
         return CustomResponse(
@@ -163,7 +167,10 @@ class PermissionDetailView(APIView):
         )
         serializer.is_valid(raise_exception=True)
 
-        updated_permission = serializer.save()
+        updated_permission = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
         updated_permission.role_count = (
             updated_permission.roles.count()
         )
@@ -186,6 +193,8 @@ class PermissionDetailView(APIView):
         try:
             delete_permission(
                 permission_id=permission_id,
+                operator=request.user,
+                audit_context=build_audit_context(request),
             )
         except PermissionManageError as exc:
             raise ValidationError(

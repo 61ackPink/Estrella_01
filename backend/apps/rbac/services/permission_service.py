@@ -9,6 +9,7 @@
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 
+from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Page, Permission
 
@@ -24,6 +25,8 @@ def create_permission(
     page_id=None,
     description="",
     is_active=True,
+    operator,
+    audit_context=None,
 ):
     """创建操作权限。"""
     page = None
@@ -56,6 +59,23 @@ def create_permission(
     permission.full_clean()
     permission.save()
 
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="permissions.create",
+        action_name="创建操作权限",
+        summary=f"创建操作权限 {permission.name}。",
+        target_type="permission",
+        target_id=permission.pk,
+        target_name=permission.name,
+        changes={
+            "permission": {
+                "after": _build_permission_snapshot(permission),
+            },
+        },
+        audit_context=audit_context,
+    )
+
     return permission
 
 
@@ -64,6 +84,8 @@ def update_permission(
     *,
     permission_id,
     page_id=_PAGE_NOT_PROVIDED,
+    operator,
+    audit_context=None,
     **data,
 ):
     """修改操作权限。"""
@@ -107,6 +129,7 @@ def update_permission(
                     code="permission_page_must_be_page",
                 )
 
+    old_snapshot = _build_permission_snapshot(permission)
     update_fields = []
 
     for field, value in data.items():
@@ -128,14 +151,42 @@ def update_permission(
         )
 
     permission.full_clean()
+    changed_fields = list(update_fields)
     update_fields.append("updated_at")
     permission.save(update_fields=update_fields)
+
+    new_snapshot = _build_permission_snapshot(permission)
+    changes = {
+        field: {
+            "before": old_snapshot[field],
+            "after": new_snapshot[field],
+        }
+        for field in changed_fields
+    }
+
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="permissions.update",
+        action_name="修改操作权限",
+        summary=f"修改操作权限 {old_snapshot['name']}。",
+        target_type="permission",
+        target_id=permission.pk,
+        target_name=permission.name,
+        changes=changes,
+        audit_context=audit_context,
+    )
 
     return permission
 
 
 @transaction.atomic
-def delete_permission(*, permission_id):
+def delete_permission(
+    *,
+    permission_id,
+    operator,
+    audit_context=None,
+):
     """删除没有被角色使用的普通权限。"""
     try:
         permission = Permission.objects.select_for_update().get(
@@ -159,6 +210,9 @@ def delete_permission(*, permission_id):
             code="permission_in_use_by_role",
         )
 
+    permission_id_snapshot = permission.pk
+    permission_snapshot = _build_permission_snapshot(permission)
+
     try:
         permission.delete()
     except ProtectedError as exc:
@@ -166,3 +220,42 @@ def delete_permission(*, permission_id):
             "这个权限正在被其他数据使用，不能删除。",
             code="permission_delete_protected",
         ) from exc
+
+    create_operation_log(
+        operator=operator,
+        module="rbac",
+        action="permissions.delete",
+        action_name="删除操作权限",
+        summary=f"删除操作权限 {permission_snapshot['name']}。",
+        target_type="permission",
+        target_id=permission_id_snapshot,
+        target_name=permission_snapshot["name"],
+        changes={
+            "permission": {
+                "before": permission_snapshot,
+            },
+        },
+        audit_context=audit_context,
+    )
+
+
+def _build_permission_snapshot(permission):
+    """整理操作日志中的权限快照。"""
+    page = permission.page
+
+    return {
+        "name": permission.name,
+        "code": permission.code,
+        "page": (
+            {
+                "id": page.pk,
+                "code": page.code,
+                "name": page.name,
+            }
+            if page
+            else None
+        ),
+        "description": permission.description,
+        "is_system": permission.is_system,
+        "is_active": permission.is_active,
+    }
