@@ -3150,26 +3150,10 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
-.list-state,
 .detail-state {
   gap: var(--space-2);
 }
 
-.list-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
-  flex-direction: column;
-  text-align: center;
-}
-
-.list-state>i,
 .detail-state>i {
   display: grid;
   width: 48px;
@@ -3182,43 +3166,21 @@ onUnmounted(() => {
   place-items: center;
 }
 
-.list-state>i.error-icon,
 .detail-state.is-error>i {
   color: var(--color-danger);
   background: var(--color-danger-soft);
 }
 
-.list-state>strong,
 .detail-state>strong {
   color: var(--color-heading);
   font-size: var(--font-size-card-title);
   font-weight: 600;
 }
 
-.list-state>span,
 .detail-state>span {
   max-width: 420px;
   font-size: var(--font-size-secondary);
   line-height: 1.6;
-}
-
-.list-state>button {
-  min-height: var(--control-height-default);
-  margin-top: var(--space-2);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-surface);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  transition: var(--transition-hover);
-}
-
-.list-state>button:hover {
-  border-color: var(--color-primary-hover);
-  background: var(--color-primary-soft);
-  box-shadow: var(--shadow-card);
 }
 
 .pagination button {
@@ -3307,9 +3269,5 @@ onUnmounted(() => {
     padding-inline: var(--space-3);
   }
 
-  .list-state {
-    min-height: 220px;
-    padding: var(--space-5) var(--space-4);
-  }
 }
 </style>

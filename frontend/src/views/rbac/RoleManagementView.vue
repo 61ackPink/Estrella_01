@@ -1652,35 +1652,6 @@ onUnmounted(() => {
   min-height: 24px
 }
 
-.role-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center
-}
-
-.role-state>i {
-  color: var(--color-primary);
-  font-size: 28px
-}
-
-.role-state .is-error {
-  color: var(--color-message-error)
-}
-
-.role-state button {
-  margin-top: 5px;
-  padding: 8px 14px;
-  border: 0;
-  border-radius: 9px;
-  color: #fff;
-  background: var(--color-primary)
-}
-
 .pagination-bar {
   display: flex;
   align-items: center;
@@ -4887,64 +4858,6 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
-.role-state {
-  min-height: 280px;
-  gap: var(--space-2);
-  padding: var(--space-6);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
-}
-
-.role-state>i {
-  display: grid;
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--space-1);
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-section-title);
-  place-items: center;
-}
-
-.role-state>i.is-error {
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.role-state>strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-card-title);
-  font-weight: 600;
-}
-
-.role-state>span {
-  max-width: 420px;
-  font-size: var(--font-size-secondary);
-  line-height: 1.6;
-}
-
-.role-state>button {
-  min-height: var(--control-height-default);
-  margin-top: var(--space-2);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-surface);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  transition: var(--transition-hover);
-}
-
-.role-state>button:hover {
-  border-color: var(--color-primary-hover);
-  background: var(--color-primary-soft);
-  box-shadow: var(--shadow-card);
-}
-
 .pagination-bar button {
   border-radius: var(--radius-control);
 }
@@ -5233,9 +5146,5 @@ onUnmounted(() => {
     gap: var(--space-3);
   }
 
-  .role-state {
-    min-height: 220px;
-    padding: var(--space-5) var(--space-4);
-  }
 }
 </style>
