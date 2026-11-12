@@ -15,6 +15,7 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppDetailFields from '@/components/common/AppDetailFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
@@ -755,7 +756,7 @@ onUnmounted(() => {
         </div>
 
         <Transition name="app-fade-slide" mode="out-in">
-          <dl v-if="detailTab === 'profile'" key="profile" class="detail-list">
+          <AppDetailFields v-if="detailTab === 'profile'" key="profile">
             <div>
               <dt>用户名</dt>
               <dd>{{ selectedUser.username }}</dd>
@@ -790,8 +791,8 @@ onUnmounted(() => {
               <dt>注册时间</dt>
               <dd>{{ formatDate(selectedUser.created_at) }}</dd>
             </div>
-          </dl>
-          <dl v-else key="review" class="detail-list">
+          </AppDetailFields>
+          <AppDetailFields v-else key="review">
             <div>
               <dt>审核时间</dt>
               <dd>{{ formatDate(selectedUser.reviewed_at) }}</dd>
@@ -800,11 +801,11 @@ onUnmounted(() => {
               <dt>审核人</dt>
               <dd>{{ selectedUser.reviewed_by_name || '暂无记录' }}</dd>
             </div>
-            <div class="detail-full">
+            <div class="is-full">
               <dt>审核说明</dt>
               <dd>{{ selectedUser.review_reason || '暂无说明' }}</dd>
             </div>
-          </dl>
+          </AppDetailFields>
         </Transition>
       </div>
 
@@ -1663,34 +1664,6 @@ onUnmounted(() => {
   transform: scaleX(1);
 }
 
-.detail-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 24px;
-  margin: 12px 0 0;
-}
-
-.detail-list div {
-  padding: var(--space-4) 0;
-  border-bottom: 1px solid #edf0f5;
-}
-
-.detail-list .detail-full {
-  grid-column: 1 / -1;
-}
-
-.detail-list dt {
-  color: #8b94a5;
-  font-size: 12px;
-}
-
-.detail-list dd {
-  margin: 4px 0 0;
-  color: var(--color-heading);
-  font-size: 14px;
-  overflow-wrap: anywhere;
-}
-
 .detail-status {
   display: inline-flex;
   min-height: 24px;
@@ -2202,13 +2175,6 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .detail-list {
-    grid-template-columns: 1fr;
-  }
-
-  .detail-list .detail-full {
-    grid-column: auto;
-  }
 }
 
 /* ============ 手机端状态 Tab ============ */
@@ -2552,13 +2518,11 @@ onUnmounted(() => {
   font-family: var(--font-family-base);
 }
 
-.detail-grid dt,
 .review-information dt {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
 
-.detail-grid dd,
 .review-information dd {
   color: var(--color-text);
   font-size: var(--font-size-body);

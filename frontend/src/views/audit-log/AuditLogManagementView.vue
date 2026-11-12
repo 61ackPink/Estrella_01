@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/api/error'
 import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
 import AppDateTimeRange from '@/components/common/AppDateTimeRange.vue'
+import AppDetailFields from '@/components/common/AppDetailFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
@@ -361,7 +362,7 @@ onUnmounted(() => {
           <AppAuditPresentation :presentation="detailTarget.presentation" :fallback="detailTarget.summary" mode="detail" />
           <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }} </AppStatusBadge>
         </header>
-        <dl class="detail-grid">
+        <AppDetailFields :columns="3">
           <div>
             <dt>操作人</dt>
             <dd>{{ getOperatorName(detailTarget) }}</dd>
@@ -388,7 +389,7 @@ onUnmounted(() => {
               <code>{{ detailTarget.request_method || '—' }}</code>
             </dd>
           </div>
-        </dl>
+        </AppDetailFields>
         <section class="detail-section">
           <h4>原始变化数据</h4>
           <pre v-if="detailChanges">{{ detailChanges }}</pre>
@@ -396,8 +397,8 @@ onUnmounted(() => {
         </section>
         <section class="detail-section request-detail">
           <h4>请求信息</h4>
-          <dl>
-            <div>
+          <AppDetailFields :columns="4">
+            <div class="is-span-2">
               <dt>请求路径</dt>
               <dd>
                 <code>{{ detailTarget.request_path || '—' }}</code>
@@ -411,7 +412,7 @@ onUnmounted(() => {
               <dt>追踪标识</dt>
               <dd>{{ detailTarget.request_id || '—' }}</dd>
             </div>
-          </dl>
+          </AppDetailFields>
         </section>
       </div>
     </AppModal>
@@ -992,34 +993,6 @@ onUnmounted(() => {
   line-height: 1.6;
 }
 
-.detail-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: 0;
-  gap: 0 var(--space-4);
-}
-
-.detail-grid div,
-.request-detail dl div {
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.detail-grid dt,
-.request-detail dt {
-  margin-bottom: 5px;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.detail-grid dd,
-.request-detail dd {
-  margin: 0;
-  color: var(--color-text);
-  font-size: var(--font-size-body);
-  overflow-wrap: anywhere;
-}
-
 .detail-section,
 .failure-panel {
   margin-top: var(--space-5);
@@ -1067,13 +1040,6 @@ onUnmounted(() => {
 .failure-panel p {
   margin: 0;
   line-height: 1.6;
-}
-
-.request-detail dl {
-  display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
-  margin: 0;
-  gap: 0 var(--space-4);
 }
 
 .secondary-button {
@@ -1265,10 +1231,6 @@ onUnmounted(() => {
     align-self: flex-end;
   }
 
-  .detail-grid,
-  .request-detail dl {
-    grid-template-columns: 1fr;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

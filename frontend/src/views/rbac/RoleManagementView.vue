@@ -14,6 +14,7 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppDetailFields from '@/components/common/AppDetailFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
@@ -926,12 +927,12 @@ onUnmounted(() => {
           <p>{{ detailTarget.description || '暂未填写角色说明' }}</p>
         </section>
 
-        <section class="role-detail-fields">
-          <div><small>角色类型</small><strong>{{ detailTarget.is_system ? '系统角色' : '普通角色' }}</strong></div>
-          <div><small>关联用户</small><strong>{{ detailTarget.user_count }} 名用户</strong></div>
-          <div><small>创建时间</small><strong>{{ formatDateTime(detailTarget.created_at) }}</strong></div>
-          <div><small>最近更新</small><strong>{{ formatDateTime(detailTarget.updated_at) }}</strong></div>
-        </section>
+        <AppDetailFields>
+          <div><dt>角色类型</dt><dd>{{ detailTarget.is_system ? '系统角色' : '普通角色' }}</dd></div>
+          <div><dt>关联用户</dt><dd>{{ detailTarget.user_count }} 名用户</dd></div>
+          <div><dt>创建时间</dt><dd>{{ formatDateTime(detailTarget.created_at) }}</dd></div>
+          <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
+        </AppDetailFields>
       </div>
     </AppModal>
 
@@ -1763,32 +1764,7 @@ onUnmounted(() => {
   line-height: 1.7
 }
 
-.role-detail-fields {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 var(--space-5)
-}
-
-.role-detail-fields>div {
-  min-width: 0;
-  padding: var(--space-3) 0;
-  border-bottom: 1px solid var(--color-divider)
-}
-
-.role-detail-fields strong {
-  display: block;
-  margin-top: var(--space-1);
-  color: var(--color-text);
-  font-size: var(--font-size-body);
-  font-weight: 500;
-  overflow-wrap: anywhere
-}
-
 @media(max-width:520px) {
-  .role-detail-fields {
-    grid-template-columns: 1fr
-  }
-
   .role-detail>header {
     grid-template-columns: 46px minmax(0, 1fr) auto
   }
@@ -5012,8 +4988,7 @@ onUnmounted(() => {
   background: var(--color-surface-muted);
 }
 
-.role-detail-description p,
-.role-detail-fields strong {
+.role-detail-description p {
   color: var(--color-text);
   font-size: var(--font-size-body);
   font-weight: 500;

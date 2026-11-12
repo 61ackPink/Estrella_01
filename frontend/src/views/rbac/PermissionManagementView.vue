@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
+import AppDetailFields from '@/components/common/AppDetailFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
@@ -447,7 +448,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code>
           </div>
         </header>
-        <dl>
+        <AppDetailFields>
           <div>
             <dt>所属页面</dt>
             <dd>{{ detailTarget.page_name || '纯后端权限' }}</dd>
@@ -464,11 +465,11 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <dt>创建时间</dt>
             <dd>{{ formatDate(detailTarget.created_at) }}</dd>
           </div>
-          <div class="full">
+          <div class="is-full">
             <dt>权限说明</dt>
             <dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd>
           </div>
-        </dl>
+        </AppDetailFields>
       </div>
     </AppModal>
 
@@ -937,33 +938,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font: 12px var(--font-family-base)
 }
 
-.detail-content dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 22px;
-  margin: 12px 0 0
-}
-
-.detail-content dl>div {
-  padding: 14px 0;
-  border-bottom: 1px solid #edf0f5
-}
-
-.detail-content dl .full {
-  grid-column: 1/-1
-}
-
-.detail-content dt {
-  color: #8b94a5;
-  font-size: 12px
-}
-
-.detail-content dd {
-  margin: 4px 0 0;
-  color: var(--color-heading);
-  font-size: 14px
-}
-
 @media(max-width:1350px) {
   .permission-collection.is-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr))
@@ -1090,14 +1064,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     padding: 17px
   }
 
-  .detail-content dl {
-    grid-template-columns: 1fr
-  }
-
-  .detail-content dl .full {
-    grid-column: auto
-  }
-
   .pagination {
     gap: 12px
   }
@@ -1144,13 +1110,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-weight: 700
 }
 
-.detail-content code,
-.detail-content dt {
+.detail-content code {
   font-size: var(--font-size-sm)
-}
-
-.detail-content dd {
-  font-size: var(--font-size-base)
 }
 
 /* ============ 列表模式字段独立等分 ============ */
@@ -1389,17 +1350,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-weight: 600;
 }
 
-.detail-content code,
-.detail-content dt {
+.detail-content code {
   font-size: var(--font-size-caption);
-}
-
-.detail-content dd {
-  font-size: var(--font-size-body);
-}
-
-.detail-content dl>div {
-  padding: var(--space-3) 0;
 }
 
 @media (max-width: 620px) {

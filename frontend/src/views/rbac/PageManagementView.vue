@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppDetailFields from '@/components/common/AppDetailFields.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
@@ -590,7 +591,7 @@ onUnmounted(() => {
             <h3>{{ selectedPage.name }}</h3><code>{{ selectedPage.code }}</code>
           </div>
         </header>
-        <dl>
+        <AppDetailFields>
           <div>
             <dt>页面类型</dt>
             <dd>{{ selectedPage.page_type_label }}</dd>
@@ -599,7 +600,7 @@ onUnmounted(() => {
             <dt>上级目录</dt>
             <dd>{{ selectedPage.parent_name || '无' }}</dd>
           </div>
-          <div class="full">
+          <div class="is-full">
             <dt>路由路径</dt>
             <dd>{{ selectedPage.route_path || '未设置' }}</dd>
           </div>
@@ -631,7 +632,7 @@ onUnmounted(() => {
             <dt>最近更新</dt>
             <dd>{{ formatDate(selectedPage.updated_at) }}</dd>
           </div>
-        </dl>
+        </AppDetailFields>
       </div>
     </AppModal>
 
@@ -2717,36 +2718,6 @@ onUnmounted(() => {
   line-height: 1.35
 }
 
-.page-detail dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0 22px;
-  margin: 8px 0 0
-}
-
-.page-detail dl>div {
-  min-width: 0;
-  padding: 13px 0;
-  border-bottom: 1px solid #edf0f5
-}
-
-.page-detail dl .full {
-  grid-column: 1/-1
-}
-
-.page-detail dt {
-  color: var(--list-label-color);
-  font-size: var(--list-label-size)
-}
-
-.page-detail dd {
-  margin: 4px 0 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text);
-  font-size: var(--list-value-size);
-  font-weight: 500
-}
-
 @media(max-width:620px) {
   .page-detail>header {
     grid-template-columns: 46px minmax(0, 1fr) auto;
@@ -2758,13 +2729,6 @@ onUnmounted(() => {
     height: 46px
   }
 
-  .page-detail dl {
-    grid-template-columns: 1fr
-  }
-
-  .page-detail dl .full {
-    grid-column: auto
-  }
 }
 
 /* ============ 目录和普通页面使用不同的图标颜色 ============ */
@@ -3212,27 +3176,6 @@ onUnmounted(() => {
 .page-detail>header>span.is-directory {
   color: var(--color-warning);
   background: var(--color-warning-soft);
-}
-
-.page-detail dl {
-  gap: 0 var(--space-5);
-  margin-top: var(--space-2);
-}
-
-.page-detail dl>div {
-  padding: var(--space-3) 0;
-  border-bottom-color: var(--color-divider);
-}
-
-.page-detail dt {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.page-detail dd {
-  margin-top: var(--space-1);
-  color: var(--color-text);
-  font-size: var(--font-size-body);
 }
 
 @media (max-width: 620px) {
