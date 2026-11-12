@@ -611,9 +611,21 @@ onUnmounted(() => {
 }
 
 .content-area {
+  display: flex;
   flex: 1;
   min-height: 0;
-  overflow: auto;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  background: var(--color-surface);
+}
+
+.content-area :deep(.app-data-state) {
+  min-height: 0;
+  flex: 1;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-surface);
 }
 
 .audit-workspace {
@@ -741,24 +753,31 @@ onUnmounted(() => {
 }
 
 .audit-list-header {
+  position: sticky;
+  z-index: 2;
+  top: 0;
   min-height: 44px;
-  border-bottom: 1px solid var(--color-divider-strong);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-muted);
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+  background: var(--color-surface);
   font-size: var(--font-size-caption);
   font-weight: 600;
+  box-shadow: 0 2px 6px rgb(30 41 59 / 4%);
 }
 
 .audit-list-date {
+  position: sticky;
+  z-index: 1;
+  top: 44px;
   display: flex;
-  min-height: 40px;
+  min-height: 36px;
   align-items: center;
   gap: var(--space-2);
   padding: 0 var(--space-4);
   border-top: 1px solid var(--color-divider);
   border-bottom: 1px solid var(--color-divider);
   color: var(--color-text-secondary);
-  background: color-mix(in srgb, var(--color-page-background) 70%, var(--color-surface));
+  background: var(--color-surface);
   font-size: var(--font-size-secondary);
   font-weight: 600;
 }
@@ -770,7 +789,7 @@ onUnmounted(() => {
 }
 
 .audit-list-row {
-  min-height: 76px;
+  min-height: 68px;
   border-bottom: 1px solid var(--color-divider);
   cursor: pointer;
   outline: 0;
@@ -789,7 +808,7 @@ onUnmounted(() => {
 .audit-list-row.is-selected:hover,
 .audit-list-row.is-selected:focus-visible {
   background: color-mix(in srgb, var(--color-primary-soft) 56%, var(--color-surface));
-  box-shadow: inset 3px 0 0 var(--color-primary);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 1px 0 color-mix(in srgb, var(--color-primary) 16%, transparent), inset 0 -1px 0 color-mix(in srgb, var(--color-primary) 16%, transparent);
 }
 
 .audit-list-row.is-selected .audit-list-icon-change > i:not(.bi-arrow-right) {
@@ -1178,7 +1197,10 @@ onUnmounted(() => {
 .pagination {
   min-height: 48px;
   margin-top: auto;
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--color-divider);
   color: var(--color-text-muted);
+  background: var(--color-surface);
   font-size: var(--font-size-secondary);
 }
 
@@ -1503,6 +1525,10 @@ onUnmounted(() => {
     overflow: visible;
   }
 
+  .content-area :deep(.app-data-state) {
+    min-height: 220px;
+  }
+
   .page-topbar {
     align-items: stretch;
     flex-direction: column;
@@ -1565,6 +1591,7 @@ onUnmounted(() => {
   }
 
   .audit-list-date {
+    position: static;
     min-height: 36px;
     padding: 0 var(--space-1);
     border: 0;
