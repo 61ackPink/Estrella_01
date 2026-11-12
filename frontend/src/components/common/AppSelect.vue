@@ -14,6 +14,7 @@ export interface SelectOption {
   label: string
   value: string
   disabled?: boolean
+  unavailable?: boolean
 }
 
 interface Props {
@@ -57,14 +58,15 @@ function updateMenuPosition() {
   if (!isOpen.value || !selectRoot.value) return
 
   const trigger = selectRoot.value.getBoundingClientRect()
+  const renderedMenu = menuRoot.value?.getBoundingClientRect()
   const menuWidth = props.variant === 'icon'
-    ? 180
+    ? renderedMenu?.width || 120
     : trigger.width
-  const estimatedHeight = props.options.length * 44 + 16
+  const menuHeight = renderedMenu?.height || props.options.length * 44 + 16
   const spaceBelow = window.innerHeight - trigger.bottom - 12
   const spaceAbove = trigger.top - 12
 
-  opensUpward.value = spaceBelow < estimatedHeight && spaceAbove > spaceBelow
+  opensUpward.value = spaceBelow < menuHeight && spaceAbove > spaceBelow
 
   const left = props.variant === 'icon'
     ? trigger.right - menuWidth
@@ -74,7 +76,7 @@ function updateMenuPosition() {
     window.innerWidth - menuWidth - 8,
   )
   const top = opensUpward.value
-    ? Math.max(8, trigger.top - estimatedHeight - 7)
+    ? Math.max(8, trigger.top - menuHeight - 7)
     : trigger.bottom + 7
 
   menuStyle.value = {
@@ -87,6 +89,7 @@ function updateMenuPosition() {
 function openSelect() {
   if (props.disabled) return
 
+  menuStyle.value = {}
   isOpen.value = true
   activeIndex.value = Math.max(
     props.options.findIndex((option) => option.value === props.modelValue),
@@ -189,8 +192,7 @@ onUnmounted(() => {
 
 <template>
   <div ref="selectRoot" class="app-select"
-    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon' }"
-    @keydown="handleKeydown">
+    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon' }" @keydown="handleKeydown">
     <!-- ============ 下拉框按钮 ============ -->
     <button ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
       :aria-describedby="ariaDescribedby" :aria-invalid="ariaInvalid || undefined" aria-haspopup="listbox"
@@ -206,12 +208,15 @@ onUnmounted(() => {
     <!-- ============ 下拉选项 ============ -->
     <Teleport to="body">
       <Transition name="select-options">
-        <div v-if="isOpen" ref="menuRoot" class="select-menu" :class="{ 'opens-upward': opensUpward }"
+        <div v-if="isOpen" ref="menuRoot" class="select-menu"
+          :class="{ 'opens-upward': opensUpward, 'is-icon-menu': variant === 'icon' }"
           :style="menuStyle" role="listbox" :aria-label="ariaLabel" @keydown="handleKeydown">
           <button v-for="(option, index) in options" :key="option.value"
             :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
-            role="option" :disabled="option.disabled" :aria-selected="option.value === modelValue"
-            :class="{ 'is-selected': option.value === modelValue }" @click="selectOption(option)">
+            role="option" :disabled="option.disabled" :aria-disabled="option.disabled || option.unavailable || undefined"
+            :aria-selected="option.value === modelValue"
+            :class="{ 'is-selected': option.value === modelValue, 'is-unavailable': option.unavailable }"
+            @click="selectOption(option)">
             <span>{{ option.label }}</span>
             <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
           </button>
@@ -306,12 +311,6 @@ onUnmounted(() => {
   background: var(--color-surface-muted);
 }
 
-.is-icon .select-menu {
-  right: 0;
-  left: auto;
-  width: 180px;
-}
-
 /* ============ 下拉选项 ============ */
 .select-menu {
   position: fixed;
@@ -325,6 +324,12 @@ onUnmounted(() => {
   border-radius: var(--radius-control);
   background: var(--color-surface);
   box-shadow: var(--shadow-dropdown);
+}
+
+.select-menu.is-icon-menu {
+  width: max-content;
+  min-width: 112px;
+  max-width: min(180px, calc(100vw - 16px));
 }
 
 .select-menu.opens-upward {
@@ -367,6 +372,18 @@ onUnmounted(() => {
   opacity: 0.45;
 }
 
+.select-menu button.is-unavailable {
+  color: var(--color-text-muted);
+  cursor: help;
+  opacity: 0.65;
+}
+
+.select-menu button.is-unavailable:hover,
+.select-menu button.is-unavailable:focus-visible {
+  color: var(--color-text-muted);
+  background: var(--color-hover-background);
+}
+
 .select-menu button i {
   flex: 0 0 auto;
   font-size: 14px;
@@ -395,6 +412,7 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .select-trigger,
   .select-trigger i,
   .select-options-enter-active,

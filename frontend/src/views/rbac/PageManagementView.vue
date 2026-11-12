@@ -371,18 +371,18 @@ const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 
 function getPageActions(pageItem: PageItem) {
-  const options: Array<{ label: string; value: string; icon?: string; danger?: boolean; disabled?: boolean }> = []
+  const options: Array<{ label: string; value: string; icon?: string; danger?: boolean; unavailable?: boolean }> = []
   if (canUpdate.value) {
     options.push({ label: '编辑页面', value: 'edit', icon: 'bi bi-pencil' })
     options.push({ label: pageItem.is_active ? '停用页面' : '启用页面', value: 'status', icon: pageItem.is_active ? 'bi bi-pause-circle' : 'bi bi-check-circle' })
   }
   if (canDelete.value) {
     options.push({
-      label: pageItem.children_count ? '包含下级页面，暂不可删除' : '删除页面',
-      value: 'delete',
+      label: '删除页面',
+      value: pageItem.children_count ? 'delete-blocked' : 'delete',
       icon: 'bi bi-trash',
       danger: !pageItem.children_count,
-      disabled: Boolean(pageItem.children_count),
+      unavailable: Boolean(pageItem.children_count),
     })
   }
   return options
@@ -396,6 +396,9 @@ function handlePageAction(action: string | number, pageItem: PageItem) {
   if (action === 'delete' && canDelete.value && !pageItem.children_count) {
     deleteTarget.value = pageItem
     isDeleteOpen.value = true
+  }
+  if (action === 'delete-blocked' && canDelete.value) {
+    message.warning('该页面包含下级页面，请先处理下级页面后再删除')
   }
 }
 async function submitStatusChange() {

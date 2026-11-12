@@ -289,7 +289,7 @@ const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 
 function getActions(permission: PermissionItem) {
-  const actions: Array<{ label: string; value: string; disabled?: boolean }> = []
+  const actions: Array<{ label: string; value: string; unavailable?: boolean }> = []
   if (canUpdate.value) {
     actions.push(
       { label: '编辑权限', value: 'edit' },
@@ -297,7 +297,11 @@ function getActions(permission: PermissionItem) {
     )
   }
   if (canDelete.value) {
-    actions.push({ label: '删除权限', value: 'delete', disabled: permission.is_system })
+    actions.push({
+      label: '删除权限',
+      value: permission.is_system ? 'delete-blocked' : 'delete',
+      unavailable: permission.is_system,
+    })
   }
   return actions
 }
@@ -311,6 +315,9 @@ function handleAction(action: string, permission: PermissionItem) {
   if (action === 'delete') {
     deleteTarget.value = permission
     isDeleteOpen.value = true
+  }
+  if (action === 'delete-blocked') {
+    message.warning('系统权限由系统维护，不能删除')
   }
 }
 

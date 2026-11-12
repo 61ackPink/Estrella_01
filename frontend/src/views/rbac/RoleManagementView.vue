@@ -355,7 +355,7 @@ async function submitDeleteRole() {
 }
 
 function getRoleActions(role: RoleItem) {
-  const actions: Array<{ label: string; value: string; disabled?: boolean }> = []
+  const actions: Array<{ label: string; value: string; unavailable?: boolean }> = []
   if (canUpdate.value) {
     actions.push({ label: '编辑角色', value: 'edit' })
   }
@@ -367,9 +367,9 @@ function getRoleActions(role: RoleItem) {
   }
   if (canDelete.value) {
     actions.push({
-      label: role.is_system ? '系统角色不可删除' : '删除角色',
-      value: 'delete',
-      disabled: role.is_system,
+      label: '删除角色',
+      value: role.is_system ? 'delete-blocked' : 'delete',
+      unavailable: role.is_system,
     })
   }
   return actions
@@ -380,6 +380,9 @@ function handleRoleAction(action: string, role: RoleItem) {
   if (action === 'authorize' && canAuthorizeRole(role)) openAuthorizationModal(role)
   if (action === 'toggle' && canUpdate.value) openStatusModal(role)
   if (action === 'delete' && canDelete.value && !role.is_system) openDeleteModal(role)
+  if (action === 'delete-blocked' && canDelete.value) {
+    message.warning('系统角色由系统维护，不能删除')
+  }
 }
 
 // ============ 角色授权 ============
