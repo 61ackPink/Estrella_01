@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
@@ -11,7 +12,6 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
-import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
 import type {
   AuditLogDetail,
@@ -38,7 +38,6 @@ const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
-const viewMode = useStoredViewMode('estrella.audit-log-management.view-mode')
 const stats = reactive({ total: 0, success: 0, failed: 0 })
 const message = useMessage()
 
@@ -85,6 +84,25 @@ const pageDescription = computed(() => {
 const detailChanges = computed(() => {
   if (!detailTarget.value?.changes) return ''
   return JSON.stringify(detailTarget.value.changes, null, 2)
+})
+
+const groupedLogs = computed(() => {
+  const groups = new Map<string, { key: string; label: string; logs: AuditLogItem[] }>()
+
+  logs.value.forEach((log) => {
+    const date = new Date(log.created_at)
+    const validDate = !Number.isNaN(date.getTime())
+    const key = validDate
+      ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
+      : 'unknown'
+    const label = validDate ? key : '时间未知'
+
+    const group = groups.get(key) ?? { key, label, logs: [] }
+    group.logs.push(log)
+    groups.set(key, group)
+  })
+
+  return Array.from(groups.values())
 })
 
 // ============ 获取日志列表和统计 ============
@@ -234,6 +252,18 @@ function formatDateTime(value: string) {
   }).format(date)
 }
 
+function formatTime(value: string) {
+  if (!value) return '—'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date)
+}
+
 onMounted(() => {
   loadLogs()
   loadStats()
@@ -259,7 +289,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- ============ 筛选和显示方式 ============ -->
+    <!-- ============ 日志筛选 ============ -->
     <div class="filter-topbar">
       <AppTabs v-model="resultFilter" :options="resultTabs" aria-label="操作结果筛选" @update:model-value="resetAndLoad" />
       <div class="filter-actions">
@@ -268,16 +298,6 @@ onUnmounted(() => {
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量"
           @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
-        <div class="view-switch" aria-label="切换显示方式">
-          <button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
-            @click="viewMode = 'grid'">
-            <i class="bi bi-grid" aria-hidden="true"></i>
-          </button>
-          <button type="button" :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图"
-            @click="viewMode = 'list'">
-            <i class="bi bi-list-ul" aria-hidden="true"></i>
-          </button>
-        </div>
       </div>
     </div>
 
@@ -298,33 +318,27 @@ onUnmounted(() => {
       </div>
       <div v-else-if="!logs.length" class="state-card"><i class="bi bi-inbox"></i><span>没有找到符合条件的操作日志</span></div>
 
-      <Transition v-else name="app-fade" mode="out-in">
-        <div :key="`${viewMode}-${contentVersion}`" class="audit-collection" :class="`is-${viewMode}`">
-          <div v-if="viewMode === 'list'" class="list-header" aria-hidden="true">
-            <span>操作内容</span><span>操作人</span><span>操作对象</span><span>结果</span><span>操作时间</span><span>操作</span>
-          </div>
-          <article v-for="log in logs" :key="log.id" class="audit-card" tabindex="0" @click="openDetail(log)"
-            @keydown.enter="openDetail(log)">
-            <div class="action-cell">
-              <span class="action-icon" :class="{ 'is-failed': log.result === 'failed' }">
-                <i class="bi" :class="log.result === 'success' ? 'bi-check2' : 'bi-exclamation-lg'"
-                  aria-hidden="true"></i>
-              </span>
-              <div><strong>{{ log.action_name || log.action }}</strong><code>{{ log.action }}</code></div>
+      <Transition v-else name="app-fade-slide" mode="out-in">
+        <div v-if="!isLoading && logs.length" :key="contentVersion" class="audit-timeline">
+          <section v-for="group in groupedLogs" :key="group.key" class="timeline-group">
+            <header class="timeline-date"><time>{{ group.label }}</time><span aria-hidden="true"></span></header>
+            <div class="timeline-items">
+              <article v-for="log in group.logs" :key="log.id" class="timeline-item" tabindex="0"
+                @click="openDetail(log)" @keydown.enter="openDetail(log)">
+                <time class="timeline-time">{{ formatTime(log.created_at) }}</time>
+                <span class="timeline-marker" :class="{ 'is-failed': log.result === 'failed' }" aria-hidden="true"></span>
+                <div class="timeline-content">
+                  <div class="timeline-main">
+                    <AppAuditPresentation :presentation="log.presentation" :fallback="log.summary" mode="compact" />
+                  </div>
+                  <div class="timeline-meta">
+                    <time>{{ formatDateTime(log.created_at) }}</time>
+                    <span>{{ getModuleLabel(log.module) }}</span>
+                  </div>
+                </div>
+              </article>
             </div>
-            <p class="summary">{{ log.summary || '暂无操作摘要' }}</p>
-            <div class="meta-cell operator"><small>操作人</small><strong>{{ getOperatorName(log) }}</strong><span>{{
-              log.operator_role_name || log.operator_username }}</span></div>
-            <div class="meta-cell target"><small>操作对象</small><strong>{{ getTargetName(log) }}</strong><span>{{
-              getTargetTypeLabel(log.target_type) }}</span></div>
-            <div class="result-cell"><small>操作结果</small>
-              <AppStatusBadge :variant="getResultVariant(log.result)" compact>{{ getResultLabel(log.result) }}
-              </AppStatusBadge>
-            </div>
-            <div class="time-cell"><small>操作时间</small><time>{{ formatDateTime(log.created_at) }}</time></div>
-            <div class="card-footer"><span>{{ getModuleLabel(log.module) }}</span><button type="button"
-                aria-label="查看日志详情" @click.stop="openDetail(log)"><i class="bi bi-arrow-right"></i></button></div>
-          </article>
+          </section>
         </div>
       </Transition>
     </div>
@@ -347,16 +361,11 @@ onUnmounted(() => {
       <div v-else-if="detailError" class="detail-state is-error"><i class="bi bi-exclamation-circle"></i><span>{{
           detailError }}</span></div>
       <div v-else-if="detailTarget" class="detail-content">
-        <header class="detail-summary">
-          <span class="action-icon" :class="{ 'is-failed': detailTarget.result === 'failed' }"><i class="bi"
-              :class="detailTarget.result === 'success' ? 'bi-check2' : 'bi-exclamation-lg'"></i></span>
-          <div>
-            <h3>{{ detailTarget.action_name || detailTarget.action }}</h3><code>{{ detailTarget.action }}</code>
-          </div>
+        <header class="detail-presentation">
+          <AppAuditPresentation :presentation="detailTarget.presentation" :fallback="detailTarget.summary" mode="detail" />
           <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }}
           </AppStatusBadge>
         </header>
-        <p class="detail-description">{{ detailTarget.summary || '暂无操作摘要' }}</p>
         <dl class="detail-grid">
           <div>
             <dt>操作人</dt>
@@ -383,14 +392,10 @@ onUnmounted(() => {
             <dd><code>{{ detailTarget.request_method || '—' }}</code></dd>
           </div>
         </dl>
-        <section v-if="detailTarget.result === 'failed'" class="failure-panel">
-          <h4>失败原因</h4>
-          <p>{{ detailTarget.failure_message || detailTarget.failure_code || '后端未返回失败原因' }}</p>
-        </section>
         <section class="detail-section">
-          <h4>字段变化</h4>
+          <h4>原始变化数据</h4>
           <pre v-if="detailChanges">{{ detailChanges }}</pre>
-          <p v-else class="empty-detail">本次操作没有记录字段变化</p>
+          <p v-else class="empty-detail">本次操作没有原始变化数据</p>
         </section>
         <section class="detail-section request-detail">
           <h4>请求信息</h4>
@@ -590,6 +595,154 @@ onUnmounted(() => {
   background: transparent;
   cursor: pointer;
   font: inherit;
+}
+
+/* ============ 操作日志时间线 ============ */
+.audit-timeline {
+  padding: var(--space-4) var(--space-5);
+  border: 0;
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: none;
+}
+
+.timeline-group + .timeline-group {
+  margin-top: var(--space-5);
+}
+
+.timeline-date {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.timeline-date span {
+  height: 1px;
+  flex: 1;
+  background: var(--color-divider);
+}
+
+.timeline-items {
+  margin-top: var(--space-2);
+}
+
+.timeline-item {
+  position: relative;
+  display: grid;
+  min-height: 76px;
+  grid-template-columns: 74px 18px minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--space-3);
+  padding: var(--space-3) var(--space-2);
+  border-radius: var(--radius-control);
+  cursor: pointer;
+  outline: 0;
+  transition: var(--transition-hover);
+}
+
+.timeline-item:hover,
+.timeline-item:focus-visible {
+  background: var(--color-hover-background);
+}
+
+.timeline-time {
+  padding-top: 2px;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.65;
+  text-align: right;
+}
+
+.timeline-marker {
+  position: relative;
+  display: block;
+  width: 9px;
+  height: 9px;
+  margin: 7px auto 0;
+  border: 2px solid var(--color-surface);
+  border-radius: var(--radius-round);
+  background: var(--color-primary);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+
+.timeline-marker::after {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  width: 1px;
+  height: 55px;
+  background: var(--color-divider);
+  content: '';
+  transform: translateX(-50%);
+}
+
+.timeline-item:last-child .timeline-marker::after {
+  display: none;
+}
+
+.timeline-marker.is-failed {
+  background: var(--color-status-danger);
+  box-shadow: 0 0 0 2px var(--color-status-danger-background);
+}
+
+.timeline-content {
+  min-width: 0;
+}
+
+.timeline-main {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  justify-content: flex-start;
+}
+
+.timeline-main :deep(.app-audit-presentation) {
+  flex: 1;
+}
+
+.timeline-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.timeline-meta span::before {
+  margin-right: var(--space-2);
+  color: var(--color-divider-strong);
+  content: '·';
+}
+
+.timeline-meta time {
+  display: inline;
+}
+
+.timeline-detail-button {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  margin-top: -3px;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+  transition: var(--transition-hover);
+}
+
+.timeline-item:hover .timeline-detail-button,
+.timeline-detail-button:hover {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .is-error i {
@@ -876,6 +1029,20 @@ onUnmounted(() => {
   border: 0;
 }
 
+.detail-presentation {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-page-background);
+}
+
+.detail-presentation :deep(.app-audit-presentation) {
+  flex: 1;
+}
+
 .detail-summary {
   display: flex;
   align-items: center;
@@ -1095,6 +1262,44 @@ onUnmounted(() => {
   .time-filters button {
     margin: 0;
     justify-self: start;
+  }
+
+  .audit-timeline {
+    padding: var(--space-3);
+  }
+
+  .timeline-group + .timeline-group {
+    margin-top: var(--space-4);
+  }
+
+  .timeline-item {
+    grid-template-columns: 18px minmax(0, 1fr);
+    column-gap: var(--space-2);
+    padding: var(--space-3) var(--space-1);
+  }
+
+  .timeline-time {
+    display: none;
+  }
+
+  .timeline-marker {
+    grid-column: 1;
+  }
+
+  .timeline-content {
+    grid-column: 2;
+  }
+
+  .timeline-main {
+    gap: var(--space-2);
+  }
+
+  .timeline-meta time {
+    display: inline;
+  }
+
+  .detail-presentation {
+    flex-direction: column;
   }
 
   .audit-collection.is-grid {
