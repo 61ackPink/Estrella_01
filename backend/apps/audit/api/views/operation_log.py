@@ -42,7 +42,7 @@ class OperationLogListView(APIView):
         query_serializer.is_valid(raise_exception=True)
         query = query_serializer.validated_data
 
-        logs = OperationLog.objects.all()
+        logs = OperationLog.objects.select_related("operator")
         keyword = query.get("keyword", "")
 
         if keyword:
@@ -135,7 +135,7 @@ class OperationLogDetailView(APIView):
     def get(self, request, log_id):
         """返回操作日志详情。"""
         operation_log = get_object_or_404(
-            OperationLog,
+            OperationLog.objects.select_related("operator"),
             pk=log_id,
         )
 

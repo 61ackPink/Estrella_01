@@ -96,6 +96,11 @@ class OperationLogListSerializer(serializers.Serializer):
     operator_username = serializers.CharField(read_only=True)
     operator_nickname = serializers.CharField(read_only=True)
     operator_role_name = serializers.CharField(read_only=True)
+    operator_avatar = serializers.ImageField(
+        source="operator.avatar",
+        read_only=True,
+        allow_null=True,
+    )
     module = serializers.CharField(read_only=True)
     action = serializers.CharField(read_only=True)
     action_name = serializers.CharField(read_only=True)

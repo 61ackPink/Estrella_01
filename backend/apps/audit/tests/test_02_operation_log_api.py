@@ -51,6 +51,7 @@ class OperationLogApiTests(TestCase):
             username="OtherUser",
             nickname="其他用户",
             status=User.Status.ACTIVE,
+            avatar="users/avatars/other-user.png",
         )
 
         self.target_log = OperationLog.objects.create(
@@ -142,6 +143,21 @@ class OperationLogApiTests(TestCase):
             detail_response.data["changes"],
             self.target_log.changes,
         )
+        self.assertEqual(
+            detail_response.data["operator_avatar"],
+            "/media/users/avatars/other-user.png",
+        )
+
+    def test_deleted_operator_returns_null_avatar(self):
+        """操作人已经删除时头像应返回空值。"""
+        self.other_user.delete()
+
+        response = self.client.get(
+            f"/api/audit/logs/{self.target_log.pk}/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["operator_avatar"])
 
     def test_list_returns_structured_presentation(self):
         """列表应返回可供前端语义化展示的结构。"""
