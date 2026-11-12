@@ -1221,11 +1221,7 @@ onUnmounted(() => {
 @media(max-width:620px) {
   .stats {
     display: grid;
-    grid-template-columns: 1fr 1fr
-  }
-
-  .stats>:first-child {
-    grid-column: 1/-1
+    grid-template-columns: repeat(3, minmax(0, 1fr))
   }
 
   .header-actions {
@@ -1622,11 +1618,7 @@ onUnmounted(() => {
 
   .stats {
     width: 100%;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
-  }
-
-  .stats>:first-child {
-    grid-column: 1/-1
+    grid-template-columns: repeat(3, minmax(0, 1fr))
   }
 
   .header-actions {
@@ -2490,12 +2482,6 @@ onUnmounted(() => {
   .tree-table>header,
   .tree-row {
     grid-template-columns: repeat(3, minmax(0, 1fr)) 42px
-  }
-}
-
-@media (max-width:620px) {
-  .stats>:first-child {
-    grid-column: 1/-1
   }
 }
 

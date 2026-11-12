@@ -2105,15 +2105,11 @@ onUnmounted(() => {
 
   .stats {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .stat-card {
     min-width: 0;
-  }
-
-  .stat-card:first-child {
-    grid-column: 1 / -1;
   }
 
   .status-tabs {
@@ -2438,12 +2434,6 @@ onUnmounted(() => {
 
   .is-list .card-facts {
     grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-}
-
-@media (max-width:620px) {
-  .stats>:first-child {
-    grid-column: 1/-1
   }
 }
 

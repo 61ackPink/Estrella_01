@@ -1035,11 +1035,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 @media(max-width:620px) {
   .stats {
     display: grid;
-    grid-template-columns: 1fr 1fr
-  }
-
-  .stats>*:first-child {
-    grid-column: 1/-1
+    grid-template-columns: repeat(3, minmax(0, 1fr))
   }
 
   .header-actions {

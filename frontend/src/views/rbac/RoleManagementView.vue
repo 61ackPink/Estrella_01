@@ -1181,19 +1181,6 @@ onUnmounted(() => {
   gap: 12px
 }
 
-.role-stats article {
-  display: flex;
-  min-width: 150px;
-  min-height: 64px;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 17px;
-  background: #fff;
-  box-shadow: 0 9px 25px rgb(71 85 105 / 6%)
-}
-
 .stat-icon {
   display: grid;
   width: 42px;
@@ -1217,23 +1204,6 @@ onUnmounted(() => {
 .stat-icon.is-disabled {
   color: #a14d5e;
   background: #fbeef1
-}
-
-.role-stats small,
-.role-stats strong {
-  display: block
-}
-
-.role-stats small {
-  color: #778399;
-  font-size: 13px
-}
-
-.role-stats strong {
-  margin-top: 2px;
-  color: var(--color-heading);
-  font-size: 20px;
-  line-height: 1.2
 }
 
 .role-header-actions {
@@ -2267,15 +2237,7 @@ onUnmounted(() => {
 
   .role-stats {
     display: grid;
-    grid-template-columns: 1fr 1fr
-  }
-
-  .role-stats article {
-    min-width: 0
-  }
-
-  .role-stats article:first-child {
-    grid-column: 1/-1
+    grid-template-columns: repeat(3, minmax(0, 1fr))
   }
 
   .role-header-actions {
@@ -3681,10 +3643,6 @@ onUnmounted(() => {
 }
 
 @media (max-width:700px) {
-  .role-stats>:first-child {
-    grid-column: 1/-1
-  }
-
   .is-list .role-card,
   .is-list .role-card:hover {
     box-shadow: var(--shadow-card)
@@ -4661,24 +4619,6 @@ onUnmounted(() => {
 
 .role-stats {
   gap: var(--space-3);
-}
-
-.role-stats article {
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.role-stats small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.role-stats strong {
-  font-size: var(--font-size-metric);
 }
 
 .role-header-actions {

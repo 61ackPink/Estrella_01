@@ -1218,16 +1218,12 @@ onUnmounted(() => {
 
   .stats {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .stats :deep(.app-stat-card) {
     width: 100%;
     min-width: 0;
-  }
-
-  .stats :deep(.app-stat-card:first-child) {
-    grid-column: 1/-1;
   }
 
   .audit-search {

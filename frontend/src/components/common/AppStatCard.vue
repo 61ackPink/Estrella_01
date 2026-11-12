@@ -90,7 +90,26 @@ withDefaults(defineProps<{
 @media(max-width:640px) {
   .app-stat-card {
     width: 100%;
-    min-width: 0
+    min-width: 0;
+    height: 56px;
+    min-height: 56px;
+    gap: 6px;
+    padding: var(--space-2)
+  }
+
+  .app-stat-icon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px
+  }
+
+  .app-stat-card small {
+    font-size: var(--font-size-caption)
+  }
+
+  .app-stat-card strong {
+    margin-top: 0;
+    font-size: 20px
   }
 }
 </style>
