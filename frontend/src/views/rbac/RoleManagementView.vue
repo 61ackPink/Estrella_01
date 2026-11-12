@@ -16,6 +16,7 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppDataState from '@/components/common/AppDataState.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
@@ -891,15 +892,12 @@ onUnmounted(() => {
           </article>
         </div>
 
-        <div v-else class="role-state">
-          <template v-if="isLoading"><i
-              class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载角色</strong><span>正在获取最新角色信息。</span></template>
-          <template v-else-if="errorMessage"><i
-              class="bi bi-exclamation-circle is-error"></i><strong>角色列表加载失败</strong><span>{{ errorMessage
-              }}</span><button type="button" @click="loadRoles">重新加载</button></template>
-          <template v-else><i
-              class="bi bi-person-badge"></i><strong>没有符合条件的角色</strong><span>可以调整搜索内容或状态筛选。</span></template>
-        </div>
+        <AppDataState v-else-if="isLoading" title="正在加载角色" description="正在获取最新角色信息。"
+          icon="bi bi-arrow-repeat" variant="loading" />
+        <AppDataState v-else-if="errorMessage" title="角色列表加载失败" :description="errorMessage"
+          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadRoles" />
+        <AppDataState v-else title="没有符合条件的角色" description="可以调整搜索内容或状态筛选。"
+          icon="bi bi-person-badge" />
       </div>
     </Transition>
 

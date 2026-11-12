@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppDataState from '@/components/common/AppDataState.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
@@ -423,11 +424,11 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             </AppSelect>
           </article>
         </div>
-        <div v-else class="list-state"><template v-if="isLoading"><i
-              class="bi bi-arrow-repeat is-spinning"></i><strong>正在加载操作权限</strong><span>正在获取最新权限信息。</span></template><template
-            v-else-if="errorMessage"><i class="bi bi-exclamation-circle is-error"></i><strong>权限列表加载失败</strong><span>{{
-              errorMessage }}</span><button type="button" @click="loadPermissions">重新加载</button></template><template
-            v-else><i class="bi bi-shield-x"></i><strong>没有符合条件的操作权限</strong><span>可以调整搜索或筛选条件。</span></template></div>
+        <AppDataState v-else-if="isLoading" title="正在加载操作权限" description="正在获取最新权限信息。"
+          icon="bi bi-arrow-repeat" variant="loading" />
+        <AppDataState v-else-if="errorMessage" title="权限列表加载失败" :description="errorMessage"
+          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadPermissions" />
+        <AppDataState v-else title="没有符合条件的操作权限" description="可以调整搜索或筛选条件。" icon="bi bi-shield-x" />
       </div>
     </Transition>
 

@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
+import AppDataState from '@/components/common/AppDataState.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
@@ -310,15 +311,15 @@ onUnmounted(() => {
 
     <!-- ============ 日志内容 ============ -->
     <div class="content-area">
-      <div v-if="isLoading" class="state-card"><i class="bi bi-arrow-repeat is-spinning"></i><span>正在加载操作日志</span></div>
-      <div v-else-if="errorMessage && !logs.length" class="state-card is-error">
-        <i class="bi bi-exclamation-circle"></i><span>{{ errorMessage }}</span><button type="button"
-          @click="refreshData">重新加载</button>
-      </div>
-      <div v-else-if="!logs.length" class="state-card"><i class="bi bi-inbox"></i><span>没有找到符合条件的操作日志</span></div>
-
-      <Transition v-else name="app-fade-slide" mode="out-in">
-        <div v-if="!isLoading && logs.length" :key="contentVersion" class="audit-timeline">
+      <Transition name="app-fade-slide" mode="out-in">
+        <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。"
+          icon="bi bi-arrow-repeat" variant="loading" />
+        <AppDataState v-else-if="errorMessage && !logs.length" key="error" title="操作日志加载失败"
+          :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
+          @action="refreshData" />
+        <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志"
+          description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
+        <div v-else :key="`timeline-${contentVersion}`" class="audit-timeline">
           <section v-for="group in groupedLogs" :key="group.key" class="timeline-group">
             <header class="timeline-date"><time>{{ group.label }}</time><span aria-hidden="true"></span></header>
             <div class="timeline-items">
@@ -553,7 +554,6 @@ onUnmounted(() => {
   flex: 1;
 }
 
-.state-card,
 .detail-state {
   display: flex;
   min-height: 220px;
@@ -567,18 +567,9 @@ onUnmounted(() => {
   background: var(--color-surface);
 }
 
-.state-card i,
 .detail-state i {
   color: var(--color-primary);
   font-size: 24px;
-}
-
-.state-card button {
-  border: 0;
-  color: var(--color-primary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
 }
 
 /* ============ 操作日志时间线 ============ */

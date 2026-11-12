@@ -1,0 +1,106 @@
+<script setup lang="ts">
+// 这个组件负责：统一列表和数据区域的加载、空数据、搜索无结果与请求失败状态
+
+withDefaults(defineProps<{
+  title: string
+  description?: string
+  icon?: string
+  variant?: 'default' | 'loading' | 'error'
+  actionText?: string
+}>(), {
+  description: '',
+  icon: 'bi bi-inbox',
+  variant: 'default',
+  actionText: '',
+})
+
+const emit = defineEmits<{
+  action: []
+}>()
+</script>
+
+<template>
+  <section class="app-data-state" :class="`is-${variant}`" role="status" aria-live="polite">
+    <span class="state-icon" aria-hidden="true">
+      <i :class="[icon, { 'is-spinning': variant === 'loading' }]"></i>
+    </span>
+    <strong>{{ title }}</strong>
+    <p v-if="description">{{ description }}</p>
+    <button v-if="actionText" type="button" @click="emit('action')">{{ actionText }}</button>
+  </section>
+</template>
+
+<style scoped>
+.app-data-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-6);
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  flex-direction: column;
+  text-align: center;
+}
+
+.state-icon {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--space-1);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.app-data-state.is-error .state-icon {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.app-data-state strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-card-title);
+  font-weight: 600;
+}
+
+.app-data-state p {
+  max-width: 420px;
+  margin: 0;
+  font-size: var(--font-size-secondary);
+  line-height: 1.6;
+}
+
+.app-data-state button {
+  min-height: var(--control-height-default);
+  margin-top: var(--space-2);
+  padding: 0 var(--space-4);
+  border: 1px solid var(--color-primary);
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
+  font-size: var(--font-size-body);
+  font-weight: 600;
+  transition: var(--transition-hover);
+}
+
+.app-data-state button:hover {
+  border-color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-card);
+}
+
+@media (max-width: 620px) {
+  .app-data-state {
+    min-height: 220px;
+    padding: var(--space-5) var(--space-4);
+  }
+}
+</style>

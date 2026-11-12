@@ -17,6 +17,7 @@ import {
 } from '@/api/error'
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
+import AppDataState from '@/components/common/AppDataState.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
@@ -709,21 +710,11 @@ onUnmounted(() => {
           </div>
 
           <!-- ============ 加载、错误和空数据 ============ -->
-          <div v-else class="list-state">
-            <template v-if="isLoading">
-              <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-              <strong>正在加载用户</strong><span>正在获取最新用户信息。</span>
-            </template>
-            <template v-else-if="errorMessage">
-              <i class="bi bi-exclamation-circle error-icon" aria-hidden="true"></i>
-              <strong>用户列表加载失败</strong><span>{{ errorMessage }}</span>
-              <button type="button" @click="loadUsers">重新加载</button>
-            </template>
-            <template v-else>
-              <i class="bi bi-person-x" aria-hidden="true"></i>
-              <strong>没有符合条件的用户</strong><span>可以切换状态或调整搜索内容。</span>
-            </template>
-          </div>
+          <AppDataState v-else-if="isLoading" title="正在加载用户" description="正在获取最新用户信息。"
+            icon="bi bi-arrow-repeat" variant="loading" />
+          <AppDataState v-else-if="errorMessage" title="用户列表加载失败" :description="errorMessage"
+            icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadUsers" />
+          <AppDataState v-else title="没有符合条件的用户" description="可以切换状态或调整搜索内容。" icon="bi bi-person-x" />
         </Transition>
       </div>
     </Transition>
