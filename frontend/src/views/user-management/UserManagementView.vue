@@ -1527,7 +1527,7 @@ onUnmounted(() => {
 
 /* ============ 用户详情弹出层 ============ */
 .detail-content {
-  min-height: min(400px, calc(100dvh - 190px));
+  height: min(400px, calc(100dvh - 190px));
 }
 
 .detail-action-button {
