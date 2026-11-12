@@ -114,7 +114,13 @@ function updateTime(type: 'hour' | 'minute', event: Event) {
   const rawValue = Number((event.target as HTMLInputElement).value)
   const value = type === 'hour' ? Math.min(23, Math.max(0, rawValue)) : Math.min(59, Math.max(0, rawValue))
   const next = new Date(draftDate.value)
-  type === 'hour' ? next.setHours(value) : next.setMinutes(value)
+
+  if (type === 'hour') {
+    next.setHours(value)
+  } else {
+    next.setMinutes(value)
+  }
+
   draftDate.value = next
 }
 
@@ -128,7 +134,13 @@ function confirmSelection() {
   if (!activePicker.value || draftInvalid.value) return
   const type = activePicker.value
   const value = serializeValue(draftDate.value)
-  type === 'start' ? emit('update:start', value) : emit('update:end', value)
+
+  if (type === 'start') {
+    emit('update:start', value)
+  } else {
+    emit('update:end', value)
+  }
+
   activePicker.value = null
   emit('change')
 }

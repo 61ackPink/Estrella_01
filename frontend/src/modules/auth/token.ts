@@ -1,6 +1,7 @@
 // 保存、读取和删除 JWT
 
 import type { AuthTokens } from '@/modules/auth/types'
+import { resetSessionExpiredState } from '@/modules/auth/session'
 
 // ============ JWT 保存名称 ============
 const ACCESS_TOKEN_KEY = 'estrella_access_token'
@@ -10,6 +11,7 @@ const REFRESH_TOKEN_KEY = 'estrella_refresh_token'
 export function saveTokens(tokens: AuthTokens) {
   localStorage.setItem(ACCESS_TOKEN_KEY, tokens.access_token)
   localStorage.setItem(REFRESH_TOKEN_KEY, tokens.refresh_token)
+  resetSessionExpiredState()
 }
 
 // ============ 获取 Access Token ============

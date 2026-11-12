@@ -17,7 +17,9 @@ import { refreshAccessToken } from '@/modules/auth/refresh'
 import {
   clearTokens,
   getAccessToken,
+  getRefreshToken,
 } from '@/modules/auth/token'
+import { notifySessionExpired } from '@/modules/auth/session'
 import type { ApiErrorResponse } from '@/types/api'
 
 // ============ 可以重新发送的请求 ============
@@ -62,17 +64,27 @@ request.interceptors.response.use(
       | undefined
 
     const isUnauthorized = error.response?.status === 401
-    const isRefreshRequest = originalRequest?.url?.includes(
+    const requestUrl = originalRequest?.url ?? ''
+    const isPublicAuthRequest = [
+      '/users/login/',
+      '/users/register/',
       '/users/token/refresh/',
-    )
+    ].some((path) => requestUrl.includes(path))
 
     // 不是 Token 过期，直接把原来的错误交给页面处理。
     if (
       !isUnauthorized ||
       !originalRequest ||
       originalRequest._retry ||
-      isRefreshRequest
+      isPublicAuthRequest
     ) {
+      return Promise.reject(error)
+    }
+
+    // 没有 Refresh Token 时不能继续刷新，统一结束当前登录会话。
+    if (!getRefreshToken()) {
+      clearTokens()
+      notifySessionExpired()
       return Promise.reject(error)
     }
 
@@ -81,9 +93,15 @@ request.interceptors.response.use(
     try {
       // 多个请求同时返回 401 时，只发送一次刷新请求。
       if (!refreshPromise) {
-        refreshPromise = refreshAccessToken().finally(() => {
-          refreshPromise = null
-        })
+        refreshPromise = refreshAccessToken()
+          .catch((refreshError: unknown) => {
+            clearTokens()
+            notifySessionExpired()
+            throw refreshError
+          })
+          .finally(() => {
+            refreshPromise = null
+          })
       }
 
       const accessToken = await refreshPromise
@@ -93,8 +111,6 @@ request.interceptors.response.use(
 
       return request(originalRequest)
     } catch (refreshError) {
-      clearTokens()
-
       return Promise.reject(refreshError)
     }
   },
