@@ -1766,22 +1766,22 @@ onUnmounted(() => {
 .role-detail-fields {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 10px
+  gap: 0 var(--space-5)
 }
 
 .role-detail-fields>div {
-  padding: 12px 13px;
-  border: 1px solid #edf0f5;
-  border-radius: 11px;
-  background: #fff
+  min-width: 0;
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--color-divider)
 }
 
 .role-detail-fields strong {
   display: block;
-  margin-top: 4px;
-  color: #465368;
-  font-size: 13px;
-  font-weight: 600
+  margin-top: var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-body);
+  font-weight: 500;
+  overflow-wrap: anywhere
 }
 
 @media(max-width:520px) {
@@ -5019,16 +5019,6 @@ onUnmounted(() => {
   font-weight: 500;
 }
 
-.role-detail-fields {
-  gap: var(--space-4);
-}
-
-.role-detail-fields>div {
-  gap: var(--space-2);
-  padding-bottom: var(--space-3);
-  border-bottom-color: var(--color-divider);
-}
-
 .authorization-state {
   gap: var(--space-3);
   padding: var(--space-6);
@@ -5137,10 +5127,6 @@ onUnmounted(() => {
 
   .role-detail {
     gap: var(--space-4);
-  }
-
-  .role-detail-fields {
-    gap: var(--space-3);
   }
 
 }
