@@ -1244,6 +1244,11 @@ onUnmounted(() => {
   gap: 10px
 }
 
+.role-header-actions .primary-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .role-toolbar {
   display: flex;
   align-items: center;

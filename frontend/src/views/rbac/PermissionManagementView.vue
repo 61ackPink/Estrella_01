@@ -568,6 +568,11 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: 10px
 }
 
+.header-actions .primary-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
 .primary-button,
 .secondary-button {
   display: inline-flex;
