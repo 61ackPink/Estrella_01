@@ -23,7 +23,9 @@ withDefaults(defineProps<{
   display: flex;
   width: 150px;
   min-width: 150px;
+  height: 76px;
   min-height: 76px;
+  box-sizing: border-box;
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);

@@ -465,14 +465,16 @@ onUnmounted(() => {
           @update:model-value="changeStatus" />
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
           @update:model-value="changePageSize" />
-        <AppRefreshButton label="刷新页面数据" :disabled="isLoading" :loading="isUpdating"
-          @refresh="refreshData" />
-        <div class="view-switch" aria-label="页面显示方式"><button type="button" aria-label="卡片视图"
-            :aria-pressed="viewMode === 'grid'" :class="{ 'is-active': viewMode === 'grid' }"
-            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
-            aria-label="列表视图" :aria-pressed="viewMode === 'list'"
-            :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
-              class="bi bi-list-ul"></i></button></div>
+        <div class="toolbar-actions">
+          <AppRefreshButton label="刷新页面数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
+          <div class="view-switch" aria-label="页面显示方式"><button type="button" aria-label="卡片视图"
+              :aria-pressed="viewMode === 'grid'" :class="{ 'is-active': viewMode === 'grid' }"
+              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
+              aria-label="列表视图" :aria-pressed="viewMode === 'list'"
+              :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
+                class="bi bi-list-ul"></i></button></div>
+        </div>
       </div>
     </div>
 
@@ -741,59 +743,6 @@ onUnmounted(() => {
   gap: 12px
 }
 
-.stats article {
-  display: flex;
-  min-width: 150px;
-  min-height: 64px;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 18px 10px 10px;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 17px;
-  background: #fff;
-  box-shadow: 0 9px 25px rgb(71 85 105 / 6%)
-}
-
-.stat-icon {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  font-size: 18px;
-  place-items: center
-}
-
-.stat-icon.is-total {
-  color: #6366f1;
-  background: #eeeeff
-}
-
-.stat-icon.is-directory {
-  color: #a66c13;
-  background: #fff5df
-}
-
-.stat-icon.is-page {
-  color: #168667;
-  background: #eaf8f3
-}
-
-.stats small,
-.stats strong {
-  display: block
-}
-
-.stats small {
-  color: #778399;
-  font-size: 13px
-}
-
-.stats strong {
-  margin-top: 2px;
-  color: #273449;
-  font-size: 20px
-}
-
 .header-actions {
   display: flex;
   align-items: center;
@@ -875,6 +824,7 @@ onUnmounted(() => {
 }
 
 .toolbar-right,
+.toolbar-actions,
 .view-switch {
   display: flex;
   align-items: center;
@@ -1274,11 +1224,7 @@ onUnmounted(() => {
     grid-template-columns: 1fr 1fr
   }
 
-  .stats article {
-    min-width: 0
-  }
-
-  .stats article:first-child {
+  .stats>:first-child {
     grid-column: 1/-1
   }
 
@@ -1370,16 +1316,6 @@ onUnmounted(() => {
 
 .page-header {
   gap: 26px
-}
-
-.stats article {
-  height: 64px;
-  min-height: 64px;
-  box-sizing: border-box
-}
-
-.stats strong {
-  line-height: 1.2
 }
 
 .type-tabs {
@@ -1560,21 +1496,6 @@ onUnmounted(() => {
   white-space: nowrap
 }
 
-.stats article {
-  width: 150px;
-  min-width: 150px;
-  height: 64px;
-  min-height: 64px
-}
-
-.stats article>span:last-child {
-  line-height: 1.2
-}
-
-.stat-icon {
-  flex: 0 0 42px
-}
-
 .header-actions {
   min-width: 0
 }
@@ -1647,11 +1568,6 @@ onUnmounted(() => {
 }
 
 @media(max-width:620px) {
-  .stats article {
-    width: auto;
-    min-width: 0
-  }
-
   .page-collection.is-grid>.page-card.is-directory {
     display: block;
     grid-column: auto;
@@ -1709,14 +1625,7 @@ onUnmounted(() => {
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr)
   }
 
-  .stats article {
-    width: 100%;
-    min-width: 0;
-    height: 64px;
-    padding-right: 12px
-  }
-
-  .stats article:first-child {
+  .stats>:first-child {
     grid-column: 1/-1
   }
 
@@ -1757,14 +1666,8 @@ onUnmounted(() => {
     min-width: 0
   }
 
-  .toolbar-right > :deep(.app-refresh-button) {
-    grid-column: 1;
-    grid-row: 2;
-    justify-self: start
-  }
-
-  .toolbar-right>.view-switch {
-    grid-column: 2;
+  .toolbar-right>.toolbar-actions {
+    grid-column: 1/-1;
     grid-row: 2;
     justify-self: end
   }
@@ -2893,24 +2796,6 @@ onUnmounted(() => {
 
 .stats {
   gap: var(--space-3);
-}
-
-.stats article {
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.stats small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.stats strong {
-  font-size: var(--font-size-metric);
 }
 
 .header-actions {
