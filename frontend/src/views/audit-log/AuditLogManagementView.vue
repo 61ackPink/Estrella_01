@@ -1416,4 +1416,23 @@ onUnmounted(() => {
     animation-duration: 0.01ms;
   }
 }
+/* ============ 统一数据项悬浮反馈 ============ */
+.audit-list-row:hover,
+.audit-list-row:focus-visible {
+  outline: 0;
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+  transform: none;
+}
+
+.audit-list-row.is-failed:hover,
+.audit-list-row.is-failed:focus-visible {
+  background: var(--color-status-danger-background);
+  box-shadow: inset 3px 0 var(--color-status-danger), inset 0 0 0 1px var(--color-hover-border);
+}
+
+@media (hover: none) {
+  .audit-list-row:hover { background: var(--color-surface); box-shadow: none; }
+  .audit-list-row.is-failed:hover { background: var(--color-status-danger-background); box-shadow: none; }
+}
 </style>

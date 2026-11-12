@@ -3085,4 +3085,29 @@ onUnmounted(() => {
   }
 
 }
+/* ============ 统一数据项悬浮反馈 ============ */
+.tree-card-grid .tree-card:hover,
+.tree-card-grid .tree-card:focus-visible {
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-hover);
+  transform: none;
+}
+
+.tree-table .tree-row:hover,
+.tree-table .tree-row:focus-visible,
+.tree-card-grid .tree-child:hover,
+.tree-card-grid .tree-child:focus-visible {
+  border-color: var(--color-divider);
+  outline: 0;
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+  transform: none;
+}
+
+@media (hover: none) {
+  .tree-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+  .tree-row:hover,
+  .tree-child:hover { background: var(--color-surface); box-shadow: none; }
+}
 </style>

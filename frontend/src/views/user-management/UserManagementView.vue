@@ -2550,4 +2550,25 @@ onUnmounted(() => {
     padding-top: var(--space-3);
   }
 }
+/* ============ 统一数据项悬浮反馈 ============ */
+.user-collection.is-grid .user-card:hover,
+.user-collection.is-grid .user-card:focus-visible {
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card-hover);
+  transform: none;
+}
+
+.user-collection.is-list .user-card:hover,
+.user-collection.is-list .user-card:focus-visible {
+  border-color: var(--color-divider);
+  outline: 0;
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+  transform: none;
+}
+
+@media (hover: none) {
+  .user-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+}
 </style>
