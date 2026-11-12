@@ -933,9 +933,6 @@ onUnmounted(() => {
           <div><small>最近更新</small><strong>{{ formatDateTime(detailTarget.updated_at) }}</strong></div>
         </section>
       </div>
-      <template #footer>
-        <button class="secondary-button" type="button" @click="isDetailOpen = false">关闭</button>
-      </template>
     </AppModal>
 
     <!-- ============ 新建和编辑角色弹窗 ============ -->

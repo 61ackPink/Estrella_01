@@ -470,8 +470,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
           </div>
         </dl>
       </div>
-      <template #footer><button class="secondary-button" type="button"
-          @click="isDetailOpen = false">关闭</button></template>
     </AppModal>
 
     <!-- ============ 新建和编辑权限 ============ -->

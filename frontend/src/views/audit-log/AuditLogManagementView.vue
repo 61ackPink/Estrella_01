@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
 import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
+import AppDateTimeRange from '@/components/common/AppDateTimeRange.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
@@ -15,12 +16,7 @@ import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
-import type {
-  AuditLogDetail,
-  AuditLogItem,
-  AuditLogListParams,
-  AuditLogResult,
-} from '@/modules/audit-log/types'
+import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
 
 type ResultFilter = 'all' | AuditLogResult
 
@@ -94,9 +90,7 @@ const groupedLogs = computed(() => {
   logs.value.forEach((log) => {
     const date = new Date(log.created_at)
     const validDate = !Number.isNaN(date.getTime())
-    const key = validDate
-      ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`
-      : 'unknown'
+    const key = validDate ? `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` : 'unknown'
     const label = validDate ? key : '时间未知'
 
     const group = groups.get(key) ?? { key, label, logs: [] }
@@ -285,8 +279,7 @@ onUnmounted(() => {
         <AppStatCard label="操作成功" :value="stats.success" icon="bi bi-check-circle" variant="success" />
         <AppStatCard label="操作失败" :value="stats.failed" icon="bi bi-x-circle" variant="danger" />
       </div>
-      <AppSearchInput v-model="searchKeyword" class="audit-search" placeholder="搜索操作人、对象或操作摘要"
-        aria-label="搜索操作日志" />
+      <AppSearchInput v-model="searchKeyword" class="audit-search" placeholder="搜索操作人、对象或操作摘要" aria-label="搜索操作日志" />
     </div>
 
     <!-- ============ 日志筛选 ============ -->
@@ -295,36 +288,36 @@ onUnmounted(() => {
       <div class="filter-actions">
         <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
         <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象" @change="resetAndLoad" />
-        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量"
-          @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
+        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量" @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
       </div>
     </div>
 
-    <div class="time-filters">
-      <label><span>开始时间</span><input v-model="startTime" type="datetime-local" @change="resetAndLoad" /></label>
-      <i class="bi bi-arrow-right" aria-hidden="true"></i>
-      <label><span>结束时间</span><input v-model="endTime" type="datetime-local" @change="resetAndLoad" /></label>
-      <button v-if="startTime || endTime" type="button"
-        @click="startTime = ''; endTime = ''; resetAndLoad()">清空时间</button>
-    </div>
+    <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" @change="resetAndLoad" />
 
     <!-- ============ 日志内容 ============ -->
     <div class="content-area">
       <Transition name="app-fade-slide" mode="out-in">
-        <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage && !logs.length" key="error" title="操作日志加载失败"
-          :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
-          @action="refreshData" />
-        <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志"
-          description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
+        <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。" icon="bi bi-arrow-repeat" variant="loading" />
+        <AppDataState
+          v-else-if="errorMessage && !logs.length"
+          key="error"
+          title="操作日志加载失败"
+          :description="errorMessage"
+          icon="bi bi-exclamation-circle"
+          variant="error"
+          action-text="重新加载"
+          @action="refreshData"
+        />
+        <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志" description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
         <div v-else :key="`timeline-${contentVersion}`" class="audit-timeline">
           <section v-for="group in groupedLogs" :key="group.key" class="timeline-group">
-            <header class="timeline-date"><time>{{ group.label }}</time><span aria-hidden="true"></span></header>
+            <header class="timeline-date">
+              <time>{{ group.label }}</time
+              ><span aria-hidden="true"></span>
+            </header>
             <div class="timeline-items">
-              <article v-for="log in group.logs" :key="log.id" class="timeline-item" tabindex="0"
-                @click="openDetail(log)" @keydown.enter="openDetail(log)">
+              <article v-for="log in group.logs" :key="log.id" class="timeline-item" tabindex="0" @click="openDetail(log)" @keydown.enter="openDetail(log)">
                 <time class="timeline-time">{{ formatTime(log.created_at) }}</time>
                 <span class="timeline-marker" :class="{ 'is-failed': log.result === 'failed' }" aria-hidden="true"></span>
                 <div class="timeline-content">
@@ -346,25 +339,27 @@ onUnmounted(() => {
     <!-- ============ 页码 ============ -->
     <footer class="pagination">
       <span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="currentPage <= 1" aria-label="上一页" @click="changePage(currentPage - 1)"><i
-            class="bi bi-chevron-left"></i></button>
+      <div>
+        <button type="button" :disabled="currentPage <= 1" aria-label="上一页" @click="changePage(currentPage - 1)">
+          <i class="bi bi-chevron-left"></i>
+        </button>
         <strong>{{ currentPage }} / {{ totalPages }}</strong>
-        <button type="button" :disabled="currentPage >= totalPages" aria-label="下一页"
-          @click="changePage(currentPage + 1)"><i class="bi bi-chevron-right"></i></button>
+        <button type="button" :disabled="currentPage >= totalPages" aria-label="下一页" @click="changePage(currentPage + 1)">
+          <i class="bi bi-chevron-right"></i>
+        </button>
       </div>
     </footer>
 
     <!-- ============ 日志详情 ============ -->
     <AppModal v-model="isDetailOpen" title="操作日志详情" size="large">
-      <div v-if="isDetailLoading" class="detail-state"><i
-          class="bi bi-arrow-repeat is-spinning"></i><span>正在加载完整日志</span></div>
-      <div v-else-if="detailError" class="detail-state is-error"><i class="bi bi-exclamation-circle"></i><span>{{
-          detailError }}</span></div>
+      <div v-if="isDetailLoading" class="detail-state"><i class="bi bi-arrow-repeat is-spinning"></i><span>正在加载完整日志</span></div>
+      <div v-else-if="detailError" class="detail-state is-error">
+        <i class="bi bi-exclamation-circle"></i><span>{{ detailError }}</span>
+      </div>
       <div v-else-if="detailTarget" class="detail-content">
         <header class="detail-presentation">
           <AppAuditPresentation :presentation="detailTarget.presentation" :fallback="detailTarget.summary" mode="detail" />
-          <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }}
-          </AppStatusBadge>
+          <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }} </AppStatusBadge>
         </header>
         <dl class="detail-grid">
           <div>
@@ -389,7 +384,9 @@ onUnmounted(() => {
           </div>
           <div>
             <dt>请求方法</dt>
-            <dd><code>{{ detailTarget.request_method || '—' }}</code></dd>
+            <dd>
+              <code>{{ detailTarget.request_method || '—' }}</code>
+            </dd>
           </div>
         </dl>
         <section class="detail-section">
@@ -402,7 +399,9 @@ onUnmounted(() => {
           <dl>
             <div>
               <dt>请求路径</dt>
-              <dd><code>{{ detailTarget.request_path || '—' }}</code></dd>
+              <dd>
+                <code>{{ detailTarget.request_path || '—' }}</code>
+              </dd>
             </div>
             <div>
               <dt>IP 地址</dt>
@@ -415,8 +414,6 @@ onUnmounted(() => {
           </dl>
         </section>
       </div>
-      <template #footer><button class="secondary-button" type="button"
-          @click="isDetailOpen = false">关闭</button></template>
     </AppModal>
   </section>
 </template>
@@ -436,8 +433,7 @@ onUnmounted(() => {
 .filter-actions,
 .view-switch,
 .pagination,
-.pagination>div,
-.time-filters {
+.pagination > div {
   display: flex;
   align-items: center;
 }
@@ -455,23 +451,6 @@ onUnmounted(() => {
 
 .audit-search {
   width: min(360px, 100%);
-}
-
-.time-filters input {
-  width: 100%;
-  height: var(--control-height-default);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit;
-  outline: 0;
-  transition: var(--transition-hover);
-}
-
-.time-filters input:focus {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-focus);
 }
 
 .filter-topbar :deep(.app-tabs) {
@@ -512,42 +491,6 @@ onUnmounted(() => {
   color: var(--color-primary);
   background: var(--color-hover-background);
   box-shadow: var(--shadow-card-hover);
-}
-
-.time-filters {
-  min-height: 48px;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
-.time-filters label {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.time-filters input {
-  width: 190px;
-  padding: 0 var(--space-3);
-}
-
-.time-filters>i {
-  color: var(--color-text-muted);
-}
-
-.time-filters button {
-  margin-left: auto;
-  border: 0;
-  color: var(--color-primary);
-  background: transparent;
-  cursor: pointer;
-  font: inherit;
-  font-size: var(--font-size-secondary);
 }
 
 .content-area {
@@ -964,7 +907,7 @@ onUnmounted(() => {
   border: 0;
 }
 
-.is-list .card-footer>span {
+.is-list .card-footer > span {
   display: none;
 }
 
@@ -975,7 +918,7 @@ onUnmounted(() => {
   font-size: var(--font-size-secondary);
 }
 
-.pagination>div {
+.pagination > div {
   gap: var(--space-3);
 }
 
@@ -991,7 +934,7 @@ onUnmounted(() => {
 
 .pagination button:disabled {
   cursor: not-allowed;
-  opacity: .4;
+  opacity: 0.4;
 }
 
 .pagination strong {
@@ -1024,7 +967,7 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.detail-summary>div {
+.detail-summary > div {
   flex: 1;
 }
 
@@ -1152,7 +1095,7 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card-hover);
 }
 
-@media (max-width:1200px) {
+@media (max-width: 1200px) {
   .audit-collection.is-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1167,7 +1110,7 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width:760px) {
+@media (max-width: 760px) {
   .audit-page {
     gap: var(--space-3);
   }
@@ -1210,33 +1153,6 @@ onUnmounted(() => {
 
   .filter-actions :deep(.app-select) {
     min-width: 0;
-  }
-
-  .time-filters {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-
-  .time-filters label {
-    display: block;
-  }
-
-  .time-filters label span {
-    display: block;
-    margin-bottom: var(--space-2);
-  }
-
-  .time-filters input {
-    width: 100%;
-  }
-
-  .time-filters>i {
-    display: none;
-  }
-
-  .time-filters button {
-    margin: 0;
-    justify-self: start;
   }
 
   .audit-timeline {
@@ -1331,7 +1247,7 @@ onUnmounted(() => {
     border-top: 1px solid var(--color-divider);
   }
 
-  .is-list .card-footer>span {
+  .is-list .card-footer > span {
     display: block;
   }
 
@@ -1345,7 +1261,7 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .pagination>div {
+  .pagination > div {
     align-self: flex-end;
   }
 
@@ -1355,9 +1271,9 @@ onUnmounted(() => {
   }
 }
 
-@media (prefers-reduced-motion:reduce) {
+@media (prefers-reduced-motion: reduce) {
   .is-spinning {
-    animation-duration: .01ms;
+    animation-duration: 0.01ms;
   }
 }
 </style>
