@@ -8,6 +8,7 @@ import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppIconPicker from '@/components/common/AppIconPicker.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
+import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -444,9 +445,7 @@ onUnmounted(() => {
         <AppStatCard label="普通页面" :value="stats.pages" icon="bi bi-file-earmark" variant="success" />
       </div>
       <div class="header-actions">
-        <label class="search"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search"
-            placeholder="搜索页面名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i
-              class="bi bi-x-lg"></i></button></label>
+        <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
         <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i
             class="bi bi-plus-lg"></i>新建页面</button>
       </div>
@@ -800,35 +799,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px
-}
-
-.search {
-  display: flex;
-  width: min(330px, 32vw);
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: #fff
-}
-
-.search>i {
-  color: #8a94a6
-}
-
-.search input {
-  min-width: 0;
-  min-height: 44px;
-  flex: 1;
-  border: 0;
-  outline: 0;
-  background: transparent
-}
-
-.search button {
-  border: 0;
-  color: #8a94a6;
-  background: transparent
 }
 
 .primary-button,
@@ -1285,10 +1255,6 @@ onUnmounted(() => {
     justify-content: space-between
   }
 
-  .search {
-    width: 100%
-  }
-
   .toolbar {
     align-items: stretch;
     flex-direction: column
@@ -1415,28 +1381,6 @@ onUnmounted(() => {
 
 .stats strong {
   line-height: 1.2
-}
-
-.search {
-  width: min(330px, 100%);
-  min-height: 44px;
-  padding: 0 13px;
-  border: 1px solid rgb(226 232 240 / 80%);
-  border-radius: 22px;
-  box-shadow: 0 9px 24px rgb(71 85 105 / 6%)
-}
-
-.search input {
-  min-height: auto;
-  padding: 9px 11px
-}
-
-.search button {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  place-items: center
 }
 
 .type-tabs {
@@ -1636,10 +1580,6 @@ onUnmounted(() => {
   min-width: 0
 }
 
-.search {
-  flex: 1 1 330px
-}
-
 /* ============ 卡片视图用目录行给子页面分组 ============ */
 .page-collection.is-grid>.page-card.is-directory {
   display: grid;
@@ -1785,11 +1725,6 @@ onUnmounted(() => {
     width: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px
-  }
-
-  .search {
-    width: 100%;
-    min-width: 0
   }
 
   .header-actions>.primary-button {
@@ -3020,22 +2955,6 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.search {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.search input {
-  min-height: calc(var(--control-height-default) - 2px);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-body);
-}
-
 .primary-button,
 .secondary-button {
   min-height: var(--control-height-default);
@@ -3360,10 +3279,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 620px) {
-  .search {
-    min-height: var(--control-height-large);
-  }
-
   .view-switch button,
   .pagination button {
     width: var(--control-height-large);

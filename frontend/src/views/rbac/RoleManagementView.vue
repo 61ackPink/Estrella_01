@@ -17,6 +17,7 @@ import {
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
+import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -823,12 +824,7 @@ onUnmounted(() => {
         <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
       </div>
       <div class="role-header-actions">
-        <label class="role-search">
-          <i class="bi bi-search" aria-hidden="true"></i>
-          <input v-model="searchKeyword" type="search" placeholder="搜索角色名称或编码" />
-          <button v-if="searchKeyword" type="button" aria-label="清空搜索" @click="searchKeyword = ''"><i
-              class="bi bi-x-lg"></i></button>
-        </label>
+        <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
         <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal">
           <i class="bi bi-plus-lg" aria-hidden="true"></i>新建角色
         </button>
@@ -1246,41 +1242,6 @@ onUnmounted(() => {
   align-items: center;
   justify-content: flex-end;
   gap: 10px
-}
-
-.role-search {
-  display: flex;
-  width: min(330px, 32vw);
-  align-items: center;
-  gap: 8px;
-  padding: 0 12px;
-  border-radius: 999px;
-  background: #fff;
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%)
-}
-
-.role-search>i {
-  color: #8a94a6
-}
-
-.role-search input {
-  min-width: 0;
-  flex: 1;
-  min-height: 44px;
-  border: 0;
-  outline: 0;
-  background: transparent
-}
-
-.role-search button {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  color: #8a94a6;
-  background: transparent;
-  place-items: center
 }
 
 .role-toolbar {
@@ -2336,10 +2297,6 @@ onUnmounted(() => {
 
   .role-header-actions {
     justify-content: space-between
-  }
-
-  .role-search {
-    width: 100%
   }
 
   .role-collection.is-grid {
@@ -4815,21 +4772,6 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.role-search {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.role-search input {
-  min-height: calc(var(--control-height-default) - 2px);
-  font-size: var(--font-size-body);
-}
-
 .role-toolbar {
   gap: var(--space-4);
   margin-bottom: var(--space-5);
@@ -5188,10 +5130,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 700px) {
-  .role-search {
-    min-height: var(--control-height-large);
-  }
-
   .view-switch button,
   .pagination-bar button {
     width: var(--control-height-large);

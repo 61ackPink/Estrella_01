@@ -7,6 +7,7 @@ import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
+import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -359,9 +360,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
         <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
       </div>
       <div class="header-actions">
-        <label class="search-box"><i class="bi bi-search"></i><input v-model="searchKeyword" type="search"
-            placeholder="搜索权限名称或编码" /><button v-if="searchKeyword" type="button" @click="searchKeyword = ''"><i
-              class="bi bi-x-lg"></i></button></label>
+        <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
         <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i
             class="bi bi-plus-lg"></i>新建权限</button>
       </div>
@@ -567,38 +566,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .header-actions {
   justify-content: flex-end;
   gap: 10px
-}
-
-.search-box {
-  display: flex;
-  width: min(330px, 32vw);
-  min-height: 44px;
-  align-items: center;
-  gap: 8px;
-  padding: 0 13px;
-  border: 1px solid rgb(226 232 240 / 80%);
-  border-radius: 22px;
-  background: #fff;
-  box-shadow: 0 9px 24px rgb(71 85 105 / 6%)
-}
-
-.search-box i {
-  color: #8a94a6
-}
-
-.search-box input {
-  min-width: 0;
-  flex: 1;
-  border: 0;
-  outline: 0;
-  color: var(--color-heading);
-  background: transparent;
-  font: inherit
-}
-
-.search-box button {
-  border: 0;
-  background: transparent
 }
 
 .primary-button,
@@ -1021,10 +988,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     justify-content: space-between
   }
 
-  .search-box {
-    width: 100%
-  }
-
   .toolbar {
     align-items: stretch;
     flex-direction: column
@@ -1141,10 +1104,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 /* ============ 权限页面使用全站字体层级 ============ */
-.search-box input {
-  font-size: var(--font-size-base)
-}
-
 .description {
   color: var(--color-text-muted);
   font-size: var(--font-size-body);
@@ -1279,21 +1238,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .header-actions {
   gap: var(--space-3);
-}
-
-.search-box {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.search-box input {
-  min-height: calc(var(--control-height-default) - 2px);
-  font-size: var(--font-size-body);
 }
 
 .primary-button,
@@ -1519,10 +1463,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media (max-width: 620px) {
-  .search-box {
-    min-height: var(--control-height-large);
-  }
-
   .view-switch button,
   .pagination button {
     width: var(--control-height-large);

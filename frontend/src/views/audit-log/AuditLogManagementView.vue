@@ -7,6 +7,7 @@ import { getApiErrorMessage } from '@/api/error'
 import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
 import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
+import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -283,10 +284,8 @@ onUnmounted(() => {
         <AppStatCard label="操作成功" :value="stats.success" icon="bi bi-check-circle" variant="success" />
         <AppStatCard label="操作失败" :value="stats.failed" icon="bi bi-x-circle" variant="danger" />
       </div>
-      <div class="search-box">
-        <i class="bi bi-search" aria-hidden="true"></i>
-        <input v-model="searchKeyword" type="search" placeholder="搜索操作人、对象或操作摘要" aria-label="搜索操作日志" />
-      </div>
+      <AppSearchInput v-model="searchKeyword" class="audit-search" placeholder="搜索操作人、对象或操作摘要"
+        aria-label="搜索操作日志" />
     </div>
 
     <!-- ============ 日志筛选 ============ -->
@@ -453,20 +452,10 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.search-box {
-  position: relative;
+.audit-search {
   width: min(360px, 100%);
 }
 
-.search-box i {
-  position: absolute;
-  top: 50%;
-  left: var(--space-4);
-  color: var(--color-text-muted);
-  transform: translateY(-50%);
-}
-
-.search-box input,
 .time-filters input {
   width: 100%;
   height: var(--control-height-default);
@@ -479,11 +468,6 @@ onUnmounted(() => {
   transition: var(--transition-hover);
 }
 
-.search-box input {
-  padding: 0 var(--space-4) 0 42px;
-}
-
-.search-box input:focus,
 .time-filters input:focus {
   border-color: var(--color-primary);
   box-shadow: var(--shadow-focus);
@@ -1216,7 +1200,7 @@ onUnmounted(() => {
     grid-column: 1/-1;
   }
 
-  .search-box {
+  .audit-search {
     width: 100%;
   }
 

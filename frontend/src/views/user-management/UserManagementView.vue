@@ -18,6 +18,7 @@ import {
 import AppModal from '@/components/common/AppModal.vue'
 import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
+import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
 import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
@@ -219,10 +220,6 @@ function handleSearch() {
   if (searchTimer) clearTimeout(searchTimer)
   filters.page = 1
   loadUsers()
-}
-
-function clearSearch() {
-  filters.keyword = ''
 }
 
 function selectStatus(status: UserStatus | '') {
@@ -631,13 +628,8 @@ onUnmounted(() => {
         <AppStatCard label="待审核" :value="stats.pending" icon="bi bi-clock" variant="warning" />
       </div>
 
-      <form class="search-box" @submit.prevent="handleSearch">
-        <i class="bi bi-search" aria-hidden="true"></i>
-        <input v-model="filters.keyword" type="search" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户" />
-        <button v-if="filters.keyword" type="button" aria-label="清空搜索" @click="clearSearch">
-          <i class="bi bi-x-lg" aria-hidden="true"></i>
-        </button>
-      </form>
+      <AppSearchInput v-model="filters.keyword" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户"
+        @search="handleSearch" />
     </header>
 
     <!-- ============ 状态 Tab 和视图切换 ============ -->
@@ -1031,43 +1023,6 @@ onUnmounted(() => {
   color: var(--color-heading);
   font-size: var(--font-size-metric);
   line-height: 1.2;
-}
-
-.search-box {
-  display: flex;
-  align-items: center;
-  width: min(330px, 100%);
-  min-height: var(--control-height-default);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.search-box>i {
-  color: #8a94a6;
-}
-
-.search-box input {
-  min-width: 0;
-  flex: 1;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  outline: 0;
-  background: transparent;
-}
-
-.search-box button {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  border: 0;
-  border-radius: 50%;
-  color: #8a94a6;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
 }
 
 /* ============ Tab 和视图切换 ============ */
@@ -2160,10 +2115,6 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .search-box {
-    width: 100%;
-  }
-
   .user-collection.is-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -2183,10 +2134,6 @@ onUnmounted(() => {
 }
 
 @media (max-width:620px) {
-  .search-box {
-    min-height: var(--control-height-large);
-  }
-
   .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
@@ -2569,14 +2516,6 @@ onUnmounted(() => {
 }
 
 /* ============ 本阶段统一用户管理视觉规范 ============ */
-.search-box {
-  min-height: var(--control-height-default);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .list-state {
   display: flex;
   min-height: 280px;
@@ -2717,10 +2656,6 @@ onUnmounted(() => {
 }
 
 @media (max-width:620px) {
-  .search-box {
-    min-height: var(--control-height-large);
-  }
-
   .user-collection.is-grid .user-card {
     padding: var(--space-4);
   }
