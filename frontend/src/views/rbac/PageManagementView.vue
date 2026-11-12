@@ -1849,11 +1849,6 @@ onUnmounted(() => {
   transition: border-color .22s, box-shadow .22s
 }
 
-.tree-card:hover {
-  border-color: rgb(99 102 241 / 22%);
-  box-shadow: 0 15px 36px rgb(99 102 241 / 10%)
-}
-
 .tree-card.is-disabled {
   opacity: .72
 }
@@ -2061,10 +2056,6 @@ onUnmounted(() => {
   min-height: 64px;
   padding: 9px 20px;
   transition: background-color .18s
-}
-
-.tree-row:hover {
-  background: #fafbff
 }
 
 .tree-row.is-child {
@@ -2406,19 +2397,8 @@ onUnmounted(() => {
   transition: var(--transition-hover);
 }
 
-.tree-card:hover {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
 .tree-row {
   transition: background-color 180ms ease;
-}
-
-.tree-row:hover {
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 rgb(99 102 241 / 42%);
 }
 
 .tree-card-icon,
@@ -2527,12 +2507,6 @@ onUnmounted(() => {
 
 .tree-card-grid .tree-card>header>.app-select {
   transform: translateX(-12px)
-}
-
-.tree-card-grid .tree-child:hover,
-.tree-card-grid .tree-child:focus-visible {
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 rgb(99 102 241 / 48%), inset 0 0 0 1px var(--color-hover-border), 0 7px 18px rgb(99 102 241 / 7%);
 }
 
 .tree-card-grid .tree-child:hover strong,
@@ -2858,15 +2832,6 @@ onUnmounted(() => {
   padding: var(--space-5);
 }
 
-.page-card:hover,
-.page-card:focus-visible,
-.is-list .page-card:hover,
-.tree-card:hover,
-.tree-card:focus-visible {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-}
-
 .page-main,
 .tree-card>header {
   gap: var(--space-3);
@@ -2972,12 +2937,6 @@ onUnmounted(() => {
 .tree-card-grid .tree-child {
   gap: var(--space-2);
   border-radius: var(--radius-small);
-}
-
-.tree-card-grid .tree-child:hover,
-.tree-card-grid .tree-child:focus-visible {
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
 }
 
 .tree-empty {

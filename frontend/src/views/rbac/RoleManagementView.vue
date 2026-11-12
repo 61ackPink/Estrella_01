@@ -1328,11 +1328,6 @@ onUnmounted(() => {
   transition: border-color .2s, box-shadow .2s
 }
 
-.role-card:hover {
-  border-color: color-mix(in srgb, var(--role-accent) 25%, transparent);
-  box-shadow: inset 0 3px 0 var(--role-accent), 0 15px 36px color-mix(in srgb, var(--role-accent) 14%, transparent)
-}
-
 .role-card.is-disabled {
   opacity: .76
 }
@@ -1487,10 +1482,6 @@ onUnmounted(() => {
   gap: 20px;
   padding: 13px 16px;
   box-shadow: inset 3px 0 0 var(--role-accent), 0 9px 24px rgb(71 85 105 / 6%)
-}
-
-.is-list .role-card:hover {
-  box-shadow: inset 3px 0 0 var(--role-accent), 0 11px 28px color-mix(in srgb, var(--role-accent) 12%, transparent)
 }
 
 .is-list .card-top {
@@ -3563,20 +3554,11 @@ onUnmounted(() => {
 
 /* ============ 角色卡片和列表统一规范 ============ */
 .role-card,
-.role-card:hover,
-.is-list .role-card,
-.is-list .role-card:hover {
+.is-list .role-card {
   border-color: rgb(226 232 240 / 75%);
   box-shadow: var(--shadow-card);
   transform: none;
   transition: var(--transition-hover)
-}
-
-.role-card:hover,
-.is-list .role-card:hover {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-  transform: none
 }
 
 .card-footer {
@@ -3643,8 +3625,7 @@ onUnmounted(() => {
 }
 
 @media (max-width:700px) {
-  .is-list .role-card,
-  .is-list .role-card:hover {
+  .is-list .role-card {
     box-shadow: var(--shadow-card)
   }
 }
@@ -4681,12 +4662,6 @@ onUnmounted(() => {
 
 .role-card {
   padding: var(--space-5);
-}
-
-.role-card:hover,
-.is-list .role-card:hover {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
 }
 
 .card-top {

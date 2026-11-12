@@ -645,18 +645,8 @@ onUnmounted(() => {
   border-bottom: 0;
 }
 
-.audit-list-row:hover,
-.audit-list-row:focus-visible {
-  background: var(--color-hover-background);
-}
-
 .audit-list-row.is-failed {
   background: var(--color-status-danger-background);
-}
-
-.audit-list-row.is-failed:hover,
-.audit-list-row.is-failed:focus-visible {
-  box-shadow: inset 3px 0 var(--color-status-danger);
 }
 
 .audit-list-time {

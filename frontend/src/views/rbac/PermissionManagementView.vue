@@ -667,13 +667,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   transition: var(--transition-hover)
 }
 
-.permission-card:hover,
-.permission-card:focus-visible {
-  border-color: var(--color-hover-border);
-  outline: 0;
-  box-shadow: var(--shadow-card-hover)
-}
-
 .permission-card.is-disabled {
   opacity: .76
 }
@@ -1251,12 +1244,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .permission-card {
   padding: var(--space-5);
-}
-
-.permission-card:hover,
-.permission-card:focus-visible {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
 }
 
 .card-top {

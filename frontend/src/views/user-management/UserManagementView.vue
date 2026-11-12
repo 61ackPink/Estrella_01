@@ -1146,13 +1146,6 @@ onUnmounted(() => {
   transition: border-color 240ms ease-in-out, box-shadow 240ms ease-in-out, transform 240ms ease-in-out;
 }
 
-.user-card:hover,
-.user-card:focus-visible {
-  border-color: rgb(99 102 241 / 30%);
-  box-shadow: 0 12px 34px rgb(99 102 241 / 11%), inset 0 0 0 1px rgb(99 102 241 / 5%);
-  transform: none;
-}
-
 .card-top {
   display: flex;
   align-items: flex-start;
@@ -2418,13 +2411,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card);
   transform: none;
   transition: var(--transition-hover);
-}
-
-.user-card:hover,
-.user-card:focus-visible {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
 }
 
 @media (min-width:1001px) {
