@@ -12,6 +12,7 @@ from apps.audit.services.operation_log_service import (
 )
 from apps.audit.services.operation_log_presentation import (
     build_operation_log_presentation,
+    get_operation_log_module_name,
 )
 
 
@@ -19,4 +20,5 @@ __all__ = [
     "build_audit_context",
     "build_operation_log_presentation",
     "create_operation_log",
+    "get_operation_log_module_name",
 ]

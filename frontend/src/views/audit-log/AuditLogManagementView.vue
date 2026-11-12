@@ -257,6 +257,16 @@ function getModuleLabel(value: string) {
   return moduleOptions.find((item) => item.value === value)?.label || value || '未分类'
 }
 
+function getLogModuleLabel(log: AuditLogItem) {
+  const businessModuleLabels: Record<string, string> = {
+    user: '用户管理',
+    role: '角色管理',
+    page: '页面管理',
+    permission: '操作权限管理',
+  }
+  return businessModuleLabels[log.target_type] || getModuleLabel(log.module)
+}
+
 function getTargetTypeLabel(value: string) {
   return targetTypeOptions.find((item) => item.value === value)?.label || value || '其他对象'
 }
@@ -460,7 +470,7 @@ onUnmounted(() => {
                 </span>
                 <div><strong>{{ getOperatorName(log) }}</strong><span v-if="log.operator_role_name">{{ log.operator_role_name }}</span></div>
               </div>
-              <span class="audit-list-module">{{ getModuleLabel(log.module) }}</span>
+              <span class="audit-list-module">{{ getLogModuleLabel(log) }}</span>
               <div class="audit-list-target">
                 <strong>{{ getTargetName(log) }}</strong>
               </div>
@@ -529,7 +539,7 @@ onUnmounted(() => {
           </div>
           <div>
             <dt>所属模块</dt>
-            <dd>{{ getModuleLabel(detailTarget.module) }}</dd>
+            <dd>{{ getLogModuleLabel(detailTarget) }}</dd>
           </div>
           <div>
             <dt>操作对象</dt>

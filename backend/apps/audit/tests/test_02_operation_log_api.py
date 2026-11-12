@@ -147,6 +147,10 @@ class OperationLogApiTests(TestCase):
             detail_response.data["operator_avatar"],
             "/media/users/avatars/other-user.png",
         )
+        self.assertEqual(
+            detail_response.data["module_name"],
+            "用户管理",
+        )
 
     def test_deleted_operator_returns_null_avatar(self):
         """操作人已经删除时头像应返回空值。"""

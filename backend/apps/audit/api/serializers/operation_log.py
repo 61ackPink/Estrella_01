@@ -8,7 +8,10 @@
 
 from rest_framework import serializers
 
-from apps.audit.services import build_operation_log_presentation
+from apps.audit.services import (
+    build_operation_log_presentation,
+    get_operation_log_module_name,
+)
 
 
 class OperationLogQuerySerializer(serializers.Serializer):
@@ -102,6 +105,7 @@ class OperationLogListSerializer(serializers.Serializer):
         allow_null=True,
     )
     module = serializers.CharField(read_only=True)
+    module_name = serializers.SerializerMethodField()
     action = serializers.CharField(read_only=True)
     action_name = serializers.CharField(read_only=True)
     target_type = serializers.CharField(read_only=True)
@@ -117,6 +121,10 @@ class OperationLogListSerializer(serializers.Serializer):
     def get_presentation(self, obj):
         """返回供前端拼接和语义化高亮的展示结构。"""
         return build_operation_log_presentation(obj)
+
+    def get_module_name(self, obj):
+        """返回所属业务模块的展示名称。"""
+        return get_operation_log_module_name(obj)
 
 
 class OperationLogDetailSerializer(OperationLogListSerializer):

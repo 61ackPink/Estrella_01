@@ -9,7 +9,10 @@
 from django.test import SimpleTestCase
 
 from apps.audit.models import OperationLog
-from apps.audit.services import build_operation_log_presentation
+from apps.audit.services import (
+    build_operation_log_presentation,
+    get_operation_log_module_name,
+)
 
 
 class OperationLogPresentationTests(SimpleTestCase):
@@ -89,4 +92,28 @@ class OperationLogPresentationTests(SimpleTestCase):
                 "code": "system_permission_delete_protected",
                 "message": "系统权限不能删除。",
             },
+        )
+
+    def test_module_name_uses_target_business_name(self):
+        """RBAC 日志应根据操作对象返回具体业务模块名称。"""
+        operation_log = OperationLog(
+            module="rbac",
+            target_type="page",
+        )
+
+        self.assertEqual(
+            get_operation_log_module_name(operation_log),
+            "页面管理",
+        )
+
+    def test_module_name_falls_back_to_technical_module(self):
+        """未知业务模块应保留技术模块编码作为兜底。"""
+        operation_log = OperationLog(
+            module="products",
+            target_type="product",
+        )
+
+        self.assertEqual(
+            get_operation_log_module_name(operation_log),
+            "products",
         )

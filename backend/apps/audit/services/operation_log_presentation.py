@@ -43,6 +43,30 @@ VALUE_NAMES = {
     "page": "普通页面",
 }
 
+TARGET_MODULE_NAMES = {
+    "user": "用户管理",
+    "role": "角色管理",
+    "page": "页面管理",
+    "permission": "权限管理",
+}
+
+MODULE_NAMES = {
+    "users": "用户管理",
+    "rbac": "权限管理",
+    "audit": "操作日志",
+    "dashboard": "仪表盘",
+}
+
+
+def get_operation_log_module_name(operation_log):
+    """返回日志所属的业务展示模块名称。"""
+    return (
+        TARGET_MODULE_NAMES.get(operation_log.target_type)
+        or MODULE_NAMES.get(operation_log.module)
+        or operation_log.module
+        or "未分类"
+    )
+
 
 def build_operation_log_presentation(operation_log):
     """生成供前端拼接和语义化高亮的结构化数据。"""
