@@ -4,11 +4,9 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppAuditPresentation from '@/components/common/AppAuditPresentation.vue'
 import AppDataState from '@/components/common/AppDataState.vue'
 import AppDateTimeRange from '@/components/common/AppDateTimeRange.vue'
 import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
@@ -18,7 +16,7 @@ import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { appConfig } from '@/config/app'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
-import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
+import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult, AuditPresentationChange } from '@/modules/audit-log/types'
 
 type ResultFilter = 'all' | AuditLogResult
 
@@ -81,9 +79,10 @@ const pageDescription = computed(() => {
   return `显示 ${start}-${end}，共 ${count.value} 条操作日志`
 })
 
-const detailChanges = computed(() => {
-  if (!detailTarget.value?.changes) return ''
-  return JSON.stringify(detailTarget.value.changes, null, 2)
+const detailChanges = computed<AuditPresentationChange[]>(() => {
+  if (detailTarget.value?.presentation?.changes.length) return detailTarget.value.presentation.changes
+  if (!detailTarget.value?.changes) return []
+  return Object.entries(detailTarget.value.changes).map(([field, value]) => ({ field, label: field, value }))
 })
 
 const groupedLogs = computed(() => {
@@ -137,6 +136,14 @@ async function loadLogs() {
     count.value = result.data.count
     currentPage.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
+    const selectedLog = logs.value.find((log) => log.id === selectedLogId.value)
+    if (!selectedLog && logs.value[0]) {
+      void openDetail(logs.value[0], false)
+    } else if (!logs.value.length) {
+      selectedLogId.value = null
+      detailTarget.value = null
+      detailError.value = ''
+    }
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
@@ -192,22 +199,32 @@ const isDetailOpen = ref(false)
 const isDetailLoading = ref(false)
 const detailTarget = ref<AuditLogDetail | null>(null)
 const detailError = ref('')
+const selectedLogId = ref<number | null>(null)
+let latestDetailRequestId = 0
 
-async function openDetail(log: AuditLogItem) {
-  isDetailOpen.value = true
+async function openDetail(log: AuditLogItem, openMobilePanel = true) {
+  const requestId = ++latestDetailRequestId
+  selectedLogId.value = log.id
+  isDetailOpen.value = openMobilePanel
   isDetailLoading.value = true
   detailError.value = ''
   detailTarget.value = null
 
   try {
     const result = await getAuditLogDetail(log.id)
+    if (requestId !== latestDetailRequestId) return
     detailTarget.value = result.data
   } catch (error) {
+    if (requestId !== latestDetailRequestId) return
     detailError.value = getApiErrorMessage(error)
     message.error(detailError.value)
   } finally {
-    isDetailLoading.value = false
+    if (requestId === latestDetailRequestId) isDetailLoading.value = false
   }
+}
+
+function closeMobileDetail() {
+  isDetailOpen.value = false
 }
 
 // ============ 页面显示文字 ============
@@ -278,6 +295,20 @@ function getListIconChange(log: AuditLogItem) {
   return before || after ? { before, after } : null
 }
 
+function getChangeBefore(change: AuditPresentationChange) {
+  return change.before?.label || formatListValue(change.before?.value)
+}
+
+function getChangeAfter(change: AuditPresentationChange) {
+  return change.after?.label || formatListValue(change.after?.value ?? change.value ?? change.extra)
+}
+
+function getChangeIconName(change: AuditPresentationChange, side: 'before' | 'after') {
+  if (change.field !== 'icon') return ''
+  const value = side === 'before' ? change.before?.value : change.after?.value
+  return typeof value === 'string' && /^[a-z0-9-]+$/.test(value) ? value : ''
+}
+
 function formatDateTime(value: string) {
   if (!value) return '—'
   const date = new Date(value)
@@ -339,8 +370,10 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- ============ 日志内容 ============ -->
-    <div class="content-area">
+    <!-- ============ 日志列表和常驻详情 ============ -->
+    <div class="audit-workspace">
+      <div class="audit-main">
+      <div class="content-area">
       <Transition name="app-fade-slide" mode="out-in">
         <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。" icon="bi bi-arrow-repeat" variant="loading" />
         <AppDataState
@@ -370,7 +403,7 @@ onUnmounted(() => {
               v-for="log in group.logs"
               :key="log.id"
               class="audit-list-row"
-              :class="{ 'is-failed': log.result === 'failed' }"
+              :class="{ 'is-failed': log.result === 'failed', 'is-selected': selectedLogId === log.id }"
               role="row"
               tabindex="0"
               @click="openDetail(log)"
@@ -382,12 +415,11 @@ onUnmounted(() => {
                   <span>{{ getOperatorName(log).slice(0, 1).toUpperCase() }}</span>
                   <img v-if="getOperatorAvatar(log)" :src="getOperatorAvatar(log)" alt="" @error="handleAvatarError" />
                 </span>
-                <div><strong>{{ getOperatorName(log) }}</strong><span>{{ log.operator_role_name || '未记录角色' }}</span></div>
+                <div><strong>{{ getOperatorName(log) }}</strong><span v-if="log.operator_role_name">{{ log.operator_role_name }}</span></div>
               </div>
               <span class="audit-list-module">{{ getModuleLabel(log.module) }}</span>
               <div class="audit-list-target">
                 <strong>{{ getTargetName(log) }}</strong>
-                <span>{{ getTargetTypeLabel(log.target_type) }}</span>
               </div>
               <div class="audit-list-summary">
                 <strong>{{ getActionName(log) }}</strong>
@@ -406,10 +438,10 @@ onUnmounted(() => {
           </section>
         </div>
       </Transition>
-    </div>
+      </div>
 
-    <!-- ============ 页码 ============ -->
-    <footer class="pagination">
+      <!-- ============ 页码 ============ -->
+      <footer class="pagination">
       <span>{{ pageDescription }}</span>
       <div>
         <button type="button" :disabled="currentPage <= 1" aria-label="上一页" @click="changePage(currentPage - 1)">
@@ -420,27 +452,37 @@ onUnmounted(() => {
           <i class="bi bi-chevron-right"></i>
         </button>
       </div>
-    </footer>
+      </footer>
+      </div>
 
-    <!-- ============ 日志详情 ============ -->
-    <AppModal v-model="isDetailOpen" title="操作日志详情" size="large">
-      <div v-if="isDetailLoading" class="detail-state"><i class="bi bi-arrow-repeat is-spinning"></i><span>正在加载完整日志</span></div>
-      <div v-else-if="detailError" class="detail-state is-error">
+      <!-- ============ 常驻日志详情 ============ -->
+      <aside class="audit-detail-panel" :class="{ 'is-mobile-open': isDetailOpen }" aria-label="操作日志详情">
+        <header class="audit-detail-header">
+          <div><i class="bi bi-layers" aria-hidden="true"></i><h2>操作详情</h2></div>
+          <button type="button" aria-label="关闭详情" @click="closeMobileDetail"><i class="bi bi-x-lg"></i></button>
+        </header>
+      <Transition name="app-fade-slide" mode="out-in">
+      <div v-if="isDetailLoading" key="detail-loading" class="detail-state"><i class="bi bi-arrow-repeat is-spinning"></i><span>正在加载完整日志</span></div>
+      <div v-else-if="detailError" key="detail-error" class="detail-state is-error">
         <i class="bi bi-exclamation-circle"></i><span>{{ detailError }}</span>
       </div>
-      <div v-else-if="detailTarget" class="detail-content">
-        <header class="detail-presentation">
-          <AppAuditPresentation :presentation="detailTarget.presentation" :fallback="detailTarget.summary" mode="detail" />
-          <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }} </AppStatusBadge>
-        </header>
-        <AppDetailFields :columns="3">
+      <div v-else-if="detailTarget" :key="`detail-${detailTarget.id}`" class="detail-content">
+        <section class="detail-identity">
+          <span class="detail-avatar" aria-hidden="true">
+            <span>{{ getOperatorName(detailTarget).slice(0, 1).toUpperCase() }}</span>
+            <img v-if="getOperatorAvatar(detailTarget)" :src="getOperatorAvatar(detailTarget)" alt="" @error="handleAvatarError" />
+          </span>
+          <div><strong>{{ getOperatorName(detailTarget) }}</strong><span>{{ detailTarget.operator_role_name || '未记录角色' }}</span></div>
+          <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }}</AppStatusBadge>
+        </section>
+        <section class="detail-summary-block" :class="{ 'is-failed': detailTarget.result === 'failed' }">
+          <h3>{{ getActionName(detailTarget) }}</h3>
+          <p>{{ detailTarget.failure_message || detailTarget.summary || '暂无操作摘要' }}</p>
+        </section>
+        <AppDetailFields :columns="2">
           <div>
-            <dt>操作人</dt>
-            <dd>{{ getOperatorName(detailTarget) }}</dd>
-          </div>
-          <div>
-            <dt>操作角色</dt>
-            <dd>{{ detailTarget.operator_role_name || '—' }}</dd>
+            <dt>操作时间</dt>
+            <dd>{{ formatDateTime(detailTarget.created_at) }}</dd>
           </div>
           <div>
             <dt>所属模块</dt>
@@ -451,51 +493,54 @@ onUnmounted(() => {
             <dd>{{ getTargetName(detailTarget) }}</dd>
           </div>
           <div>
-            <dt>操作时间</dt>
-            <dd>{{ formatDateTime(detailTarget.created_at) }}</dd>
-          </div>
-          <div>
-            <dt>请求方法</dt>
-            <dd>
-              <code>{{ detailTarget.request_method || '—' }}</code>
-            </dd>
+            <dt>操作类型</dt>
+            <dd>{{ getActionName(detailTarget) }}</dd>
           </div>
         </AppDetailFields>
         <section class="detail-section">
-          <h4>原始变化数据</h4>
-          <pre v-if="detailChanges">{{ detailChanges }}</pre>
-          <p v-else class="empty-detail">本次操作没有原始变化数据</p>
+          <h4>字段变化</h4>
+          <div v-if="detailChanges.length" class="detail-change-table">
+            <div class="detail-change-header"><span>字段</span><span>修改前</span><span>修改后</span></div>
+            <div v-for="change in detailChanges" :key="change.field" class="detail-change-row">
+              <strong>{{ change.label }}</strong>
+              <span>
+                <i v-if="getChangeIconName(change, 'before')" :class="`bi bi-${getChangeIconName(change, 'before')}`" :title="getChangeBefore(change)"></i>
+                <template v-else>{{ getChangeBefore(change) }}</template>
+              </span>
+              <span>
+                <i v-if="getChangeIconName(change, 'after')" :class="`bi bi-${getChangeIconName(change, 'after')}`" :title="getChangeAfter(change)"></i>
+                <template v-else>{{ getChangeAfter(change) }}</template>
+              </span>
+            </div>
+          </div>
+          <p v-else class="empty-detail">本次操作没有字段变化</p>
         </section>
-        <section class="detail-section request-detail">
-          <h4>请求信息</h4>
-          <AppDetailFields :columns="4">
-            <div class="is-span-2">
-              <dt>请求路径</dt>
-              <dd>
-                <code>{{ detailTarget.request_path || '—' }}</code>
-              </dd>
-            </div>
-            <div>
-              <dt>IP 地址</dt>
-              <dd>{{ detailTarget.ip_address || '—' }}</dd>
-            </div>
-            <div>
-              <dt>追踪标识</dt>
-              <dd>{{ detailTarget.request_id || '—' }}</dd>
-            </div>
-          </AppDetailFields>
-        </section>
+        <details class="detail-environment">
+          <summary><span><i class="bi bi-display" aria-hidden="true"></i>环境信息</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
+          <dl>
+            <div><dt>请求方法</dt><dd>{{ detailTarget.request_method || '—' }}</dd></div>
+            <div><dt>IP 地址</dt><dd>{{ detailTarget.ip_address || '—' }}</dd></div>
+            <div class="is-full"><dt>请求路径</dt><dd><code>{{ detailTarget.request_path || '—' }}</code></dd></div>
+            <div class="is-full"><dt>追踪标识</dt><dd>{{ detailTarget.request_id || '—' }}</dd></div>
+          </dl>
+        </details>
       </div>
-    </AppModal>
+      <AppDataState v-else key="detail-empty" title="暂无日志详情" description="当前列表没有可查看的日志。" icon="bi bi-file-earmark-text" />
+      </Transition>
+      </aside>
+      <button v-if="isDetailOpen" class="audit-detail-backdrop" type="button" aria-label="关闭详情" @click="closeMobileDetail"></button>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .audit-page {
   display: flex;
-  min-height: var(--admin-page-min-height);
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
+  overflow: hidden;
   font-family: var(--font-family-base);
 }
 
@@ -567,6 +612,96 @@ onUnmounted(() => {
 
 .content-area {
   flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.audit-workspace {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr) minmax(400px, 30%);
+  gap: var(--space-4);
+  align-items: stretch;
+}
+
+.audit-main {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.audit-detail-panel {
+  position: sticky;
+  top: var(--space-4);
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.audit-detail-header {
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.audit-detail-header > div {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.audit-detail-header > div > i {
+  color: var(--color-primary);
+}
+
+.audit-detail-header h2 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: 16px;
+}
+
+.audit-detail-header button {
+  display: none;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+}
+
+.audit-detail-panel .detail-content {
+  min-height: 0;
+  flex: 1;
+  padding: var(--space-4);
+  overflow: auto;
+}
+
+.audit-detail-panel > .app-data-state {
+  flex: 1;
+}
+
+.audit-detail-backdrop {
+  display: none;
 }
 
 .detail-state {
@@ -590,16 +725,16 @@ onUnmounted(() => {
 /* ============ 操作日志列表 ============ */
 .audit-list {
   overflow: hidden;
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
+  border: 0;
+  border-radius: 0;
   background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+  box-shadow: none;
 }
 
 .audit-list-header,
 .audit-list-row {
   display: grid;
-  grid-template-columns: 92px minmax(140px, 0.9fr) 110px minmax(130px, 0.9fr) minmax(260px, 1.8fr) 72px 20px;
+  grid-template-columns: 84px minmax(130px, 0.85fr) 100px minmax(120px, 0.8fr) minmax(300px, 2fr) 64px 16px;
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-4);
@@ -607,8 +742,9 @@ onUnmounted(() => {
 
 .audit-list-header {
   min-height: 44px;
-  color: var(--color-text-muted);
-  background: var(--color-page-background);
+  border-bottom: 1px solid var(--color-divider-strong);
+  color: var(--color-text-secondary);
+  background: var(--color-surface-muted);
   font-size: var(--font-size-caption);
   font-weight: 600;
 }
@@ -647,6 +783,20 @@ onUnmounted(() => {
 
 .audit-list-row.is-failed {
   background: var(--color-status-danger-background);
+}
+
+.audit-list-row.is-selected,
+.audit-list-row.is-selected:hover,
+.audit-list-row.is-selected:focus-visible {
+  background: color-mix(in srgb, var(--color-primary-soft) 56%, var(--color-surface));
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.audit-list-row.is-selected .audit-list-icon-change > i:not(.bi-arrow-right) {
+  border: 1px solid color-mix(in srgb, var(--color-primary) 32%, transparent);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: 0 1px 3px rgb(79 70 229 / 12%);
 }
 
 .audit-list-time {
@@ -742,8 +892,7 @@ onUnmounted(() => {
   gap: 3px;
 }
 
-.audit-list-target strong,
-.audit-list-target span {
+.audit-list-target strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -753,11 +902,6 @@ onUnmounted(() => {
   color: var(--color-heading);
   font-size: var(--font-size-secondary);
   font-weight: 600;
-}
-
-.audit-list-target span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .audit-list-module {
@@ -1067,77 +1211,146 @@ onUnmounted(() => {
   border: 0;
 }
 
-.detail-presentation {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-4);
-  padding: var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-page-background);
-}
-
-.detail-presentation :deep(.app-audit-presentation) {
-  flex: 1;
-}
-
-.detail-summary {
-  display: flex;
+.detail-identity {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
 }
 
-.detail-summary > div {
-  flex: 1;
+.detail-avatar {
+  position: relative;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  overflow: hidden;
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-weight: 700;
+  place-items: center;
 }
 
-.detail-summary h3 {
-  margin: 0;
+.detail-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.detail-identity > div {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.detail-identity strong {
+  overflow: hidden;
   color: var(--color-heading);
-  font-size: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.detail-summary code {
+.detail-identity > div > span {
   color: var(--color-text-muted);
-  font-family: var(--font-family-base);
-  font-size: 12px;
+  font-size: var(--font-size-caption);
 }
 
-.detail-description {
-  margin: var(--space-4) 0;
+.detail-summary-block {
+  margin-top: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
   background: var(--color-page-background);
+}
+
+.detail-summary-block.is-failed {
+  color: var(--color-status-danger);
+  background: var(--color-status-danger-background);
+}
+
+.detail-summary-block h3,
+.detail-summary-block p {
+  margin: 0;
+}
+
+.detail-summary-block h3 {
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.detail-summary-block p {
+  margin-top: var(--space-1);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
   line-height: 1.6;
 }
 
-.detail-section,
-.failure-panel {
+.detail-summary-block.is-failed h3,
+.detail-summary-block.is-failed p {
+  color: inherit;
+}
+
+.detail-section {
   margin-top: var(--space-5);
 }
 
-.detail-section h4,
-.failure-panel h4 {
+.detail-section h4 {
   margin: 0 0 var(--space-3);
   color: var(--color-heading);
   font-size: 14px;
 }
 
-.detail-section pre {
-  max-height: 280px;
-  margin: 0;
-  padding: var(--space-4);
-  overflow: auto;
+.detail-change-table {
+  overflow: hidden;
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
-  color: var(--color-text);
+}
+
+.detail-change-header,
+.detail-change-row {
+  display: grid;
+  grid-template-columns: minmax(72px, 0.8fr) repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  font-size: var(--font-size-caption);
+}
+
+.detail-change-header {
+  color: var(--color-text-muted);
   background: var(--color-page-background);
-  font-size: 12px;
-  line-height: 1.65;
-  white-space: pre-wrap;
+  font-weight: 600;
+}
+
+.detail-change-row + .detail-change-row {
+  border-top: 1px solid var(--color-divider);
+}
+
+.detail-change-row strong,
+.detail-change-row span {
+  min-width: 0;
   overflow-wrap: anywhere;
-  user-select: text;
+}
+
+.detail-change-row strong {
+  color: var(--color-text-secondary);
+}
+
+.detail-change-row span:last-child {
+  color: var(--color-primary);
+  font-weight: 600;
+}
+
+.detail-change-row i {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  place-items: center;
 }
 
 .empty-detail {
@@ -1149,35 +1362,71 @@ onUnmounted(() => {
   text-align: center;
 }
 
-.failure-panel {
-  padding: var(--space-4);
-  border-radius: var(--radius-control);
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background);
-}
-
-.failure-panel p {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.secondary-button {
-  min-height: var(--control-height-default);
-  padding: 0 var(--space-4);
+.detail-environment {
+  margin-top: var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-control-background);
+  background: var(--color-surface);
+}
+
+.detail-environment summary {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 var(--space-3);
+  color: var(--color-heading);
   cursor: pointer;
-  font: inherit;
+  font-size: var(--font-size-secondary);
   font-weight: 600;
+  list-style: none;
+}
+
+.detail-environment summary::-webkit-details-marker {
+  display: none;
+}
+
+.detail-environment summary span {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.detail-environment summary > i {
+  color: var(--color-text-muted);
   transition: var(--transition-hover);
 }
 
-.secondary-button:hover {
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
+.detail-environment[open] summary > i {
+  transform: rotate(180deg);
+}
+
+.detail-environment dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0 var(--space-3) var(--space-3);
+}
+
+.detail-environment dl > div {
+  min-width: 0;
+}
+
+.detail-environment dl > .is-full {
+  grid-column: 1/-1;
+}
+
+.detail-environment dt {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.detail-environment dd {
+  margin: var(--space-1) 0 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
 }
 
 @media (max-width: 1200px) {
@@ -1196,9 +1445,62 @@ onUnmounted(() => {
   }
 }
 
+@media (max-width: 980px) {
+  .audit-workspace {
+    display: block;
+  }
+
+  .audit-detail-panel {
+    position: fixed;
+    z-index: 52;
+    top: 0;
+    right: 0;
+    width: min(440px, 92vw);
+    height: 100dvh;
+    border-radius: var(--radius-card) 0 0 var(--radius-card);
+    visibility: hidden;
+    transform: translateX(100%);
+    transition: transform 180ms ease, visibility 180ms ease;
+  }
+
+  .audit-detail-panel.is-mobile-open {
+    visibility: visible;
+    transform: translateX(0);
+  }
+
+  .audit-detail-header button {
+    display: grid;
+  }
+
+  .audit-detail-backdrop {
+    position: fixed;
+    z-index: 51;
+    inset: 0;
+    display: block;
+    border: 0;
+    background: rgb(15 23 42 / 38%);
+  }
+}
+
 @media (max-width: 760px) {
   .audit-page {
+    height: auto;
+    min-height: var(--admin-page-min-height);
     gap: var(--space-3);
+    overflow: visible;
+  }
+
+  .audit-main {
+    height: auto;
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+
+  .content-area {
+    overflow: visible;
   }
 
   .page-topbar {
@@ -1323,10 +1625,6 @@ onUnmounted(() => {
     align-self: center;
   }
 
-  .detail-presentation {
-    flex-direction: column;
-  }
-
   .audit-collection.is-grid {
     grid-template-columns: 1fr;
   }
@@ -1407,22 +1705,22 @@ onUnmounted(() => {
   }
 }
 /* ============ 统一数据项悬浮反馈 ============ */
-.audit-list-row:hover,
-.audit-list-row:focus-visible {
+.audit-list-row:not(.is-selected):hover,
+.audit-list-row:not(.is-selected):focus-visible {
   outline: 0;
   background: var(--color-hover-background);
   box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
   transform: none;
 }
 
-.audit-list-row.is-failed:hover,
-.audit-list-row.is-failed:focus-visible {
+.audit-list-row.is-failed:not(.is-selected):hover,
+.audit-list-row.is-failed:not(.is-selected):focus-visible {
   background: var(--color-status-danger-background);
   box-shadow: inset 3px 0 var(--color-status-danger), inset 0 0 0 1px var(--color-hover-border);
 }
 
 @media (hover: none) {
-  .audit-list-row:hover { background: var(--color-surface); box-shadow: none; }
-  .audit-list-row.is-failed:hover { background: var(--color-status-danger-background); box-shadow: none; }
+  .audit-list-row:not(.is-selected):hover { background: var(--color-surface); box-shadow: none; }
+  .audit-list-row.is-failed:not(.is-selected):hover { background: var(--color-status-danger-background); box-shadow: none; }
 }
 </style>
