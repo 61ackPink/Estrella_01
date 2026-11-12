@@ -13,6 +13,11 @@ import { usePermissionStore } from '@/stores/permission'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import LoginView from '@/views/auth/LoginView.vue'
 
+// 动态页面在权限接口返回前先由这个空页面接住，避免刷新时出现“没有匹配路由”的警告。
+const AdminDynamicRoutePlaceholder = {
+  render: () => null,
+}
+
 // ============ 根据后端页面树登记前端路由 ============
 function registerPageRoutes(nodes: PageNode[]) {
   let addedRoute = false
@@ -97,6 +102,15 @@ const router = createRouter({
             pageTitle: '个人资料',
           },
         },
+        {
+          path: ':pathMatch(.*)*',
+          name: 'admin-dynamic-placeholder',
+          component: AdminDynamicRoutePlaceholder,
+          meta: {
+            title: 'Estrella · 正在加载页面',
+            requiresAuth: true,
+          },
+        },
       ],
     },
   ],
@@ -151,8 +165,20 @@ router.beforeEach(async (to) => {
   const addedRoute = registerPageRoutes(permissionStore.pages)
 
   // 刷新动态页面时，第一次匹配发生在路由注册之前，需要重新匹配一次。
-  if (addedRoute && !to.name) {
+  if (
+    addedRoute &&
+    (!to.name || to.name === 'admin-dynamic-placeholder')
+  ) {
     return to.fullPath
+  }
+
+  // 权限加载完成后仍然只能匹配占位页，说明页面不存在或前端没有登记对应组件。
+  if (
+    to.name === 'admin-dynamic-placeholder' &&
+    permissionStore.isLoaded
+  ) {
+    message.warning('页面不存在或暂未接入')
+    return { name: 'admin' }
   }
 
   const pageCode = typeof to.meta.pageCode === 'string'
