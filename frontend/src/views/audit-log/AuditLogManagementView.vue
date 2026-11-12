@@ -16,6 +16,7 @@ import AppStatCard from '@/components/common/AppStatCard.vue'
 import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { appConfig } from '@/config/app'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
 import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
 
@@ -222,6 +223,18 @@ function getOperatorName(log: AuditLogItem) {
   return log.operator_nickname || log.operator_username || '系统'
 }
 
+function getOperatorAvatar(log: AuditLogItem) {
+  const avatar = log.operator_avatar
+  if (!avatar) return ''
+  if (avatar.startsWith('http://') || avatar.startsWith('https://')) return avatar
+  return `${appConfig.apiBaseUrl}${avatar.startsWith('/') ? avatar : `/${avatar}`}`
+}
+
+function handleAvatarError(event: Event) {
+  const image = event.currentTarget as HTMLImageElement
+  image.hidden = true
+}
+
 function getModuleLabel(value: string) {
   return moduleOptions.find((item) => item.value === value)?.label || value || '未分类'
 }
@@ -290,11 +303,10 @@ onUnmounted(() => {
         <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
         <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象" @change="resetAndLoad" />
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量" @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
+        <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
       </div>
     </div>
-
-    <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" @change="resetAndLoad" />
 
     <!-- ============ 日志内容 ============ -->
     <div class="content-area">
@@ -311,27 +323,43 @@ onUnmounted(() => {
           @action="refreshData"
         />
         <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志" description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
-        <div v-else :key="`timeline-${contentVersion}`" class="audit-timeline">
-          <section v-for="group in groupedLogs" :key="group.key" class="timeline-group">
-            <header class="timeline-date">
-              <time>{{ group.label }}</time
-              ><span aria-hidden="true"></span>
-            </header>
-            <div class="timeline-items">
-              <article v-for="log in group.logs" :key="log.id" class="timeline-item" tabindex="0" @click="openDetail(log)" @keydown.enter="openDetail(log)">
-                <time class="timeline-time">{{ formatTime(log.created_at) }}</time>
-                <span class="timeline-marker" :class="{ 'is-failed': log.result === 'failed' }" aria-hidden="true"></span>
-                <div class="timeline-content">
-                  <div class="timeline-main">
-                    <AppAuditPresentation :presentation="log.presentation" :fallback="log.summary" mode="compact" />
-                  </div>
-                  <div class="timeline-meta">
-                    <time>{{ formatDateTime(log.created_at) }}</time>
-                    <span>{{ getModuleLabel(log.module) }}</span>
-                  </div>
-                </div>
-              </article>
-            </div>
+        <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
+          <div class="audit-list-header" role="row">
+            <span>操作时间</span>
+            <span>操作记录</span>
+            <span>操作对象</span>
+            <span>所属模块</span>
+            <span>结果</span>
+            <span aria-hidden="true"></span>
+          </div>
+          <section v-for="group in groupedLogs" :key="group.key" class="audit-list-group">
+            <header class="audit-list-date"><time>{{ group.label }}</time><span>{{ group.logs.length }} 条</span></header>
+            <article
+              v-for="log in group.logs"
+              :key="log.id"
+              class="audit-list-row"
+              :class="{ 'is-failed': log.result === 'failed' }"
+              role="row"
+              tabindex="0"
+              @click="openDetail(log)"
+              @keydown.enter="openDetail(log)"
+            >
+              <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
+              <div class="audit-list-record">
+                <span class="audit-list-avatar" aria-hidden="true">
+                  <span>{{ getOperatorName(log).slice(0, 1).toUpperCase() }}</span>
+                  <img v-if="getOperatorAvatar(log)" :src="getOperatorAvatar(log)" alt="" @error="handleAvatarError" />
+                </span>
+                <AppAuditPresentation :presentation="log.presentation" :fallback="log.summary" mode="compact" />
+              </div>
+              <div class="audit-list-target">
+                <strong>{{ getTargetName(log) }}</strong>
+                <span>{{ getTargetTypeLabel(log.target_type) }}</span>
+              </div>
+              <span class="audit-list-module">{{ getModuleLabel(log.module) }}</span>
+              <AppStatusBadge :variant="getResultVariant(log.result)">{{ getResultLabel(log.result) }}</AppStatusBadge>
+              <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
+            </article>
           </section>
         </div>
       </Transition>
@@ -516,152 +544,167 @@ onUnmounted(() => {
   font-size: 24px;
 }
 
-/* ============ 操作日志时间线 ============ */
-.audit-timeline {
-  padding: var(--space-4) var(--space-5);
-  border: 0;
+/* ============ 操作日志列表 ============ */
+.audit-list {
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
   border-radius: var(--radius-card);
   background: var(--color-surface);
-  box-shadow: none;
+  box-shadow: var(--shadow-card);
 }
 
-.timeline-group + .timeline-group {
-  margin-top: var(--space-5);
-}
-
-.timeline-date {
-  display: flex;
+.audit-list-header,
+.audit-list-row {
+  display: grid;
+  grid-template-columns: 92px minmax(300px, 2fr) minmax(140px, 1fr) 110px 72px 20px;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
+  padding: 0 var(--space-4);
+}
+
+.audit-list-header {
+  min-height: 44px;
   color: var(--color-text-muted);
+  background: var(--color-page-background);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.audit-list-date {
+  display: flex;
+  min-height: 40px;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-top: 1px solid var(--color-divider);
+  border-bottom: 1px solid var(--color-divider);
+  color: var(--color-text-secondary);
+  background: color-mix(in srgb, var(--color-page-background) 70%, var(--color-surface));
   font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
-.timeline-date span {
-  height: 1px;
-  flex: 1;
-  background: var(--color-divider);
+.audit-list-date span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 400;
 }
 
-.timeline-items {
-  margin-top: var(--space-2);
-}
-
-.timeline-item {
-  position: relative;
-  display: grid;
+.audit-list-row {
   min-height: 76px;
-  grid-template-columns: 74px 18px minmax(0, 1fr);
-  align-items: start;
-  column-gap: var(--space-3);
-  padding: var(--space-3) var(--space-2);
-  border-radius: var(--radius-control);
+  border-bottom: 1px solid var(--color-divider);
   cursor: pointer;
   outline: 0;
   transition: var(--transition-hover);
 }
 
-.timeline-item:hover,
-.timeline-item:focus-visible {
+.audit-list-group:last-child .audit-list-row:last-child {
+  border-bottom: 0;
+}
+
+.audit-list-row:hover,
+.audit-list-row:focus-visible {
   background: var(--color-hover-background);
 }
 
-.timeline-time {
-  padding-top: 2px;
-  color: var(--color-text-muted);
+.audit-list-row.is-failed {
+  background: var(--color-status-danger-background);
+}
+
+.audit-list-row.is-failed:hover,
+.audit-list-row.is-failed:focus-visible {
+  box-shadow: inset 3px 0 var(--color-status-danger);
+}
+
+.audit-list-time {
+  color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   font-variant-numeric: tabular-nums;
-  line-height: 1.65;
-  text-align: right;
 }
 
-.timeline-marker {
-  position: relative;
-  display: block;
-  width: 9px;
-  height: 9px;
-  margin: 7px auto 0;
-  border: 2px solid var(--color-surface);
-  border-radius: var(--radius-round);
-  background: var(--color-primary);
-  box-shadow: 0 0 0 2px var(--color-primary-soft);
-}
-
-.timeline-marker::after {
-  position: absolute;
-  top: 14px;
-  left: 50%;
-  width: 1px;
-  height: 55px;
-  background: var(--color-divider);
-  content: '';
-  transform: translateX(-50%);
-}
-
-.timeline-item:last-child .timeline-marker::after {
-  display: none;
-}
-
-.timeline-marker.is-failed {
-  background: var(--color-status-danger);
-  box-shadow: 0 0 0 2px var(--color-status-danger-background);
-}
-
-.timeline-content {
+.audit-list-row :deep(.app-audit-presentation) {
   min-width: 0;
 }
 
-.timeline-main {
+.audit-list-record {
   display: flex;
   min-width: 0;
   align-items: flex-start;
-  justify-content: flex-start;
+  gap: var(--space-3);
 }
 
-.timeline-main :deep(.app-audit-presentation) {
+.audit-list-record :deep(.app-audit-presentation) {
   flex: 1;
 }
 
-.timeline-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  margin-top: var(--space-2);
+.audit-list-avatar {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-secondary);
+  font-weight: 700;
+  place-items: center;
+  overflow: hidden;
+}
+
+.audit-list-avatar img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.audit-list-target {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.audit-list-target strong,
+.audit-list-target span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-list-target strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.audit-list-target span {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
 
-.timeline-meta span::before {
-  margin-right: var(--space-2);
-  color: var(--color-divider-strong);
-  content: '·';
+.audit-list-module {
+  display: inline-flex;
+  width: fit-content;
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
 }
 
-.timeline-meta time {
-  display: inline;
-}
-
-.timeline-detail-button {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  margin-top: -3px;
-  border: 0;
-  border-radius: var(--radius-control);
+.audit-list-arrow {
   color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
+  font-size: 12px;
   transition: var(--transition-hover);
 }
 
-.timeline-item:hover .timeline-detail-button,
-.timeline-detail-button:hover {
+.audit-list-row:hover .audit-list-arrow,
+.audit-list-row:focus-visible .audit-list-arrow {
   color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
+  transform: translateX(2px);
 }
 
 .is-error i {
@@ -1073,6 +1116,7 @@ onUnmounted(() => {
 
   .filter-actions {
     width: 100%;
+    flex-wrap: wrap;
   }
 }
 
@@ -1121,38 +1165,73 @@ onUnmounted(() => {
     min-width: 0;
   }
 
-  .audit-timeline {
-    padding: var(--space-3);
+  .filter-actions :deep(.app-date-time-range) {
+    grid-column: 1/-1;
   }
 
-  .timeline-group + .timeline-group {
-    margin-top: var(--space-4);
+  .audit-list {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+    box-shadow: none;
   }
 
-  .timeline-item {
-    grid-template-columns: 18px minmax(0, 1fr);
-    column-gap: var(--space-2);
-    padding: var(--space-3) var(--space-1);
-  }
-
-  .timeline-time {
+  .audit-list-header {
     display: none;
   }
 
-  .timeline-marker {
+  .audit-list-date {
+    min-height: 36px;
+    padding: 0 var(--space-1);
+    border: 0;
+    background: transparent;
+  }
+
+  .audit-list-group + .audit-list-group {
+    margin-top: var(--space-3);
+  }
+
+  .audit-list-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-3);
+    min-height: 0;
+    margin-bottom: var(--space-3);
+    padding: var(--space-4);
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
+
+  .audit-list-time {
     grid-column: 1;
+    grid-row: 1;
   }
 
-  .timeline-content {
+  .audit-list-record {
+    grid-column: 1/-1;
+    grid-row: 2;
+  }
+
+  .audit-list-target {
+    grid-column: 1;
+    grid-row: 3;
+  }
+
+  .audit-list-module {
+    grid-column: 1;
+    grid-row: 4;
+  }
+
+  .audit-list-row :deep(.app-status-badge) {
     grid-column: 2;
+    grid-row: 1;
   }
 
-  .timeline-main {
-    gap: var(--space-2);
-  }
-
-  .timeline-meta time {
-    display: inline;
+  .audit-list-arrow {
+    grid-column: 2;
+    grid-row: 3/5;
+    align-self: center;
   }
 
   .detail-presentation {

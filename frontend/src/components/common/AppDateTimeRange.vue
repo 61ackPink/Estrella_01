@@ -10,6 +10,7 @@ const props = defineProps<{
   end: string
   startLabel?: string
   endLabel?: string
+  compact?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -46,9 +47,9 @@ function getLabel(type: PickerType) {
   return type === 'start' ? props.startLabel || '开始时间' : props.endLabel || '结束时间'
 }
 
-function formatValue(value: string) {
+function formatValue(value: string, type: PickerType) {
   const date = parseValue(value)
-  if (!date) return '请选择日期和时间'
+  if (!date) return getLabel(type)
   const pad = (item: number) => String(item).padStart(2, '0')
   return `${date.getFullYear()}/${pad(date.getMonth() + 1)}/${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
@@ -173,14 +174,14 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootRef" class="app-date-time-range">
+  <div ref="rootRef" class="app-date-time-range" :class="{ 'is-compact': compact }">
     <template v-for="(type, index) in pickerTypes" :key="type">
       <i v-if="index" class="range-arrow bi bi-arrow-right" aria-hidden="true"></i>
       <div class="picker-field" :class="{ 'is-open': activePicker === type, 'is-end': type === 'end' }">
-        <span class="field-label">{{ getLabel(type) }}</span>
+        <span v-if="!compact" class="field-label">{{ getLabel(type) }}</span>
         <button class="date-time-control" type="button" @click="openPicker(type)">
           <i class="bi bi-calendar3" aria-hidden="true"></i>
-          <span :class="{ 'is-placeholder': !getValue(type) }">{{ formatValue(getValue(type)) }}</span>
+          <span :class="{ 'is-placeholder': !getValue(type) }">{{ formatValue(getValue(type), type) }}</span>
           <i class="bi bi-chevron-down control-arrow" aria-hidden="true"></i>
         </button>
 
@@ -217,6 +218,13 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .app-date-time-range { display: flex; min-height: 72px; align-items: end; gap: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-divider); border-radius: var(--radius-card); background: var(--color-surface); }
+.app-date-time-range.is-compact { min-height: 0; align-items: center; gap: var(--space-2); padding: 0; border: 0; background: transparent; }
+.is-compact .date-time-control { width: 164px; }
+.is-compact .range-arrow { display: none; }
+.is-compact .clear-button { width: var(--control-height-default); padding: 0; justify-content: center; }
+.is-compact .clear-button i { margin: 0; }
+.is-compact .clear-button { font-size: 0; }
+.is-compact .clear-button i { font-size: var(--font-size-body); }
 .picker-field { position: relative; display: grid; gap: var(--space-2); }
 .field-label { color: var(--color-text-muted); font-size: var(--font-size-secondary); }
 .date-time-control { display: flex; width: 230px; height: var(--control-height-default); align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text); background: var(--color-input-background); cursor: pointer; font: inherit; text-align: left; transition: var(--transition-hover); }

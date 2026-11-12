@@ -55,6 +55,7 @@ export interface AuditLogItem {
   operator_username: string
   operator_nickname: string
   operator_role_name: string
+  operator_avatar: string | null
   module: string
   action: string
   action_name: string
