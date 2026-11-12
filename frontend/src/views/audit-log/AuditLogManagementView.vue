@@ -19,6 +19,7 @@ import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
 import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult, AuditPresentationChange } from '@/modules/audit-log/types'
 
 type ResultFilter = 'all' | AuditLogResult
+type ActionBadgeVariant = 'success' | 'warning' | 'neutral' | 'danger' | 'info'
 
 const logs = ref<AuditLogItem[]>([])
 const isLoading = ref(false)
@@ -268,6 +269,22 @@ function getActionName(log: AuditLogItem) {
   return log.presentation?.action.name || log.action_name || log.action || '执行操作'
 }
 
+function getActionMeta(log: AuditLogItem): { label: string; variant: ActionBadgeVariant } {
+  const action = log.action.toLowerCase()
+  const suffix = action.split('.').pop() || action
+
+  if (/(create|add)/.test(suffix)) return { label: '新增', variant: 'success' }
+  if (/(delete|remove)/.test(suffix)) return { label: '删除', variant: 'danger' }
+  if (/(disable|deactivate|suspend)/.test(suffix)) return { label: '停用', variant: 'warning' }
+  if (/(enable|activate|restore)/.test(suffix)) return { label: '启用', variant: 'success' }
+  if (/(logout|signout)/.test(suffix)) return { label: '登出', variant: 'neutral' }
+  if (/(login|signin)/.test(suffix)) return { label: '登录', variant: 'info' }
+  if (/(review|approve|reject)/.test(suffix)) return { label: '审核', variant: 'warning' }
+  if (/(authorize|authorization|assign|grant|revoke)/.test(suffix)) return { label: '授权', variant: 'info' }
+  if (/(update|edit|change|reset)/.test(suffix)) return { label: '修改', variant: 'info' }
+  return { label: '操作', variant: 'neutral' }
+}
+
 function formatListValue(value: unknown) {
   if (value === null || value === undefined || value === '') return '空'
   if (typeof value === 'boolean') return value ? '是' : '否'
@@ -276,15 +293,29 @@ function formatListValue(value: unknown) {
 }
 
 function getListSummary(log: AuditLogItem) {
+  if (log.failure_message) return log.failure_message
+
+  const actionType = getActionMeta(log).label
+  const targetType = getTargetTypeLabel(log.target_type)
+  const targetName = getTargetName(log)
+  const target = targetName === '—' ? targetType : `${targetType}「${targetName}」`
   const changes = log.presentation?.changes || []
   const firstChange = changes[0]
-  if (firstChange) {
+  if (actionType === '修改' && firstChange) {
     const before = firstChange.before?.label || formatListValue(firstChange.before?.value)
     const after = firstChange.after?.label || formatListValue(firstChange.after?.value ?? firstChange.value ?? firstChange.extra)
-    const more = changes.length > 1 ? `，另有 ${changes.length - 1} 项` : ''
-    return `${firstChange.label}：${before} → ${after}${more}`
+    const more = changes.length > 1 ? `，另有 ${changes.length - 1} 项变更` : ''
+    return `将${target}的「${firstChange.label}」从「${before}」修改为「${after}」${more}`
   }
-  return log.failure_message || log.summary || '暂无操作摘要'
+  if (actionType === '新增') return `新增了${target}`
+  if (actionType === '删除') return `删除了${target}`
+  if (actionType === '启用') return `启用了${target}`
+  if (actionType === '停用') return `停用了${target}`
+  if (actionType === '登录') return `${target}完成了登录`
+  if (actionType === '登出') return `${target}退出了登录状态`
+  if (actionType === '审核') return `审核了${target}`
+  if (actionType === '授权') return `调整了${target}的授权配置`
+  return log.summary || `${getActionName(log)}：${target}`
 }
 
 function getListIconChange(log: AuditLogItem) {
@@ -293,6 +324,12 @@ function getListIconChange(log: AuditLogItem) {
   const before = typeof change.before?.value === 'string' && /^[a-z0-9-]+$/.test(change.before.value) ? change.before.value : ''
   const after = typeof change.after?.value === 'string' && /^[a-z0-9-]+$/.test(change.after.value) ? change.after.value : ''
   return before || after ? { before, after } : null
+}
+
+function getIconSummaryPrefix(log: AuditLogItem) {
+  const targetName = getTargetName(log)
+  const target = targetName === '—' ? getTargetTypeLabel(log.target_type) : `${getTargetTypeLabel(log.target_type)}「${targetName}」`
+  return `将${target}的「图标」`
 }
 
 function getChangeBefore(change: AuditPresentationChange) {
@@ -422,7 +459,8 @@ onUnmounted(() => {
                 <strong>{{ getTargetName(log) }}</strong>
               </div>
               <div class="audit-list-summary">
-                <strong>{{ getActionName(log) }}</strong>
+                <AppStatusBadge class="audit-action-badge" :variant="getActionMeta(log).variant" compact>{{ getActionMeta(log).label }}</AppStatusBadge>
+                <span v-if="getListIconChange(log)" class="audit-summary-text">{{ getIconSummaryPrefix(log) }}</span>
                 <span v-if="getListIconChange(log)" class="audit-list-icon-change">
                   <i v-if="getListIconChange(log)?.before" :class="`bi bi-${getListIconChange(log)?.before}`" :title="getListIconChange(log)?.before"></i>
                   <span v-else>无</span>
@@ -430,9 +468,9 @@ onUnmounted(() => {
                   <i v-if="getListIconChange(log)?.after" :class="`bi bi-${getListIconChange(log)?.after}`" :title="getListIconChange(log)?.after"></i>
                   <span v-else>无</span>
                 </span>
-                <span v-else>{{ getListSummary(log) }}</span>
+                <span v-else class="audit-summary-text">{{ getListSummary(log) }}</span>
               </div>
-              <AppStatusBadge :variant="getResultVariant(log.result)">{{ getResultLabel(log.result) }}</AppStatusBadge>
+              <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(log.result)">{{ getResultLabel(log.result) }}</AppStatusBadge>
               <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
             </article>
           </section>
@@ -831,8 +869,7 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.audit-list-operator > div,
-.audit-list-summary {
+.audit-list-operator > div {
   display: grid;
   min-width: 0;
   gap: 3px;
@@ -840,8 +877,7 @@ onUnmounted(() => {
 
 .audit-list-operator strong,
 .audit-list-operator > div > span,
-.audit-list-summary strong,
-.audit-list-summary span {
+.audit-summary-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -865,21 +901,32 @@ onUnmounted(() => {
   place-items: center;
 }
 
-.audit-list-operator strong,
-.audit-list-summary strong {
+.audit-list-operator strong {
   color: var(--color-heading);
   font-size: var(--font-size-secondary);
   font-weight: 600;
 }
 
 .audit-list-operator > div > span,
-.audit-list-summary span {
+.audit-summary-text {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
 
 .audit-list-summary {
+  display: flex;
+  min-width: 0;
+  align-items: center;
   flex: 1;
+  gap: var(--space-2);
+}
+
+.audit-list-summary .audit-action-badge {
+  flex: 0 0 auto;
+}
+
+.audit-summary-text {
+  min-width: 0;
 }
 
 .audit-list-avatar {
@@ -1641,7 +1688,7 @@ onUnmounted(() => {
     border-top: 1px solid var(--color-divider);
   }
 
-  .audit-list-row :deep(.app-status-badge) {
+  .audit-list-row .audit-result-badge {
     grid-column: 2;
     grid-row: 1;
   }
