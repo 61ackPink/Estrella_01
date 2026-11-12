@@ -258,13 +258,7 @@ function getModuleLabel(value: string) {
 }
 
 function getLogModuleLabel(log: AuditLogItem) {
-  const businessModuleLabels: Record<string, string> = {
-    user: '用户管理',
-    role: '角色管理',
-    page: '页面管理',
-    permission: '操作权限管理',
-  }
-  return businessModuleLabels[log.target_type] || getModuleLabel(log.module)
+  return log.module_name || getModuleLabel(log.module)
 }
 
 function getTargetTypeLabel(value: string) {
@@ -1529,6 +1523,12 @@ onUnmounted(() => {
   overflow-wrap: anywhere;
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+}
+
+.detail-environment code {
+  color: inherit;
+  font-family: inherit;
+  font-size: inherit;
 }
 
 @media (max-width: 1200px) {
