@@ -774,7 +774,8 @@ onUnmounted(() => {
 
 /* ============ 操作日志列表 ============ */
 .audit-list {
-  overflow: hidden;
+  flex: 0 0 auto;
+  overflow: visible;
   border: 0;
   border-radius: 0;
   background: var(--color-surface);
