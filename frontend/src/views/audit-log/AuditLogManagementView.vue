@@ -1239,12 +1239,14 @@ onUnmounted(() => {
   }
 
   .filter-actions {
+    position: relative;
     display: grid;
-    grid-template-columns: 1fr 1fr auto auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .filter-actions :deep(.app-select:first-child) {
     grid-column: 1/-1;
+    margin-right: calc(var(--control-height-default) + var(--space-2));
   }
 
   .filter-actions :deep(.app-select) {
@@ -1253,6 +1255,14 @@ onUnmounted(() => {
 
   .filter-actions :deep(.app-date-time-range) {
     grid-column: 1/-1;
+  }
+
+  .filter-actions :deep(.app-refresh-button) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: var(--control-height-default);
+    height: var(--control-height-default);
   }
 
   .audit-list {

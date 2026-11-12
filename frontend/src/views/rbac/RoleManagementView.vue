@@ -1440,16 +1440,6 @@ onUnmounted(() => {
   margin-top: 12px
 }
 
-.role-badges span {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 700
-}
-
 .role-badges .is-system {
   color: #555bb2;
   background: #eeeeff
@@ -1585,16 +1575,6 @@ onUnmounted(() => {
 
 .role-badges>div {
   display: flex
-}
-
-.role-badges>div>span {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 8px;
-  font-size: 11px;
-  font-weight: 700
 }
 
 .user-count {
@@ -2394,12 +2374,6 @@ onUnmounted(() => {
     margin: 2px 0 0
   }
 
-  .is-list .role-badges span {
-    min-height: 21px;
-    padding-inline: 7px;
-    font-size: 10px
-  }
-
   .pagination-bar {
     align-items: center;
     flex-direction: row
@@ -2584,11 +2558,6 @@ onUnmounted(() => {
   min-height: 23px
 }
 
-.is-list .role-badges>div>span {
-  min-height: 23px;
-  font-size: 12px
-}
-
 @media(max-width:1300px) {
   .is-list .role-card {
     grid-template-columns: 60px minmax(150px, 1fr) 105px 100px 105px 125px 34px
@@ -2677,12 +2646,6 @@ onUnmounted(() => {
 
   .is-list .role-badges>div {
     display: block
-  }
-
-  .is-list .role-badges>div>span {
-    min-height: 20px;
-    padding-inline: 7px;
-    font-size: 10px
   }
 
   .is-list .role-description,
@@ -4811,15 +4774,6 @@ onUnmounted(() => {
   margin-top: var(--space-3);
 }
 
-.role-badges span,
-.is-list .role-badges>div>span {
-  min-height: 24px;
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
-  font-size: var(--font-size-caption) !important;
-  line-height: 24px;
-}
-
 .role-collection.is-list {
   gap: var(--space-3);
 }
@@ -5025,12 +4979,6 @@ onUnmounted(() => {
 
   .is-list .role-badges {
     gap: var(--space-2);
-  }
-
-  .is-list .role-badges>div>span {
-    min-height: 24px;
-    padding-inline: var(--space-2);
-    font-size: var(--font-size-caption) !important;
   }
 
   .authorization-summary>div span {

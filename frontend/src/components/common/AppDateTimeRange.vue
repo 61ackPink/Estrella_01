@@ -266,9 +266,13 @@ onBeforeUnmount(() => {
 .calendar-pop-enter-from, .calendar-pop-leave-to { opacity: 0; transform: translateY(-4px); }
 @media (max-width: 760px) {
   .app-date-time-range { display: grid; grid-template-columns: 1fr; align-items: stretch; }
+  .app-date-time-range.is-compact { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); }
+  .is-compact .date-time-control { width: 100%; min-width: 0; height: var(--control-height-large); }
+  .is-compact .clear-button { grid-column: 1/-1; justify-self: end; }
   .date-time-control { width: 100%; height: var(--control-height-large); }
   .range-arrow { display: none; }
-  .calendar-panel, .is-end .calendar-panel { right: auto; left: 0; width: min(320px, calc(100vw - 56px)); }
+  .calendar-panel { right: auto; left: 0; width: min(320px, calc(100vw - 56px)); }
+  .is-end .calendar-panel { right: 0; left: auto; }
   .clear-button { width: max-content; min-height: var(--control-height-large); margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .calendar-pop-enter-active, .calendar-pop-leave-active { transition: none; } }
