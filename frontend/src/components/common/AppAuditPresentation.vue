@@ -75,6 +75,11 @@ function formatPresentationValue(value?: AuditPresentationValue) {
 function formatChangeValue(change: AuditPresentationChange) {
   return formatUnknownValue(change.value ?? change.extra)
 }
+
+function getIconName(value?: AuditPresentationValue) {
+  const icon = typeof value?.value === 'string' ? value.value : ''
+  return /^[a-z0-9-]+$/.test(icon) ? icon : ''
+}
 </script>
 
 <template>
@@ -93,9 +98,17 @@ function formatChangeValue(change: AuditPresentationChange) {
         <p v-for="change in visibleChanges" :key="change.field" class="audit-change">
           <span class="change-label">{{ change.label }}</span>
           <template v-if="change.before || change.after">
-            <span class="change-value is-before">{{ formatPresentationValue(change.before) }}</span>
+            <span v-if="change.field === 'icon' && getIconName(change.before)" class="change-value change-icon is-before" :title="formatPresentationValue(change.before)">
+              <i :class="`bi bi-${getIconName(change.before)}`" aria-hidden="true"></i>
+              <span class="visually-hidden">{{ formatPresentationValue(change.before) }}</span>
+            </span>
+            <span v-else class="change-value is-before">{{ formatPresentationValue(change.before) }}</span>
             <i class="bi bi-arrow-right" aria-hidden="true"></i>
-            <span class="change-value is-after">{{ formatPresentationValue(change.after) }}</span>
+            <span v-if="change.field === 'icon' && getIconName(change.after)" class="change-value change-icon is-after" :title="formatPresentationValue(change.after)">
+              <i :class="`bi bi-${getIconName(change.after)}`" aria-hidden="true"></i>
+              <span class="visually-hidden">{{ formatPresentationValue(change.after) }}</span>
+            </span>
+            <span v-else class="change-value is-after">{{ formatPresentationValue(change.after) }}</span>
           </template>
           <span v-else class="change-value is-after">{{ formatChangeValue(change) }}</span>
         </p>
@@ -188,6 +201,26 @@ function formatChangeValue(change: AuditPresentationChange) {
 .change-value.is-after {
   color: var(--color-status-info);
   background: var(--color-status-info-background);
+}
+
+.change-icon {
+  width: 28px;
+  min-width: 28px;
+  justify-content: center;
+  padding-right: 0;
+  padding-left: 0;
+  font-size: 14px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .audit-change i {

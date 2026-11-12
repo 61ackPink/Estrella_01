@@ -247,6 +247,37 @@ function getTargetName(log: AuditLogItem) {
   return log.target_name || (log.target_id ? `${getTargetTypeLabel(log.target_type)} #${log.target_id}` : '—')
 }
 
+function getActionName(log: AuditLogItem) {
+  return log.presentation?.action.name || log.action_name || log.action || '执行操作'
+}
+
+function formatListValue(value: unknown) {
+  if (value === null || value === undefined || value === '') return '空'
+  if (typeof value === 'boolean') return value ? '是' : '否'
+  if (typeof value === 'string' || typeof value === 'number') return String(value)
+  return '已更新'
+}
+
+function getListSummary(log: AuditLogItem) {
+  const changes = log.presentation?.changes || []
+  const firstChange = changes[0]
+  if (firstChange) {
+    const before = firstChange.before?.label || formatListValue(firstChange.before?.value)
+    const after = firstChange.after?.label || formatListValue(firstChange.after?.value ?? firstChange.value ?? firstChange.extra)
+    const more = changes.length > 1 ? `，另有 ${changes.length - 1} 项` : ''
+    return `${firstChange.label}：${before} → ${after}${more}`
+  }
+  return log.failure_message || log.summary || '暂无操作摘要'
+}
+
+function getListIconChange(log: AuditLogItem) {
+  const change = log.presentation?.changes[0]
+  if (change?.field !== 'icon') return null
+  const before = typeof change.before?.value === 'string' && /^[a-z0-9-]+$/.test(change.before.value) ? change.before.value : ''
+  const after = typeof change.after?.value === 'string' && /^[a-z0-9-]+$/.test(change.after.value) ? change.after.value : ''
+  return before || after ? { before, after } : null
+}
+
 function formatDateTime(value: string) {
   if (!value) return '—'
   const date = new Date(value)
@@ -326,9 +357,10 @@ onUnmounted(() => {
         <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
           <div class="audit-list-header" role="row">
             <span>操作时间</span>
-            <span>操作记录</span>
-            <span>操作对象</span>
+            <span>操作人</span>
             <span>所属模块</span>
+            <span>操作对象</span>
+            <span>操作类型 / 摘要</span>
             <span>结果</span>
             <span aria-hidden="true"></span>
           </div>
@@ -345,18 +377,29 @@ onUnmounted(() => {
               @keydown.enter="openDetail(log)"
             >
               <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
-              <div class="audit-list-record">
+              <div class="audit-list-operator">
                 <span class="audit-list-avatar" aria-hidden="true">
                   <span>{{ getOperatorName(log).slice(0, 1).toUpperCase() }}</span>
                   <img v-if="getOperatorAvatar(log)" :src="getOperatorAvatar(log)" alt="" @error="handleAvatarError" />
                 </span>
-                <AppAuditPresentation :presentation="log.presentation" :fallback="log.summary" mode="compact" />
+                <div><strong>{{ getOperatorName(log) }}</strong><span>{{ log.operator_role_name || '未记录角色' }}</span></div>
               </div>
+              <span class="audit-list-module">{{ getModuleLabel(log.module) }}</span>
               <div class="audit-list-target">
                 <strong>{{ getTargetName(log) }}</strong>
                 <span>{{ getTargetTypeLabel(log.target_type) }}</span>
               </div>
-              <span class="audit-list-module">{{ getModuleLabel(log.module) }}</span>
+              <div class="audit-list-summary">
+                <strong>{{ getActionName(log) }}</strong>
+                <span v-if="getListIconChange(log)" class="audit-list-icon-change">
+                  <i v-if="getListIconChange(log)?.before" :class="`bi bi-${getListIconChange(log)?.before}`" :title="getListIconChange(log)?.before"></i>
+                  <span v-else>无</span>
+                  <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                  <i v-if="getListIconChange(log)?.after" :class="`bi bi-${getListIconChange(log)?.after}`" :title="getListIconChange(log)?.after"></i>
+                  <span v-else>无</span>
+                </span>
+                <span v-else>{{ getListSummary(log) }}</span>
+              </div>
               <AppStatusBadge :variant="getResultVariant(log.result)">{{ getResultLabel(log.result) }}</AppStatusBadge>
               <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
             </article>
@@ -556,7 +599,7 @@ onUnmounted(() => {
 .audit-list-header,
 .audit-list-row {
   display: grid;
-  grid-template-columns: 92px minmax(300px, 2fr) minmax(140px, 1fr) 110px 72px 20px;
+  grid-template-columns: 92px minmax(140px, 0.9fr) 110px minmax(130px, 0.9fr) minmax(260px, 1.8fr) 72px 20px;
   align-items: center;
   gap: var(--space-4);
   padding: 0 var(--space-4);
@@ -622,18 +665,61 @@ onUnmounted(() => {
   font-variant-numeric: tabular-nums;
 }
 
-.audit-list-row :deep(.app-audit-presentation) {
-  min-width: 0;
-}
-
-.audit-list-record {
+.audit-list-operator {
   display: flex;
   min-width: 0;
-  align-items: flex-start;
+  align-items: center;
   gap: var(--space-3);
 }
 
-.audit-list-record :deep(.app-audit-presentation) {
+.audit-list-operator > div,
+.audit-list-summary {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.audit-list-operator strong,
+.audit-list-operator > div > span,
+.audit-list-summary strong,
+.audit-list-summary span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audit-list-summary .audit-list-icon-change {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: visible;
+}
+
+.audit-list-icon-change > i:not(.bi-arrow-right) {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--radius-round);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-size: 13px;
+  place-items: center;
+}
+
+.audit-list-operator strong,
+.audit-list-summary strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
+.audit-list-operator > div > span,
+.audit-list-summary span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.audit-list-summary {
   flex: 1;
 }
 
@@ -1208,19 +1294,26 @@ onUnmounted(() => {
     grid-row: 1;
   }
 
-  .audit-list-record {
+  .audit-list-operator {
     grid-column: 1/-1;
     grid-row: 2;
   }
 
   .audit-list-target {
     grid-column: 1;
-    grid-row: 3;
+    grid-row: 4;
   }
 
   .audit-list-module {
     grid-column: 1;
-    grid-row: 4;
+    grid-row: 3;
+  }
+
+  .audit-list-summary {
+    grid-column: 1/-1;
+    grid-row: 5;
+    padding-top: var(--space-3);
+    border-top: 1px solid var(--color-divider);
   }
 
   .audit-list-row :deep(.app-status-badge) {
