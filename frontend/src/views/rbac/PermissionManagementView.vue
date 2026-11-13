@@ -1056,10 +1056,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     grid-template-columns: 1fr
   }
 
-  .permission-card {
-    padding: 17px
-  }
-
   .pagination {
     gap: 12px
   }
@@ -1352,7 +1348,45 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   }
 
   .permission-card {
-    padding: var(--space-4);
+    padding: var(--space-3);
+  }
+
+  .card-top {
+    gap: var(--space-2);
+    padding-right: calc(var(--control-height-default) + var(--space-1));
+  }
+
+  .permission-mark,
+  .is-list .permission-mark {
+    width: var(--control-height-default);
+    height: var(--control-height-default);
+    font-size: var(--font-size-card-title);
+  }
+
+  .description {
+    min-height: 0;
+    margin-top: var(--space-2);
+    line-height: 1.5;
+    -webkit-line-clamp: 1;
+  }
+
+  .page-field {
+    margin-top: var(--space-2);
+    padding: var(--space-2) var(--space-3);
+  }
+
+  .badges {
+    margin-top: var(--space-2);
+  }
+
+  .permission-card>footer {
+    margin-top: var(--space-2);
+    padding-top: var(--space-2);
+  }
+
+  .card-actions {
+    top: var(--space-3);
+    right: var(--space-3);
   }
 
   .is-list .permission-card {

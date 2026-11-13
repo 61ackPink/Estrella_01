@@ -1195,10 +1195,7 @@ onUnmounted(() => {
 
   .audit-main {
     height: auto;
-    overflow: visible;
-    border: 0;
-    border-radius: 0;
-    background: transparent;
+    overflow: hidden;
     box-shadow: none;
   }
 
@@ -1261,9 +1258,9 @@ onUnmounted(() => {
   }
 
   .audit-list {
-    overflow: hidden;
-    border: 1px solid var(--color-divider);
-    border-radius: var(--radius-card);
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
     background: var(--color-surface);
     box-shadow: none;
   }
@@ -1400,12 +1397,14 @@ onUnmounted(() => {
   }
 
   .pagination {
-    align-items: flex-start;
-    flex-direction: column;
+    min-height: 52px;
+    align-items: center;
+    flex-direction: row;
+    padding: 0 var(--space-3);
   }
 
   .pagination > div {
-    align-self: flex-end;
+    align-self: auto;
   }
 
 }

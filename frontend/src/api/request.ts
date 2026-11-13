@@ -36,10 +36,58 @@ const request = axios.create({
 // 多个请求同时过期时，共用同一个刷新任务。
 let refreshPromise: Promise<string> | null = null
 
+const publicAuthPaths = [
+  '/users/login/',
+  '/users/register/',
+  '/users/token/refresh/',
+]
+
+function isPublicAuthRequest(url = '') {
+  return publicAuthPaths.some((path) => url.includes(path))
+}
+
+function tokenNeedsRefresh(token: string) {
+  try {
+    const payload = token.split('.')[1]
+    if (!payload) return false
+    const normalized = payload.replace(/-/g, '+').replace(/_/g, '/')
+    const padded = normalized.padEnd(Math.ceil(normalized.length / 4) * 4, '=')
+    const decoded = JSON.parse(atob(padded)) as { exp?: number }
+    return typeof decoded.exp === 'number' && decoded.exp <= Math.floor(Date.now() / 1000) + 15
+  } catch {
+    return false
+  }
+}
+
+function getRefreshPromise() {
+  if (!refreshPromise) {
+    refreshPromise = refreshAccessToken()
+      .catch((refreshError: unknown) => {
+        clearTokens()
+        notifySessionExpired()
+        throw refreshError
+      })
+      .finally(() => {
+        refreshPromise = null
+      })
+  }
+
+  return refreshPromise
+}
+
 // ============ 请求前处理 ============
 request.interceptors.request.use(
-  (config) => {
-    const accessToken = getAccessToken()
+  async (config) => {
+    let accessToken = getAccessToken()
+
+    if (
+      accessToken &&
+      getRefreshToken() &&
+      !isPublicAuthRequest(config.url) &&
+      tokenNeedsRefresh(accessToken)
+    ) {
+      accessToken = await getRefreshPromise()
+    }
 
     if (accessToken) {
       config.headers.Authorization = `Bearer ${accessToken}`
@@ -65,18 +113,14 @@ request.interceptors.response.use(
 
     const isUnauthorized = error.response?.status === 401
     const requestUrl = originalRequest?.url ?? ''
-    const isPublicAuthRequest = [
-      '/users/login/',
-      '/users/register/',
-      '/users/token/refresh/',
-    ].some((path) => requestUrl.includes(path))
+    const isPublicRequest = isPublicAuthRequest(requestUrl)
 
     // 不是 Token 过期，直接把原来的错误交给页面处理。
     if (
       !isUnauthorized ||
       !originalRequest ||
       originalRequest._retry ||
-      isPublicAuthRequest
+      isPublicRequest
     ) {
       return Promise.reject(error)
     }
@@ -92,19 +136,7 @@ request.interceptors.response.use(
 
     try {
       // 多个请求同时返回 401 时，只发送一次刷新请求。
-      if (!refreshPromise) {
-        refreshPromise = refreshAccessToken()
-          .catch((refreshError: unknown) => {
-            clearTokens()
-            notifySessionExpired()
-            throw refreshError
-          })
-          .finally(() => {
-            refreshPromise = null
-          })
-      }
-
-      const accessToken = await refreshPromise
+      const accessToken = await getRefreshPromise()
 
       originalRequest.headers.Authorization =
         `Bearer ${accessToken}`
