@@ -170,7 +170,7 @@ async function handleIconKeydown(event: KeyboardEvent, index: number) {
 
 .icon-picker-trigger:hover,
 .icon-picker-trigger:focus-visible {
-  border-color: rgb(99 102 241 / 45%);
+  border-color: var(--color-hover-border);
   background: var(--color-surface);
   box-shadow: var(--shadow-focus)
 }
@@ -297,13 +297,13 @@ async function handleIconKeydown(event: KeyboardEvent, index: number) {
 }
 
 .icon-grid>button:hover {
-  border-color: rgb(99 102 241 / 32%);
+  border-color: var(--color-hover-border);
   color: var(--color-primary);
   background: var(--color-hover-background)
 }
 
 .icon-grid>button.is-selected {
-  border-color: rgb(99 102 241 / 38%);
+  border-color: var(--color-hover-border);
   color: var(--color-primary);
   background: var(--color-primary-soft)
 }

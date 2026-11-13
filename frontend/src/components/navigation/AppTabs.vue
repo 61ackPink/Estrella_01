@@ -12,8 +12,10 @@ const props = withDefaults(defineProps<{
   modelValue: string
   options: AppTabOption[]
   ariaLabel?: string
+  variant?: 'segmented' | 'underline'
 }>(), {
   ariaLabel: '页面切换',
+  variant: 'segmented',
 })
 
 const emit = defineEmits<{
@@ -27,7 +29,7 @@ const activeIndex = computed(() => Math.max(
 </script>
 
 <template>
-  <div class="app-tabs" role="tablist" :aria-label="ariaLabel"
+  <div class="app-tabs" :class="`is-${variant}`" role="tablist" :aria-label="ariaLabel"
     :style="{ '--tab-count': options.length, '--tab-index': activeIndex }">
     <span class="app-tabs-indicator" aria-hidden="true"></span>
     <button v-for="option in options" :key="option.value" type="button" role="tab"
@@ -57,7 +59,7 @@ const activeIndex = computed(() => Math.max(
   z-index: 0;
   top: var(--space-1);
   left: var(--space-1);
-  width: calc((100% - (var(--tab-count) * 4px + 4px)) / var(--tab-count));
+  width: calc((100% - (var(--tab-count) * var(--space-1) + var(--space-1))) / var(--tab-count));
   height: var(--control-height-small);
   border-radius: var(--radius-control);
   background: var(--color-tab-active-background);
@@ -96,6 +98,48 @@ const activeIndex = computed(() => Math.max(
   box-shadow: var(--shadow-focus)
 }
 
+.app-tabs.is-underline {
+  display: flex;
+  gap: var(--space-6);
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  border-bottom: 1px solid var(--color-divider);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.is-underline .app-tabs-indicator {
+  display: none;
+}
+
+.is-underline button {
+  min-width: 0;
+  min-height: var(--control-height-large);
+  flex: 0 0 auto;
+  padding: 0;
+  border-radius: 0;
+}
+
+.is-underline button::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: var(--color-primary);
+  content: '';
+  opacity: 0;
+  transform: scaleX(.4);
+  transition: opacity 180ms ease-in-out, transform 180ms ease-in-out;
+}
+
+.is-underline button.is-active::after {
+  opacity: 1;
+  transform: scaleX(1);
+}
+
 @media(max-width:640px) {
   .app-tabs {
     display: flex;
@@ -119,6 +163,20 @@ const activeIndex = computed(() => Math.max(
 
   .app-tabs button.is-active {
     background: var(--color-tab-active-background)
+  }
+
+  .app-tabs.is-underline {
+    gap: var(--space-5);
+    overflow-x: auto;
+  }
+
+  .is-underline button {
+    min-width: 0;
+    flex: 0 0 auto;
+  }
+
+  .is-underline button.is-active {
+    background: transparent;
   }
 }
 </style>

@@ -59,6 +59,19 @@ const viewMode = useStoredViewMode('estrella.user-management.view-mode')
 const selectedUser = ref<ManagedUser | null>(null)
 const isDetailOpen = ref(false)
 const detailTab = ref<DetailTab>('profile')
+const detailTabOptions = computed(() => {
+  const options = [{ label: '用户资料', value: 'profile' }]
+
+  if (selectedUser.value && hasReviewInformation(selectedUser.value)) {
+    options.push({ label: '审核信息', value: 'review' })
+  }
+
+  if (permissionStore.hasPermission('audit_logs.view')) {
+    options.push({ label: '操作记录', value: 'audit' })
+  }
+
+  return options
+})
 const contentVersion = ref(0)
 const isReviewOpen = ref(false)
 const reviewTarget = ref<ManagedUser | null>(null)
@@ -749,14 +762,7 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <div class="detail-tabs">
-          <button type="button" :class="{ 'is-active': detailTab === 'profile' }"
-            @click="detailTab = 'profile'">用户资料</button>
-          <button v-if="hasReviewInformation(selectedUser)" type="button"
-            :class="{ 'is-active': detailTab === 'review' }" @click="detailTab = 'review'">审核信息</button>
-          <button v-if="permissionStore.hasPermission('audit_logs.view')" type="button"
-            :class="{ 'is-active': detailTab === 'audit' }" @click="detailTab = 'audit'">操作记录</button>
-        </div>
+        <AppTabs v-model="detailTab" :options="detailTabOptions" variant="underline" aria-label="用户详情切换" />
 
         <Transition name="app-fade-slide" mode="out-in">
           <AppDetailFields v-if="detailTab === 'profile'" key="profile">
@@ -1612,83 +1618,6 @@ onUnmounted(() => {
   background: #fff5df;
 }
 
-.detail-tabs {
-  display: flex;
-  gap: 24px;
-  border-bottom: 1px solid var(--color-border);
-}
-
-.detail-tabs button {
-  position: relative;
-  min-height: 48px;
-  padding: 0;
-  border: 0;
-  color: #7b8698;
-  background: transparent;
-  cursor: pointer;
-  font-size: var(--font-size-body);
-  font-weight: 600;
-}
-
-.detail-tabs button::after {
-  position: absolute;
-  right: 0;
-  bottom: -1px;
-  left: 0;
-  height: 2px;
-  background: var(--color-primary);
-  content: '';
-  opacity: 0;
-  transform: scaleX(.4);
-  transition: opacity 200ms ease-in-out, transform 200ms ease-in-out;
-}
-
-.detail-tabs button.is-active {
-  color: var(--color-primary);
-}
-
-.detail-tabs button.is-active::after {
-  opacity: 1;
-  transform: scaleX(1);
-}
-
-.detail-status {
-  display: inline-flex;
-  min-height: 24px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: var(--radius-round);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.detail-status.role-root {
-  color: #555bb2;
-  background: #eeeeff;
-}
-
-.detail-status.role-assigned,
-.detail-status.text-active {
-  color: #157b62;
-  background: #eaf8f3;
-}
-
-.detail-status.role-unassigned,
-.detail-status.text-pending_review {
-  color: #9b6715;
-  background: #fff5df;
-}
-
-.detail-status.text-disabled {
-  color: #a14d5e;
-  background: #fbeef1;
-}
-
-.detail-status.text-rejected {
-  color: #c44f66;
-  background: #fff0f3;
-}
-
 /* ============ 分配用户角色弹出层 ============ */
 .role-assignment {
   display: grid;
@@ -2002,9 +1931,9 @@ onUnmounted(() => {
 }
 
 .reason-field textarea:focus {
-  border-color: rgb(99 102 241 / 45%);
-  background: white;
-  box-shadow: 0 0 0 4px rgb(99 102 241 / 10%);
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus);
 }
 
 .reason-field>span {
@@ -2305,26 +2234,22 @@ onUnmounted(() => {
 }
 
 /* ============ 用户状态使用全站状态色 ============ */
-.card-facts .text-active,
-.detail-status.text-active {
+.card-facts .text-active {
   color: var(--color-status-success);
   background: var(--color-status-success-background)
 }
 
-.card-facts .text-pending_review,
-.detail-status.text-pending_review {
+.card-facts .text-pending_review {
   color: var(--color-status-warning);
   background: var(--color-status-warning-background)
 }
 
-.card-facts .text-disabled,
-.detail-status.text-disabled {
+.card-facts .text-disabled {
   color: var(--color-status-disabled);
   background: var(--color-status-disabled-background)
 }
 
-.card-facts .text-rejected,
-.detail-status.text-rejected {
+.card-facts .text-rejected {
   color: var(--color-status-danger);
   background: var(--color-status-danger-background)
 }
@@ -2366,16 +2291,14 @@ onUnmounted(() => {
 
 .role-assigned,
 .card-facts .role-assigned,
-.detail-profile em.role-assigned,
-.detail-status.role-assigned {
+.detail-profile em.role-assigned {
   color: var(--color-status-success);
   background: var(--color-status-success-background)
 }
 
 .role-unassigned,
 .card-facts .role-unassigned,
-.detail-profile em.role-unassigned,
-.detail-status.role-unassigned {
+.detail-profile em.role-unassigned {
   color: var(--color-status-warning);
   background: var(--color-status-warning-background)
 }

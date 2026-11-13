@@ -344,7 +344,7 @@ onUnmounted(() => {
   place-items: center;
 }
 
-.modal-close:hover {
+.modal-close:hover:not(:disabled) {
   color: var(--color-heading);
   background: var(--color-surface-muted);
 }

@@ -856,9 +856,9 @@ onUnmounted(() => {
 }
 
 .field input:focus {
-    border-color: rgb(99 102 241 / 45%);
+    border-color: var(--color-hover-border);
     background: var(--color-surface);
-    box-shadow: 0 0 0 4px rgb(99 102 241 / 12%);
+    box-shadow: var(--shadow-focus);
 }
 
 .field input:disabled {

@@ -1156,7 +1156,7 @@ input {
 }
 
 input:focus {
-  border-color: rgb(99 102 241 / 45%);
+  border-color: var(--color-hover-border);
   box-shadow: var(--shadow-focus);
 }
 
