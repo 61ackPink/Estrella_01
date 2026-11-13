@@ -464,7 +464,7 @@ onUnmounted(() => {
                 </span>
                 <div><strong>{{ getOperatorName(log) }}</strong><span v-if="log.operator_role_name">{{ log.operator_role_name }}</span></div>
               </div>
-              <span class="audit-list-module">{{ getLogModuleLabel(log) }}</span>
+              <AppStatusBadge class="audit-list-module" variant="info" compact>{{ getLogModuleLabel(log) }}</AppStatusBadge>
               <div class="audit-list-target">
                 <strong>{{ getTargetName(log) }}</strong>
               </div>
@@ -998,14 +998,7 @@ onUnmounted(() => {
 }
 
 .audit-list-module {
-  display: inline-flex;
-  width: fit-content;
-  padding: 3px var(--space-2);
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
+  justify-self: start;
 }
 
 .audit-list-arrow {

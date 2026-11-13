@@ -49,17 +49,17 @@
   --color-divider: #e8ebf1;
 
   /* ============ 全站状态颜色 ============ */
-  --color-success: #22ad57;
-  --color-success-hover: #199a4a;
-  --color-success-soft: #ecfbf2;
-  --color-warning: #a66c13;
-  --color-warning-hover: #8f5b0f;
-  --color-warning-soft: #fff3de;
-  --color-danger: #c44f66;
-  --color-danger-hover: #ad4056;
-  --color-danger-soft: #fff1f3;
-  --color-info: #555db0;
-  --color-info-soft: #f0f0ff;
+  --color-success: #16a34a;
+  --color-success-hover: #15803d;
+  --color-success-soft: #e8fbea;
+  --color-warning: #d97706;
+  --color-warning-hover: #b45309;
+  --color-warning-soft: #fff4d6;
+  --color-danger: #e11d48;
+  --color-danger-hover: #be123c;
+  --color-danger-soft: #ffedf2;
+  --color-info: #6366f1;
+  --color-info-soft: #eeeeff;
 
   /* 兼容现有状态组件和页面。 */
   --color-status-success: var(--color-success);
@@ -70,8 +70,8 @@
   --color-status-danger-background: var(--color-danger-soft);
   --color-status-info: var(--color-info);
   --color-status-info-background: var(--color-info-soft);
-  --color-status-disabled: var(--color-text-secondary);
-  --color-status-disabled-background: var(--color-surface-muted);
+  --color-status-disabled: #64748b;
+  --color-status-disabled-background: #f1f5f9;
   --color-status-directory: var(--color-warning);
   --color-status-directory-background: var(--color-warning-soft);
 

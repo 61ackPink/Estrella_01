@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { getOverviewDashboard } from '@/modules/dashboard/api'
 import type { OverviewDashboardSummary } from '@/modules/dashboard/types'
@@ -119,7 +120,7 @@ onMounted(loadOverview)
       <article class="system-card">
         <header class="section-heading">
           <div><strong>系统概况</strong><small>用户与权限体系的核心数据</small></div>
-          <span class="status-badge"><i></i>数据正常</span>
+          <AppStatusBadge variant="success" compact>数据正常</AppStatusBadge>
         </header>
 
         <div class="system-stat-grid">
@@ -340,25 +341,6 @@ onMounted(loadOverview)
 .system-card {
   grid-column: span 8;
   padding: var(--space-5);
-}
-
-.status-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: var(--radius-pill);
-  color: var(--color-success);
-  background: var(--color-success-soft);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-}
-
-.status-badge i {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--color-status-success);
 }
 
 .system-stat-grid {

@@ -1405,26 +1405,6 @@ onUnmounted(() => {
   margin-top: 12px
 }
 
-.role-badges .is-system {
-  color: #555bb2;
-  background: #eeeeff
-}
-
-.role-badges .is-custom {
-  color: #68758a;
-  background: #edf0f5
-}
-
-.role-badges .is-on {
-  color: #157b62;
-  background: #eaf8f3
-}
-
-.role-badges .is-off {
-  color: #a14d5e;
-  background: #fbeef1
-}
-
 .card-footer {
   display: flex;
   align-items: flex-end;
@@ -3500,17 +3480,6 @@ onUnmounted(() => {
 .status-tabs button:hover:not(.is-active) {
   color: #555bb2;
   background: rgb(99 102 241 / 6%)
-}
-
-/* ============ 角色状态使用全站状态色 ============ */
-.role-badges .is-on {
-  color: var(--color-status-success);
-  background: var(--color-status-success-background)
-}
-
-.role-badges .is-off {
-  color: var(--color-status-disabled);
-  background: var(--color-status-disabled-background)
 }
 
 /* ============ 全站统一 Tab 和列表字段 ============ */
