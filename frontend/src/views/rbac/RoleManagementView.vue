@@ -14,16 +14,16 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppModal from '@/components/common/AppModal.vue'
-import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
-import AppDataState from '@/components/common/AppDataState.vue'
-import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
-import AppSearchInput from '@/components/common/AppSearchInput.vue'
-import AppSelect from '@/components/common/AppSelect.vue'
-import AppStatCard from '@/components/common/AppStatCard.vue'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
-import AppTabs from '@/components/common/AppTabs.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppSearchInput from '@/components/forms/AppSearchInput.vue'
+import AppSelect from '@/components/forms/AppSelect.vue'
+import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -1320,13 +1320,13 @@ onUnmounted(() => {
 .role-card {
   position: relative;
   min-width: 0;
-  padding: 21px 20px 20px;
+  padding: var(--space-5);
   overflow: hidden;
-  border: 1px solid transparent;
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: inset 0 3px 0 var(--role-accent), 0 12px 32px rgb(71 85 105 / 7%);
-  transition: border-color .2s, box-shadow .2s
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out
 }
 
 .role-card.is-disabled {
@@ -1335,17 +1335,18 @@ onUnmounted(() => {
 
 .card-top {
   display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 34px;
+  grid-template-columns: 54px minmax(0, 1fr);
   align-items: center;
-  gap: 11px
+  gap: var(--space-3);
+  padding-right: calc(var(--control-height-default) + var(--space-2))
 }
 
 .role-mark {
   position: relative;
   display: grid;
-  width: 48px;
-  height: 48px;
-  border-radius: 15px;
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
   color: var(--role-accent);
   background: var(--role-soft);
   font-size: 17px;
@@ -1357,11 +1358,12 @@ onUnmounted(() => {
   position: absolute;
   right: -1px;
   bottom: -1px;
-  width: 11px;
-  height: 11px;
+  width: 15px;
+  height: 15px;
   border: 3px solid #fff;
   border-radius: 50%;
-  background: var(--role-accent);
+  background: #16a37b;
+  box-shadow: 0 0 0 2px rgb(22 163 123 / 13%), 0 0 8px rgb(22 163 123 / 24%);
   content: ''
 }
 
@@ -1461,13 +1463,12 @@ onUnmounted(() => {
   grid-template-columns: minmax(230px, 1fr) minmax(240px, 1.4fr) auto minmax(150px, .6fr);
   align-items: center;
   gap: 20px;
-  padding: 13px 16px;
-  box-shadow: inset 3px 0 0 var(--role-accent), 0 9px 24px rgb(71 85 105 / 6%)
+  padding: 13px 16px
 }
 
 .is-list .card-top {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 34px;
+  grid-template-columns: 46px minmax(0, 1fr) var(--control-height-default);
   grid-column: 1;
   grid-row: 1
 }
@@ -2258,11 +2259,10 @@ onUnmounted(() => {
 
   .is-list .role-card {
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
     gap: 3px 10px;
-    padding: 12px 13px;
-    box-shadow: inset 3px 0 0 var(--role-accent), 0 8px 20px rgb(71 85 105 / 6%)
+    padding: 12px 13px
   }
 
   .is-list .card-top {
@@ -2369,28 +2369,6 @@ onUnmounted(() => {
   }
 }
 
-/* ============ 角色列表和用户列表保持一样的排版 ============ */
-.card-top {
-  grid-template-columns: 54px minmax(0, 1fr);
-  padding-right: 38px
-}
-
-.role-mark {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%
-}
-
-.role-mark::after {
-  right: -1px;
-  bottom: -1px;
-  width: 15px;
-  height: 15px;
-  border: 3px solid #fff;
-  background: #16a37b;
-  box-shadow: 0 0 0 2px rgb(22 163 123 / 13%), 0 0 8px rgb(22 163 123 / 24%)
-}
-
 .role-card.is-disabled .role-mark::after {
   background: #9b7a84;
   box-shadow: 0 0 0 2px rgb(155 122 132 / 12%)
@@ -2398,12 +2376,12 @@ onUnmounted(() => {
 
 .role-actions {
   position: absolute;
-  top: 21px;
-  right: 20px
+  top: var(--space-5);
+  right: var(--space-5)
 }
 
 .is-list .role-card {
-  grid-template-columns: 60px minmax(160px, 1fr) minmax(180px, 1.15fr) 105px 100px 105px 125px 34px;
+  grid-template-columns: 60px minmax(160px, 1fr) minmax(180px, 1.15fr) 105px 100px 105px 125px var(--control-height-default);
   gap: 14px;
   padding: 13px 16px
 }
@@ -2470,7 +2448,9 @@ onUnmounted(() => {
 .is-list .role-actions {
   position: static;
   grid-column: 8;
-  grid-row: 1
+  grid-row: 1;
+  align-self: center;
+  justify-self: center
 }
 
 .is-list .list-field-label,
@@ -2494,7 +2474,7 @@ onUnmounted(() => {
 
 @media(max-width:1300px) {
   .is-list .role-card {
-    grid-template-columns: 60px minmax(150px, 1fr) 105px 100px 105px 125px 34px
+    grid-template-columns: 60px minmax(150px, 1fr) 105px 100px 105px 125px var(--control-height-default)
   }
 
   .is-list .role-description {
@@ -2542,11 +2522,10 @@ onUnmounted(() => {
   }
 
   .is-list .role-card {
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
     gap: 3px 11px;
-    padding: 12px 13px;
-    border-radius: 14px
+    padding: 12px 13px
   }
 
   .is-list .role-mark {
@@ -2591,7 +2570,8 @@ onUnmounted(() => {
     position: static;
     grid-column: 3;
     grid-row: 1/span 2;
-    align-self: center
+    align-self: center;
+    justify-self: center
   }
 
   .is-list .list-field-label {
@@ -3525,10 +3505,7 @@ onUnmounted(() => {
 /* ============ 角色卡片和列表统一规范 ============ */
 .role-card,
 .is-list .role-card {
-  border-color: rgb(226 232 240 / 75%);
-  box-shadow: var(--shadow-card);
-  transform: none;
-  transition: var(--transition-hover)
+  transform: none
 }
 
 .card-footer {
@@ -3584,13 +3561,13 @@ onUnmounted(() => {
 
 @media (min-width:1301px) {
   .is-list .role-card {
-    grid-template-columns: 60px repeat(6, minmax(0, 1fr)) 34px
+    grid-template-columns: 60px repeat(6, minmax(0, 1fr)) var(--control-height-default)
   }
 }
 
 @media (min-width:701px) and (max-width:1300px) {
   .is-list .role-card {
-    grid-template-columns: 60px repeat(5, minmax(0, 1fr)) 34px
+    grid-template-columns: 60px repeat(5, minmax(0, 1fr)) var(--control-height-default)
   }
 }
 
@@ -4621,23 +4598,6 @@ onUnmounted(() => {
   gap: var(--space-4);
 }
 
-.role-card,
-.is-list .role-card {
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
-}
-
-.role-card {
-  padding: var(--space-5);
-}
-
-.card-top {
-  gap: var(--space-3);
-}
-
 .role-identity h2,
 .is-list .role-identity h2 {
   font-size: var(--font-size-body);
@@ -4854,6 +4814,11 @@ onUnmounted(() => {
   .pagination-bar button {
     width: var(--control-height-large);
     height: var(--control-height-large);
+  }
+
+  .role-actions {
+    top: var(--space-4);
+    right: var(--space-4);
   }
 
   .is-list .role-card {

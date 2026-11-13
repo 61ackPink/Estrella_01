@@ -38,7 +38,7 @@ function clearSearch() {
 </script>
 
 <template>
-  <form class="app-search-input" role="search" @submit.prevent="submitSearch">
+  <form class="app-search-input" :class="{ 'is-disabled': disabled }" role="search" @submit.prevent="submitSearch">
     <i class="bi bi-search" aria-hidden="true"></i>
     <input
       ref="inputElement"
@@ -77,8 +77,13 @@ function clearSearch() {
   transition: var(--transition-hover);
 }
 
-.app-search-input:hover {
+.app-search-input:hover:not(.is-disabled) {
   border-color: var(--color-hover-border);
+}
+
+.app-search-input.is-disabled {
+  cursor: not-allowed;
+  opacity: .55;
 }
 
 .app-search-input:focus-within {
@@ -144,7 +149,6 @@ function clearSearch() {
 .app-search-input button:disabled,
 .app-search-input input:disabled {
   cursor: not-allowed;
-  opacity: .55;
 }
 
 @media (max-width: 620px) {

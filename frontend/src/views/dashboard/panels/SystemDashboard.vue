@@ -4,7 +4,7 @@
 import { onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { getSystemDashboard } from '@/modules/dashboard/api'
 import type { SystemDashboardSummary } from '@/modules/dashboard/types'
 

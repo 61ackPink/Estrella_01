@@ -51,6 +51,10 @@ defineEmits<{
   box-shadow: var(--shadow-card-hover);
 }
 
+.app-refresh-button:focus-visible {
+  border-color: var(--color-hover-border);
+}
+
 .app-refresh-button:disabled {
   cursor: not-allowed;
   opacity: .45;

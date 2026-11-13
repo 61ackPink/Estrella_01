@@ -256,9 +256,9 @@ onUnmounted(() => {
     background 180ms ease-in-out;
 }
 
-.select-trigger:hover,
+.select-trigger:hover:not(:disabled),
 .app-select.is-open .select-trigger {
-  border-color: rgb(99 102 241 / 45%);
+  border-color: var(--color-hover-border);
   background: var(--color-surface);
 }
 
@@ -267,7 +267,7 @@ onUnmounted(() => {
 }
 
 .select-trigger:focus-visible {
-  border-color: rgb(99 102 241 / 45%);
+  border-color: var(--color-hover-border);
   box-shadow: var(--shadow-focus);
 }
 

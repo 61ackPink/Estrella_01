@@ -4,16 +4,16 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
-import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
-import AppDataState from '@/components/common/AppDataState.vue'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppModal from '@/components/common/AppModal.vue'
-import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
-import AppSearchInput from '@/components/common/AppSearchInput.vue'
-import AppSelect from '@/components/common/AppSelect.vue'
-import AppStatCard from '@/components/common/AppStatCard.vue'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
-import AppTabs from '@/components/common/AppTabs.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppSearchInput from '@/components/forms/AppSearchInput.vue'
+import AppSelect from '@/components/forms/AppSelect.vue'
+import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -658,13 +658,13 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .permission-card {
   position: relative;
   min-width: 0;
-  padding: 20px;
-  border: 1px solid rgb(226 232 240 / 75%);
-  border-radius: 20px;
-  background: #fff;
+  padding: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: var(--transition-hover)
+  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out
 }
 
 .permission-card.is-disabled {
@@ -675,8 +675,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   display: grid;
   grid-template-columns: 48px minmax(0, 1fr);
   align-items: center;
-  gap: 11px;
-  padding-right: 38px
+  gap: var(--space-3);
+  padding-right: calc(var(--control-height-default) + var(--space-2))
 }
 
 .permission-mark {
@@ -784,8 +784,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .card-actions {
   position: absolute;
-  top: 20px;
-  right: 20px
+  top: var(--space-5);
+  right: var(--space-5)
 }
 
 .permission-collection.is-list {
@@ -795,11 +795,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .is-list .permission-card {
   display: grid;
-  grid-template-columns: minmax(230px, 1fr) minmax(230px, 1.1fr) minmax(180px, .8fr) minmax(210px, .9fr) minmax(210px, .8fr) 34px;
+  grid-template-columns: minmax(230px, 1fr) minmax(230px, 1.1fr) minmax(180px, .8fr) minmax(210px, .9fr) minmax(210px, .8fr) var(--control-height-default);
   align-items: center;
   gap: var(--list-field-gap);
-  padding: 13px 16px;
-  border-radius: 16px
+  padding: 13px 16px
 }
 
 .is-list .card-top {
@@ -844,7 +843,9 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .is-list .card-actions {
   position: static;
-  grid-column: 6
+  grid-column: 6;
+  align-self: center;
+  justify-self: center
 }
 
 .is-list .list-label {
@@ -944,7 +945,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   }
 
   .is-list .permission-card {
-    grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr) minmax(180px, .8fr) minmax(210px, .9fr) 34px
+    grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr) minmax(180px, .8fr) minmax(210px, .9fr) var(--control-height-default)
   }
 
   .is-list .permission-card>footer {
@@ -984,7 +985,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   }
 
   .is-list .permission-card {
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto
   }
 
@@ -1017,7 +1018,9 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
   .is-list .card-actions {
     grid-column: 3;
-    grid-row: 1/span 2
+    grid-row: 1/span 2;
+    align-self: center;
+    justify-self: center
   }
 
   .is-list .list-label {
@@ -1109,7 +1112,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 /* ============ 列表模式字段独立等分 ============ */
 @media(min-width:951px) {
   .permission-collection.is-list .permission-card {
-    grid-template-columns: minmax(230px, 1.15fr) minmax(250px, 1.25fr) minmax(175px, .85fr) minmax(125px, .58fr) minmax(115px, .52fr) minmax(125px, .58fr) minmax(135px, .62fr) 34px;
+    grid-template-columns: minmax(230px, 1.15fr) minmax(250px, 1.25fr) minmax(175px, .85fr) minmax(125px, .58fr) minmax(115px, .52fr) minmax(125px, .58fr) minmax(135px, .62fr) var(--control-height-default);
   }
 
   .permission-collection.is-list .badges,
@@ -1144,7 +1147,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 @media(min-width:951px) and (max-width:1350px) {
   .permission-collection.is-list .permission-card {
-    grid-template-columns: minmax(220px, 1.15fr) minmax(180px, .9fr) minmax(125px, .62fr) minmax(115px, .58fr) 34px;
+    grid-template-columns: minmax(220px, 1.15fr) minmax(180px, .9fr) minmax(125px, .62fr) minmax(115px, .58fr) var(--control-height-default);
   }
 
   .permission-collection.is-list .description,
@@ -1227,28 +1230,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .permission-collection.is-grid {
   gap: var(--space-4);
-}
-
-.permission-card,
-.is-list .permission-card {
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  transition: border-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
-}
-
-.permission-card {
-  padding: var(--space-5);
-}
-
-.card-top {
-  gap: var(--space-3);
-}
-
-.permission-mark {
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-section-title);
 }
 
 .card-top h2,

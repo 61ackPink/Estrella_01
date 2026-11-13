@@ -4,7 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import bootstrapIcons from 'bootstrap-icons/font/bootstrap-icons.json'
 
-import AppModal from '@/components/common/AppModal.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
 
 const props = defineProps<{
   modelValue: string

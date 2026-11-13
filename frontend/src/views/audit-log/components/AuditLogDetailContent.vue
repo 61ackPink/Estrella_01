@@ -3,9 +3,9 @@
 
 import { computed } from 'vue'
 
-import AppDataState from '@/components/common/AppDataState.vue'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { appConfig } from '@/config/app'
 import type { AuditLogDetail, AuditPresentationChange } from '@/modules/audit-log/types'
 

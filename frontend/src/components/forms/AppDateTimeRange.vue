@@ -229,6 +229,7 @@ onBeforeUnmount(() => {
 .field-label { color: var(--color-text-muted); font-size: var(--font-size-secondary); }
 .date-time-control { display: flex; width: 230px; height: var(--control-height-default); align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-control); color: var(--color-text); background: var(--color-input-background); cursor: pointer; font: inherit; text-align: left; transition: var(--transition-hover); }
 .date-time-control:hover { border-color: var(--color-hover-border); background: var(--color-surface); }
+.date-time-control:focus-visible { border-color: var(--color-hover-border); }
 .is-open .date-time-control { border-color: var(--color-primary); background: var(--color-surface); box-shadow: var(--shadow-focus); }
 .date-time-control > span { flex: 1; }
 .date-time-control .is-placeholder, .control-arrow { color: var(--color-text-muted); }
@@ -262,6 +263,7 @@ onBeforeUnmount(() => {
 .range-error { color: var(--color-danger); font-size: var(--font-size-caption); }
 .clear-button { display: inline-flex; min-height: var(--control-height-default); align-items: center; gap: var(--space-2); margin-left: auto; padding: 0 var(--space-3); border: 1px solid transparent; border-radius: var(--radius-control); color: var(--color-primary); background: transparent; cursor: pointer; font: inherit; font-size: var(--font-size-secondary); transition: var(--transition-hover); }
 .clear-button:hover { border-color: var(--color-hover-border); background: var(--color-hover-background); }
+.clear-button:focus-visible { border-color: var(--color-hover-border); }
 .calendar-pop-enter-active, .calendar-pop-leave-active { transition: opacity 140ms ease, transform 140ms ease; }
 .calendar-pop-enter-from, .calendar-pop-leave-to { opacity: 0; transform: translateY(-4px); }
 @media (max-width: 760px) {

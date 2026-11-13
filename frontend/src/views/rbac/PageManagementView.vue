@@ -4,17 +4,17 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppModal from '@/components/common/AppModal.vue'
-import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
-import AppDataState from '@/components/common/AppDataState.vue'
-import AppIconPicker from '@/components/common/AppIconPicker.vue'
-import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
-import AppSearchInput from '@/components/common/AppSearchInput.vue'
-import AppSelect from '@/components/common/AppSelect.vue'
-import AppStatCard from '@/components/common/AppStatCard.vue'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
-import AppTabs from '@/components/common/AppTabs.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppIconPicker from '@/components/forms/AppIconPicker.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppSearchInput from '@/components/forms/AppSearchInput.vue'
+import AppSelect from '@/components/forms/AppSelect.vue'
+import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -886,7 +886,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding-right: 38px
+  padding-right: calc(var(--control-height-default) + var(--space-2))
 }
 
 .page-mark {
@@ -1046,8 +1046,8 @@ onUnmounted(() => {
 
 .page-actions {
   position: absolute;
-  top: 20px;
-  right: 20px
+  top: var(--space-5);
+  right: var(--space-5)
 }
 
 .page-collection.is-list {
@@ -1057,7 +1057,7 @@ onUnmounted(() => {
 
 .is-list .page-card {
   display: grid;
-  grid-template-columns: 60px minmax(180px, 1fr) minmax(180px, 1fr) minmax(140px, .7fr) minmax(230px, 1.1fr) 34px;
+  grid-template-columns: 60px minmax(180px, 1fr) minmax(180px, 1fr) minmax(140px, .7fr) minmax(230px, 1.1fr) var(--control-height-default);
   align-items: center;
   gap: 14px;
   padding: 13px 16px;
@@ -1105,7 +1105,9 @@ onUnmounted(() => {
 
 .is-list .page-actions {
   position: static;
-  grid-column: 6
+  grid-column: 6;
+  align-self: center;
+  justify-self: center
 }
 
 .pagination {
@@ -1178,7 +1180,7 @@ onUnmounted(() => {
   }
 
   .is-list .page-card {
-    grid-template-columns: 60px minmax(170px, 1fr) minmax(160px, 1fr) minmax(210px, 1.1fr) 34px
+    grid-template-columns: 60px minmax(170px, 1fr) minmax(160px, 1fr) minmax(210px, 1.1fr) var(--control-height-default)
   }
 
   .is-list .page-relation {
@@ -1247,7 +1249,7 @@ onUnmounted(() => {
   }
 
   .is-list .page-card {
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
     padding: 12px 13px;
     border-radius: 14px
@@ -1361,7 +1363,7 @@ onUnmounted(() => {
 
 /* ============ 列表中直接展示页面树层级 ============ */
 .is-list .page-card {
-  grid-template-columns: minmax(260px, 1.15fr) minmax(250px, 1.2fr) minmax(170px, .8fr) minmax(230px, 1fr) 34px
+  grid-template-columns: minmax(260px, 1.15fr) minmax(250px, 1.2fr) minmax(170px, .8fr) minmax(230px, 1fr) var(--control-height-default)
 }
 
 .is-list .page-main {
@@ -1415,7 +1417,7 @@ onUnmounted(() => {
 
 @media(max-width:1300px) {
   .is-list .page-card {
-    grid-template-columns: minmax(250px, 1.1fr) minmax(230px, 1fr) minmax(210px, .9fr) 34px
+    grid-template-columns: minmax(250px, 1.1fr) minmax(230px, 1fr) minmax(210px, .9fr) var(--control-height-default)
   }
 
   .is-list .page-route {
@@ -1438,7 +1440,7 @@ onUnmounted(() => {
 
 @media(max-width:620px) {
   .is-list .page-card {
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto
   }
 
@@ -1598,8 +1600,8 @@ onUnmounted(() => {
   }
 
   .is-grid>.page-card.is-directory .page-actions {
-    top: 17px;
-    right: 17px;
+    top: var(--space-4);
+    right: var(--space-4);
     transform: none
   }
 }
@@ -1734,14 +1736,14 @@ onUnmounted(() => {
   .page-actions,
   .is-grid>.page-card.is-directory .page-actions {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: var(--space-4);
+    right: var(--space-4);
     transform: none
   }
 
   .page-collection.is-list .page-card {
     display: grid;
-    grid-template-columns: 46px minmax(0, 1fr) 34px;
+    grid-template-columns: 46px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
     gap: 3px 10px;
     padding: 12px 13px;
@@ -1855,7 +1857,7 @@ onUnmounted(() => {
 
 .tree-card>header {
   display: grid;
-  grid-template-columns: 46px minmax(0, 1fr) 34px;
+  grid-template-columns: 46px minmax(0, 1fr) var(--control-height-default);
   align-items: center;
   gap: 11px
 }
@@ -2221,7 +2223,7 @@ onUnmounted(() => {
   }
 
   .tree-row {
-    grid-template-columns: minmax(0, 1fr) auto 34px;
+    grid-template-columns: minmax(0, 1fr) auto var(--control-height-default);
     min-height: 61px;
     padding: 9px 11px;
     gap: 8px
@@ -2505,10 +2507,6 @@ onUnmounted(() => {
   box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
 }
 
-.tree-card-grid .tree-card>header>.app-select {
-  transform: translateX(-12px)
-}
-
 .tree-card-grid .tree-child:hover strong,
 .tree-card-grid .tree-child:focus-visible strong {
   color: #526178
@@ -2683,7 +2681,7 @@ onUnmounted(() => {
 }
 
 .tree-card-grid .tree-child {
-  grid-template-columns: minmax(0, 1fr) 46px 34px;
+  grid-template-columns: minmax(0, 1fr) 46px var(--control-height-default);
   min-height: 56px;
   gap: 10px;
   margin-right: 0;
@@ -2731,12 +2729,12 @@ onUnmounted(() => {
 }
 
 .tree-card-grid .tree-child>.app-select {
-  justify-self: end;
+  justify-self: center;
 }
 
 @media (max-width:620px) {
   .tree-card-grid .tree-child {
-    grid-template-columns: minmax(0, 1fr) 44px 34px;
+    grid-template-columns: minmax(0, 1fr) 44px var(--control-height-default);
     min-height: 53px;
     gap: 8px;
     padding-inline: 5px;

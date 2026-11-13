@@ -2,7 +2,7 @@
 import { onMounted } from 'vue'
 import { RouterView } from 'vue-router'
 
-import AppMessage from '@/components/common/AppMessage.vue'
+import AppMessage from '@/components/feedback/AppMessage.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 
 const currentUser = useCurrentUser()

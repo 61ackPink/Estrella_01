@@ -15,16 +15,16 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
-import AppModal from '@/components/common/AppModal.vue'
-import AppConfirmModal from '@/components/common/AppConfirmModal.vue'
-import AppDataState from '@/components/common/AppDataState.vue'
-import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
-import AppSearchInput from '@/components/common/AppSearchInput.vue'
-import AppSelect from '@/components/common/AppSelect.vue'
-import AppStatCard from '@/components/common/AppStatCard.vue'
-import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
-import AppTabs from '@/components/common/AppTabs.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppSearchInput from '@/components/forms/AppSearchInput.vue'
+import AppSelect from '@/components/forms/AppSelect.vue'
+import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -1211,18 +1211,6 @@ onUnmounted(() => {
   box-shadow: 0 0 0 2px rgb(196 79 102 / 13%), 0 0 8px rgb(196 79 102 / 20%);
 }
 
-.card-top>button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: #8490a3;
-  background: #f7f8fa;
-  cursor: pointer;
-  place-items: center;
-}
-
 .user-info {
   margin-top: 14px;
 }
@@ -1386,7 +1374,7 @@ onUnmounted(() => {
 /* ============ 卡片式身份信息放在头像右侧 ============ */
 .user-collection.is-grid .user-card {
   display: grid;
-  grid-template-columns: 54px minmax(0, 1fr) 34px;
+  grid-template-columns: 54px minmax(0, 1fr) var(--control-height-default);
   align-items: center;
   gap: 0 12px;
 }
@@ -1404,6 +1392,7 @@ onUnmounted(() => {
   grid-column: 3;
   grid-row: 1;
   align-self: center;
+  justify-self: center;
 }
 
 .user-collection.is-grid .user-info {
@@ -1426,7 +1415,7 @@ onUnmounted(() => {
 
 .is-list .user-card {
   display: grid;
-  grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) 34px;
+  grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) var(--control-height-default);
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -1451,6 +1440,8 @@ onUnmounted(() => {
 .is-list .card-top>.app-select {
   grid-column: 4;
   grid-row: 1;
+  align-self: center;
+  justify-self: center;
 }
 
 .is-list .user-info {
@@ -2191,7 +2182,7 @@ onUnmounted(() => {
 
   .is-list .user-card {
     display: grid;
-    grid-template-columns: 48px minmax(0, 1fr) 34px;
+    grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
     align-items: center;
     gap: var(--space-1) var(--space-3);
@@ -2419,7 +2410,7 @@ onUnmounted(() => {
 
 @media (min-width:1001px) {
   .is-list .user-card {
-    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 3fr) 34px
+    grid-template-columns: 60px minmax(0, 1fr) minmax(0, 3fr) var(--control-height-default)
   }
 
   .is-list .card-facts {

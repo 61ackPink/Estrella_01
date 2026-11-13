@@ -58,7 +58,7 @@ const activeIndex = computed(() => Math.max(
   top: var(--space-1);
   left: var(--space-1);
   width: calc((100% - (var(--tab-count) * 4px + 4px)) / var(--tab-count));
-  height: 36px;
+  height: var(--control-height-small);
   border-radius: var(--radius-control);
   background: var(--color-tab-active-background);
   box-shadow: var(--shadow-navigation-active);
@@ -69,7 +69,7 @@ const activeIndex = computed(() => Math.max(
 .app-tabs button {
   position: relative;
   z-index: 1;
-  min-height: 36px;
+  min-height: var(--control-height-small);
   padding: 0 var(--control-padding-inline);
   border: 0;
   border-radius: var(--radius-control);
