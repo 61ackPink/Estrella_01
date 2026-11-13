@@ -44,9 +44,10 @@ import type {
   UserReviewResult,
   UserStatus,
 } from '@/modules/user-management/types'
+import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
 
 type ViewMode = 'grid' | 'list'
-type DetailTab = 'profile' | 'review'
+type DetailTab = 'profile' | 'review' | 'audit'
 type StatusAction = 'disable' | 'restore'
 
 const users = ref<ManagedUser[]>([])
@@ -753,6 +754,8 @@ onUnmounted(() => {
             @click="detailTab = 'profile'">用户资料</button>
           <button v-if="hasReviewInformation(selectedUser)" type="button"
             :class="{ 'is-active': detailTab === 'review' }" @click="detailTab = 'review'">审核信息</button>
+          <button v-if="permissionStore.hasPermission('audit_logs.view')" type="button"
+            :class="{ 'is-active': detailTab === 'audit' }" @click="detailTab = 'audit'">操作记录</button>
         </div>
 
         <Transition name="app-fade-slide" mode="out-in">
@@ -792,7 +795,7 @@ onUnmounted(() => {
               <dd>{{ formatDate(selectedUser.created_at) }}</dd>
             </div>
           </AppDetailFields>
-          <AppDetailFields v-else key="review">
+          <AppDetailFields v-else-if="detailTab === 'review'" key="review">
             <div>
               <dt>审核时间</dt>
               <dd>{{ formatDate(selectedUser.reviewed_at) }}</dd>
@@ -806,6 +809,7 @@ onUnmounted(() => {
               <dd>{{ selectedUser.review_reason || '暂无说明' }}</dd>
             </div>
           </AppDetailFields>
+          <ObjectAuditLogList v-else key="audit" target-type="user" :target-id="selectedUser.id" />
         </Transition>
       </div>
 

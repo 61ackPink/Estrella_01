@@ -7,11 +7,13 @@ withDefaults(defineProps<{
   icon?: string
   variant?: 'default' | 'loading' | 'error'
   actionText?: string
+  compact?: boolean
 }>(), {
   description: '',
   icon: 'bi bi-inbox',
   variant: 'default',
   actionText: '',
+  compact: false,
 })
 
 const emit = defineEmits<{
@@ -20,7 +22,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <section class="app-data-state" :class="`is-${variant}`" role="status" aria-live="polite">
+  <section class="app-data-state" :class="[`is-${variant}`, { 'is-compact': compact }]" role="status" aria-live="polite">
     <span class="state-icon" aria-hidden="true">
       <i :class="[icon, { 'is-spinning': variant === 'loading' }]"></i>
     </span>
@@ -61,6 +63,12 @@ const emit = defineEmits<{
 .app-data-state.is-error .state-icon {
   color: var(--color-danger);
   background: var(--color-danger-soft);
+}
+
+.app-data-state.is-compact {
+  min-height: 200px;
+  gap: var(--space-3);
+  padding: var(--space-5);
 }
 
 .app-data-state strong {

@@ -2,6 +2,7 @@
 // 这个页面负责：查询操作日志、筛选操作记录并查看完整日志详情
 
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/common/AppDataState.vue'
@@ -23,6 +24,7 @@ type ResultFilter = 'all' | AuditLogResult
 type ActionBadgeVariant = 'success' | 'warning' | 'neutral' | 'danger' | 'info'
 
 const logs = ref<AuditLogItem[]>([])
+const route = useRoute()
 const isLoading = ref(false)
 const isUpdating = ref(false)
 const hasLoaded = ref(false)
@@ -30,7 +32,8 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const resultFilter = ref<ResultFilter>('all')
 const moduleFilter = ref('')
-const targetTypeFilter = ref('')
+const targetTypeFilter = ref(typeof route.query.target_type === 'string' ? route.query.target_type : '')
+const targetIdFilter = ref(typeof route.query.target_id === 'string' && Number.isFinite(Number(route.query.target_id)) ? Number(route.query.target_id) : undefined)
 const startTime = ref('')
 const endTime = ref('')
 const currentPage = ref(1)
@@ -119,6 +122,7 @@ function getListParams(): AuditLogListParams {
     module: moduleFilter.value || undefined,
     result: resultFilter.value === 'all' ? undefined : resultFilter.value,
     target_type: targetTypeFilter.value || undefined,
+    target_id: targetIdFilter.value,
     start_time: toApiTime(startTime.value),
     end_time: toApiTime(endTime.value),
   }
@@ -183,6 +187,11 @@ async function refreshData() {
 function resetAndLoad() {
   currentPage.value = 1
   loadLogs()
+}
+
+function changeTargetTypeFilter() {
+  targetIdFilter.value = undefined
+  resetAndLoad()
 }
 
 function changePage(nextPage: number) {
@@ -388,7 +397,7 @@ onUnmounted(() => {
       <AppTabs v-model="resultFilter" :options="resultTabs" aria-label="操作结果筛选" @update:model-value="resetAndLoad" />
       <div class="filter-actions">
         <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
-        <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象" @change="resetAndLoad" />
+        <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象" @change="changeTargetTypeFilter" />
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量" @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
         <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
