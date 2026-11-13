@@ -139,9 +139,9 @@ async function loadLogs() {
     currentPage.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
     const selectedLog = logs.value.find((log) => log.id === selectedLogId.value)
-    if (!selectedLog && logs.value[0]) {
+    if (!selectedLog && logs.value[0] && !isMobileViewport.value) {
       void openDetail(logs.value[0], false)
-    } else if (!logs.value.length) {
+    } else if (!logs.value.length || (!selectedLog && isMobileViewport.value)) {
       selectedLogId.value = null
       detailTarget.value = null
       detailError.value = ''
@@ -428,7 +428,7 @@ onUnmounted(() => {
               v-for="log in group.logs"
               :key="log.id"
               class="audit-list-row"
-              :class="{ 'is-failed': log.result === 'failed', 'is-selected': selectedLogId === log.id }"
+              :class="{ 'is-selected': selectedLogId === log.id }"
               role="row"
               tabindex="0"
               @click="openDetail(log)"
@@ -732,10 +732,6 @@ onUnmounted(() => {
   border-bottom: 0;
 }
 
-.audit-list-row.is-failed {
-  background: var(--color-status-danger-background);
-}
-
 .audit-list-row.is-selected,
 .audit-list-row.is-selected:hover,
 .audit-list-row.is-selected:focus-visible {
@@ -883,13 +879,6 @@ onUnmounted(() => {
 .audit-list-arrow {
   color: var(--color-text-muted);
   font-size: 12px;
-  transition: var(--transition-hover);
-}
-
-.audit-list-row:hover .audit-list-arrow,
-.audit-list-row:focus-visible .audit-list-arrow {
-  color: var(--color-primary);
-  transform: translateX(2px);
 }
 
 .is-error i {
@@ -1272,9 +1261,10 @@ onUnmounted(() => {
   }
 
   .audit-list {
-    overflow: visible;
-    border: 0;
-    background: transparent;
+    overflow: hidden;
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-card);
+    background: var(--color-surface);
     box-shadow: none;
   }
 
@@ -1285,25 +1275,31 @@ onUnmounted(() => {
   .audit-list-date {
     position: static;
     min-height: 36px;
-    padding: 0 var(--space-1);
-    border: 0;
-    background: transparent;
+    padding: 0 var(--space-3);
+    border-top: 0;
+    background: var(--color-surface-muted);
   }
 
   .audit-list-group + .audit-list-group {
-    margin-top: var(--space-3);
+    margin-top: 0;
   }
 
   .audit-list-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-2);
+    gap: var(--space-1) var(--space-2);
     min-height: 0;
-    margin-bottom: var(--space-3);
-    padding: var(--space-3);
-    border: 1px solid var(--color-divider);
-    border-radius: var(--radius-card);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 0;
+    border-radius: 0;
     background: var(--color-surface);
-    box-shadow: var(--shadow-card);
+    box-shadow: none;
+  }
+
+  .audit-list-row.is-selected,
+  .audit-list-row.is-selected:hover,
+  .audit-list-row.is-selected:focus-visible {
+    box-shadow: inset 3px 0 0 var(--color-primary);
   }
 
   .audit-list-time {
@@ -1428,14 +1424,7 @@ onUnmounted(() => {
   transform: none;
 }
 
-.audit-list-row.is-failed:not(.is-selected):hover,
-.audit-list-row.is-failed:not(.is-selected):focus-visible {
-  background: var(--color-status-danger-background);
-  box-shadow: inset 3px 0 var(--color-status-danger), inset 0 0 0 1px var(--color-hover-border);
-}
-
 @media (hover: none) {
   .audit-list-row:not(.is-selected):hover { background: var(--color-surface); box-shadow: none; }
-  .audit-list-row.is-failed:not(.is-selected):hover { background: var(--color-status-danger-background); box-shadow: none; }
 }
 </style>
