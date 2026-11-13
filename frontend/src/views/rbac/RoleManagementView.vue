@@ -366,10 +366,11 @@ function getRoleActions(role: RoleItem) {
     actions.push({ label: role.is_active ? '停用角色' : '启用角色', value: 'toggle' })
   }
   if (canDelete.value) {
+    const deleteBlocked = role.is_system || role.user_count > 0
     actions.push({
       label: '删除角色',
-      value: role.is_system ? 'delete-blocked' : 'delete',
-      unavailable: role.is_system,
+      value: deleteBlocked ? 'delete-blocked' : 'delete',
+      unavailable: deleteBlocked,
     })
   }
   return actions
@@ -379,9 +380,9 @@ function handleRoleAction(action: string, role: RoleItem) {
   if (action === 'edit' && canUpdate.value) openEditModal(role)
   if (action === 'authorize' && canAuthorizeRole(role)) openAuthorizationModal(role)
   if (action === 'toggle' && canUpdate.value) openStatusModal(role)
-  if (action === 'delete' && canDelete.value && !role.is_system) openDeleteModal(role)
+  if (action === 'delete' && canDelete.value && !role.is_system && role.user_count === 0) openDeleteModal(role)
   if (action === 'delete-blocked' && canDelete.value) {
-    message.warning('系统角色由系统维护，不能删除')
+    message.warning(role.is_system ? '系统角色由系统维护，不能删除' : `当前角色已关联 ${role.user_count} 名用户，不能删除`)
   }
 }
 

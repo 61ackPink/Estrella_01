@@ -337,6 +337,37 @@ select:focus-visible,
   box-shadow: var(--shadow-focus);
 }
 
+/* ============ 全站通用操作按钮反馈 ============ */
+.primary-button,
+.secondary-button,
+.danger-button {
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.primary-button:hover:not(:disabled):not(.danger-button) {
+  background: var(--color-primary-hover);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.secondary-button:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  color: var(--color-primary);
+  background: var(--color-hover-background);
+  box-shadow: var(--shadow-card);
+}
+
+.danger-button:hover:not(:disabled) {
+  background: var(--color-danger-hover);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--color-danger) 22%, transparent);
+}
+
+.primary-button:focus-visible,
+.secondary-button:focus-visible,
+.danger-button:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
+}
+
 @media (max-width: 620px) {
   .app-form-grid,
   .app-switch-grid {

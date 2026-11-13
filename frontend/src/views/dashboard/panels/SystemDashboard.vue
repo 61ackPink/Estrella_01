@@ -4,6 +4,7 @@
 import { onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppStatusBadge from '@/components/common/AppStatusBadge.vue'
 import { getSystemDashboard } from '@/modules/dashboard/api'
 import type { SystemDashboardSummary } from '@/modules/dashboard/types'
 
@@ -51,29 +52,29 @@ onMounted(loadSystemSummary)
         <header><span class="is-user"><i class="bi bi-people"></i></span><strong>用户</strong></header>
         <div class="main-number">{{ summary.users.total }}<small>位用户</small></div>
         <footer>
-          <span>正常 {{ summary.users.active }}</span>
-          <span>待审核 {{ summary.users.pending }}</span>
-          <span>拒绝 {{ summary.users.rejected }}</span>
-          <span>停用 {{ summary.users.disabled }}</span>
+          <AppStatusBadge variant="success" compact>正常 {{ summary.users.active }}</AppStatusBadge>
+          <AppStatusBadge variant="warning" compact>待审核 {{ summary.users.pending }}</AppStatusBadge>
+          <AppStatusBadge variant="danger" compact>拒绝 {{ summary.users.rejected }}</AppStatusBadge>
+          <AppStatusBadge variant="neutral" compact>停用 {{ summary.users.disabled }}</AppStatusBadge>
         </footer>
       </article>
 
       <article v-if="summary.roles">
         <header><span class="is-role"><i class="bi bi-person-badge"></i></span><strong>角色</strong></header>
         <div class="main-number">{{ summary.roles.total }}<small>个角色</small></div>
-        <footer><span>正常 {{ summary.roles.active }}</span><span>停用 {{ summary.roles.disabled }}</span></footer>
+        <footer><AppStatusBadge variant="success" compact>正常 {{ summary.roles.active }}</AppStatusBadge><AppStatusBadge variant="neutral" compact>停用 {{ summary.roles.disabled }}</AppStatusBadge></footer>
       </article>
 
       <article v-if="summary.pages">
         <header><span class="is-page"><i class="bi bi-files"></i></span><strong>页面</strong></header>
         <div class="main-number">{{ summary.pages.total }}<small>个节点</small></div>
-        <footer><span>目录 {{ summary.pages.directories }}</span><span>页面 {{ summary.pages.pages }}</span></footer>
+        <footer><AppStatusBadge variant="directory" compact>目录 {{ summary.pages.directories }}</AppStatusBadge><AppStatusBadge variant="info" compact>页面 {{ summary.pages.pages }}</AppStatusBadge></footer>
       </article>
 
       <article v-if="summary.permissions">
         <header><span class="is-permission"><i class="bi bi-shield-check"></i></span><strong>操作权限</strong></header>
         <div class="main-number">{{ summary.permissions.total }}<small>项权限</small></div>
-        <footer><span>正常 {{ summary.permissions.active }}</span><span>停用 {{ summary.permissions.disabled }}</span></footer>
+        <footer><AppStatusBadge variant="success" compact>正常 {{ summary.permissions.active }}</AppStatusBadge><AppStatusBadge variant="neutral" compact>停用 {{ summary.permissions.disabled }}</AppStatusBadge></footer>
       </article>
     </div>
 
@@ -165,15 +166,6 @@ onMounted(loadSystemSummary)
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-}
-
-.system-grid footer span {
-  padding: 5px 7px;
-  border-radius: var(--radius-pill);
-  color: var(--color-text-muted);
-  background: var(--color-surface-muted);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
 }
 
 .system-grid.is-loading span {

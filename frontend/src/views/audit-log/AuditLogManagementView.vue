@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/common/AppDataState.vue'
 import AppDateTimeRange from '@/components/common/AppDateTimeRange.vue'
-import AppDetailFields from '@/components/common/AppDetailFields.vue'
+import AppModal from '@/components/common/AppModal.vue'
 import AppRefreshButton from '@/components/common/AppRefreshButton.vue'
 import AppSearchInput from '@/components/common/AppSearchInput.vue'
 import AppSelect from '@/components/common/AppSelect.vue'
@@ -16,7 +16,8 @@ import AppTabs from '@/components/common/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { appConfig } from '@/config/app'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
-import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult, AuditPresentationChange } from '@/modules/audit-log/types'
+import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
+import AuditLogDetailContent from './components/AuditLogDetailContent.vue'
 
 type ResultFilter = 'all' | AuditLogResult
 type ActionBadgeVariant = 'success' | 'warning' | 'neutral' | 'danger' | 'info'
@@ -39,9 +40,15 @@ const totalPages = ref(1)
 const contentVersion = ref(0)
 const stats = reactive({ total: 0, success: 0, failed: 0 })
 const message = useMessage()
+const isMobileViewport = ref(false)
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let mobileMediaQuery: MediaQueryList | null = null
+
+function syncMobileViewport(event: MediaQueryListEvent | MediaQueryList) {
+  isMobileViewport.value = event.matches
+}
 
 const resultTabs = [
   { label: '全部日志', value: 'all' },
@@ -78,12 +85,6 @@ const pageDescription = computed(() => {
   const start = (currentPage.value - 1) * pageSize.value + 1
   const end = Math.min(currentPage.value * pageSize.value, count.value)
   return `显示 ${start}-${end}，共 ${count.value} 条操作日志`
-})
-
-const detailChanges = computed<AuditPresentationChange[]>(() => {
-  if (detailTarget.value?.presentation?.changes.length) return detailTarget.value.presentation.changes
-  if (!detailTarget.value?.changes) return []
-  return Object.entries(detailTarget.value.changes).map(([field, value]) => ({ field, label: field, value }))
 })
 
 const groupedLogs = computed(() => {
@@ -204,9 +205,14 @@ const selectedLogId = ref<number | null>(null)
 let latestDetailRequestId = 0
 
 async function openDetail(log: AuditLogItem, openMobilePanel = true) {
+  if (detailTarget.value?.id === log.id && !detailError.value) {
+    selectedLogId.value = log.id
+    isDetailOpen.value = openMobilePanel
+    return
+  }
+
   const requestId = ++latestDetailRequestId
   selectedLogId.value = log.id
-  isDetailOpen.value = openMobilePanel
   isDetailLoading.value = true
   detailError.value = ''
   detailTarget.value = null
@@ -215,6 +221,7 @@ async function openDetail(log: AuditLogItem, openMobilePanel = true) {
     const result = await getAuditLogDetail(log.id)
     if (requestId !== latestDetailRequestId) return
     detailTarget.value = result.data
+    isDetailOpen.value = openMobilePanel
   } catch (error) {
     if (requestId !== latestDetailRequestId) return
     detailError.value = getApiErrorMessage(error)
@@ -222,10 +229,6 @@ async function openDetail(log: AuditLogItem, openMobilePanel = true) {
   } finally {
     if (requestId === latestDetailRequestId) isDetailLoading.value = false
   }
-}
-
-function closeMobileDetail() {
-  isDetailOpen.value = false
 }
 
 // ============ 页面显示文字 ============
@@ -342,35 +345,6 @@ function getListIconChange(log: AuditLogItem) {
   return before || after ? { before, after } : null
 }
 
-function getChangeBefore(change: AuditPresentationChange) {
-  return change.before?.label || formatListValue(change.before?.value)
-}
-
-function getChangeAfter(change: AuditPresentationChange) {
-  return change.after?.label || formatListValue(change.after?.value ?? change.value ?? change.extra)
-}
-
-function getChangeIconName(change: AuditPresentationChange, side: 'before' | 'after') {
-  if (change.field !== 'icon') return ''
-  const value = side === 'before' ? change.before?.value : change.after?.value
-  return typeof value === 'string' && /^[a-z0-9-]+$/.test(value) ? value : ''
-}
-
-function formatDateTime(value: string) {
-  if (!value) return '—'
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
 function formatTime(value: string) {
   if (!value) return '—'
   const date = new Date(value)
@@ -384,12 +358,16 @@ function formatTime(value: string) {
 }
 
 onMounted(() => {
+  mobileMediaQuery = window.matchMedia('(max-width: 980px)')
+  syncMobileViewport(mobileMediaQuery)
+  mobileMediaQuery.addEventListener('change', syncMobileViewport)
   loadLogs()
   loadStats()
 })
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  mobileMediaQuery?.removeEventListener('change', syncMobileViewport)
 })
 </script>
 
@@ -503,80 +481,19 @@ onUnmounted(() => {
       </div>
 
       <!-- ============ 常驻日志详情 ============ -->
-      <aside class="audit-detail-panel" :class="{ 'is-mobile-open': isDetailOpen }" aria-label="操作日志详情">
+      <aside v-if="!isMobileViewport" class="audit-detail-panel" aria-label="操作日志详情">
         <header class="audit-detail-header">
           <div><i class="bi bi-layers" aria-hidden="true"></i><h2>操作详情</h2></div>
-          <button type="button" aria-label="关闭详情" @click="closeMobileDetail"><i class="bi bi-x-lg"></i></button>
         </header>
-      <Transition name="app-fade-slide" mode="out-in">
-      <div v-if="isDetailLoading" key="detail-loading" class="detail-state"><i class="bi bi-arrow-repeat is-spinning"></i><span>正在加载完整日志</span></div>
-      <div v-else-if="detailError" key="detail-error" class="detail-state is-error">
-        <i class="bi bi-exclamation-circle"></i><span>{{ detailError }}</span>
-      </div>
-      <div v-else-if="detailTarget" :key="`detail-${detailTarget.id}`" class="detail-content">
-        <section class="detail-identity">
-          <span class="detail-avatar" aria-hidden="true">
-            <span>{{ getOperatorName(detailTarget).slice(0, 1).toUpperCase() }}</span>
-            <img v-if="getOperatorAvatar(detailTarget)" :src="getOperatorAvatar(detailTarget)" alt="" @error="handleAvatarError" />
-          </span>
-          <div><strong>{{ getOperatorName(detailTarget) }}</strong><span>{{ detailTarget.operator_role_name || '未记录角色' }}</span></div>
-          <AppStatusBadge :variant="getResultVariant(detailTarget.result)">{{ getResultLabel(detailTarget.result) }}</AppStatusBadge>
-        </section>
-        <section class="detail-summary-block" :class="{ 'is-failed': detailTarget.result === 'failed' }">
-          <h3>{{ getActionName(detailTarget) }}</h3>
-          <p>{{ detailTarget.failure_message || detailTarget.summary || '暂无操作摘要' }}</p>
-        </section>
-        <AppDetailFields :columns="2">
-          <div>
-            <dt>操作时间</dt>
-            <dd>{{ formatDateTime(detailTarget.created_at) }}</dd>
-          </div>
-          <div>
-            <dt>所属模块</dt>
-            <dd>{{ getLogModuleLabel(detailTarget) }}</dd>
-          </div>
-          <div>
-            <dt>操作对象</dt>
-            <dd>{{ getTargetName(detailTarget) }}</dd>
-          </div>
-          <div>
-            <dt>操作类型</dt>
-            <dd>{{ getActionName(detailTarget) }}</dd>
-          </div>
-        </AppDetailFields>
-        <section class="detail-section">
-          <h4>字段变化</h4>
-          <div v-if="detailChanges.length" class="detail-change-table">
-            <div class="detail-change-header"><span>字段</span><span>修改前</span><span>修改后</span></div>
-            <div v-for="change in detailChanges" :key="change.field" class="detail-change-row">
-              <strong>{{ change.label }}</strong>
-              <span>
-                <i v-if="getChangeIconName(change, 'before')" :class="`bi bi-${getChangeIconName(change, 'before')}`" :title="getChangeBefore(change)"></i>
-                <template v-else>{{ getChangeBefore(change) }}</template>
-              </span>
-              <span>
-                <i v-if="getChangeIconName(change, 'after')" :class="`bi bi-${getChangeIconName(change, 'after')}`" :title="getChangeAfter(change)"></i>
-                <template v-else>{{ getChangeAfter(change) }}</template>
-              </span>
-            </div>
-          </div>
-          <p v-else class="empty-detail">本次操作没有字段变化</p>
-        </section>
-        <details class="detail-environment">
-          <summary><span><i class="bi bi-display" aria-hidden="true"></i>环境信息</span><i class="bi bi-chevron-down" aria-hidden="true"></i></summary>
-          <dl>
-            <div><dt>请求方法</dt><dd>{{ detailTarget.request_method || '—' }}</dd></div>
-            <div><dt>IP 地址</dt><dd>{{ detailTarget.ip_address || '—' }}</dd></div>
-            <div class="is-full"><dt>请求路径</dt><dd><code>{{ detailTarget.request_path || '—' }}</code></dd></div>
-            <div class="is-full"><dt>追踪标识</dt><dd>{{ detailTarget.request_id || '—' }}</dd></div>
-          </dl>
-        </details>
-      </div>
-      <AppDataState v-else key="detail-empty" title="暂无日志详情" description="当前列表没有可查看的日志。" icon="bi bi-file-earmark-text" />
-      </Transition>
+        <div class="audit-detail-body">
+          <AuditLogDetailContent :detail="detailTarget" :loading="isDetailLoading" :error="detailError" />
+        </div>
       </aside>
-      <button v-if="isDetailOpen" class="audit-detail-backdrop" type="button" aria-label="关闭详情" @click="closeMobileDetail"></button>
     </div>
+
+    <AppModal v-if="isMobileViewport" v-model="isDetailOpen" title="操作详情" size="medium">
+      <AuditLogDetailContent :detail="detailTarget" :loading="isDetailLoading" :error="detailError" :animate="false" />
+    </AppModal>
   </section>
 </template>
 
@@ -736,49 +653,11 @@ onUnmounted(() => {
   font-size: 16px;
 }
 
-.audit-detail-header button {
-  display: none;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.audit-detail-panel .detail-content {
+.audit-detail-body {
   min-height: 0;
   flex: 1;
   padding: var(--space-4);
   overflow: auto;
-}
-
-.audit-detail-panel > .app-data-state {
-  flex: 1;
-}
-
-.audit-detail-backdrop {
-  display: none;
-}
-
-.detail-state {
-  display: flex;
-  min-height: 220px;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: var(--space-3);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-}
-
-.detail-state i {
-  color: var(--color-primary);
-  font-size: 24px;
 }
 
 /* ============ 操作日志列表 ============ */
@@ -843,7 +722,7 @@ onUnmounted(() => {
 
 .audit-list-row {
   min-height: 68px;
-  border-bottom: 1px solid var(--color-divider);
+  border: 0;
   cursor: pointer;
   outline: 0;
   transition: var(--transition-hover);
@@ -1295,235 +1174,6 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.detail-state {
-  min-height: 300px;
-  border: 0;
-}
-
-.detail-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.detail-avatar {
-  position: relative;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-weight: 700;
-  place-items: center;
-}
-
-.detail-avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.detail-identity > div {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.detail-identity strong {
-  overflow: hidden;
-  color: var(--color-heading);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.detail-identity > div > span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.detail-summary-block {
-  margin-top: var(--space-4);
-  padding: var(--space-3) var(--space-4);
-  border-radius: var(--radius-control);
-  background: var(--color-page-background);
-}
-
-.detail-summary-block.is-failed {
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background);
-}
-
-.detail-summary-block h3,
-.detail-summary-block p {
-  margin: 0;
-}
-
-.detail-summary-block h3 {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.detail-summary-block p {
-  margin-top: var(--space-1);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  line-height: 1.6;
-}
-
-.detail-summary-block.is-failed h3,
-.detail-summary-block.is-failed p {
-  color: inherit;
-}
-
-.detail-section {
-  margin-top: var(--space-5);
-}
-
-.detail-section h4 {
-  margin: 0 0 var(--space-3);
-  color: var(--color-heading);
-  font-size: 14px;
-}
-
-.detail-change-table {
-  overflow: hidden;
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-control);
-}
-
-.detail-change-header,
-.detail-change-row {
-  display: grid;
-  grid-template-columns: minmax(72px, 0.8fr) repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  font-size: var(--font-size-caption);
-}
-
-.detail-change-header {
-  color: var(--color-text-muted);
-  background: var(--color-page-background);
-  font-weight: 600;
-}
-
-.detail-change-row + .detail-change-row {
-  border-top: 1px solid var(--color-divider);
-}
-
-.detail-change-row strong,
-.detail-change-row span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.detail-change-row strong {
-  color: var(--color-text-secondary);
-}
-
-.detail-change-row span:last-child {
-  color: var(--color-primary);
-  font-weight: 600;
-}
-
-.detail-change-row i {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  place-items: center;
-}
-
-.empty-detail {
-  margin: 0;
-  padding: var(--space-4);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-page-background);
-  text-align: center;
-}
-
-.detail-environment {
-  margin-top: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-}
-
-.detail-environment summary {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 var(--space-3);
-  color: var(--color-heading);
-  cursor: pointer;
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
-  list-style: none;
-}
-
-.detail-environment summary::-webkit-details-marker {
-  display: none;
-}
-
-.detail-environment summary span {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.detail-environment summary > i {
-  color: var(--color-text-muted);
-  transition: var(--transition-hover);
-}
-
-.detail-environment[open] summary > i {
-  transform: rotate(180deg);
-}
-
-.detail-environment dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0 var(--space-3) var(--space-3);
-}
-
-.detail-environment dl > div {
-  min-width: 0;
-}
-
-.detail-environment dl > .is-full {
-  grid-column: 1/-1;
-}
-
-.detail-environment dt {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.detail-environment dd {
-  margin: var(--space-1) 0 0;
-  overflow-wrap: anywhere;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-}
-
-.detail-environment code {
-  color: inherit;
-  font-family: inherit;
-  font-size: inherit;
-}
-
 @media (max-width: 1200px) {
   .audit-collection.is-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1543,37 +1193,6 @@ onUnmounted(() => {
 @media (max-width: 980px) {
   .audit-workspace {
     display: block;
-  }
-
-  .audit-detail-panel {
-    position: fixed;
-    z-index: 52;
-    top: 0;
-    right: 0;
-    width: min(440px, 92vw);
-    height: 100dvh;
-    border-radius: var(--radius-card) 0 0 var(--radius-card);
-    visibility: hidden;
-    transform: translateX(100%);
-    transition: transform 180ms ease, visibility 180ms ease;
-  }
-
-  .audit-detail-panel.is-mobile-open {
-    visibility: visible;
-    transform: translateX(0);
-  }
-
-  .audit-detail-header button {
-    display: grid;
-  }
-
-  .audit-detail-backdrop {
-    position: fixed;
-    z-index: 51;
-    inset: 0;
-    display: block;
-    border: 0;
-    background: rgb(15 23 42 / 38%);
   }
 }
 
@@ -1677,10 +1296,10 @@ onUnmounted(() => {
 
   .audit-list-row {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-3);
+    gap: var(--space-2);
     min-height: 0;
     margin-bottom: var(--space-3);
-    padding: var(--space-4);
+    padding: var(--space-3);
     border: 1px solid var(--color-divider);
     border-radius: var(--radius-card);
     background: var(--color-surface);
@@ -1698,20 +1317,18 @@ onUnmounted(() => {
   }
 
   .audit-list-target {
-    grid-column: 1;
-    grid-row: 4;
+    display: none;
   }
 
   .audit-list-module {
-    grid-column: 1;
-    grid-row: 3;
+    display: none;
   }
 
   .audit-list-summary {
     grid-column: 1/-1;
-    grid-row: 5;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--color-divider);
+    grid-row: 3;
+    padding-top: var(--space-1);
+    border-top: 0;
   }
 
   .audit-list-row .audit-result-badge {
@@ -1720,9 +1337,7 @@ onUnmounted(() => {
   }
 
   .audit-list-arrow {
-    grid-column: 2;
-    grid-row: 3/5;
-    align-self: center;
+    display: none;
   }
 
   .audit-collection.is-grid {
