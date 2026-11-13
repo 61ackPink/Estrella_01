@@ -2,7 +2,7 @@
 
 Estrella 是一个基于 Django REST Framework 与 Vue 3 的企业后台管理基础项目。
 
-当前版本已包含用户系统、JWT 身份认证、用户管理、RBAC 权限控制、后台管理界面和基础仪表盘，可以作为其他内部管理项目的开发起点。
+当前版本已包含用户系统、JWT 身份认证、用户管理、RBAC 权限控制、操作日志、后台管理界面和基础仪表盘，可以作为其他内部管理项目的开发起点。
 
 ## 主要功能
 
@@ -34,6 +34,19 @@ Estrella 是一个基于 Django REST Framework 与 Vue 3 的企业后台管理�
 - 前端动态页面与菜单
 - 系统页面和权限初始化命令
 
+### 操作日志
+
+- 记录用户系统和 RBAC 的重要业务操作
+- 记录成功和失败的操作结果
+- 保存操作人、角色和被操作对象快照
+- 保存请求方法、请求路径和 IP 地址
+- 保存字段变更前后的结构化内容
+- 自动隐藏密码、Token、API 密钥等敏感字段
+- 支持按操作人、对象、操作摘要和结果查询日志
+- 支持操作日志列表和详情展示
+- 支持在用户、角色、页面和权限详情中查看对象操作记录
+- 通过 `audit_logs.view` 权限控制日志访问
+
 ### 前端
 
 - 登录和申请加入页面
@@ -45,6 +58,7 @@ Estrella 是一个基于 Django REST Framework 与 Vue 3 的企业后台管理�
 - 角色管理
 - 页面管理
 - 操作权限管理
+- 操作日志管理
 - 统一消息提示
 - 统一确认弹窗
 - 统一表单和列表组件
@@ -87,6 +101,7 @@ Node.js ^22.18.0 或 >=24.12.0
 Estrella/
 ├── backend/
 │   ├── apps/
+│   │   ├── audit/           操作日志模块
 │   │   ├── dashboard/       仪表盘模块
 │   │   ├── example/         业务 App 结构示例
 │   │   ├── rbac/            RBAC 权限模块
@@ -220,7 +235,8 @@ python manage.py init_rbac_permissions
 - 角色管理页面
 - 页面管理页面
 - 操作权限管理页面
-- 用户、角色、页面和权限相关操作权限
+- 操作日志页面
+- 用户、角色、页面、权限和操作日志相关操作权限
 
 该命令可以重复执行。
 
@@ -257,6 +273,7 @@ http://127.0.0.1:8000
 ```text
 /api/users/
 /api/rbac/
+/api/audit/
 /api/dashboard/
 ```
 
@@ -325,6 +342,7 @@ python manage.py test
 ```bash
 python manage.py test apps.users
 python manage.py test apps.rbac
+python manage.py test apps.audit
 python manage.py test apps.dashboard
 ```
 
@@ -409,28 +427,30 @@ git switch -c feat/功能名称
 
 ## 版本标签
 
-当前历史标签：
+当前版本标签：
 
-```text
-backend-base-v1.0.0
-```
-
-表示早期 Django 后端基础模板。
-
-包含用户系统、RBAC 和前端管理界面的完整基础版本，应使用：
-
-```text
-project-base-v1.0.1
-```
+- `backend-base-v1.0.0`：早期 Django 后端基础模板
+- `project-base-v1.0.1`：包含用户系统、RBAC 和前端管理界面的基础版本
+- `project-base-v1.1.0`：增加操作日志、日志查询和对象操作记录的基础版本
 
 标签一旦发布，不应随意移动或覆盖。后续修复应创建新版本。
+
+从 `project-base-v1.0.1` 升级到 `project-base-v1.1.0` 后，需要执行：
+
+```bash
+cd backend
+python manage.py migrate
+python manage.py init_rbac_permissions
+```
+
+数据库迁移会创建操作日志数据表，权限初始化命令会创建或更新操作日志页面及查看权限。
 
 ## 从基础版本创建新项目
 
 克隆指定基础版本：
 
 ```bash
-git clone --branch project-base-v1.0.1 --depth 1 git@github.com:61ackPink/Estrella.git NewProject
+git clone --branch project-base-v1.1.0 --depth 1 git@github.com:61ackPink/Estrella.git NewProject
 cd NewProject
 ```
 
