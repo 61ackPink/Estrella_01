@@ -27,9 +27,11 @@ import {
 } from '@/modules/rbac/api'
 import type { PageItem, PermissionItem, PermissionPayload } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
+import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
 
 type StatusFilter = 'all' | 'active' | 'disabled'
 type FormMode = 'create' | 'edit'
+type DetailTab = 'profile' | 'audit'
 
 const permissions = ref<PermissionItem[]>([])
 const availablePages = ref<PageItem[]>([])
@@ -170,9 +172,15 @@ watch(searchKeyword, () => {
 // ============ 查看权限详情 ============
 const detailTarget = ref<PermissionItem | null>(null)
 const isDetailOpen = ref(false)
+const detailTab = ref<DetailTab>('profile')
+const detailTabOptions = computed(() => [
+  { label: '权限资料', value: 'profile' },
+  ...(permissionStore.hasPermission('audit_logs.view') ? [{ label: '操作记录', value: 'audit' }] : []),
+])
 
 function openDetail(permission: PermissionItem) {
   detailTarget.value = permission
+  detailTab.value = 'profile'
   isDetailOpen.value = true
 }
 
@@ -449,13 +457,15 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
-      <div v-if="detailTarget" class="detail-content">
+      <div v-if="detailTarget" class="detail-content app-tabbed-detail">
         <header><span><i class="bi" :class="getPermissionIcon(detailTarget)"></i></span>
           <div>
             <h3>{{ detailTarget.name }}</h3><code>{{ detailTarget.code }}</code>
           </div>
         </header>
-        <AppDetailFields>
+        <AppTabs v-model="detailTab" :options="detailTabOptions" variant="underline" aria-label="权限详情切换" />
+        <Transition name="app-fade-slide" mode="out-in">
+        <AppDetailFields v-if="detailTab === 'profile'" key="profile">
           <div>
             <dt>所属页面</dt>
             <dd>{{ detailTarget.page_name || '纯后端权限' }}</dd>
@@ -477,6 +487,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd>
           </div>
         </AppDetailFields>
+        <ObjectAuditLogList v-else key="audit" target-type="permission" :target-id="detailTarget.id" />
+        </Transition>
       </div>
     </AppModal>
 

@@ -41,8 +41,10 @@ import type {
   RoleItem,
 } from '@/modules/rbac/types'
 import { usePermissionStore } from '@/stores/permission'
+import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
 
 type RoleStatusFilter = 'all' | 'active' | 'disabled'
+type DetailTab = 'profile' | 'audit'
 type RoleFormMode = 'create' | 'edit'
 
 interface FlatPage extends PageNode {
@@ -295,6 +297,11 @@ async function submitRoleForm() {
 // ============ 状态修改和删除确认 ============
 const detailTarget = ref<RoleItem | null>(null)
 const isDetailOpen = ref(false)
+const detailTab = ref<DetailTab>('profile')
+const detailTabOptions = computed(() => [
+  { label: '角色资料', value: 'profile' },
+  ...(permissionStore.hasPermission('audit_logs.view') ? [{ label: '操作记录', value: 'audit' }] : []),
+])
 const statusTarget = ref<RoleItem | null>(null)
 const isStatusOpen = ref(false)
 const isStatusSubmitting = ref(false)
@@ -304,6 +311,7 @@ const isDeleteSubmitting = ref(false)
 
 function openDetailModal(role: RoleItem) {
   detailTarget.value = role
+  detailTab.value = 'profile'
   isDetailOpen.value = true
 }
 
@@ -917,7 +925,7 @@ onUnmounted(() => {
 
     <!-- ============ 查看角色详情 ============ -->
     <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
-      <div v-if="detailTarget" class="role-detail">
+      <div v-if="detailTarget" class="role-detail app-tabbed-detail">
         <header>
           <span>{{ detailTarget.name.trim().slice(0, 1).toUpperCase() }}</span>
           <div>
@@ -925,18 +933,22 @@ onUnmounted(() => {
             <code>{{ detailTarget.code }}</code>
           </div>
         </header>
-
-        <section class="role-detail-description">
-          <small>角色说明</small>
-          <p>{{ detailTarget.description || '暂未填写角色说明' }}</p>
-        </section>
-
-        <AppDetailFields>
-          <div><dt>角色类型</dt><dd>{{ detailTarget.is_system ? '系统角色' : '普通角色' }}</dd></div>
-          <div><dt>关联用户</dt><dd>{{ detailTarget.user_count }} 名用户</dd></div>
-          <div><dt>创建时间</dt><dd>{{ formatDateTime(detailTarget.created_at) }}</dd></div>
-          <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
-        </AppDetailFields>
+        <AppTabs v-model="detailTab" :options="detailTabOptions" variant="underline" aria-label="角色详情切换" />
+        <Transition name="app-fade-slide" mode="out-in">
+          <div v-if="detailTab === 'profile'" key="profile">
+            <section class="role-detail-description">
+              <small>角色说明</small>
+              <p>{{ detailTarget.description || '暂未填写角色说明' }}</p>
+            </section>
+            <AppDetailFields>
+              <div><dt>角色类型</dt><dd>{{ detailTarget.is_system ? '系统角色' : '普通角色' }}</dd></div>
+              <div><dt>关联用户</dt><dd>{{ detailTarget.user_count }} 名用户</dd></div>
+              <div><dt>创建时间</dt><dd>{{ formatDateTime(detailTarget.created_at) }}</dd></div>
+              <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
+            </AppDetailFields>
+          </div>
+          <ObjectAuditLogList v-else key="audit" target-type="role" :target-id="detailTarget.id" />
+        </Transition>
       </div>
     </AppModal>
 

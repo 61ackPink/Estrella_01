@@ -644,8 +644,7 @@ onUnmounted(() => {
         <AppStatCard label="待审核" :value="stats.pending" icon="bi bi-clock" variant="warning" />
       </div>
 
-      <AppSearchInput v-model="filters.keyword" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户"
-        @search="handleSearch" />
+      <AppSearchInput v-model="filters.keyword" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户" @search="handleSearch" />
     </header>
 
     <!-- ============ 状态 Tab 和视图切换 ============ -->
@@ -662,8 +661,7 @@ onUnmounted(() => {
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           @update:model-value="changePageSize" />
         <div class="view-controls">
-          <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating"
-            @refresh="refreshData" />
+          <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
           <div class="view-switch" aria-label="列表显示方式">
             <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
               @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
@@ -725,8 +723,8 @@ onUnmounted(() => {
           </div>
 
           <!-- ============ 加载、错误和空数据 ============ -->
-          <AppDataState v-else-if="isLoading" title="正在加载用户" description="正在获取最新用户信息。"
-            icon="bi bi-arrow-repeat" variant="loading" />
+          <AppDataState v-else-if="isLoading" title="正在加载用户" description="正在获取最新用户信息。" icon="bi bi-arrow-repeat"
+            variant="loading" />
           <AppDataState v-else-if="errorMessage" title="用户列表加载失败" :description="errorMessage"
             icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadUsers" />
           <AppDataState v-else title="没有符合条件的用户" description="可以切换状态或调整搜索内容。" icon="bi bi-person-x" />
@@ -751,7 +749,7 @@ onUnmounted(() => {
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
     <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
-      <div v-if="selectedUser" class="detail-content">
+      <div v-if="selectedUser" class="detail-content app-tabbed-detail">
         <div class="detail-profile">
           <img v-if="selectedUser.avatar" :src="getAvatarUrl(selectedUser.avatar)" alt="当前用户头像"
             @error="handleAvatarError(selectedUser)" />
@@ -834,8 +832,8 @@ onUnmounted(() => {
     </AppModal>
 
     <!-- ============ 分配用户角色弹出层 ============ -->
-    <AppModal :model-value="isRoleModalOpen" title="分配角色" size="small"
-      :close-disabled="isRoleSubmitting" @update:model-value="handleRoleModelUpdate">
+    <AppModal :model-value="isRoleModalOpen" title="分配角色" size="small" :close-disabled="isRoleSubmitting"
+      @update:model-value="handleRoleModelUpdate">
       <div v-if="roleTarget" class="role-assignment">
         <div class="role-user">
           <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
@@ -875,9 +873,8 @@ onUnmounted(() => {
     </AppModal>
 
     <AppConfirmModal v-model="isRoleDiscardOpen" title="放弃角色修改" heading="确定关闭角色分配？"
-      description="当前选择的角色还没有保存，关闭后本次修改将会丢失。" variant="danger"
-      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续编辑"
-      @confirm="discardRoleChanges" />
+      description="当前选择的角色还没有保存，关闭后本次修改将会丢失。" variant="danger" icon="bi bi-exclamation-circle" confirm-text="放弃修改"
+      cancel-text="继续编辑" @confirm="discardRoleChanges" />
 
     <!-- ============ 停用和恢复确认弹出层 ============ -->
     <AppConfirmModal v-if="statusTarget" v-model="isStatusModalOpen"
@@ -896,8 +893,8 @@ onUnmounted(() => {
       confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" @confirm="submitDeleteUser" />
 
     <!-- ============ 用户审核弹出层 ============ -->
-    <AppModal :model-value="isReviewOpen" title="审核用户" size="small"
-      :close-disabled="isReviewSubmitting" @update:model-value="handleReviewModelUpdate">
+    <AppModal :model-value="isReviewOpen" title="审核用户" size="small" :close-disabled="isReviewSubmitting"
+      @update:model-value="handleReviewModelUpdate">
       <div v-if="reviewTarget" class="review-content">
         <div class="review-user">
           <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像"
@@ -946,9 +943,8 @@ onUnmounted(() => {
     </AppModal>
 
     <AppConfirmModal v-model="isReviewDiscardOpen" title="放弃审核修改" heading="确定关闭用户审核？"
-      description="当前审核选择还没有提交，关闭后本次修改将会丢失。" variant="danger"
-      icon="bi bi-exclamation-circle" confirm-text="放弃修改" cancel-text="继续审核"
-      @confirm="discardReviewChanges" />
+      description="当前审核选择还没有提交，关闭后本次修改将会丢失。" variant="danger" icon="bi bi-exclamation-circle" confirm-text="放弃修改"
+      cancel-text="继续审核" @confirm="discardReviewChanges" />
   </section>
 </template>
 
@@ -2370,6 +2366,7 @@ onUnmounted(() => {
     padding-top: var(--space-3);
   }
 }
+
 /* ============ 统一数据项悬浮反馈 ============ */
 .user-collection.is-grid .user-card:hover,
 .user-collection.is-grid .user-card:focus-visible {
@@ -2389,6 +2386,10 @@ onUnmounted(() => {
 }
 
 @media (hover: none) {
-  .user-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+  .user-card:hover {
+    border-color: var(--color-divider);
+    background: var(--color-surface);
+    box-shadow: var(--shadow-card);
+  }
 }
 </style>

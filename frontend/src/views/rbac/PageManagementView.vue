@@ -22,10 +22,12 @@ import { createPage, deletePage, getPageDetail, getPageList, getPageTree, update
 import type { PageItem, PageNode, PagePayload, PageType } from '@/modules/rbac/types'
 import { pageComponentOptions } from '@/router/pageComponents'
 import { usePermissionStore } from '@/stores/permission'
+import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
 
 type TypeFilter = 'all' | PageType
 type StatusFilter = 'all' | 'active' | 'disabled'
 type FormMode = 'create' | 'edit'
+type DetailTab = 'profile' | 'audit'
 
 const pages = ref<PageItem[]>([])
 const pageTree = ref<PageNode[]>([])
@@ -239,9 +241,15 @@ const isDetailOpen = ref(false)
 const isDetailLoading = ref(false)
 const detailError = ref('')
 const selectedPage = ref<PageItem | null>(null)
+const detailTab = ref<DetailTab>('profile')
+const detailTabOptions = computed(() => [
+  { label: '页面资料', value: 'profile' },
+  ...(permissionStore.hasPermission('audit_logs.view') ? [{ label: '操作记录', value: 'audit' }] : []),
+])
 
 async function openPageDetail(pageItem: PageItem) {
   selectedPage.value = pageItem
+  detailTab.value = 'profile'
   detailError.value = ''
   isDetailOpen.value = true
   isDetailLoading.value = true
@@ -584,11 +592,11 @@ onUnmounted(() => {
 
     <!-- ============ 页面详情 ============ -->
     <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
-      <div v-if="isDetailLoading" class="detail-state"><i
+      <div v-if="isDetailLoading" class="detail-state app-tabbed-detail"><i
           class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面详情</strong></div>
-      <div v-else-if="detailError" class="detail-state is-error"><i
+      <div v-else-if="detailError" class="detail-state app-tabbed-detail is-error"><i
           class="bi bi-exclamation-circle"></i><strong>页面详情加载失败</strong><span>{{ detailError }}</span></div>
-      <div v-else-if="selectedPage" class="page-detail">
+      <div v-else-if="selectedPage" class="page-detail app-tabbed-detail">
         <header>
           <span :class="{ 'is-directory': selectedPage.page_type === 'directory' }"><i
               :class="selectedPage.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
@@ -596,7 +604,9 @@ onUnmounted(() => {
             <h3>{{ selectedPage.name }}</h3><code>{{ selectedPage.code }}</code>
           </div>
         </header>
-        <AppDetailFields>
+        <AppTabs v-model="detailTab" :options="detailTabOptions" variant="underline" aria-label="页面详情切换" />
+        <Transition name="app-fade-slide" mode="out-in">
+        <AppDetailFields v-if="detailTab === 'profile'" key="profile">
           <div>
             <dt>页面类型</dt>
             <dd>{{ selectedPage.page_type_label }}</dd>
@@ -638,6 +648,8 @@ onUnmounted(() => {
             <dd>{{ formatDate(selectedPage.updated_at) }}</dd>
           </div>
         </AppDetailFields>
+        <ObjectAuditLogList v-else key="audit" target-type="page" :target-id="selectedPage.id" />
+        </Transition>
       </div>
     </AppModal>
 
