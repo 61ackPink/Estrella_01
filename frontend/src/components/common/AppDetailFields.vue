@@ -61,12 +61,13 @@ withDefaults(defineProps<{
   .app-detail-fields,
   .app-detail-fields.is-3-columns,
   .app-detail-fields.is-4-columns {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 var(--space-3);
   }
 
   .app-detail-fields :deep(> .is-span-2),
   .app-detail-fields :deep(> .is-full) {
-    grid-column: auto;
+    grid-column: 1 / -1;
   }
 }
 </style>
