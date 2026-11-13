@@ -451,7 +451,7 @@ onUnmounted(() => {
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
-        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i
+        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
             class="bi bi-plus-lg"></i>新建页面</button>
       </div>
     </header>
@@ -693,8 +693,8 @@ onUnmounted(() => {
               @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div>
         </div>
       </form>
-      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
+      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
+          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面'
           }}</button></template>
     </AppModal>
@@ -747,34 +747,6 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   gap: 10px
-}
-
-.primary-button,
-.secondary-button {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 11px;
-  font-weight: 600
-}
-
-.primary-button {
-  color: #fff;
-  background: #6366f1;
-  box-shadow: 0 8px 20px rgb(99 102 241 / 20%)
-}
-
-.secondary-button {
-  color: #596274;
-  background: #edf0f5
-}
-
-.danger-button {
-  background: #c44f66
 }
 
 .toolbar {
@@ -2758,15 +2730,6 @@ onUnmounted(() => {
 
 .header-actions {
   gap: var(--space-3);
-}
-
-.primary-button,
-.secondary-button {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-body);
 }
 
 .toolbar {

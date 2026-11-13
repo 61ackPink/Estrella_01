@@ -253,6 +253,8 @@ onUnmounted(() => {
 
 /* ============ 弹出层主体 ============ */
 .modal-panel {
+  --modal-section-height: 68px;
+
   display: flex;
   width: 100%;
   max-height: calc(100dvh - 48px);
@@ -315,7 +317,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 68px;
+  min-height: var(--modal-section-height);
   flex: 0 0 auto;
   gap: var(--space-5);
   padding: var(--space-4) var(--space-5) var(--space-4) var(--space-6);
@@ -376,12 +378,17 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  min-height: 68px;
+  min-height: var(--modal-section-height);
   flex: 0 0 auto;
+  flex-wrap: wrap;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-6);
   border-top: 1px solid var(--color-divider);
   background: var(--color-surface-muted);
+}
+
+.modal-footer :slotted(.app-button) {
+  min-width: 92px;
 }
 
 /* ============ 打开和关闭动画 ============ */
@@ -434,6 +441,8 @@ onUnmounted(() => {
   }
 
   .modal-panel {
+    --modal-section-height: 64px;
+
     width: min(100%, calc(100vw - var(--space-5) - var(--space-5)));
     max-height: calc(100dvh - var(--space-5) - var(--space-5));
     border-radius: var(--radius-panel);
@@ -452,7 +461,7 @@ onUnmounted(() => {
   }
 
   .modal-header {
-    min-height: 64px;
+    min-height: var(--modal-section-height);
     padding: var(--space-3) var(--space-4);
   }
 
@@ -462,8 +471,14 @@ onUnmounted(() => {
   }
 
   .modal-footer {
-    min-height: 68px;
+    min-height: var(--modal-section-height);
     padding: var(--space-3) var(--space-4);
+  }
+
+  .modal-footer :slotted(.app-button) {
+    min-width: 0;
+    min-height: var(--control-height-large);
+    flex: 1 1 0;
   }
 }
 

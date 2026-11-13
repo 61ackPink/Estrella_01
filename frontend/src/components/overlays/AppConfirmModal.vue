@@ -67,10 +67,18 @@ function submitConfirm() {
   if (props.loading || props.confirmDisabled) return
   emit('confirm')
 }
+
+function getConfirmButtonClass() {
+  if (props.variant === 'danger') return 'danger-button is-emphasis'
+  if (props.variant === 'success') return 'primary-button is-success'
+  if (props.variant === 'warning') return 'primary-button is-warning'
+  return 'primary-button'
+}
 </script>
 
 <template>
-  <AppModal :model-value="modelValue" :title="title" size="small" :close-on-overlay="closeOnOverlay"
+  <AppModal :model-value="modelValue" :title="title" size="small" :close-on-overlay="closeOnOverlay && !loading"
+    :close-disabled="loading"
     @update:model-value="handleModelUpdate">
     <!-- ============ 确认提示内容 ============ -->
     <div class="confirm-modal-content" :class="`is-${variant}`">
@@ -85,10 +93,10 @@ function submitConfirm() {
 
     <!-- ============ 确认弹窗按钮 ============ -->
     <template #footer>
-      <button class="confirm-button is-secondary" type="button" :disabled="loading" @click="closeConfirm">
+      <button class="app-button secondary-button" type="button" :disabled="loading" @click="closeConfirm">
         {{ cancelText }}
       </button>
-      <button class="confirm-button is-primary" :class="`is-${variant}`" type="button"
+      <button class="app-button" :class="getConfirmButtonClass()" type="button"
         :disabled="loading || confirmDisabled" @click="submitConfirm">
         <i v-if="loading" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
         {{ loading ? loadingText : confirmText }}
@@ -168,86 +176,6 @@ function submitConfirm() {
   overflow-wrap: anywhere;
 }
 
-/* ============ 确认弹窗按钮 ============ */
-.confirm-button {
-  display: inline-flex;
-  min-width: 92px;
-  min-height: var(--control-height-default);
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  cursor: pointer;
-  font-family: var(--font-family-base);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease, color 180ms ease;
-}
-
-.confirm-button.is-secondary {
-  border-color: var(--color-border);
-  color: var(--color-text);
-  background: var(--color-divider)
-}
-
-.confirm-button.is-primary {
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: none
-}
-
-.confirm-button.is-primary.is-success {
-  background: var(--color-status-success)
-}
-
-.confirm-button.is-primary.is-warning {
-  background: var(--color-status-warning)
-}
-
-.confirm-button.is-primary.is-danger {
-  background: var(--color-status-danger)
-}
-
-.confirm-button.is-secondary:hover:not(:disabled) {
-  border-color: var(--color-border);
-  color: var(--color-heading);
-  background: var(--color-border);
-  box-shadow: var(--shadow-card)
-}
-
-.confirm-button.is-primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: var(--color-primary-hover);
-  box-shadow: var(--shadow-card-hover)
-}
-
-.confirm-button.is-primary.is-success:hover:not(:disabled) {
-  background: var(--color-success-hover);
-  box-shadow: var(--shadow-card-hover)
-}
-
-.confirm-button.is-primary.is-warning:hover:not(:disabled) {
-  background: var(--color-warning-hover);
-  box-shadow: var(--shadow-card-hover)
-}
-
-.confirm-button.is-primary.is-danger:hover:not(:disabled) {
-  background: var(--color-danger-hover);
-  box-shadow: var(--shadow-card-hover)
-}
-
-.confirm-button:disabled {
-  cursor: not-allowed;
-  opacity: .55
-}
-
-.confirm-button:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus)
-}
-
 .loading-icon {
   animation: confirm-loading-rotate .8s linear infinite
 }
@@ -275,10 +203,5 @@ function submitConfirm() {
     font-size: var(--font-size-card-title)
   }
 
-  .confirm-button {
-    min-width: 0;
-    min-height: var(--control-height-large);
-    flex: 1 1 0
-  }
 }
 </style>

@@ -831,7 +831,7 @@ onUnmounted(() => {
       </div>
       <div class="role-header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
-        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal">
+        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal">
           <i class="bi bi-plus-lg" aria-hidden="true"></i>新建角色
         </button>
       </div>
@@ -966,8 +966,8 @@ onUnmounted(() => {
             type="button" role="switch" aria-label="立即启用" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
             @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
+      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
+          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting"
             class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' :
           '保存修改' }}</button></template>
@@ -1104,8 +1104,8 @@ onUnmounted(() => {
       </div>
       <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size
             }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button
-          class="secondary-button" type="button" :disabled="isAuthorizationSaving"
-          @click="requestCloseAuthorization">取消</button><button class="primary-button" type="button"
+          class="app-button secondary-button" type="button" :disabled="isAuthorizationSaving"
+          @click="requestCloseAuthorization">取消</button><button class="app-button primary-button" type="button"
           :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)"
           @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{
             isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
@@ -1129,42 +1129,6 @@ onUnmounted(() => {
 
 .role-page code {
   font-family: inherit
-}
-
-.primary-button,
-.secondary-button {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 16px;
-  border: 0;
-  border-radius: 11px;
-  cursor: pointer;
-  font-weight: 600
-}
-
-.primary-button {
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: 0 8px 20px rgb(99 102 241 / 20%)
-}
-
-.secondary-button {
-  color: #596274;
-  background: #edf0f5
-}
-
-.primary-button:disabled,
-.secondary-button:disabled {
-  cursor: not-allowed;
-  opacity: .55
-}
-
-.danger-button {
-  background: #c44f66;
-  box-shadow: 0 8px 20px rgb(196 79 102 / 18%)
 }
 
 .role-page-header {
@@ -4527,15 +4491,6 @@ onUnmounted(() => {
 
 /* ============ 本阶段统一角色管理视觉规范 ============ */
 .role-page {
-  font-size: var(--font-size-body);
-}
-
-.primary-button,
-.secondary-button {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
   font-size: var(--font-size-body);
 }
 

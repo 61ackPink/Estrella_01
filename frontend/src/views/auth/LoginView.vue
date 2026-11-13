@@ -364,7 +364,7 @@ async function handleRequest() {
                 <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
               </div>
 
-              <button class="primary-button" type="submit" :disabled="isLoginSubmitting">
+              <button class="app-button primary-button" type="submit" :disabled="isLoginSubmitting">
                 <template v-if="isLoginSubmitting">
                   <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
                   正在登录
@@ -446,7 +446,7 @@ async function handleRequest() {
                 </p>
               </div>
 
-              <button class="primary-button" type="submit" :disabled="isRequestSubmitting">
+              <button class="app-button primary-button" type="submit" :disabled="isRequestSubmitting">
                 <template v-if="isRequestSubmitting">
                   <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
                   正在提交
@@ -905,38 +905,6 @@ input[aria-invalid='true'] {
   place-items: center;
 }
 
-.primary-button {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  min-height: 51px;
-  gap: 10px;
-  margin-top: 16px;
-  border: 0;
-  border-radius: 17px;
-  color: var(--color-surface);
-  background: var(--color-primary);
-  box-shadow: 0 12px 26px rgb(99 102 241 / 28%);
-  cursor: pointer;
-  font-weight: 600;
-  transition:
-    transform 200ms ease-in-out,
-    box-shadow 200ms ease-in-out;
-}
-
-.primary-button:hover {
-  box-shadow: 0 16px 30px rgb(99 102 241 / 36%);
-  transform: translateY(-2px);
-}
-
-.primary-button:active {
-  box-shadow:
-    inset 0 4px 8px rgb(68 70 170 / 22%),
-    0 7px 16px rgb(99 102 241 / 20%);
-  transform: scale(0.98);
-}
-
 button:focus-visible {
   outline: none;
   box-shadow: 0 0 0 5px rgb(99 102 241 / 18%);
@@ -1181,24 +1149,14 @@ input:focus {
 }
 
 .primary-button {
+  width: 100%;
   min-height: var(--control-height-large);
   gap: var(--space-2);
   margin-top: var(--space-4);
   border-radius: var(--radius-control);
   box-shadow: var(--shadow-card-hover);
   font-size: var(--font-size-body);
-  transition: background-color 180ms ease-in-out, box-shadow 180ms ease-in-out;
-}
-
-.primary-button:hover {
-  background: var(--color-primary-hover);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
-.primary-button:active {
-  box-shadow: var(--shadow-card);
-  transform: none;
+  transition: var(--transition-hover);
 }
 
 button:focus-visible {

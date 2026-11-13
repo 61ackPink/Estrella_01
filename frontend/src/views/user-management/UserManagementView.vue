@@ -820,15 +820,15 @@ onUnmounted(() => {
       </div>
 
       <template v-if="selectedUser" #footer>
-        <button v-if="canReviewUser(selectedUser)" class="detail-action-button" type="button"
+        <button v-if="canReviewUser(selectedUser)" class="app-button secondary-button" type="button"
           @click="handleDetailAction('audit')">审核用户</button>
-        <button v-if="canAssignUserRole(selectedUser)" class="detail-action-button" type="button"
+        <button v-if="canAssignUserRole(selectedUser)" class="app-button secondary-button" type="button"
           @click="handleDetailAction('assign-role')">分配角色</button>
         <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'"
-          class="detail-action-button is-danger" type="button" @click="handleDetailAction('disable')">停用账号</button>
+          class="app-button danger-button" type="button" @click="handleDetailAction('disable')">停用账号</button>
         <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'"
-          class="detail-action-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
-        <button v-if="canDeleteUser(selectedUser)" class="detail-action-button is-danger" type="button"
+          class="app-button secondary-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
+        <button v-if="canDeleteUser(selectedUser)" class="app-button danger-button" type="button"
           @click="handleDetailAction('delete')">删除用户</button>
       </template>
     </AppModal>
@@ -863,9 +863,9 @@ onUnmounted(() => {
       </div>
 
       <template #footer>
-        <button class="modal-secondary-button" type="button" :disabled="isRoleSubmitting"
+        <button class="app-button secondary-button" type="button" :disabled="isRoleSubmitting"
           @click="requestCloseRoleModal">取消</button>
-        <button class="modal-primary-button" type="button"
+        <button class="app-button primary-button" type="button"
           :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
           @click="submitRoleAssignment">
           <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
@@ -936,9 +936,9 @@ onUnmounted(() => {
       </div>
 
       <template #footer>
-        <button class="modal-secondary-button" type="button" :disabled="isReviewSubmitting"
+        <button class="app-button secondary-button" type="button" :disabled="isReviewSubmitting"
           @click="requestCloseReviewModal">取消</button>
-        <button class="modal-primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
+        <button class="app-button primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
           <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
           {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
         </button>
@@ -1524,35 +1524,6 @@ onUnmounted(() => {
   height: min(400px, calc(100dvh - 190px));
 }
 
-.detail-action-button {
-  display: inline-flex;
-  min-height: var(--control-height-default);
-  align-items: center;
-  justify-content: center;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: #555bb2;
-  background: #eeeeff;
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  transition: background-color 180ms ease, color 180ms ease
-}
-
-.detail-action-button:hover {
-  color: var(--color-primary);
-  background: #e5e5ff
-}
-
-.detail-action-button.is-danger {
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background)
-}
-
-.detail-action-button.is-danger:hover {
-  background: #ffe4e9
-}
-
 .detail-profile {
   display: flex;
   align-items: center;
@@ -1793,11 +1764,6 @@ onUnmounted(() => {
   color: var(--color-heading);
 }
 
-.modal-primary-button.is-danger {
-  background: #c44f66;
-  box-shadow: 0 7px 17px rgb(196 79 102 / 20%);
-}
-
 /* ============ 用户审核弹出层 ============ */
 .review-content {
   min-height: min(400px, calc(100dvh - 190px));
@@ -1949,39 +1915,6 @@ onUnmounted(() => {
   color: var(--color-message-error);
   font-size: 12px;
   font-weight: 600;
-}
-
-.modal-secondary-button,
-.modal-primary-button {
-  min-width: 88px;
-  min-height: 40px;
-  padding: 0 var(--space-4);
-  border: 0;
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-body);
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.modal-secondary-button {
-  color: #596274;
-  background: #edf0f5;
-}
-
-.modal-primary-button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  color: white;
-  background: var(--color-primary);
-  box-shadow: 0 7px 17px rgb(99 102 241 / 20%);
-}
-
-.modal-secondary-button:disabled,
-.modal-primary-button:disabled {
-  cursor: wait;
-  opacity: .65;
 }
 
 @media (max-width:1180px) {
@@ -2420,23 +2353,6 @@ onUnmounted(() => {
 .review-information dd {
   color: var(--color-text);
   font-size: var(--font-size-body);
-}
-
-.modal-secondary-button,
-.modal-primary-button,
-.detail-action-button {
-  min-height: var(--control-height-default);
-  border-radius: var(--radius-control);
-  font-family: inherit;
-  font-size: var(--font-size-body);
-  transition: var(--transition-hover);
-}
-
-.modal-secondary-button:hover:not(:disabled),
-.detail-action-button:hover:not(:disabled) {
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
 }
 
 @media (max-width:620px) {

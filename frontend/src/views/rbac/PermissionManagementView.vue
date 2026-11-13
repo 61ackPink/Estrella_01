@@ -370,7 +370,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
-        <button v-if="canCreate" class="primary-button" type="button" @click="openCreateModal"><i
+        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
             class="bi bi-plus-lg"></i>新建权限</button>
       </div>
     </header>
@@ -513,8 +513,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
             @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="primary-button" type="button"
+      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
+          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
           :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
     </AppModal>
 
@@ -578,31 +578,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .header-actions .primary-button {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.primary-button,
-.secondary-button {
-  display: inline-flex;
-  min-height: 42px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 0 16px;
-  border: 1px solid transparent;
-  border-radius: 11px;
-  cursor: pointer;
-  font: 600 14px var(--font-family-base)
-}
-
-.primary-button {
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: 0 8px 20px rgb(99 102 241 / 20%)
-}
-
-.secondary-button {
-  color: #59677b;
-  background: #edf0f5
 }
 
 .toolbar {
@@ -1198,15 +1173,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .header-actions {
   gap: var(--space-3);
-}
-
-.primary-button,
-.secondary-button {
-  min-height: var(--control-height-default);
-  gap: var(--space-2);
-  padding: 0 var(--space-4);
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-body);
 }
 
 .toolbar {
