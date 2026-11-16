@@ -1153,6 +1153,8 @@ onUnmounted(() => {
 }
 
 .pagination button {
+  width: var(--control-height-small);
+  height: var(--control-height-small);
   border-color: var(--color-divider);
 }
 
@@ -1416,6 +1418,13 @@ onUnmounted(() => {
     align-self: auto;
   }
 
+}
+
+@media (max-width: 620px) {
+  .pagination button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
