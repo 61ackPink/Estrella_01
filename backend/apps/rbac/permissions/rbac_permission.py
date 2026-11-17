@@ -40,12 +40,17 @@ HIGH_RISK_PERMISSION_CODES = {
     "permissions.create",
     "permissions.update",
     "permissions.delete",
+    "assets.upload",
+    "assets.delete",
 }
+# 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
+# 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。
 TARGET_CONFIG = {
     "users": ("user", "user_id"),
     "roles": ("role", "role_id"),
     "pages": ("page", "page_id"),
     "permissions": ("permission", "permission_id"),
+    "assets": ("image_asset", "image_asset_id"),
 }
 
 

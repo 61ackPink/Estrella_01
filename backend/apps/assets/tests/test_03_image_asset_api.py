@@ -1,0 +1,287 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_03_image_asset_api.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 图片资源接口和权限测试
+"""
+
+from io import BytesIO
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from PIL import Image
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.assets.models import ImageAsset
+from apps.audit.models import OperationLog
+from apps.rbac.models import Role
+from apps.users.models import User
+
+
+def build_uploaded_image(
+    *,
+    name="product.jpg",
+    image_format="PNG",
+    size=(64, 48),
+):
+    """生成指定格式和尺寸的接口测试图片。"""
+    content = BytesIO()
+    image_mode = "RGB"
+    Image.new(image_mode, size, color="white").save(
+        content,
+        format=image_format,
+    )
+
+    return SimpleUploadedFile(
+        name,
+        content.getvalue(),
+        content_type="application/octet-stream",
+    )
+
+
+class ImageAssetApiTests(TestCase):
+    """图片资源接口返回、查询和权限边界测试。"""
+
+    def setUp(self):
+        """准备根管理员客户端。"""
+        self.client = APIClient()
+        self.root_user = User.objects.create(
+            username="AssetApiRoot",
+            nickname="资源接口测试",
+            status=User.Status.ACTIVE,
+            is_root=True,
+        )
+        self.client.force_authenticate(self.root_user)
+
+    def upload_image(self, **kwargs):
+        """通过正式上传接口创建图片。"""
+        return self.client.post(
+            "/api/assets/images/",
+            {"file": build_uploaded_image(**kwargs)},
+            format="multipart",
+        )
+
+    def test_upload_uses_real_format_and_normalizes_suffix(self):
+        """扩展名和请求 MIME 不可信，以真实图片内容为准。"""
+        response = self.upload_image(
+            name="商品主图.jpg",
+            image_format="PNG",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        image_asset = ImageAsset.objects.get()
+        self.assertEqual(
+            image_asset.original_filename,
+            "商品主图.jpg",
+        )
+        self.assertEqual(
+            image_asset.image_format,
+            ImageAsset.Format.PNG,
+        )
+        self.assertTrue(image_asset.file.name.endswith(".png"))
+        self.assertNotIn("商品主图", image_asset.file.name)
+        self.assertEqual(response.data["width"], 64)
+        self.assertEqual(response.data["height"], 48)
+
+    def test_list_supports_keyword_format_and_uploader_filters(self):
+        """资源列表可以通过一个接口完成常用查询。"""
+        self.upload_image(name="白色杯子.png")
+        self.upload_image(
+            name="黑色杯子.jpeg",
+            image_format="JPEG",
+        )
+
+        response = self.client.get(
+            "/api/assets/images/",
+            {
+                "keyword": "黑色",
+                "image_format": "jpeg",
+                "uploaded_by_id": self.root_user.pk,
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["original_filename"],
+            "黑色杯子.jpeg",
+        )
+
+    def test_detail_returns_public_url_and_metadata(self):
+        """详情返回访问地址，不向前端暴露存储凭证。"""
+        upload_response = self.upload_image()
+        image_asset_id = upload_response.data["id"]
+        image_asset = ImageAsset.objects.get(pk=image_asset_id)
+
+        response = self.client.get(
+            f"/api/assets/images/{image_asset_id}/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertTrue(response.data["url"])
+        self.assertEqual(
+            response.data["file_size"],
+            image_asset.file_size,
+        )
+        self.assertNotIn("access_key", response.data)
+        self.assertNotIn("secret", response.data)
+
+    def test_delete_removes_database_record_and_object(self):
+        """删除成功后数据库记录和存储对象都不存在。"""
+        upload_response = self.upload_image()
+        image_asset = ImageAsset.objects.get(
+            pk=upload_response.data["id"],
+        )
+        object_name = image_asset.file.name
+        storage = image_asset.file.storage
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(
+                f"/api/assets/images/{image_asset.pk}/",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertFalse(
+            ImageAsset.objects.filter(pk=image_asset.pk).exists()
+        )
+        self.assertFalse(storage.exists(object_name))
+
+    def test_gif_is_rejected_by_business_rules(self):
+        """有效 GIF 也不属于允许的业务图片格式。"""
+        response = self.upload_image(
+            name="animation.gif",
+            image_format="GIF",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            response.json()["errors"]["file"][0],
+            "图片只支持 JPG、PNG 和 WebP 格式。",
+        )
+
+    def test_webp_can_be_uploaded(self):
+        """WebP 属于商品图片允许格式。"""
+        response = self.upload_image(
+            name="商品图.webp",
+            image_format="WEBP",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_201_CREATED,
+        )
+        image_asset = ImageAsset.objects.get()
+        self.assertEqual(
+            image_asset.image_format,
+            ImageAsset.Format.WEBP,
+        )
+        self.assertTrue(image_asset.file.name.endswith(".webp"))
+
+    def test_file_larger_than_ten_mb_is_rejected(self):
+        """即使内容能解码，超过 10 MB 也不能上传。"""
+        oversized_image = build_uploaded_image(name="large.png")
+        oversized_image = SimpleUploadedFile(
+            oversized_image.name,
+            oversized_image.read() + b"0" * (10 * 1024 * 1024),
+            content_type="image/png",
+        )
+
+        response = self.client.post(
+            "/api/assets/images/",
+            {"file": oversized_image},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            response.json()["errors"]["file"][0],
+            "图片不能超过 10 MB。",
+        )
+
+    def test_fake_image_is_rejected(self):
+        """改成图片扩展名的普通文本不能通过校验。"""
+        fake_image = SimpleUploadedFile(
+            "fake.jpg",
+            b"this is not an image",
+            content_type="image/jpeg",
+        )
+
+        response = self.client.post(
+            "/api/assets/images/",
+            {"file": fake_image},
+            format="multipart",
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertFalse(ImageAsset.objects.exists())
+
+    def test_excessive_dimensions_are_rejected(self):
+        """图片长宽不能超过商品图片限制。"""
+        response = self.upload_image(size=(8001, 1))
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            response.json()["errors"]["file"][0],
+            "图片尺寸不能超过 8000 × 8000。",
+        )
+
+    def test_unauthenticated_request_is_rejected(self):
+        """图片资源不能匿名查看。"""
+        anonymous_client = APIClient()
+
+        response = anonymous_client.get("/api/assets/images/")
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_401_UNAUTHORIZED,
+        )
+
+    def test_upload_permission_denial_is_audited(self):
+        """高风险上传被权限系统拒绝时写入失败日志。"""
+        empty_role = Role.objects.create(
+            name="无资源权限角色",
+            code="no_asset_permission",
+        )
+        ordinary_user = User.objects.create(
+            username="NoAssetPermission",
+            nickname="无权限用户",
+            status=User.Status.ACTIVE,
+            role=empty_role,
+        )
+        self.client.force_authenticate(ordinary_user)
+
+        response = self.upload_image()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        operation_log = OperationLog.objects.get(
+            action="assets.upload",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            operation_log.failure_code,
+            "rbac_permission_denied",
+        )
+        self.assertEqual(
+            operation_log.target_type,
+            "image_asset",
+        )

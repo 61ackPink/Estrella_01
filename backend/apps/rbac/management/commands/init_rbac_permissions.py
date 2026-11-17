@@ -67,6 +67,31 @@ SYSTEM_PAGES = [
     },
 ]
 
+PRODUCT_DIRECTORY = {
+    "name": "商品管理",
+    "code": "products",
+    "page_type": Page.Type.DIRECTORY,
+    "route_path": "/products",
+    "icon": "product",
+    "component_key": None,
+    "sort_order": 1,
+    "is_visible": True,
+    "is_active": True,
+}
+
+PRODUCT_PAGES = [
+    {
+        "name": "图片资源",
+        "code": "product_assets",
+        "route_path": "/products/assets",
+        "icon": "image",
+        "component_key": "asset-management",
+        "sort_order": 1,
+        # 前端组件还没有开发，先保留页面和权限记录但不显示菜单。
+        "is_visible": False,
+    },
+]
+
 
 SYSTEM_PERMISSIONS = [
     {
@@ -177,6 +202,24 @@ SYSTEM_PERMISSIONS = [
         "page_code": "system_audit",
         "description": "查看系统操作日志列表和详情。",
     },
+    {
+        "name": "查看图片资源",
+        "code": "assets.view",
+        "page_code": "product_assets",
+        "description": "查看图片资源列表和详情。",
+    },
+    {
+        "name": "上传图片资源",
+        "code": "assets.upload",
+        "page_code": "product_assets",
+        "description": "上传公共业务图片。",
+    },
+    {
+        "name": "删除图片资源",
+        "code": "assets.delete",
+        "page_code": "product_assets",
+        "description": "删除没有被业务引用的图片资源。",
+    },
 ]
 
 
@@ -228,6 +271,54 @@ class Command(BaseCommand):
                     "page_type": Page.Type.PAGE,
                     "parent": system_directory,
                     "is_visible": True,
+                    "is_active": True,
+                },
+            )
+            pages[page.code] = page
+
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
+
+        product_directory_defaults = {
+            key: value
+            for key, value in PRODUCT_DIRECTORY.items()
+            if key != "code"
+        }
+        product_directory, directory_created = (
+            # 商品目录以后还会放商品列表、分类等页面，现在先由图片资源复用。
+            Page.objects.update_or_create(
+                code=PRODUCT_DIRECTORY["code"],
+                defaults={
+                    **product_directory_defaults,
+                    "parent": None,
+                },
+            )
+        )
+
+        if directory_created:
+            page_created_count += 1
+        else:
+            page_updated_count += 1
+
+        for page_data in PRODUCT_PAGES:
+            page_defaults = {
+                key: value
+                for key, value in page_data.items()
+                if key != "code"
+            }
+            page, created = Page.objects.update_or_create(
+                code=page_data["code"],
+                defaults={
+                    **page_defaults,
+                    "page_type": Page.Type.PAGE,
+                    "parent": product_directory,
+                    # 图片资源前端还未开发时保留页面记录，但不能提前显示空菜单。
+                    "is_visible": page_data.get(
+                        "is_visible",
+                        True,
+                    ),
                     "is_active": True,
                 },
             )

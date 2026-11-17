@@ -31,6 +31,11 @@ FIELD_NAMES = {
     "required_permission": "所需权限",
     "active_sessions": "登录状态",
     "token_version": "登录凭证版本",
+    "image_format": "图片格式",
+    "file_size": "文件大小",
+    "width": "图片宽度",
+    "height": "图片高度",
+    "image_asset": "图片资源",
 }
 
 VALUE_NAMES = {
@@ -48,6 +53,7 @@ TARGET_MODULE_NAMES = {
     "role": "角色管理",
     "page": "页面管理",
     "permission": "权限管理",
+    "image_asset": "图片资源",
 }
 
 MODULE_NAMES = {
@@ -55,6 +61,7 @@ MODULE_NAMES = {
     "rbac": "权限管理",
     "audit": "操作日志",
     "dashboard": "仪表盘",
+    "assets": "图片资源",
 }
 
 
