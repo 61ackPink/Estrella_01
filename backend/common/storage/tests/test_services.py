@@ -1,4 +1,10 @@
-"""公共文件操作测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_services.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 公共文件操作测试
+"""
 
 from unittest.mock import Mock
 

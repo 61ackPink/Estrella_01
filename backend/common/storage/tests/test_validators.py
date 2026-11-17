@@ -1,4 +1,10 @@
-"""上传图片公共校验测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_validators.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 上传图片公共校验测试
+"""
 
 from io import BytesIO
 

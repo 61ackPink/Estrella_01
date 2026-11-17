@@ -1,4 +1,10 @@
-"""用户头像存储和安全校验测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_16_avatar_storage.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 用户头像存储和安全校验测试
+"""
 
 from io import BytesIO
 

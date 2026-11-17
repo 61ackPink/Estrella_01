@@ -1,4 +1,10 @@
-"""Estrella 文件存储配置构建函数。"""
+"""
+-*- coding: utf-8 -*-
+@File  : storage.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : Estrella 文件存储配置构建函数
+"""
 
 from copy import deepcopy
 from urllib.parse import urlparse

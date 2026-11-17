@@ -1,4 +1,10 @@
-"""公共文件存储操作。"""
+"""
+-*- coding: utf-8 -*-
+@File  : services.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 公共文件存储操作
+"""
 
 import logging
 

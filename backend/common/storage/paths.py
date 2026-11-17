@@ -1,4 +1,10 @@
-"""文件对象键生成工具。"""
+"""
+-*- coding: utf-8 -*-
+@File  : paths.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 文件对象键生成工具
+"""
 
 from pathlib import Path, PurePosixPath
 from uuid import uuid4

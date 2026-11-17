@@ -1,4 +1,10 @@
-"""上传图片公共校验。"""
+"""
+-*- coding: utf-8 -*-
+@File  : validators.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 上传图片公共校验
+"""
 
 import warnings
 

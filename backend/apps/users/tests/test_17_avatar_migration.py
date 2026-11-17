@@ -1,4 +1,10 @@
-"""本地头像迁移命令测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_17_avatar_migration.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 本地头像迁移命令测试
+"""
 
 from io import StringIO
 from tempfile import TemporaryDirectory

@@ -1,4 +1,10 @@
-"""Estrella 自动测试配置。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : Estrella 自动测试配置
+"""
 
 from .development import *  # noqa: F403
 from .storage import build_memory_storages

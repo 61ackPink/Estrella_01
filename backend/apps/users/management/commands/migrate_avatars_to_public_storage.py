@@ -1,4 +1,10 @@
-"""把本地用户头像迁移到公共图片存储。"""
+"""
+-*- coding: utf-8 -*-
+@File  : migrate_avatars_to_public_storage.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 把本地用户头像迁移到公共图片存储
+"""
 
 from pathlib import PurePosixPath
 

@@ -1,4 +1,10 @@
-"""文件存储配置构建测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_storage.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 文件存储配置构建测试
+"""
 
 from django.core.exceptions import ImproperlyConfigured
 from django.test import SimpleTestCase

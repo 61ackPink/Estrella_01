@@ -1,4 +1,10 @@
-"""文件对象键生成测试。"""
+"""
+-*- coding: utf-8 -*-
+@File  : test_paths.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 文件对象键生成测试
+"""
 
 from django.test import SimpleTestCase
 
