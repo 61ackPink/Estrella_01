@@ -1,33 +1,26 @@
-// 操作日志展示配置：后端 action、对象类型或字段变化时，优先在本文件调整文案与颜色。
+// 操作日志前端展示配置：普通摘要直接使用后端 summary，仅在这里声明需要特殊展示的字段。
 
 import type { AuditLogItem } from '@/modules/audit-log/types'
 
 export type AuditActionVariant = 'success' | 'warning' | 'neutral' | 'danger' | 'info'
-
-export interface AuditSummaryParts {
-  before: string
-  targetType: string
-  targetName: string
-  after: string
-}
-
-export interface AuditChangeSummary {
-  label: string
-  before: string
-  after: string
-  more: string
-}
-
-interface AuditPresentationContext {
-  log: AuditLogItem
-  targetType: string
-  targetName: string
-}
+export type AuditSpecialFieldKind = 'icon' | 'value'
 
 interface AuditActionRule {
   label: string
   variant: AuditActionVariant
-  summary?: (context: AuditPresentationContext) => AuditSummaryParts
+}
+
+export interface AuditSpecialFieldRule {
+  kind: AuditSpecialFieldKind
+  label?: string
+}
+
+export interface AuditSpecialChange {
+  field: string
+  label: string
+  kind: AuditSpecialFieldKind
+  before: string
+  after: string
 }
 
 const targetTypeLabels: Record<string, string> = {
@@ -38,58 +31,44 @@ const targetTypeLabels: Record<string, string> = {
   image_asset: '图片资源',
 }
 
-const targetSummary = (before: string, after = '') =>
-  ({ targetType, targetName }: AuditPresentationContext): AuditSummaryParts => ({
-    before,
-    targetType,
-    targetName,
-    after,
-  })
-
-function profileUpdateSummary({ log }: AuditPresentationContext): AuditSummaryParts {
-  const changes = log.presentation?.changes || []
-  const avatarChange = changes.length === 1 && changes[0]?.field === 'avatar' ? changes[0] : null
-  const operation = avatarChange && typeof avatarChange.extra === 'object' && avatarChange.extra
-    ? (avatarChange.extra as { operation?: string }).operation
-    : ''
-
-  if (operation === 'uploaded') return { before: '上传了头像', targetType: '', targetName: '', after: '' }
-  if (operation === 'replaced') return { before: '更换了头像', targetType: '', targetName: '', after: '' }
-  if (operation === 'cleared') return { before: '清除了头像', targetType: '', targetName: '', after: '' }
-  return { before: '修改了个人资料', targetType: '', targetName: '', after: '' }
+/** 后端 action 对应的徽章名称和颜色；这里只控制视觉，不生成摘要。 */
+export const auditActionPresentation: Record<string, AuditActionRule> = {
+  'pages.create': { label: '新增', variant: 'success' },
+  'pages.update': { label: '修改', variant: 'info' },
+  'pages.delete': { label: '删除', variant: 'danger' },
+  'roles.create': { label: '新增', variant: 'success' },
+  'roles.update': { label: '修改', variant: 'info' },
+  'roles.delete': { label: '删除', variant: 'danger' },
+  'permissions.create': { label: '新增', variant: 'success' },
+  'permissions.update': { label: '修改', variant: 'info' },
+  'permissions.delete': { label: '删除', variant: 'danger' },
+  'users.update': { label: '修改', variant: 'info' },
+  'users.profile_update': { label: '修改', variant: 'info' },
+  'users.delete': { label: '删除', variant: 'danger' },
+  'users.logout_all': { label: '登出', variant: 'neutral' },
+  'assets.upload': { label: '上传', variant: 'success' },
+  'assets.delete': { label: '删除', variant: 'danger' },
 }
 
 /**
- * 精确 action 配置区。
- * key 直接填写后端返回的 action；同一操作需要特殊文案时，在对应项增加或修改 summary。
+ * 特殊字段配置区。
+ * 未配置的字段一律直接展示后端 summary；需要突出变化时，在这里增加字段即可。
+ * kind=icon 展示实际图标，kind=value 展示前后文本值。
  */
-export const auditActionPresentation: Record<string, AuditActionRule> = {
-  'pages.create': { label: '新增', variant: 'success', summary: targetSummary('新增了') },
-  'pages.update': { label: '修改', variant: 'info' },
-  'pages.delete': { label: '删除', variant: 'danger', summary: targetSummary('删除了') },
-  'roles.create': { label: '新增', variant: 'success', summary: targetSummary('新增了') },
-  'roles.update': { label: '修改', variant: 'info' },
-  'roles.delete': { label: '删除', variant: 'danger', summary: targetSummary('删除了') },
-  'permissions.create': { label: '新增', variant: 'success', summary: targetSummary('新增了') },
-  'permissions.update': { label: '修改', variant: 'info' },
-  'permissions.delete': { label: '删除', variant: 'danger', summary: targetSummary('删除了') },
-  'users.update': { label: '修改', variant: 'info' },
-  'users.profile_update': { label: '修改', variant: 'info', summary: profileUpdateSummary },
-  'users.delete': { label: '删除', variant: 'danger', summary: targetSummary('删除了') },
-  'users.logout_all': { label: '登出', variant: 'neutral', summary: targetSummary('', '退出了登录状态') },
-  'assets.upload': { label: '上传', variant: 'success', summary: targetSummary('上传了') },
-  'assets.delete': { label: '删除', variant: 'danger', summary: targetSummary('删除了') },
+export const auditSpecialFieldPresentation: Record<string, AuditSpecialFieldRule> = {
+  icon: { kind: 'icon', label: '图标' },
 }
 
 const genericActionRules: Array<[RegExp, AuditActionRule]> = [
-  [/(create|add)/, { label: '新增', variant: 'success', summary: targetSummary('新增了') }],
-  [/(delete|remove)/, { label: '删除', variant: 'danger', summary: targetSummary('删除了') }],
-  [/(disable|deactivate|suspend)/, { label: '停用', variant: 'warning', summary: targetSummary('停用了') }],
-  [/(enable|activate|restore)/, { label: '启用', variant: 'success', summary: targetSummary('启用了') }],
-  [/(logout|signout)/, { label: '登出', variant: 'neutral', summary: targetSummary('', '退出了登录状态') }],
-  [/(login|signin)/, { label: '登录', variant: 'info', summary: targetSummary('', '完成了登录') }],
-  [/(review|approve|reject)/, { label: '审核', variant: 'warning', summary: targetSummary('审核了') }],
-  [/(authorize|authorization|assign|grant|revoke)/, { label: '授权', variant: 'info', summary: targetSummary('调整了', '的授权配置') }],
+  [/(create|add)/, { label: '新增', variant: 'success' }],
+  [/(upload)/, { label: '上传', variant: 'success' }],
+  [/(delete|remove)/, { label: '删除', variant: 'danger' }],
+  [/(disable|deactivate|suspend)/, { label: '停用', variant: 'warning' }],
+  [/(enable|activate|restore)/, { label: '启用', variant: 'success' }],
+  [/(logout|signout)/, { label: '登出', variant: 'neutral' }],
+  [/(login|signin)/, { label: '登录', variant: 'info' }],
+  [/(review|approve|reject)/, { label: '审核', variant: 'warning' }],
+  [/(authorize|authorization|assign|grant|revoke)/, { label: '授权', variant: 'info' }],
   [/(update|edit|change|reset)/, { label: '修改', variant: 'info' }],
 ]
 
@@ -103,7 +82,7 @@ function resolveActionRule(log: AuditLogItem): AuditActionRule {
 }
 
 function formatValue(value: unknown) {
-  if (value === null || value === undefined || value === '') return '空'
+  if (value === null || value === undefined || value === '') return '无'
   if (typeof value === 'boolean') return value ? '是' : '否'
   if (typeof value === 'string' || typeof value === 'number') return String(value)
   return '已更新'
@@ -122,48 +101,32 @@ export function getAuditActionMeta(log: AuditLogItem) {
   return { label: rule.label, variant: rule.variant }
 }
 
-export function getAuditListSummary(log: AuditLogItem): AuditSummaryParts {
-  if (log.failure_message) return { before: '', targetType: '', targetName: '', after: log.failure_message }
-
-  const targetName = getAuditTargetName(log)
-  const context = {
-    log,
-    targetType: getAuditTargetTypeLabel(log.target_type),
-    targetName: targetName === '—' ? '' : targetName,
-  }
-  const rule = resolveActionRule(log)
-  if (rule.summary) return rule.summary(context)
-
-  return { before: '', targetType: '', targetName: '', after: log.summary || '暂无操作摘要' }
-}
-
-export function getAuditChangeSummary(log: AuditLogItem): AuditChangeSummary | null {
-  if (resolveActionRule(log).label !== '修改') return null
+export function getAuditSpecialChange(log: AuditLogItem): AuditSpecialChange | null {
   const changes = log.presentation?.changes || []
-  const change = changes[0]
+  const change = changes.find((item) => auditSpecialFieldPresentation[item.field])
   if (!change) return null
-  if (log.action === 'users.profile_update' && changes.length === 1 && change.field === 'avatar') return null
-  return {
-    label: change.label,
-    before: change.before?.label || formatValue(change.before?.value),
-    after: change.after?.label || formatValue(change.after?.value ?? change.value ?? change.extra),
-    more: changes.length > 1 ? `，另有 ${changes.length - 1} 项变更` : '',
-  }
-}
 
-export function getAuditIconChange(log: AuditLogItem) {
-  const change = log.presentation?.changes[0]
-  if (change?.field !== 'icon') return null
-  const before = typeof change.before?.value === 'string' && /^[a-z0-9-]+$/.test(change.before.value) ? change.before.value : ''
-  const after = typeof change.after?.value === 'string' && /^[a-z0-9-]+$/.test(change.after.value) ? change.after.value : ''
-  return before || after ? { before, after } : null
+  const rule = auditSpecialFieldPresentation[change.field]
+  if (!rule) return null
+
+  const rawBefore = change.before?.value
+  const rawAfter = change.after?.value ?? change.value ?? change.extra
+  const before = rule.kind === 'icon' && typeof rawBefore === 'string' && /^[a-z0-9-]+$/.test(rawBefore)
+    ? rawBefore
+    : formatValue(rawBefore)
+  const after = rule.kind === 'icon' && typeof rawAfter === 'string' && /^[a-z0-9-]+$/.test(rawAfter)
+    ? rawAfter
+    : formatValue(rawAfter)
+
+  return {
+    field: change.field,
+    label: rule.label || change.label,
+    kind: rule.kind,
+    before,
+    after,
+  }
 }
 
 export function getAuditPlainSummary(log: AuditLogItem) {
-  const change = getAuditChangeSummary(log)
-  if (change) return `将${change.label}【${change.before}】修改为【${change.after}】${change.more}`
-
-  const summary = getAuditListSummary(log)
-  const target = summary.targetName ? `${summary.targetType}【${summary.targetName}】` : summary.targetType
-  return `${summary.before}${target}${summary.after}` || log.summary || '暂无操作摘要'
+  return log.summary || log.failure_message || '暂无操作摘要'
 }

@@ -19,9 +19,8 @@ import { useMessage } from '@/composables/useMessage'
 import { appConfig } from '@/config/app'
 import {
   getAuditActionMeta as getActionMeta,
-  getAuditChangeSummary as getListChangeSummary,
-  getAuditIconChange as getListIconChange,
-  getAuditListSummary as getListSummary,
+  getAuditPlainSummary,
+  getAuditSpecialChange,
   getAuditTargetName as getTargetName,
 } from '@/config/auditLogPresentation'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
@@ -370,25 +369,17 @@ onUnmounted(() => {
                   <div class="audit-list-summary">
                     <AppStatusBadge class="audit-action-badge" :variant="getActionMeta(log).variant" compact>{{
                       getActionMeta(log).label }}</AppStatusBadge>
-                    <span v-if="getListIconChange(log)" class="audit-summary-text">将图标</span>
-                    <span v-if="getListIconChange(log)" class="audit-list-icon-change">
-                      <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.before"
-                          :class="`bi bi-${getListIconChange(log)?.before}`"
-                          :title="getListIconChange(log)?.before"></i><template v-else>无</template>】</span>
-                      <span>修改为</span>
-                      <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.after"
-                          :class="`bi bi-${getListIconChange(log)?.after}`"
-                          :title="getListIconChange(log)?.after"></i><template v-else>无</template>】</span>
+                    <span v-if="getAuditSpecialChange(log)" class="audit-summary-text">{{ getAuditSpecialChange(log)?.label }}</span>
+                    <span v-if="getAuditSpecialChange(log)" class="audit-list-icon-change">
+                      <span class="audit-list-icon-value"><i v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.before !== '无'"
+                          :class="`bi bi-${getAuditSpecialChange(log)?.before}`"
+                          :title="getAuditSpecialChange(log)?.before"></i><strong v-else class="audit-summary-value">{{ getAuditSpecialChange(log)?.before }}</strong></span>
+                      <span>→</span>
+                      <span class="audit-list-icon-value"><i v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.after !== '无'"
+                          :class="`bi bi-${getAuditSpecialChange(log)?.after}`"
+                          :title="getAuditSpecialChange(log)?.after"></i><strong v-else class="audit-summary-value">{{ getAuditSpecialChange(log)?.after }}</strong></span>
                     </span>
-                    <span v-else-if="getListChangeSummary(log)" class="audit-summary-text">将{{
-                      getListChangeSummary(log)?.label }}【<strong class="audit-summary-value">{{
-                        getListChangeSummary(log)?.before }}</strong>】修改为【<strong class="audit-summary-value">{{
-                        getListChangeSummary(log)?.after }}</strong>】{{ getListChangeSummary(log)?.more
-                      }}</span>
-                    <span v-else class="audit-summary-text">{{ getListSummary(log).before }}{{
-                      getListSummary(log).targetType }}<template v-if="getListSummary(log).targetName">【<strong
-                          class="audit-summary-value">{{ getListSummary(log).targetName }}</strong>】</template>{{
-                      getListSummary(log).after }}</span>
+                    <span v-else class="audit-summary-text">{{ getAuditPlainSummary(log) }}</span>
                   </div>
                   <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(log.result)">{{
                     getResultLabel(log.result) }}
