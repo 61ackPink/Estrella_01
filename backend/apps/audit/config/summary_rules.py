@@ -1,0 +1,127 @@
+"""
+-*- coding: utf-8 -*-
+@File  : summary_rules.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 操作日志摘要文案和动作规则配置
+"""
+
+
+# 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
+# {target} 已包含中文方头括号，对象为空时为空字符串。
+ACTION_SUMMARY_RULES = {
+    "roles.create": {
+        "template": "新增了角色{target}",
+    },
+    "pages.create": {
+        "template": "新增了页面{target}",
+    },
+    "permissions.create": {
+        "template": "新增了操作权限{target}",
+    },
+    "assets.upload": {
+        "template": "上传了图片资源{target}",
+    },
+    "users.delete": {
+        "template": "删除了用户{target}",
+        "failed_template": "删除用户{target}",
+    },
+    "roles.delete": {
+        "template": "删除了角色{target}",
+        "failed_template": "删除角色{target}",
+    },
+    "pages.delete": {
+        "template": "删除了页面{target}",
+        "failed_template": "删除页面{target}",
+    },
+    "permissions.delete": {
+        "template": "删除了操作权限{target}",
+        "failed_template": "删除操作权限{target}",
+    },
+    "assets.delete": {
+        "template": "删除了图片资源{target}",
+        "failed_template": "删除图片资源{target}",
+    },
+    "users.update": {
+        "failed_template": "修改用户{target}",
+    },
+    "roles.update": {
+        "failed_template": "修改角色{target}",
+    },
+    "pages.update": {
+        "failed_template": "修改页面{target}",
+    },
+    "permissions.update": {
+        "failed_template": "修改操作权限{target}",
+    },
+    "users.login": {
+        "template": "用户{target}登录了系统",
+    },
+    "users.logout_all": {
+        "template": "用户{target}退出了全部登录状态",
+    },
+    "users.password_change": {
+        "template": "用户{target}修改了登录密码",
+    },
+    "users.review": {
+        "handler": "review",
+        "failed_template": "审核用户{target}",
+    },
+    "roles.authorize": {
+        "template": "配置了角色{target}的页面和操作权限",
+        "failed_template": "配置角色授权{target}",
+    },
+    "users.profile_update": {
+        "handler": "profile_update",
+    },
+}
+
+FIELD_NAMES = {
+    "name": "名称",
+    "nickname": "昵称",
+    "email": "邮箱",
+    "status": "状态",
+    "role": "角色",
+    "code": "编码",
+    "description": "说明",
+    "is_active": "状态",
+    "is_visible": "菜单可见状态",
+    "page_type": "页面类型",
+    "parent": "上级目录",
+    "route_path": "路由路径",
+    "component_key": "组件标识",
+    "sort_order": "排序值",
+    "page": "所属页面",
+}
+
+VALUE_NAMES = {
+    "active": "正常",
+    "disabled": "停用",
+    "pending": "待审核",
+    "pending_review": "待审核",
+    "rejected": "审核拒绝",
+    "approved": "审核通过",
+    "directory": "目录",
+    "page": "普通页面",
+}
+
+AVATAR_OPERATION_SUMMARIES = {
+    "uploaded": "上传了头像",
+    "replaced": "更换了头像",
+    "cleared": "清除了头像",
+}
+
+IGNORED_CHANGE_FIELDS = {
+    "token_version",
+}
+
+CHANGE_SUMMARY_TEMPLATE = "将{field}{before}修改为{after}"
+MULTI_CHANGE_SUFFIX_TEMPLATE = "，另有 {count} 项变更"
+
+FALLBACK_ACTION_REPLACEMENTS = {
+    "创建": "新增了",
+    "修改": "修改了",
+    "删除": "删除了",
+    "上传": "上传了",
+    "配置": "配置了",
+}

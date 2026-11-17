@@ -6,8 +6,11 @@
 @Desc  : 操作日志中文摘要生成规则测试
 """
 
+from unittest.mock import patch
+
 from django.test import SimpleTestCase, TestCase
 
+from apps.audit.config import ACTION_SUMMARY_RULES
 from apps.audit.models import OperationLog
 from apps.audit.services import (
     build_operation_log_presentation,
@@ -189,6 +192,24 @@ class OperationLogSummaryRuleTests(SimpleTestCase):
         )
 
         self.assertEqual(summary, "删除角色【管理员】")
+
+    def test_action_template_can_be_customized_from_config(self):
+        """修改动作配置后，摘要生成器应使用新的展示文案。"""
+        with patch.dict(
+            ACTION_SUMMARY_RULES,
+            {
+                "pages.create": {
+                    "template": "建立了新页面{target}",
+                },
+            },
+        ):
+            summary = self.build_summary(
+                "pages.create",
+                "创建页面",
+                "用户管理",
+            )
+
+        self.assertEqual(summary, "建立了新页面【用户管理】")
 
 
 class OperationLogSummaryPersistenceTests(TestCase):

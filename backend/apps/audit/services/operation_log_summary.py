@@ -6,49 +6,16 @@
 @Desc  : 操作日志中文摘要生成规则
 """
 
-
-FIELD_NAMES = {
-    "name": "名称",
-    "nickname": "昵称",
-    "email": "邮箱",
-    "status": "状态",
-    "role": "角色",
-    "code": "编码",
-    "description": "说明",
-    "is_active": "状态",
-    "is_visible": "菜单可见状态",
-    "page_type": "页面类型",
-    "parent": "上级目录",
-    "route_path": "路由路径",
-    "component_key": "组件标识",
-    "sort_order": "排序值",
-    "page": "所属页面",
-}
-
-VALUE_NAMES = {
-    "active": "正常",
-    "disabled": "停用",
-    "pending": "待审核",
-    "pending_review": "待审核",
-    "rejected": "审核拒绝",
-    "approved": "审核通过",
-    "directory": "目录",
-    "page": "普通页面",
-}
-
-CREATE_ACTIONS = {
-    "roles.create": "新增了角色",
-    "pages.create": "新增了页面",
-    "permissions.create": "新增了操作权限",
-}
-
-DELETE_ACTIONS = {
-    "users.delete": "删除了用户",
-    "roles.delete": "删除了角色",
-    "pages.delete": "删除了页面",
-    "permissions.delete": "删除了操作权限",
-    "assets.delete": "删除了图片资源",
-}
+from apps.audit.config import (
+    ACTION_SUMMARY_RULES,
+    AVATAR_OPERATION_SUMMARIES,
+    CHANGE_SUMMARY_TEMPLATE,
+    FALLBACK_ACTION_REPLACEMENTS,
+    FIELD_NAMES,
+    IGNORED_CHANGE_FIELDS,
+    MULTI_CHANGE_SUFFIX_TEMPLATE,
+    VALUE_NAMES,
+)
 
 
 def build_operation_log_summary(
@@ -63,46 +30,27 @@ def build_operation_log_summary(
     changes = changes if isinstance(changes, dict) else {}
     target = _wrap(target_name) if target_name else ""
 
+    rule = ACTION_SUMMARY_RULES.get(action, {})
+
     if result == "failed":
         return _build_failed_summary(
             action=action,
             action_name=action_name,
             target=target,
+            rule=rule,
         )
 
-    if action in CREATE_ACTIONS:
-        return f"{CREATE_ACTIONS[action]}{target}"
+    special_summary = _build_special_summary(
+        handler=rule.get("handler"),
+        target=target,
+        changes=changes,
+    )
+    if special_summary:
+        return special_summary
 
-    if action == "assets.upload":
-        return f"上传了图片资源{target}"
-
-    if action in DELETE_ACTIONS:
-        return f"{DELETE_ACTIONS[action]}{target}"
-
-    if action == "users.login":
-        return f"用户{target}登录了系统"
-
-    if action == "users.logout_all":
-        return f"用户{target}退出了全部登录状态"
-
-    if action == "users.password_change":
-        return f"用户{target}修改了登录密码"
-
-    if action == "users.review":
-        status = _get_after_value(changes.get("status"))
-        if status == "active":
-            return f"审核通过了用户{target}的注册申请"
-        if status == "rejected":
-            return f"审核拒绝了用户{target}的注册申请"
-        return f"审核了用户{target}的注册申请"
-
-    if action == "roles.authorize":
-        return f"配置了角色{target}的页面和操作权限"
-
-    if action == "users.profile_update":
-        avatar_summary = _build_avatar_summary(changes)
-        if avatar_summary and len(changes) == 1:
-            return avatar_summary
+    template = rule.get("template")
+    if template:
+        return template.format(target=target)
 
     change_summary = _build_change_summary(changes)
     if change_summary:
@@ -111,30 +59,34 @@ def build_operation_log_summary(
     return _build_action_summary(action_name, target)
 
 
-def _build_failed_summary(*, action, action_name, target):
+def _build_failed_summary(*, action, action_name, target, rule):
     """失败日志只描述尝试执行的业务操作，不混入失败原因。"""
-    failed_actions = {
-        "users.delete": "删除用户",
-        "users.update": "修改用户",
-        "users.review": "审核用户",
-        "roles.update": "修改角色",
-        "roles.delete": "删除角色",
-        "roles.authorize": "配置角色授权",
-        "pages.update": "修改页面",
-        "pages.delete": "删除页面",
-        "permissions.update": "修改操作权限",
-        "permissions.delete": "删除操作权限",
-        "assets.delete": "删除图片资源",
-    }
-    operation = failed_actions.get(action)
-
-    if operation:
-        return f"{operation}{target}"
+    failed_template = rule.get("failed_template")
+    if failed_template:
+        return failed_template.format(target=target)
 
     if action_name == "接口权限拒绝":
         return f"尝试执行操作{_wrap(action)}"
 
     return f"尝试{action_name.strip()}{target}"
+
+
+def _build_special_summary(*, handler, target, changes):
+    """执行配置中声明的少量特殊业务摘要规则。"""
+    if handler == "review":
+        status = _get_after_value(changes.get("status"))
+        if status == "active":
+            return f"审核通过了用户{target}的注册申请"
+        if status == "rejected":
+            return f"审核拒绝了用户{target}的注册申请"
+        return f"审核了用户{target}的注册申请"
+
+    if handler == "profile_update":
+        avatar_summary = _build_avatar_summary(changes)
+        if avatar_summary and len(changes) == 1:
+            return avatar_summary
+
+    return ""
 
 
 def _build_avatar_summary(changes):
@@ -144,11 +96,7 @@ def _build_avatar_summary(changes):
         return ""
 
     operation = avatar_change.get("operation")
-    return {
-        "uploaded": "上传了头像",
-        "replaced": "更换了头像",
-        "cleared": "清除了头像",
-    }.get(operation, "")
+    return AVATAR_OPERATION_SUMMARIES.get(operation, "")
 
 
 def _build_change_summary(changes):
@@ -159,7 +107,7 @@ def _build_change_summary(changes):
         if isinstance(change, dict)
         and "before" in change
         and "after" in change
-        and field not in {"token_version"}
+        and field not in IGNORED_CHANGE_FIELDS
     ]
 
     if not changed_items:
@@ -169,11 +117,17 @@ def _build_change_summary(changes):
     field_name = FIELD_NAMES.get(field, field)
     before = _format_value(change.get("before"), field=field)
     after = _format_value(change.get("after"), field=field)
-    summary = f"将{field_name}{_wrap(before)}修改为{_wrap(after)}"
+    summary = CHANGE_SUMMARY_TEMPLATE.format(
+        field=field_name,
+        before=_wrap(before),
+        after=_wrap(after),
+    )
     remaining_count = len(changed_items) - 1
 
     if remaining_count:
-        summary += f"，另有 {remaining_count} 项变更"
+        summary += MULTI_CHANGE_SUFFIX_TEMPLATE.format(
+            count=remaining_count,
+        )
 
     return summary
 
@@ -181,15 +135,7 @@ def _build_change_summary(changes):
 def _build_action_summary(action_name, target):
     """为没有专用规则的动作生成自然语言兜底摘要。"""
     normalized_name = action_name.strip()
-    replacements = {
-        "创建": "新增了",
-        "修改": "修改了",
-        "删除": "删除了",
-        "上传": "上传了",
-        "配置": "配置了",
-    }
-
-    for prefix, replacement in replacements.items():
+    for prefix, replacement in FALLBACK_ACTION_REPLACEMENTS.items():
         if normalized_name.startswith(prefix):
             normalized_name = replacement + normalized_name[len(prefix):]
             break

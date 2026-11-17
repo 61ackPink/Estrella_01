@@ -1,0 +1,30 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/17
+@Desc  : 操作日志配置统一导出
+"""
+
+from apps.audit.config.summary_rules import (
+    ACTION_SUMMARY_RULES,
+    AVATAR_OPERATION_SUMMARIES,
+    CHANGE_SUMMARY_TEMPLATE,
+    FALLBACK_ACTION_REPLACEMENTS,
+    FIELD_NAMES,
+    IGNORED_CHANGE_FIELDS,
+    MULTI_CHANGE_SUFFIX_TEMPLATE,
+    VALUE_NAMES,
+)
+
+
+__all__ = [
+    "ACTION_SUMMARY_RULES",
+    "AVATAR_OPERATION_SUMMARIES",
+    "CHANGE_SUMMARY_TEMPLATE",
+    "FALLBACK_ACTION_REPLACEMENTS",
+    "FIELD_NAMES",
+    "IGNORED_CHANGE_FIELDS",
+    "MULTI_CHANGE_SUFFIX_TEMPLATE",
+    "VALUE_NAMES",
+]
