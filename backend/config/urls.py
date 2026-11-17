@@ -16,6 +16,9 @@ urlpatterns = [
 
     # 操作日志模块
     path("api/audit/", include("apps.audit.api.urls")),
+
+    # 图片资源模块
+    path("api/assets/", include("apps.assets.api.urls")),
 ]
 
 # 只有使用本地存储时才由 Django 提供上传文件。
