@@ -1,0 +1,9 @@
+"""Estrella 自动测试配置。"""
+
+from .development import *  # noqa: F403
+from .storage import build_memory_storages
+
+
+# 自动测试不得读写本地正式媒体目录或真实对象存储。
+STORAGE_PROVIDER = "memory"
+STORAGES = build_memory_storages()

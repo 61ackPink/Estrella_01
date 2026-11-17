@@ -9,7 +9,10 @@
 import environ
 from datetime import timedelta
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
+from .storage import build_local_storages, build_r2_storages
 
 from corsheaders.defaults import default_headers
 
@@ -74,3 +77,31 @@ JWT_CONFIG = {
         ),
     ),
 }
+
+# 文件存储。正式变量优先，兼容已经配置的旧 R2 变量名称。
+legacy_r2_enabled = env.bool("R2_ENABLED", default=False)
+STORAGE_PROVIDER = env(
+    "STORAGE_PROVIDER",
+    default="r2" if legacy_r2_enabled else "local",
+).strip().lower()
+
+if STORAGE_PROVIDER == "local":
+    STORAGES = build_local_storages()
+elif STORAGE_PROVIDER == "r2":
+    STORAGES = build_r2_storages(
+        access_key=env("R2_ACCESS_KEY_ID", default=""),
+        secret_key=env("R2_SECRET_ACCESS_KEY", default=""),
+        endpoint_url=env("R2_ENDPOINT_URL", default=""),
+        bucket_name=env(
+            "PUBLIC_STORAGE_BUCKET",
+            default=env("R2_PUBLIC_BUCKET_NAME", default=""),
+        ),
+        public_base_url=env(
+            "PUBLIC_STORAGE_BASE_URL",
+            default=env("R2_PUBLIC_BASE_URL", default=""),
+        ),
+    )
+else:
+    raise ImproperlyConfigured(
+        "STORAGE_PROVIDER 只支持 local 或 r2。"
+    )

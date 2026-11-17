@@ -7,6 +7,8 @@ Estrella 后端项目的公共配置。
 
 from pathlib import Path
 
+from config.settings.storage import build_local_storages
+
 # base.py 位于 backend/config/settings/，因此需要向上三级找到 backend/。
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
@@ -175,6 +177,10 @@ LOGGING = {
 # 用户上传的文件
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# 业务代码通过逻辑存储名称访问文件，不直接依赖具体供应商。
+STORAGE_PROVIDER = "local"
+STORAGES = build_local_storages()
 
 # 用户注册次数限制
 REGISTRATION_LIMIT = {

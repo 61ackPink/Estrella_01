@@ -11,6 +11,7 @@ from django.db import transaction
 
 from apps.audit.services import create_operation_log
 from apps.users.models import User
+from common.storage import delete_storage_object_safely
 
 
 @transaction.atomic
@@ -131,7 +132,10 @@ def update_user_profile(
             and new_avatar_name != old_avatar_name
         ):
             avatar_storage = user._meta.get_field("avatar").storage
-            avatar_storage.delete(new_avatar_name)
+            delete_storage_object_safely(
+                avatar_storage,
+                new_avatar_name,
+            )
 
         raise
 
@@ -143,7 +147,10 @@ def update_user_profile(
     ):
         avatar_storage = user._meta.get_field("avatar").storage
         transaction.on_commit(
-            lambda: avatar_storage.delete(old_avatar_name)
+            lambda: delete_storage_object_safely(
+                avatar_storage,
+                old_avatar_name,
+            )
         )
 
     return user

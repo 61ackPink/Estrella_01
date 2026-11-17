@@ -14,6 +14,7 @@ from apps.audit.services import create_operation_log
 from apps.rbac.models import Role
 from apps.users.exceptions import UserManageError
 from apps.users.models import User
+from common.storage import delete_storage_object_safely
 
 
 logger = logging.getLogger(__name__)
@@ -233,7 +234,10 @@ def delete_managed_user(
 
     if avatar_name and avatar_storage:
         transaction.on_commit(
-            lambda: avatar_storage.delete(avatar_name)
+            lambda: delete_storage_object_safely(
+                avatar_storage,
+                avatar_name,
+            )
         )
 
     logger.info(

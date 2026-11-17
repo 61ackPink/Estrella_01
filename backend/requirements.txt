@@ -11,6 +11,10 @@ mysqlclient==2.3.0
 # 图像处理
 Pillow==13.0.0
 
+# 文件存储
+django-storages==1.14.6
+boto3==1.44.4
+
 # JWT
 PyJWT==2.15.1
 

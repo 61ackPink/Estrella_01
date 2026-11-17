@@ -10,6 +10,10 @@ from rest_framework import serializers
 
 from apps.users.models import User
 from apps.users.services import update_user_profile
+from common.storage import (
+    UploadedImageValidationError,
+    validate_uploaded_image,
+)
 
 
 class UserInfoSerializer(serializers.Serializer):
@@ -74,6 +78,28 @@ class UserUpdateSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 "这个邮箱已经被使用。"
             )
+
+        return value
+
+    def validate_avatar(self, value):
+        """头像必须是大小和尺寸都符合要求的真实图片。"""
+        if value is None:
+            return value
+
+        try:
+            image_metadata = validate_uploaded_image(
+                value,
+                max_size=2 * 1024 * 1024,
+                max_width=4096,
+                max_height=4096,
+            )
+        except UploadedImageValidationError as exc:
+            raise serializers.ValidationError(
+                str(exc)
+            ) from exc
+
+        # upload_to 只需要可信后缀，原始文件名不会进入对象键。
+        value.name = f"avatar{image_metadata['extension']}"
 
         return value
 
