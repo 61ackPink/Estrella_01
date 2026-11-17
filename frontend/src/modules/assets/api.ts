@@ -1,0 +1,37 @@
+// 这个文件负责：获取、上传和删除图片资源
+
+import request from '@/api/request'
+import type { ImageAsset, ImageAssetListData, ImageAssetListParams } from '@/modules/assets/types'
+import type { ApiResponse } from '@/types/api'
+
+// ============ 获取图片资源列表 ============
+export async function getImageAssetList(params: ImageAssetListParams = {}) {
+  const response = await request.get<ApiResponse<ImageAssetListData>>('/assets/images/', { params })
+
+  return response.data
+}
+
+// ============ 获取单张图片资源详情 ============
+export async function getImageAssetDetail(imageAssetId: number) {
+  const response = await request.get<ApiResponse<ImageAsset>>(`/assets/images/${imageAssetId}/`)
+
+  return response.data
+}
+
+// ============ 上传一张图片资源 ============
+export async function uploadImageAsset(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+
+  // 不手动设置 Content-Type，让浏览器为 multipart 请求补上正确的 boundary。
+  const response = await request.post<ApiResponse<ImageAsset>>('/assets/images/', formData)
+
+  return response.data
+}
+
+// ============ 删除一张图片资源 ============
+export async function deleteImageAsset(imageAssetId: number) {
+  const response = await request.delete<ApiResponse<null>>(`/assets/images/${imageAssetId}/`)
+
+  return response.data
+}
