@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -82,13 +83,6 @@ const pageSizeOptions = [8, 12, 20].map((value) => ({
   label: `每页 ${value} 条`,
   value: String(value),
 }))
-
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 条操作日志'
-  const start = (currentPage.value - 1) * pageSize.value + 1
-  const end = Math.min(currentPage.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 条操作日志`
-})
 
 const groupedLogs = computed(() => {
   const groups = new Map<string, { key: string; label: string; logs: AuditLogItem[] }>()
@@ -475,18 +469,9 @@ onUnmounted(() => {
       </div>
 
       <!-- ============ 页码 ============ -->
-      <footer class="pagination">
-      <span>{{ pageDescription }}</span>
-      <div>
-        <button type="button" :disabled="currentPage <= 1" aria-label="上一页" @click="changePage(currentPage - 1)">
-          <i class="bi bi-chevron-left"></i>
-        </button>
-        <strong>{{ currentPage }} / {{ totalPages }}</strong>
-        <button type="button" :disabled="currentPage >= totalPages" aria-label="下一页" @click="changePage(currentPage + 1)">
-          <i class="bi bi-chevron-right"></i>
-        </button>
-      </div>
-      </footer>
+      <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count"
+        :page-size="pageSize" item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页"
+        @change="changePage" />
       </div>
 
       <!-- ============ 常驻日志详情 ============ -->
@@ -521,16 +506,13 @@ onUnmounted(() => {
 .filter-topbar,
 .stats,
 .filter-actions,
-.view-switch,
-.pagination,
-.pagination > div {
+.view-switch {
   display: flex;
   align-items: center;
 }
 
 .page-topbar,
-.filter-topbar,
-.pagination {
+.filter-topbar {
   justify-content: space-between;
   gap: var(--space-4);
 }
@@ -560,7 +542,6 @@ onUnmounted(() => {
 }
 
 .view-switch button,
-.pagination button,
 .card-footer button {
   display: grid;
   width: var(--control-height-default);
@@ -1138,42 +1119,6 @@ onUnmounted(() => {
   display: none;
 }
 
-.pagination {
-  min-height: 48px;
-  margin-top: auto;
-  padding: 0 var(--space-4);
-  border-top: 1px solid var(--color-divider);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  font-size: var(--font-size-secondary);
-}
-
-.pagination > div {
-  gap: var(--space-3);
-}
-
-.pagination button {
-  width: var(--control-height-small);
-  height: var(--control-height-small);
-  border-color: var(--color-divider);
-}
-
-.pagination button:hover:not(:disabled) {
-  color: var(--color-primary);
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-}
-
-.pagination button:disabled {
-  cursor: not-allowed;
-  opacity: 0.4;
-}
-
-.pagination strong {
-  color: var(--color-text);
-  font-weight: 600;
-}
-
 @media (max-width: 1200px) {
   .audit-collection.is-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1407,24 +1352,6 @@ onUnmounted(() => {
     text-align: left;
   }
 
-  .pagination {
-    min-height: 52px;
-    align-items: center;
-    flex-direction: row;
-    padding: 0 var(--space-3);
-  }
-
-  .pagination > div {
-    align-self: auto;
-  }
-
-}
-
-@media (max-width: 620px) {
-  .pagination button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

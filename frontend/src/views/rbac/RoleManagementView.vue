@@ -18,6 +18,7 @@ import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
@@ -71,13 +72,6 @@ const permissionStore = usePermissionStore()
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let latestRequestId = 0
-
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个角色'
-  const start = (page.value - 1) * pageSize.value + 1
-  const end = Math.min(page.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个角色`
-})
 
 const pageSizeOptions = [
   { label: '每页 8 条', value: '8' },
@@ -915,13 +909,8 @@ onUnmounted(() => {
     </Transition>
 
     <!-- ============ 分页 ============ -->
-    <footer class="pagination-bar">
-      <span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="page <= 1" @click="changePage(page - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ page }} / {{ totalPages }}</strong><button type="button"
-          :disabled="page >= totalPages" @click="changePage(page + 1)"><i class="bi bi-chevron-right"></i></button>
-      </div>
-    </footer>
+    <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+      item-label="个角色" :disabled="isLoading" aria-label="角色列表分页" @change="changePage" />
 
     <!-- ============ 查看角色详情 ============ -->
     <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
@@ -1550,43 +1539,6 @@ onUnmounted(() => {
 
 .is-list .user-count {
   min-height: 24px
-}
-
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  margin-top: auto;
-  padding: 20px 2px 0;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination-bar>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination-bar button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination-bar button:disabled {
-  opacity: .4
-}
-
-.pagination-bar strong {
-  min-width: 54px;
-  text-align: center
 }
 
 /* ============ 角色详情 ============ */
@@ -2282,11 +2234,6 @@ onUnmounted(() => {
     grid-row: 2;
     min-width: 0;
     margin: 2px 0 0
-  }
-
-  .pagination-bar {
-    align-items: center;
-    flex-direction: row
   }
 
   .authorization>header {
@@ -4600,15 +4547,6 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
-.pagination-bar button {
-  border-radius: var(--radius-control);
-}
-
-.pagination-bar {
-  gap: var(--space-4);
-  font-size: var(--font-size-secondary);
-}
-
 /* 授权弹窗左侧相当于页面内导航，使用统一导航反馈但不做位移。 */
 .authorization {
   font-size: var(--font-size-body);
@@ -4777,8 +4715,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 700px) {
-  .view-switch button,
-  .pagination-bar button {
+  .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
   }

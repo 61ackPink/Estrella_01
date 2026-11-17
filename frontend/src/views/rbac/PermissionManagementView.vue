@@ -7,6 +7,7 @@ import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -82,13 +83,6 @@ function getPermissionIcon(permission: PermissionItem) {
   const pageIcon = permission.page_id === null ? null : pageIconMap.value.get(permission.page_id)
   return resolveBootstrapIcon(pageIcon, 'bi-shield-check')
 }
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个操作权限'
-  const start = (currentPage.value - 1) * pageSize.value + 1
-  const end = Math.min(currentPage.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个操作权限`
-})
-
 // ============ 获取权限列表、统计和页面选项 ============
 async function loadPermissions() {
   const requestId = ++latestRequestId
@@ -448,12 +442,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
     </Transition>
 
-    <footer class="pagination"><span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button
-          type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i
-            class="bi bi-chevron-right"></i></button></div>
-    </footer>
+    <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+      item-label="个操作权限" :disabled="isLoading" aria-label="操作权限列表分页" @change="changePage" />
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
@@ -850,42 +840,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--list-value-size)
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 20px;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination button:disabled {
-  opacity: .4
-}
-
-.pagination strong {
-  min-width: 54px;
-  text-align: center
-}
-
 .detail-content {
   font-family: var(--font-family-base)
 }
@@ -1046,13 +1000,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     grid-template-columns: 1fr
   }
 
-  .pagination {
-    gap: 12px
-  }
-
-  .pagination>span {
-    font-size: 12px
-  }
 }
 
 /* ============ 权限页面使用全站字体层级 ============ */
@@ -1273,14 +1220,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--font-size-body);
 }
 
-.pagination {
-  font-size: var(--font-size-secondary);
-}
-
-.pagination button {
-  border-radius: var(--radius-control);
-}
-
 .detail-content>header {
   gap: var(--space-3);
   padding-bottom: var(--space-4);
@@ -1300,8 +1239,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media (max-width: 620px) {
-  .view-switch button,
-  .pagination button {
+  .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
   }

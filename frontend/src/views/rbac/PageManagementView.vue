@@ -8,6 +8,7 @@ import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppIconPicker from '@/components/forms/AppIconPicker.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -70,13 +71,6 @@ const statusOptions = [
   { label: '正常', value: 'active' },
   { label: '已停用', value: 'disabled' },
 ]
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个页面'
-  const start = (currentPage.value - 1) * pageSize.value + 1
-  const end = Math.min(currentPage.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个页面`
-})
-
 function flattenTree(nodes: PageNode[], depth = 0): Array<PageNode & { depth: number }> {
   return nodes.flatMap((node) => [{ ...node, depth }, ...flattenTree(node.children, depth + 1)])
 }
@@ -583,12 +577,8 @@ onUnmounted(() => {
       </div>
     </Transition>
 
-    <footer class="pagination"><span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button
-          type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i
-            class="bi bi-chevron-right"></i></button></div>
-    </footer>
+    <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+      item-label="个页面" :disabled="isLoading" aria-label="页面列表分页" @change="changePage" />
 
     <!-- ============ 页面详情 ============ -->
     <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
@@ -1094,42 +1084,6 @@ onUnmounted(() => {
   justify-self: center
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 20px;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination button:disabled {
-  opacity: .4
-}
-
-.pagination strong {
-  min-width: 54px;
-  text-align: center
-}
-
 .field-error {
   color: #c44f66 !important
 }
@@ -1274,13 +1228,6 @@ onUnmounted(() => {
     grid-row: 1/span 2
   }
 
-  .pagination {
-    gap: 10px
-  }
-
-  .pagination>span {
-    min-width: 0
-  }
 }
 
 /* ============ 与用户、角色页面统一基础排版 ============ */
@@ -1789,22 +1736,6 @@ onUnmounted(() => {
     align-self: center
   }
 
-  .pagination {
-    width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px
-  }
-
-  .pagination>span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap
-  }
-
-  .pagination>div {
-    flex: 0 0 auto
-  }
 }
 
 /* ============ Tab 悬浮状态 ============ */
@@ -2951,15 +2882,6 @@ onUnmounted(() => {
   line-height: 1.6;
 }
 
-.pagination button {
-  border-radius: var(--radius-control);
-}
-
-.pagination {
-  gap: var(--space-4);
-  font-size: var(--font-size-secondary);
-}
-
 .page-detail>header {
   gap: var(--space-3);
   padding-bottom: var(--space-4);
@@ -2985,8 +2907,7 @@ onUnmounted(() => {
 }
 
 @media (max-width: 620px) {
-  .view-switch button,
-  .pagination button {
+  .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
   }

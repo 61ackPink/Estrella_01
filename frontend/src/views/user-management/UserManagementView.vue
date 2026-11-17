@@ -19,6 +19,7 @@ import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
@@ -150,13 +151,6 @@ const pageSizeOptions = [
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
-
-const pageDescription = computed(() => {
-  if (pagination.count === 0) return '共 0 位用户'
-  const start = (filters.page - 1) * filters.pageSize + 1
-  const end = Math.min(filters.page * filters.pageSize, pagination.count)
-  return `显示 ${start}-${end}，共 ${pagination.count} 位用户`
-})
 
 const roleOptions = computed(() => [
   { label: '暂不分配角色', value: '' },
@@ -733,19 +727,9 @@ onUnmounted(() => {
     </Transition>
 
     <!-- ============ 分页 ============ -->
-    <footer class="pagination-bar">
-      <span>{{ pageDescription }}</span>
-      <div>
-        <button type="button" :disabled="filters.page <= 1 || isLoading" @click="changePage(filters.page - 1)">
-          <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        </button>
-        <strong>{{ filters.page }} / {{ pagination.totalPages }}</strong>
-        <button type="button" :disabled="filters.page >= pagination.totalPages || isLoading"
-          @click="changePage(filters.page + 1)">
-          <i class="bi bi-chevron-right" aria-hidden="true"></i>
-        </button>
-      </div>
-    </footer>
+    <AppPagination :current-page="filters.page" :total-pages="pagination.totalPages"
+      :total-items="pagination.count" :page-size="filters.pageSize" item-label="位用户" :disabled="isLoading"
+      aria-label="用户列表分页" @change="changePage" />
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
     <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
@@ -1475,46 +1459,6 @@ onUnmounted(() => {
   }
 }
 
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: auto;
-  padding: 20px 2px 0;
-  color: #7b8495;
-  font-size: 13px;
-}
-
-.pagination-bar>div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pagination-bar button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: var(--radius-control);
-  color: #596274;
-  background: white;
-  cursor: pointer;
-  place-items: center;
-}
-
-.pagination-bar button:disabled {
-  cursor: not-allowed;
-  opacity: .4;
-}
-
-.pagination-bar strong {
-  min-width: 58px;
-  color: #596274;
-  text-align: center;
-}
-
 /* ============ 用户详情弹出层 ============ */
 .detail-content {
   height: min(400px, calc(100dvh - 190px));
@@ -2012,11 +1956,6 @@ onUnmounted(() => {
     display: flex;
   }
 
-  .pagination-bar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
 }
 
 /* ============ 手机端状态 Tab ============ */
@@ -2119,34 +2058,6 @@ onUnmounted(() => {
   .is-list .card-facts,
   .is-list .card-footer {
     display: none;
-  }
-
-  /* ============ 手机端分页 ============ */
-  .pagination-bar {
-    width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-direction: row;
-  }
-
-  .pagination-bar>span {
-    min-width: 0;
-    white-space: nowrap;
-  }
-
-  .pagination-bar>div {
-    flex: 0 0 auto;
-    gap: 6px;
-  }
-
-  .pagination-bar button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
-  .pagination-bar strong {
-    min-width: 44px;
   }
 
   /* ============ 手机端更新提示不占位置 ============ */
@@ -2296,30 +2207,6 @@ onUnmounted(() => {
 }
 
 /* ============ 本阶段统一用户管理视觉规范 ============ */
-.pagination-bar {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.pagination-bar button {
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-surface);
-  transition: var(--transition-hover);
-}
-
-.pagination-bar button:hover:not(:disabled) {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.pagination-bar strong {
-  color: var(--color-text-secondary);
-}
-
 .user-info h2,
 .is-list .user-info h2 {
   font-size: var(--font-size-body);
