@@ -7,6 +7,7 @@ import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { appConfig } from '@/config/app'
+import { getAuditPlainSummary } from '@/config/auditLogPresentation'
 import type { AuditLogDetail, AuditPresentationChange } from '@/modules/audit-log/types'
 
 const props = withDefaults(defineProps<{
@@ -106,7 +107,7 @@ function formatDateTime(value: string) {
       </section>
       <section class="detail-summary-block" :class="{ 'is-failed': detail.result === 'failed' }">
         <h3>{{ actionName() }}</h3>
-        <p>{{ detail.failure_message || detail.summary || '暂无操作摘要' }}</p>
+        <p>{{ getAuditPlainSummary(detail) }}</p>
       </section>
       <AppDetailFields :columns="2">
         <div>

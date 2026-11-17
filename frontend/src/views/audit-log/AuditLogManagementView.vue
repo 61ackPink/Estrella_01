@@ -17,13 +17,18 @@ import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import { appConfig } from '@/config/app'
+import {
+  getAuditActionMeta as getActionMeta,
+  getAuditChangeSummary as getListChangeSummary,
+  getAuditIconChange as getListIconChange,
+  getAuditListSummary as getListSummary,
+  getAuditTargetName as getTargetName,
+} from '@/config/auditLogPresentation'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
 import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
 import AuditLogDetailContent from './components/AuditLogDetailContent.vue'
 
 type ResultFilter = 'all' | AuditLogResult
-type ActionBadgeVariant = 'success' | 'warning' | 'neutral' | 'danger' | 'info'
-
 const logs = ref<AuditLogItem[]>([])
 const route = useRoute()
 const isLoading = ref(false)
@@ -265,87 +270,6 @@ function getModuleLabel(value: string) {
 
 function getLogModuleLabel(log: AuditLogItem) {
   return log.module_name || getModuleLabel(log.module)
-}
-
-function getTargetTypeLabel(value: string) {
-  return targetTypeOptions.find((item) => item.value === value)?.label || value || '其他对象'
-}
-
-function getTargetName(log: AuditLogItem) {
-  return log.target_name || (log.target_id ? `${getTargetTypeLabel(log.target_type)} #${log.target_id}` : '—')
-}
-
-function getActionName(log: AuditLogItem) {
-  return log.presentation?.action.name || log.action_name || log.action || '执行操作'
-}
-
-function getActionMeta(log: AuditLogItem): { label: string; variant: ActionBadgeVariant } {
-  const action = log.action.toLowerCase()
-  const suffix = action.split('.').pop() || action
-
-  if (/(create|add)/.test(suffix)) return { label: '新增', variant: 'success' }
-  if (/(delete|remove)/.test(suffix)) return { label: '删除', variant: 'danger' }
-  if (/(disable|deactivate|suspend)/.test(suffix)) return { label: '停用', variant: 'warning' }
-  if (/(enable|activate|restore)/.test(suffix)) return { label: '启用', variant: 'success' }
-  if (/(logout|signout)/.test(suffix)) return { label: '登出', variant: 'neutral' }
-  if (/(login|signin)/.test(suffix)) return { label: '登录', variant: 'info' }
-  if (/(review|approve|reject)/.test(suffix)) return { label: '审核', variant: 'warning' }
-  if (/(authorize|authorization|assign|grant|revoke)/.test(suffix)) return { label: '授权', variant: 'info' }
-  if (/(update|edit|change|reset)/.test(suffix)) return { label: '修改', variant: 'info' }
-  return { label: '操作', variant: 'neutral' }
-}
-
-function formatListValue(value: unknown) {
-  if (value === null || value === undefined || value === '') return '空'
-  if (typeof value === 'boolean') return value ? '是' : '否'
-  if (typeof value === 'string' || typeof value === 'number') return String(value)
-  return '已更新'
-}
-
-function getSummaryTarget(log: AuditLogItem) {
-  const targetName = getTargetName(log)
-  return {
-    type: getTargetTypeLabel(log.target_type),
-    name: targetName === '—' ? '' : targetName,
-  }
-}
-
-function getListSummary(log: AuditLogItem) {
-  if (log.failure_message) return { before: '', targetType: '', targetName: '', after: log.failure_message }
-
-  const actionType = getActionMeta(log).label
-  const target = getSummaryTarget(log)
-  const targetFields = { targetType: target.type, targetName: target.name }
-  if (actionType === '新增') return { before: '新增了', ...targetFields, after: '' }
-  if (actionType === '删除') return { before: '删除了', ...targetFields, after: '' }
-  if (actionType === '启用') return { before: '启用了', ...targetFields, after: '' }
-  if (actionType === '停用') return { before: '停用了', ...targetFields, after: '' }
-  if (actionType === '登录') return { before: '', ...targetFields, after: '完成了登录' }
-  if (actionType === '登出') return { before: '', ...targetFields, after: '退出了登录状态' }
-  if (actionType === '审核') return { before: '审核了', ...targetFields, after: '' }
-  if (actionType === '授权') return { before: '调整了', ...targetFields, after: '的授权配置' }
-  return { before: `${getActionName(log)}：`, ...targetFields, after: log.summary || '' }
-}
-
-function getListChangeSummary(log: AuditLogItem) {
-  if (getActionMeta(log).label !== '修改') return null
-  const changes = log.presentation?.changes || []
-  const change = changes[0]
-  if (!change) return null
-  return {
-    label: change.label,
-    before: change.before?.label || formatListValue(change.before?.value),
-    after: change.after?.label || formatListValue(change.after?.value ?? change.value ?? change.extra),
-    more: changes.length > 1 ? `，另有 ${changes.length - 1} 项变更` : '',
-  }
-}
-
-function getListIconChange(log: AuditLogItem) {
-  const change = log.presentation?.changes[0]
-  if (change?.field !== 'icon') return null
-  const before = typeof change.before?.value === 'string' && /^[a-z0-9-]+$/.test(change.before.value) ? change.before.value : ''
-  const after = typeof change.after?.value === 'string' && /^[a-z0-9-]+$/.test(change.after.value) ? change.after.value : ''
-  return before || after ? { before, after } : null
 }
 
 function formatTime(value: string) {

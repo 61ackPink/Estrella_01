@@ -8,6 +8,7 @@ import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import { getAuditActionMeta, getAuditPlainSummary } from '@/config/auditLogPresentation'
 import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
 import type { AuditLogDetail, AuditLogItem } from '@/modules/audit-log/types'
 import AuditLogDetailContent from './AuditLogDetailContent.vue'
@@ -86,8 +87,7 @@ onMounted(loadLogs)
       <div class="audit-records">
         <button v-for="log in logs" :key="log.id" type="button" @click="openLog(log)">
           <span class="record-mark"><i class="bi bi-clock-history"></i></span>
-          <div class="record-main"><strong>{{ log.action_name || log.presentation?.action.name || '执行操作'
-          }}</strong><span>{{ log.summary || '暂无操作摘要' }}</span></div>
+          <div class="record-main"><strong>{{ getAuditActionMeta(log).label }}</strong><span>{{ getAuditPlainSummary(log) }}</span></div>
           <time>{{ formatTime(log.created_at) }}</time>
           <AppStatusBadge :variant="log.result === 'success' ? 'success' : 'danger'" compact>{{ log.result === 'success'
             ? '成功' : '失败' }}</AppStatusBadge>
