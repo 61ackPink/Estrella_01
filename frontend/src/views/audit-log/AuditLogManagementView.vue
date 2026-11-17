@@ -391,8 +391,10 @@ onUnmounted(() => {
       <AppTabs v-model="resultFilter" :options="resultTabs" aria-label="操作结果筛选" @update:model-value="resetAndLoad" />
       <div class="filter-actions">
         <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
-        <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象" @change="changeTargetTypeFilter" />
-        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量" @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
+        <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象"
+          @change="changeTargetTypeFilter" />
+        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量"
+          @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
         <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
       </div>
@@ -401,83 +403,90 @@ onUnmounted(() => {
     <!-- ============ 日志列表和常驻详情 ============ -->
     <div class="audit-workspace">
       <div class="audit-main">
-      <div class="content-area">
-      <Transition name="app-fade-slide" mode="out-in">
-        <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。" icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState
-          v-else-if="errorMessage && !logs.length"
-          key="error"
-          title="操作日志加载失败"
-          :description="errorMessage"
-          icon="bi bi-exclamation-circle"
-          variant="error"
-          action-text="重新加载"
-          @action="refreshData"
-        />
-        <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志" description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
-        <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
-          <div class="audit-list-header" role="row">
-            <span>操作时间</span>
-            <span>操作人</span>
-            <span>所属模块</span>
-            <span>操作对象</span>
-            <span>操作类型 / 摘要</span>
-            <span>结果</span>
-            <span aria-hidden="true"></span>
-          </div>
-          <section v-for="group in groupedLogs" :key="group.key" class="audit-list-group">
-            <header class="audit-list-date"><time>{{ group.label }}</time><span>{{ group.logs.length }} 条</span></header>
-            <article
-              v-for="log in group.logs"
-              :key="log.id"
-              class="audit-list-row"
-              :class="{ 'is-selected': selectedLogId === log.id }"
-              role="row"
-              tabindex="0"
-              @click="openDetail(log)"
-              @keydown.enter="openDetail(log)"
-            >
-              <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
-              <div class="audit-list-operator">
-                <span class="audit-list-avatar" aria-hidden="true">
-                  <span>{{ getOperatorName(log).slice(0, 1).toUpperCase() }}</span>
-                  <img v-if="getOperatorAvatar(log)" :src="getOperatorAvatar(log)" alt="" @error="handleAvatarError" />
-                </span>
-                <div><strong>{{ getOperatorName(log) }}</strong><span v-if="log.operator_role_name">{{ log.operator_role_name }}</span></div>
+        <div class="content-area">
+          <Transition name="app-fade-slide" mode="out-in">
+            <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。"
+              icon="bi bi-arrow-repeat" variant="loading" />
+            <AppDataState v-else-if="errorMessage && !logs.length" key="error" title="操作日志加载失败"
+              :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
+              @action="refreshData" />
+            <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志"
+              description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
+            <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
+              <div class="audit-list-header" role="row">
+                <span>操作时间</span>
+                <span>操作人</span>
+                <span>所属模块</span>
+                <span>操作对象</span>
+                <span>操作类型 / 摘要</span>
+                <span>结果</span>
+                <span aria-hidden="true"></span>
               </div>
-              <AppStatusBadge class="audit-list-module" variant="info" compact>{{ getLogModuleLabel(log) }}</AppStatusBadge>
-              <div class="audit-list-target">
-                <strong>{{ getTargetName(log) }}</strong>
-              </div>
-              <div class="audit-list-summary">
-                <AppStatusBadge class="audit-action-badge" :variant="getActionMeta(log).variant" compact>{{ getActionMeta(log).label }}</AppStatusBadge>
-                <span v-if="getListIconChange(log)" class="audit-summary-text">将图标</span>
-                <span v-if="getListIconChange(log)" class="audit-list-icon-change">
-                  <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.before" :class="`bi bi-${getListIconChange(log)?.before}`" :title="getListIconChange(log)?.before"></i><template v-else>无</template>】</span>
-                  <span>修改为</span>
-                  <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.after" :class="`bi bi-${getListIconChange(log)?.after}`" :title="getListIconChange(log)?.after"></i><template v-else>无</template>】</span>
-                </span>
-                <span v-else-if="getListChangeSummary(log)" class="audit-summary-text">将{{ getListChangeSummary(log)?.label }}【<strong class="audit-summary-value">{{ getListChangeSummary(log)?.before }}</strong>】修改为【<strong class="audit-summary-value">{{ getListChangeSummary(log)?.after }}</strong>】{{ getListChangeSummary(log)?.more }}</span>
-                <span v-else class="audit-summary-text">{{ getListSummary(log).before }}{{ getListSummary(log).targetType }}<template v-if="getListSummary(log).targetName">【<strong class="audit-summary-value">{{ getListSummary(log).targetName }}</strong>】</template>{{ getListSummary(log).after }}</span>
-              </div>
-              <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(log.result)">{{ getResultLabel(log.result) }}</AppStatusBadge>
-              <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
-            </article>
-          </section>
+              <section v-for="group in groupedLogs" :key="group.key" class="audit-list-group">
+                <header class="audit-list-date"><time>{{ group.label }}</time><span>{{ group.logs.length }} 条</span>
+                </header>
+                <article v-for="log in group.logs" :key="log.id" class="audit-list-row"
+                  :class="{ 'is-selected': selectedLogId === log.id }" role="row" tabindex="0" @click="openDetail(log)"
+                  @keydown.enter="openDetail(log)">
+                  <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
+                  <div class="audit-list-operator">
+                    <span class="audit-list-avatar" aria-hidden="true">
+                      <span>{{ getOperatorName(log).slice(0, 1).toUpperCase() }}</span>
+                      <img v-if="getOperatorAvatar(log)" :src="getOperatorAvatar(log)" alt=""
+                        @error="handleAvatarError" />
+                    </span>
+                    <div><strong>{{ getOperatorName(log) }}</strong><span v-if="log.operator_role_name">{{
+                      log.operator_role_name }}</span></div>
+                  </div>
+                  <AppStatusBadge class="audit-list-module" variant="info" compact>{{ getLogModuleLabel(log) }}
+                  </AppStatusBadge>
+                  <div class="audit-list-target">
+                    <strong>{{ getTargetName(log) }}</strong>
+                  </div>
+                  <div class="audit-list-summary">
+                    <AppStatusBadge class="audit-action-badge" :variant="getActionMeta(log).variant" compact>{{
+                      getActionMeta(log).label }}</AppStatusBadge>
+                    <span v-if="getListIconChange(log)" class="audit-summary-text">将图标</span>
+                    <span v-if="getListIconChange(log)" class="audit-list-icon-change">
+                      <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.before"
+                          :class="`bi bi-${getListIconChange(log)?.before}`"
+                          :title="getListIconChange(log)?.before"></i><template v-else>无</template>】</span>
+                      <span>修改为</span>
+                      <span class="audit-list-icon-value">【<i v-if="getListIconChange(log)?.after"
+                          :class="`bi bi-${getListIconChange(log)?.after}`"
+                          :title="getListIconChange(log)?.after"></i><template v-else>无</template>】</span>
+                    </span>
+                    <span v-else-if="getListChangeSummary(log)" class="audit-summary-text">将{{
+                      getListChangeSummary(log)?.label }}【<strong class="audit-summary-value">{{
+                        getListChangeSummary(log)?.before }}</strong>】修改为【<strong class="audit-summary-value">{{
+                        getListChangeSummary(log)?.after }}</strong>】{{ getListChangeSummary(log)?.more
+                      }}</span>
+                    <span v-else class="audit-summary-text">{{ getListSummary(log).before }}{{
+                      getListSummary(log).targetType }}<template v-if="getListSummary(log).targetName">【<strong
+                          class="audit-summary-value">{{ getListSummary(log).targetName }}</strong>】</template>{{
+                      getListSummary(log).after }}</span>
+                  </div>
+                  <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(log.result)">{{
+                    getResultLabel(log.result) }}
+                  </AppStatusBadge>
+                  <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
+                </article>
+              </section>
+            </div>
+          </Transition>
         </div>
-      </Transition>
-      </div>
 
-      <!-- ============ 页码 ============ -->
-      <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count"
-        :page-size="pageSize" item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页"
-        @change="changePage" />
+        <!-- ============ 页码 ============ -->
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页" @change="changePage" />
       </div>
 
       <!-- ============ 常驻日志详情 ============ -->
       <aside v-if="!isMobileViewport" class="audit-detail-panel" aria-label="操作日志详情">
         <header class="audit-detail-header">
-          <div><i class="bi bi-layers" aria-hidden="true"></i><h2>操作详情</h2></div>
+          <div><i class="bi bi-layers" aria-hidden="true"></i>
+            <h2>操作详情</h2>
+          </div>
         </header>
         <div class="audit-detail-body">
           <AuditLogDetailContent :detail="detailTarget" :loading="isDetailLoading" :error="detailError" />
@@ -627,13 +636,13 @@ onUnmounted(() => {
   border-bottom: 1px solid var(--color-divider);
 }
 
-.audit-detail-header > div {
+.audit-detail-header>div {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.audit-detail-header > div > i {
+.audit-detail-header>div>i {
   color: var(--color-primary);
 }
 
@@ -682,7 +691,7 @@ onUnmounted(() => {
   box-shadow: 0 2px 6px rgb(30 41 59 / 4%);
 }
 
-.audit-list-header > span:nth-child(6),
+.audit-list-header>span:nth-child(6),
 .audit-list-row .audit-result-badge {
   justify-self: center;
 }
@@ -749,14 +758,14 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.audit-list-operator > div {
+.audit-list-operator>div {
   display: grid;
   min-width: 0;
   gap: 3px;
 }
 
 .audit-list-operator strong,
-.audit-list-operator > div > span,
+.audit-list-operator>div>span,
 .audit-summary-text {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -794,7 +803,7 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.audit-list-operator > div > span,
+.audit-list-operator>div>span,
 .audit-summary-text {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
@@ -1115,7 +1124,7 @@ onUnmounted(() => {
   border: 0;
 }
 
-.is-list .card-footer > span {
+.is-list .card-footer>span {
   display: none;
 }
 
@@ -1233,7 +1242,7 @@ onUnmounted(() => {
     background: var(--color-surface-muted);
   }
 
-  .audit-list-group + .audit-list-group {
+  .audit-list-group+.audit-list-group {
     margin-top: 0;
   }
 
@@ -1343,7 +1352,7 @@ onUnmounted(() => {
     border-top: 1px solid var(--color-divider);
   }
 
-  .is-list .card-footer > span {
+  .is-list .card-footer>span {
     display: block;
   }
 
@@ -1359,6 +1368,7 @@ onUnmounted(() => {
     animation-duration: 0.01ms;
   }
 }
+
 /* ============ 统一数据项悬浮反馈 ============ */
 .audit-list-row:not(.is-selected):hover,
 .audit-list-row:not(.is-selected):focus-visible {
@@ -1369,6 +1379,9 @@ onUnmounted(() => {
 }
 
 @media (hover: none) {
-  .audit-list-row:not(.is-selected):hover { background: var(--color-surface); box-shadow: none; }
+  .audit-list-row:not(.is-selected):hover {
+    background: var(--color-surface);
+    box-shadow: none;
+  }
 }
 </style>
