@@ -78,21 +78,17 @@ def update_user_profile(
 
     new_avatar_name = user.avatar.name if user.avatar else ""
     changes = {}
-    changed_names = []
-
     if "nickname" in update_fields:
         changes["nickname"] = {
             "before": old_nickname,
             "after": user.nickname,
         }
-        changed_names.append("昵称")
 
     if "email" in update_fields:
         changes["email"] = {
             "before": old_email,
             "after": user.email,
         }
-        changed_names.append("邮箱")
 
     if "avatar" in update_fields:
         if old_avatar_name and new_avatar_name:
@@ -107,7 +103,6 @@ def update_user_profile(
             "after": bool(new_avatar_name),
             "operation": avatar_operation,
         }
-        changed_names.append("头像")
 
     try:
         create_operation_log(
@@ -115,10 +110,6 @@ def update_user_profile(
             module="users",
             action="users.profile_update",
             action_name="修改个人资料",
-            summary=(
-                f"用户 {user.username} 修改了"
-                f"{'、'.join(changed_names)}。"
-            ),
             target_type="user",
             target_id=user.pk,
             target_name=user.username,

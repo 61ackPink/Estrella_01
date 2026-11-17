@@ -40,7 +40,6 @@ class OperationLogTests(TestCase):
             module="users",
             action="users.update",
             action_name="修改用户",
-            summary="修改用户 test-001 的状态。",
             target_type="user",
             target_id=12,
             target_name="test-001",
@@ -67,6 +66,10 @@ class OperationLogTests(TestCase):
         self.assertEqual(operation_log.target_type, "user")
         self.assertEqual(operation_log.target_id, "12")
         self.assertEqual(
+            operation_log.summary,
+            "将状态【正常】修改为【停用】",
+        )
+        self.assertEqual(
             operation_log.result,
             OperationLog.Result.SUCCESS,
         )
@@ -78,7 +81,6 @@ class OperationLogTests(TestCase):
             module="warehouses",
             action="credentials.update",
             action_name="修改接口凭证",
-            summary="修改接口凭证。",
             changes={
                 "api_key": {
                     "before": "old-key",
@@ -123,7 +125,6 @@ class OperationLogTests(TestCase):
             module="users",
             action="users.update",
             action_name="修改用户",
-            summary="修改用户。",
         )
         username = self.operator.username
 

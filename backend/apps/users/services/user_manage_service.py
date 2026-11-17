@@ -111,31 +111,23 @@ def update_managed_user(
     )
 
     changes = {}
-    changed_names = []
-
     if "status" in update_fields:
         changes["status"] = {
             "before": old_status,
             "after": user.status,
         }
-        changed_names.append("账号状态")
 
     if "role" in update_fields:
         changes["role"] = {
             "before": _build_role_snapshot(old_role),
             "after": _build_role_snapshot(user.role),
         }
-        changed_names.append("角色")
 
     create_operation_log(
         operator=operator,
         module="users",
         action="users.update",
         action_name="修改用户",
-        summary=(
-            f"修改用户 {user.username} 的"
-            f"{'和'.join(changed_names)}。"
-        ),
         target_type="user",
         target_id=user.pk,
         target_name=user.username,
@@ -220,7 +212,6 @@ def delete_managed_user(
         module="users",
         action="users.delete",
         action_name="删除用户",
-        summary=f"删除用户 {deleted_username}。",
         target_type="user",
         target_id=deleted_user_id,
         target_name=deleted_username,

@@ -9,6 +9,9 @@
 from copy import deepcopy
 
 from apps.audit.models import OperationLog
+from apps.audit.services.operation_log_summary import (
+    build_operation_log_summary,
+)
 
 
 def _sanitize_value(value):
@@ -69,7 +72,6 @@ def create_operation_log(
     module,
     action,
     action_name,
-    summary,
     target_type="",
     target_id="",
     target_name="",
@@ -89,6 +91,13 @@ def create_operation_log(
 
     safe_changes = _sanitize_value(
         deepcopy(changes or {}),
+    )
+    summary = build_operation_log_summary(
+        action=action,
+        action_name=action_name,
+        target_name=target_name,
+        changes=safe_changes,
+        result=result,
     )
 
     return OperationLog.objects.create(

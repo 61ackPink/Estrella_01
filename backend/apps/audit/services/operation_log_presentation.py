@@ -42,6 +42,7 @@ VALUE_NAMES = {
     "active": "正常",
     "disabled": "停用",
     "pending": "待审核",
+    "pending_review": "待审核",
     "rejected": "审核拒绝",
     "approved": "审核通过",
     "directory": "目录",

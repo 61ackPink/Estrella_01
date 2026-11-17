@@ -304,7 +304,6 @@ def _record_page_manage_failure(
         module="rbac",
         action=action,
         action_name=action_name,
-        summary=f"{action_name} {page.name} 失败。",
         target_type="page",
         target_id=page.pk,
         target_name=page.name,

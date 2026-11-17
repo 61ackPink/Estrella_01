@@ -40,7 +40,6 @@ def create_role(
         module="rbac",
         action="roles.create",
         action_name="创建角色",
-        summary=f"创建角色 {role.name}。",
         target_type="role",
         target_id=role.pk,
         target_name=role.name,
@@ -110,14 +109,11 @@ def update_role(
         }
         for field in changed_fields
     }
-    old_name = old_snapshot["name"]
-
     create_operation_log(
         operator=operator,
         module="rbac",
         action="roles.update",
         action_name="修改角色",
-        summary=f"修改角色 {old_name}。",
         target_type="role",
         target_id=role.pk,
         target_name=role.name,
@@ -174,7 +170,6 @@ def delete_role(
         module="rbac",
         action="roles.delete",
         action_name="删除角色",
-        summary=f"删除角色 {role_snapshot['name']}。",
         target_type="role",
         target_id=role_id_snapshot,
         target_name=role_snapshot["name"],

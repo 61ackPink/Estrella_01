@@ -70,13 +70,6 @@ def review_user(
         ]
     )
 
-    # 操作日志记录
-    result_name = (
-        "审核通过"
-        if result == "approved"
-        else "审核拒绝"
-    )
-
     changes = {
         "status": {
             "before": old_status,
@@ -97,9 +90,6 @@ def review_user(
         module="users",
         action="users.review",
         action_name="审核用户",
-        summary=(
-            f"{result_name}用户 {user.username} 的注册申请。"
-        ),
         target_type="user",
         target_id=user.pk,
         target_name=user.username,

@@ -51,9 +51,6 @@ def create_image_asset(
                 module="assets",
                 action="assets.upload",
                 action_name="上传图片资源",
-                summary=(
-                    f"上传图片资源 {image_asset.original_filename}。"
-                ),
                 target_type="image_asset",
                 target_id=image_asset.pk,
                 target_name=image_asset.original_filename,
@@ -124,10 +121,6 @@ def delete_image_asset(
         module="assets",
         action="assets.delete",
         action_name="删除图片资源",
-        summary=(
-            "删除图片资源 "
-            f"{image_asset_snapshot['original_filename']}。"
-        ),
         target_type="image_asset",
         target_id=image_asset_snapshot["id"],
         target_name=image_asset_snapshot["original_filename"],

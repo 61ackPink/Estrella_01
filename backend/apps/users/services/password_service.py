@@ -60,10 +60,6 @@ def change_password(
         module="users",
         action="users.password_change",
         action_name="修改密码",
-        summary=(
-            f"用户 {locked_user.username} 修改了登录密码，"
-            "旧登录状态已失效。"
-        ),
         target_type="user",
         target_id=locked_user.pk,
         target_name=locked_user.username,

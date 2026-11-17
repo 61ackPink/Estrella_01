@@ -376,7 +376,6 @@ def update_role_authorization(
             module="rbac",
             action="roles.authorize",
             action_name="配置角色授权",
-            summary=f"更新角色 {role.name} 的页面和操作权限。",
             target_type="role",
             target_id=role.pk,
             target_name=role.name,

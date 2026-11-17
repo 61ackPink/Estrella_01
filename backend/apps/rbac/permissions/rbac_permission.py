@@ -144,9 +144,6 @@ class HasRBACPermission(BasePermission):
                 module="rbac",
                 action=permission_code,
                 action_name="接口权限拒绝",
-                summary=(
-                    f"尝试执行 {permission_code} 时被权限系统拒绝。"
-                ),
                 target_type=target_type,
                 target_id=target_id,
                 changes={

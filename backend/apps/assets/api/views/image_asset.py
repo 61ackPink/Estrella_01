@@ -193,10 +193,6 @@ class ImageAssetDetailView(APIView):
                     module="assets",
                     action="assets.delete",
                     action_name="删除图片资源",
-                    summary=(
-                        "删除图片资源 "
-                        f"{image_asset.original_filename} 失败。"
-                    ),
                     target_type="image_asset",
                     target_id=image_asset.pk,
                     target_name=image_asset.original_filename,
