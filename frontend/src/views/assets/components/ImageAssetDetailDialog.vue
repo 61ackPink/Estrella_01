@@ -1,12 +1,12 @@
 <script setup lang="ts">
 // 这个组件负责：展示图片详情，并在当前页图片之间前后切换。
 
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
+import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
 import { getImageAssetDetail } from '@/modules/assets/api'
 import type { ImageAsset } from '@/modules/assets/types'
 
@@ -24,7 +24,6 @@ const emit = defineEmits<{
 const detailAsset = ref<ImageAsset | null>(null)
 const detailError = ref('')
 const isLoading = ref(false)
-const failedPreviewId = ref<number | null>(null)
 
 let latestRequestId = 0
 
@@ -41,14 +40,13 @@ const visibleAsset = computed(() => {
   return currentSummary.value
 })
 
-const canGoPrevious = computed(() => currentIndex.value > 0)
-const canGoNext = computed(() => {
-  return currentIndex.value >= 0 && currentIndex.value < props.imageAssets.length - 1
-})
-
-const currentPosition = computed(() => {
-  if (currentIndex.value < 0) return ''
-  return `${currentIndex.value + 1} / ${props.imageAssets.length}`
+const viewerImages = computed(() => {
+  return props.imageAssets.map((item) => ({
+    key: item.id,
+    src: item.url,
+    alt: item.original_filename,
+    meta: `${item.image_format_label} · ${item.width} × ${item.height} · ${formatFileSize(item.file_size)}`,
+  }))
 })
 
 // ============ 获取当前图片详情 ============
@@ -60,7 +58,6 @@ async function loadDetail() {
   detailAsset.value = currentSummary.value
   detailError.value = ''
   isLoading.value = true
-  failedPreviewId.value = null
 
   try {
     const result = await getImageAssetDetail(imageAssetId)
@@ -85,33 +82,14 @@ watch([() => props.modelValue, () => props.imageAssetId], ([isOpen, imageAssetId
   detailAsset.value = null
   detailError.value = ''
   isLoading.value = false
-  failedPreviewId.value = null
 })
 
 // ============ 当前页上一张和下一张 ============
-function navigateImage(offset: -1 | 1) {
-  const targetIndex = currentIndex.value + offset
+function changeViewerImage(targetIndex: number) {
   const target = props.imageAssets[targetIndex]
   if (!target) return
 
   emit('update:imageAssetId', target.id)
-}
-
-function handleWindowKeydown(event: KeyboardEvent) {
-  if (!props.modelValue || event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey)
-    return
-
-  if (event.key === 'ArrowLeft' && canGoPrevious.value) {
-    event.preventDefault()
-    navigateImage(-1)
-  } else if (event.key === 'ArrowRight' && canGoNext.value) {
-    event.preventDefault()
-    navigateImage(1)
-  }
-}
-
-function markPreviewFailed(imageAssetId: number) {
-  failedPreviewId.value = imageAssetId
 }
 
 // ============ 详情展示文字 ============
@@ -147,81 +125,47 @@ function getUploaderName(imageAsset: ImageAsset) {
   )
 }
 
-onMounted(() => {
-  window.addEventListener('keydown', handleWindowKeydown)
-})
-
 onUnmounted(() => {
   latestRequestId += 1
-  window.removeEventListener('keydown', handleWindowKeydown)
 })
 </script>
 
 <template>
-  <AppModal
+  <AppImageViewer
     :model-value="modelValue"
+    :images="viewerImages"
+    :active-index="Math.max(currentIndex, 0)"
     title="图片详情"
-    size="wide"
+    @change="changeViewerImage"
     @update:model-value="emit('update:modelValue', $event)"
   >
-    <div v-if="visibleAsset" class="detail-layout">
-      <!-- ============ 左侧大图和切换按钮 ============ -->
-      <section class="preview-panel" aria-label="图片预览">
-        <img
-          v-if="failedPreviewId !== visibleAsset.id"
-          :key="visibleAsset.id"
-          :src="visibleAsset.url"
-          :alt="visibleAsset.original_filename"
-          @error="markPreviewFailed(visibleAsset.id)"
-        />
-        <div v-else class="preview-fallback" role="img" aria-label="图片加载失败">
-          <i class="bi bi-image" aria-hidden="true"></i>
-          <strong>图片暂时无法加载</strong>
-        </div>
-
-        <button
-          class="preview-navigation is-previous"
-          type="button"
-          aria-label="查看上一张图片"
-          :disabled="!canGoPrevious"
-          @click="navigateImage(-1)"
-        >
-          <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        </button>
-        <button
-          class="preview-navigation is-next"
-          type="button"
-          aria-label="查看下一张图片"
-          :disabled="!canGoNext"
-          @click="navigateImage(1)"
-        >
-          <i class="bi bi-chevron-right" aria-hidden="true"></i>
-        </button>
-
-        <span class="preview-position" aria-live="polite">{{ currentPosition }}</span>
-      </section>
-
-      <!-- ============ 右侧图片信息 ============ -->
-      <aside class="detail-information">
+    <template #details>
+      <aside v-if="visibleAsset" class="detail-card">
+        <!-- ============ 文件标题 ============ -->
         <header>
-          <div>
+          <div class="file-heading">
             <small>原始文件名</small>
             <h3 :title="visibleAsset.original_filename">{{ visibleAsset.original_filename }}</h3>
           </div>
-          <AppStatusBadge variant="info" compact>{{
-            visibleAsset.image_format_label
-          }}</AppStatusBadge>
+          <AppStatusBadge variant="info" compact>
+            {{ visibleAsset.image_format_label }}
+          </AppStatusBadge>
         </header>
 
+        <!-- ============ 最新详情请求状态 ============ -->
         <p v-if="isLoading" class="detail-notice" role="status">
           <i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
           正在获取最新信息
         </p>
         <div v-else-if="detailError" class="detail-notice is-error" role="alert">
-          <span><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ detailError }}</span>
+          <span>
+            <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+            {{ detailError }}
+          </span>
           <button type="button" @click="loadDetail">重新加载</button>
         </div>
 
+        <!-- ============ 图片元数据 ============ -->
         <AppDetailFields :columns="2">
           <div>
             <dt>文件格式</dt>
@@ -246,148 +190,62 @@ onUnmounted(() => {
           <div class="is-full">
             <dt>上传时间</dt>
             <dd>
-              <time :datetime="visibleAsset.created_at">{{
-                formatDateTime(visibleAsset.created_at)
-              }}</time>
+              <time :datetime="visibleAsset.created_at">
+                {{ formatDateTime(visibleAsset.created_at) }}
+              </time>
             </dd>
           </div>
         </AppDetailFields>
 
-        <p class="navigation-help">
-          <i class="bi bi-keyboard" aria-hidden="true"></i>
-          可以使用键盘左右方向键切换当前页图片
+        <p class="detail-help">
+          <i class="bi bi-mouse" aria-hidden="true"></i>
+          图片区域可以使用滚轮缩放，底部工具栏可以切换、旋转或恢复比例
         </p>
       </aside>
-    </div>
 
-    <div v-else class="missing-detail" role="status">
-      <i class="bi bi-image" aria-hidden="true"></i>
-      <strong>没有可查看的图片</strong>
-    </div>
-  </AppModal>
+      <div v-else class="missing-detail" role="status">
+        <i class="bi bi-image" aria-hidden="true"></i>
+        <strong>没有可查看的图片</strong>
+      </div>
+    </template>
+  </AppImageViewer>
 </template>
 
 <style scoped>
-.detail-layout {
-  display: grid;
-  min-height: 480px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  grid-template-columns: minmax(0, 1.45fr) minmax(300px, 0.75fr);
-}
-
-.preview-panel {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  min-height: 480px;
-  overflow: hidden;
-  border-right: 1px solid var(--color-divider);
-  background: var(--color-surface-muted);
-  place-items: center;
-}
-
-.preview-panel img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  max-height: 580px;
-  object-fit: contain;
-}
-
-.preview-fallback,
-.missing-detail {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-3);
-  color: var(--color-text-muted);
-  flex-direction: column;
-  text-align: center;
-}
-
-.preview-fallback i,
-.missing-detail i {
-  color: var(--color-status-disabled);
-  font-size: var(--font-size-metric);
-}
-
-.preview-navigation {
-  position: absolute;
-  top: 50%;
-  display: grid;
-  width: var(--control-height-large);
-  height: var(--control-height-large);
-  padding: 0;
-  border: 1px solid rgb(255 255 255 / 58%);
-  border-radius: var(--radius-round);
-  color: var(--color-heading);
-  background: rgb(255 255 255 / 88%);
-  box-shadow: var(--shadow-card);
-  cursor: pointer;
-  place-items: center;
-  transform: translateY(-50%);
-  transition: var(--transition-hover);
-}
-
-.preview-navigation.is-previous {
-  left: var(--space-3);
-}
-
-.preview-navigation.is-next {
-  right: var(--space-3);
-}
-
-.preview-navigation:hover:not(:disabled) {
-  color: var(--color-primary);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.preview-navigation:disabled {
-  cursor: not-allowed;
-  opacity: 0.35;
-}
-
-.preview-position {
-  position: absolute;
-  right: var(--space-3);
-  bottom: var(--space-3);
-  padding: var(--space-1) var(--space-3);
-  border-radius: var(--radius-round);
-  color: #fff;
-  background: rgb(15 23 42 / 68%);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-}
-
-.detail-information {
+.detail-card {
   display: flex;
   min-width: 0;
   gap: var(--space-5);
   padding: var(--space-6);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  color: var(--color-text);
   background: var(--color-surface);
+  box-shadow: var(--shadow-modal);
   flex-direction: column;
 }
 
-.detail-information > header {
+.detail-card > header {
   display: flex;
   min-width: 0;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--space-3);
+  padding-bottom: var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
 }
 
-.detail-information > header > div {
+.file-heading {
   min-width: 0;
 }
 
-.detail-information small {
+.file-heading small {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
 
-.detail-information h3 {
+.file-heading h3 {
   margin: var(--space-1) 0 0;
   overflow: hidden;
   color: var(--color-heading);
@@ -398,7 +256,7 @@ onUnmounted(() => {
 
 .detail-notice {
   display: flex;
-  min-height: 40px;
+  min-height: var(--control-height-default);
   align-items: center;
   gap: var(--space-2);
   margin: 0;
@@ -431,17 +289,38 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.navigation-help {
+.detail-help {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: var(--space-2);
   margin: auto 0 0;
+  padding-top: var(--space-4);
+  border-top: 1px solid var(--color-divider);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
+  line-height: 1.6;
+}
+
+.detail-help i {
+  margin-top: 2px;
+  flex: 0 0 auto;
 }
 
 .missing-detail {
-  min-height: 360px;
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-panel);
+  color: var(--color-text-muted);
+  background: var(--color-surface);
+  flex-direction: column;
+}
+
+.missing-detail i {
+  font-size: var(--font-size-metric);
 }
 
 .is-spinning {
@@ -454,41 +333,19 @@ onUnmounted(() => {
   }
 }
 
-@media (max-width: 820px) {
-  .detail-layout {
-    min-height: 0;
-    grid-template-columns: 1fr;
-  }
-
-  .preview-panel {
-    min-height: 320px;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-divider);
-  }
-
-  .preview-panel img {
-    height: 320px;
-  }
-
-  .detail-information {
+@media (max-width: 900px) {
+  .detail-card {
+    gap: var(--space-4);
     padding: var(--space-5);
+  }
+
+  .detail-help {
+    display: none;
   }
 }
 
 @media (max-width: 620px) {
-  .preview-panel,
-  .preview-panel img {
-    min-height: 250px;
-    height: 250px;
-  }
-
-  .preview-navigation {
-    width: var(--control-height-default);
-    height: var(--control-height-default);
-  }
-
-  .detail-information {
-    gap: var(--space-4);
+  .detail-card {
     padding: var(--space-4);
   }
 }
