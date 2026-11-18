@@ -43,6 +43,13 @@ class ImageAssetQuerySerializer(serializers.Serializer):
         required=False,
         min_value=1,
     )
+    has_uploader = serializers.BooleanField(
+        required=False,
+        allow_null=True,
+        # DRF 会把 QueryDict 中缺失的布尔字段当成 HTML 复选框未勾选，
+        # 默认得到 false。这里显式使用 None，才能表示前端没有启用该筛选。
+        default=None,
+    )
     created_after = serializers.DateTimeField(
         required=False,
     )
@@ -51,7 +58,7 @@ class ImageAssetQuerySerializer(serializers.Serializer):
     )
 
     def validate(self, attrs):
-        """开始时间不能晚于结束时间。"""
+        """检查时间范围和上传人筛选条件是否互相冲突。"""
         created_after = attrs.get("created_after")
         created_before = attrs.get("created_before")
 
@@ -64,6 +71,19 @@ class ImageAssetQuerySerializer(serializers.Serializer):
                 {
                     "created_before": (
                         "结束时间不能早于开始时间。"
+                    ),
+                }
+            )
+
+        # 指定上传人 ID 代表图片必须仍有关联上传人，不能同时要求上传人为空。
+        if (
+            attrs.get("uploaded_by_id") is not None
+            and attrs.get("has_uploader") is False
+        ):
+            raise serializers.ValidationError(
+                {
+                    "has_uploader": (
+                        "指定上传人时，不能同时筛选无上传人的图片。"
                     ),
                 }
             )

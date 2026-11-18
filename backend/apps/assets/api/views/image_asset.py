@@ -74,6 +74,9 @@ class ImageAssetListCreateView(APIView):
         uploaded_by_id = query_serializer.validated_data.get(
             "uploaded_by_id",
         )
+        has_uploader = query_serializer.validated_data.get(
+            "has_uploader",
+        )
         created_after = query_serializer.validated_data.get(
             "created_after",
         )
@@ -95,6 +98,13 @@ class ImageAssetListCreateView(APIView):
         if uploaded_by_id is not None:
             image_assets = image_assets.filter(
                 uploaded_by_id=uploaded_by_id,
+            )
+
+        if has_uploader is not None:
+            # false 用于查找上传人已删除或未记录的历史图片；
+            # true 则只保留当前仍能关联到上传人的图片。
+            image_assets = image_assets.filter(
+                uploaded_by__isnull=not has_uploader,
             )
 
         if created_after:

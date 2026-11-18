@@ -112,6 +112,71 @@ class ImageAssetApiTests(TestCase):
             "黑色杯子.jpeg",
         )
 
+    def test_list_filters_images_by_uploader_presence(self):
+        """可以分别查询仍有上传人和上传人为空的图片。"""
+        upload_response = self.upload_image(
+            name="有关联上传人.jpg",
+        )
+        detached_asset = ImageAsset.objects.create(
+            file="assets/images/tests/no-uploader.jpg",
+            original_filename="无关联上传人.jpg",
+            image_format=ImageAsset.Format.JPEG,
+            mime_type="image/jpeg",
+            file_size=1024,
+            width=100,
+            height=100,
+            uploaded_by=None,
+        )
+
+        with_uploader_response = self.client.get(
+            "/api/assets/images/",
+            {"has_uploader": "true"},
+        )
+        without_uploader_response = self.client.get(
+            "/api/assets/images/",
+            {"has_uploader": "false"},
+        )
+
+        self.assertEqual(
+            with_uploader_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(with_uploader_response.data["count"], 1)
+        self.assertEqual(
+            with_uploader_response.data["results"][0]["id"],
+            upload_response.data["id"],
+        )
+        self.assertEqual(
+            without_uploader_response.status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(without_uploader_response.data["count"], 1)
+        self.assertEqual(
+            without_uploader_response.data["results"][0]["id"],
+            detached_asset.pk,
+        )
+
+    def test_uploader_id_conflicts_with_missing_uploader_filter(self):
+        """不能同时指定上传人 ID 并要求上传人为空。"""
+        response = self.client.get(
+            "/api/assets/images/",
+            {
+                "uploaded_by_id": self.root_user.pk,
+                "has_uploader": "false",
+            },
+        )
+        payload = response.json()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(payload["message"], "请求数据校验失败。")
+        self.assertEqual(
+            payload["errors"]["has_uploader"][0],
+            "指定上传人时，不能同时筛选无上传人的图片。",
+        )
+
     def test_detail_returns_public_url_and_metadata(self):
         """详情返回访问地址，不向前端暴露存储凭证。"""
         upload_response = self.upload_image()
