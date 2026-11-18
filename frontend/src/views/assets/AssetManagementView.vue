@@ -13,6 +13,8 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getImageAssetList, getImageAssetUploaderList } from '@/modules/assets/api'
+import { usePermissionStore } from '@/stores/permission'
+import ImageAssetUploadDialog from '@/views/assets/components/ImageAssetUploadDialog.vue'
 import type {
   ImageAsset,
   ImageAssetFormat,
@@ -29,7 +31,11 @@ const hasLoaded = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
 const failedImageIds = ref(new Set<number>())
+const isUploadOpen = ref(false)
 const message = useMessage()
+const permissionStore = usePermissionStore()
+
+const canUpload = computed(() => permissionStore.hasPermission('assets.upload'))
 
 const filters = reactive({
   keyword: '',
@@ -330,6 +336,12 @@ function markImageFailed(imageAssetId: number) {
   failedImageIds.value.add(imageAssetId)
 }
 
+// ============ 上传完成后重新获取第一页 ============
+function handleImageUploaded() {
+  filters.page = 1
+  void loadImageAssets()
+}
+
 onMounted(() => {
   void loadImageAssets()
 })
@@ -348,6 +360,15 @@ onUnmounted(() => {
   <section class="asset-page">
     <!-- ============ 文件名搜索 ============ -->
     <header class="page-header">
+      <button
+        v-if="canUpload"
+        class="app-button primary-button"
+        type="button"
+        @click="isUploadOpen = true"
+      >
+        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        上传图片
+      </button>
       <AppSearchInput
         v-model="filters.keyword"
         class="asset-search"
@@ -521,6 +542,8 @@ onUnmounted(() => {
         @change="changePage"
       />
     </section>
+
+    <ImageAssetUploadDialog v-model="isUploadOpen" @uploaded="handleImageUploaded" />
   </section>
 </template>
 
@@ -545,6 +568,7 @@ onUnmounted(() => {
 
 .page-header {
   justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .filter-toolbar {
@@ -715,6 +739,11 @@ onUnmounted(() => {
 }
 
 @media (max-width: 820px) {
+  .page-header {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
   .page-header,
   .asset-search {
     width: 100%;
