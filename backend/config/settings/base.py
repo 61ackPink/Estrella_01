@@ -18,6 +18,7 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
 
+    "common.storage.apps.StorageConfig",
     "apps.users",
     "apps.rbac",
     "apps.dashboard",

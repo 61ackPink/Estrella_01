@@ -9,6 +9,9 @@
 from django.core.files.storage import storages
 
 
+PUBLIC_MEDIA_STORAGE_ALIAS = "public_media"
+
+
 def get_public_media_storage():
     """返回头像和普通商品图使用的公共图片存储。"""
-    return storages["public_media"]
+    return storages[PUBLIC_MEDIA_STORAGE_ALIAS]
