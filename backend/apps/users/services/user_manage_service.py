@@ -14,7 +14,10 @@ from apps.audit.services import create_operation_log
 from apps.rbac.models import Role
 from apps.users.exceptions import UserManageError
 from apps.users.models import User
-from common.storage import delete_storage_object_safely
+from common.storage import (
+    PUBLIC_MEDIA_STORAGE_ALIAS,
+    delete_storage_object_safely,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -203,7 +206,6 @@ def delete_managed_user(
         "role": _build_role_snapshot(user.role),
     }
     avatar_name = user.avatar.name if user.avatar else ""
-    avatar_storage = user.avatar.storage if user.avatar else None
 
     user.delete()
 
@@ -223,10 +225,10 @@ def delete_managed_user(
         audit_context=audit_context,
     )
 
-    if avatar_name and avatar_storage:
+    if avatar_name:
         transaction.on_commit(
             lambda: delete_storage_object_safely(
-                avatar_storage,
+                PUBLIC_MEDIA_STORAGE_ALIAS,
                 avatar_name,
             )
         )

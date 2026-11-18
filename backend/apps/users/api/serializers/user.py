@@ -6,6 +6,7 @@
 @Desc  : 用户信息序列化器
 """
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
 from apps.users.models import User
@@ -114,8 +115,18 @@ class UserUpdateSerializer(serializers.Serializer):
 
     def update(self, instance, validated_data):
         """保存修改后的用户资料。"""
-        return update_user_profile(
-            user=instance,
-            audit_context=self.context.get("audit_context"),
-            **validated_data,
-        )
+        try:
+            return update_user_profile(
+                user=instance,
+                audit_context=self.context.get("audit_context"),
+                **validated_data,
+            )
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {"non_field_errors": exc.messages}
+            ) from exc

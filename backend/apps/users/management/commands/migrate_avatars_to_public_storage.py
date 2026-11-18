@@ -14,6 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from apps.users.models import User
 from common.storage import (
+    PUBLIC_MEDIA_STORAGE_ALIAS,
     delete_storage_object_safely,
     get_public_media_storage,
 )
@@ -89,7 +90,7 @@ class Command(BaseCommand):
 
                 if saved_name != object_name:
                     delete_storage_object_safely(
-                        destination_storage,
+                        PUBLIC_MEDIA_STORAGE_ALIAS,
                         saved_name,
                     )
                     counts["failed"] += 1

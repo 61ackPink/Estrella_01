@@ -22,6 +22,7 @@ from apps.assets.services import (
 )
 from apps.audit.models import OperationLog
 from apps.users.models import User
+from common.storage import PendingStorageDeletion
 
 
 def build_test_image(name="product.png"):
@@ -143,6 +144,36 @@ class ImageAssetServiceTests(TestCase):
                 target_id=str(image_asset.pk),
             ).exists()
         )
+
+    def test_delete_failure_keeps_object_location_after_record_deleted(self):
+        """数据库记录删除后，存储失败任务仍应保留稳定对象定位。"""
+        image_asset = self.create_asset()
+        image_asset_id = image_asset.pk
+        object_name = image_asset.file.name
+        storage = image_asset.file.storage
+
+        with patch.object(
+            storage,
+            "delete",
+            side_effect=OSError("storage unavailable"),
+        ):
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                with self.captureOnCommitCallbacks(execute=True):
+                    delete_image_asset(
+                        image_asset_id=image_asset_id,
+                        operator=self.operator,
+                        audit_context={},
+                    )
+
+        self.assertFalse(
+            ImageAsset.objects.filter(pk=image_asset_id).exists()
+        )
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(pending_deletion.storage_alias, "public_media")
+        self.assertEqual(pending_deletion.object_name, object_name)
 
     @patch(
         "apps.assets.models.ImageAsset.delete",

@@ -18,6 +18,7 @@ from rest_framework.test import APIClient
 from apps.audit.models import OperationLog
 from apps.users.models import User
 from apps.users.services import update_user_profile
+from common.storage import PendingStorageDeletion
 
 
 class UserProfileLogTests(TestCase):
@@ -174,3 +175,89 @@ class UserProfileLogTests(TestCase):
         self.assertFalse(avatar_storage.exists(new_avatar_name))
         self.assertFalse(OperationLog.objects.exists())
         mocked_create_log.assert_called_once()
+
+    def test_avatar_update_database_failure_removes_written_file(self):
+        """文件写入后数据库更新失败时应清理新头像并保留旧头像。"""
+        self.user.avatar.save(
+            "old.png",
+            ContentFile(b"old-avatar"),
+            save=True,
+        )
+        old_avatar_name = self.user.avatar.name
+        avatar_storage = self.user.avatar.storage
+
+        with patch.object(
+            User,
+            "_do_update",
+            side_effect=RuntimeError("数据库保存失败"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "数据库保存失败"):
+                update_user_profile(
+                    user=self.user,
+                    avatar=SimpleUploadedFile(
+                        "new.png",
+                        b"new-avatar",
+                        content_type="image/png",
+                    ),
+                    audit_context={},
+                )
+
+        new_avatar_name = self.user.avatar.name
+        self.user.refresh_from_db()
+
+        self.assertNotEqual(new_avatar_name, old_avatar_name)
+        self.assertEqual(self.user.avatar.name, old_avatar_name)
+        self.assertTrue(avatar_storage.exists(old_avatar_name))
+        self.assertFalse(avatar_storage.exists(new_avatar_name))
+        self.assertFalse(OperationLog.objects.exists())
+
+    @patch(
+        "apps.users.services.user_service.create_operation_log",
+        side_effect=RuntimeError("日志写入失败"),
+    )
+    def test_avatar_cleanup_failure_keeps_original_exception(
+        self,
+        mocked_create_log,
+    ):
+        """新头像清理失败时不能覆盖触发事务回滚的日志异常。"""
+        self.user.avatar.save(
+            "old.png",
+            ContentFile(b"old-avatar"),
+            save=True,
+        )
+        old_avatar_name = self.user.avatar.name
+        avatar_storage = self.user.avatar.storage
+
+        with patch.object(
+            avatar_storage,
+            "delete",
+            side_effect=OSError("存储暂时不可用"),
+        ) as mocked_delete:
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                with self.assertRaisesRegex(RuntimeError, "日志写入失败"):
+                    update_user_profile(
+                        user=self.user,
+                        avatar=SimpleUploadedFile(
+                            "new.png",
+                            b"new-avatar",
+                            content_type="image/png",
+                        ),
+                        audit_context={},
+                    )
+
+        new_avatar_name = self.user.avatar.name
+        self.user.refresh_from_db()
+
+        self.assertEqual(self.user.avatar.name, old_avatar_name)
+        self.assertTrue(avatar_storage.exists(old_avatar_name))
+        self.assertTrue(avatar_storage.exists(new_avatar_name))
+        mocked_delete.assert_called_once_with(new_avatar_name)
+        mocked_create_log.assert_called_once()
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(pending_deletion.storage_alias, "public_media")
+        self.assertEqual(pending_deletion.object_name, new_avatar_name)
+
+        avatar_storage.delete(new_avatar_name)

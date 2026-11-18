@@ -12,7 +12,10 @@ from django.db.models.deletion import ProtectedError
 from apps.assets.exceptions import ImageAssetManageError
 from apps.assets.models import ImageAsset
 from apps.audit.services import create_operation_log
-from common.storage import delete_storage_object_safely
+from common.storage import (
+    PUBLIC_MEDIA_STORAGE_ALIAS,
+    delete_storage_object_safely,
+)
 
 
 def create_image_asset(
@@ -38,6 +41,7 @@ def create_image_asset(
         height=height,
         uploaded_by=operator,
     )
+    pending_file = image_asset.file
 
     try:
         with transaction.atomic():
@@ -64,10 +68,14 @@ def create_image_asset(
             )
     except Exception:
         # 对象存储不参与数据库事务。数据库回滚时，需要主动删除已经上传的文件。
-        if image_asset.file and image_asset.file.name:
+        if (
+            pending_file
+            and pending_file._committed
+            and pending_file.name
+        ):
             delete_storage_object_safely(
-                image_asset.file.storage,
-                image_asset.file.name,
+                PUBLIC_MEDIA_STORAGE_ALIAS,
+                pending_file.name,
             )
 
         raise
@@ -103,9 +111,8 @@ def delete_image_asset(
         "width": image_asset.width,
         "height": image_asset.height,
     }
-    # 在删除模型前保存对象键和存储实例，事务提交后还要用它们清理实际文件。
+    # 在删除模型前保存对象键，事务提交后仍可定位并清理实际文件。
     object_name = image_asset.file.name
-    storage = image_asset.file.storage
 
     try:
         # 未来商品图片使用 PROTECT 关联资源。即使上层漏查引用，数据库也会兜底。
@@ -136,7 +143,7 @@ def delete_image_asset(
     # 这样数据库事务如果失败，图片仍然存在，不会留下失效引用。
     transaction.on_commit(
         lambda: delete_storage_object_safely(
-            storage,
+            PUBLIC_MEDIA_STORAGE_ALIAS,
             object_name,
         )
     )
