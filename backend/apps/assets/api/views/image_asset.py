@@ -3,10 +3,11 @@
 @File  : image_asset.py
 @Author: 61ackPink
 @Time  : 2026/11/17
-@Desc  : 图片资源上传、列表、详情和删除接口
+@Desc  : 图片资源上传、列表、上传人选项、详情和删除接口
 """
 
-from django.db.models import Q
+from django.contrib.auth import get_user_model
+from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
@@ -16,6 +17,8 @@ from rest_framework.views import APIView
 from apps.assets.api.serializers import (
     ImageAssetInfoSerializer,
     ImageAssetQuerySerializer,
+    ImageAssetUploaderOptionSerializer,
+    ImageAssetUploaderQuerySerializer,
     ImageAssetUploadSerializer,
 )
 from apps.assets.exceptions import ImageAssetManageError
@@ -29,6 +32,9 @@ from apps.audit.services import (
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
+
+
+User = get_user_model()
 
 
 class ImageAssetListCreateView(APIView):
@@ -137,6 +143,70 @@ class ImageAssetListCreateView(APIView):
             ).data,
             message="图片上传成功。",
             status=status.HTTP_201_CREATED,
+        )
+
+
+class ImageAssetUploaderListView(APIView):
+    """查看图片资源中实际出现过的上传人选项。"""
+
+    permission_classes = [
+        IsAuthenticated,
+        HasRBACPermission,
+    ]
+    permission_map = {
+        "GET": "assets.view",
+    }
+
+    def get(self, request):
+        """按用户名或昵称搜索上传人，并分页返回精简信息。"""
+        query_serializer = ImageAssetUploaderQuerySerializer(
+            data=request.query_params,
+        )
+        query_serializer.is_valid(raise_exception=True)
+
+        # 只返回至少还有一张图片与其关联的用户。
+        # EXISTS 从查询源头避免重复，不会因为一个人上传多张图片返回多行。
+        uploaded_image_exists = ImageAsset.objects.filter(
+            uploaded_by_id=OuterRef("pk"),
+        )
+        uploaders = User.objects.annotate(
+            has_uploaded_image=Exists(uploaded_image_exists),
+        ).filter(
+            has_uploaded_image=True,
+        )
+
+        keyword = query_serializer.validated_data.get(
+            "keyword",
+            "",
+        )
+
+        if keyword:
+            # 用户名用于精确识别账号，昵称用于符合页面上的日常搜索习惯。
+            uploaders = uploaders.filter(
+                Q(username__icontains=keyword)
+                | Q(nickname__icontains=keyword)
+            )
+
+        # 追加 id 保证用户名或昵称相同时，翻页顺序仍然稳定。
+        uploaders = uploaders.order_by(
+            "nickname",
+            "username",
+            "id",
+        )
+
+        paginator = StandardPageNumberPagination()
+        page_data = paginator.paginate_queryset(
+            uploaders,
+            request,
+            view=self,
+        )
+        serializer = ImageAssetUploaderOptionSerializer(
+            page_data,
+            many=True,
+        )
+
+        return paginator.get_paginated_response(
+            serializer.data,
         )
 
 

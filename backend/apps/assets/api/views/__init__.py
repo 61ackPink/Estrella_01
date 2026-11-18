@@ -9,10 +9,12 @@
 from apps.assets.api.views.image_asset import (
     ImageAssetDetailView,
     ImageAssetListCreateView,
+    ImageAssetUploaderListView,
 )
 
 
 __all__ = [
     "ImageAssetDetailView",
     "ImageAssetListCreateView",
+    "ImageAssetUploaderListView",
 ]

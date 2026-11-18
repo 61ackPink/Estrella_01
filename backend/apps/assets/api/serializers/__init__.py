@@ -9,6 +9,8 @@
 from apps.assets.api.serializers.image_asset import (
     ImageAssetInfoSerializer,
     ImageAssetQuerySerializer,
+    ImageAssetUploaderOptionSerializer,
+    ImageAssetUploaderQuerySerializer,
     ImageAssetUploadSerializer,
 )
 
@@ -16,5 +18,7 @@ from apps.assets.api.serializers.image_asset import (
 __all__ = [
     "ImageAssetInfoSerializer",
     "ImageAssetQuerySerializer",
+    "ImageAssetUploaderOptionSerializer",
+    "ImageAssetUploaderQuerySerializer",
     "ImageAssetUploadSerializer",
 ]

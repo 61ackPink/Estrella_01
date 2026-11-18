@@ -71,6 +71,30 @@ class ImageAssetQuerySerializer(serializers.Serializer):
         return attrs
 
 
+class ImageAssetUploaderQuerySerializer(serializers.Serializer):
+    """检查图片上传人选项的查询参数。"""
+
+    keyword = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
+
+
+class ImageAssetUploaderOptionSerializer(serializers.Serializer):
+    """返回图片资源中实际出现过的上传人。"""
+
+    id = serializers.IntegerField(read_only=True)
+    username = serializers.CharField(read_only=True)
+    nickname = serializers.CharField(read_only=True)
+    display_name = serializers.SerializerMethodField()
+
+    def get_display_name(self, obj):
+        """优先显示昵称，历史空昵称数据回退到用户名。"""
+        return obj.nickname or obj.username
+
+
 class ImageAssetInfoSerializer(serializers.Serializer):
     """图片资源列表和详情显示的信息。"""
 
