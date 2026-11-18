@@ -435,6 +435,7 @@ onUnmounted(() => {
 }
 
 .select-menu.is-remote-menu {
+  gap: var(--space-2);
   max-height: min(360px, calc(100dvh - 24px));
   overflow: hidden;
 }
@@ -467,6 +468,12 @@ onUnmounted(() => {
   background: transparent;
 }
 
+.select-search input:focus,
+.select-search input:focus-visible {
+  /* 焦点反馈由搜索框外壳统一绘制，避免原生输入框在内部再出现一层光晕。 */
+  box-shadow: none;
+}
+
 .select-search input::placeholder {
   color: var(--color-text-muted);
 }
@@ -484,6 +491,7 @@ onUnmounted(() => {
 .is-remote-menu .select-options-viewport {
   min-height: 0;
   max-height: 240px;
+  gap: var(--space-2);
   overflow-y: auto;
 }
 

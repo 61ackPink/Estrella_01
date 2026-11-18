@@ -1,12 +1,11 @@
 <script setup lang="ts">
-// 这个页面负责：查询图片资源、组合筛选条件并用网格展示图片元数据
+// 这个页面负责：查询图片资源、组合筛选条件并用紧凑网格展示图片
 
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -300,38 +299,6 @@ function changeUploader(value: string) {
   resetAndLoad()
 }
 
-// ============ 图片卡片显示文字 ============
-function formatFileSize(bytes: number) {
-  if (!Number.isFinite(bytes) || bytes < 0) return '—'
-  if (bytes < 1024) return `${bytes} B`
-
-  const kilobytes = bytes / 1024
-  if (kilobytes < 1024) return `${kilobytes.toFixed(kilobytes >= 100 ? 0 : 1)} KB`
-
-  const megabytes = kilobytes / 1024
-  return `${megabytes.toFixed(megabytes >= 10 ? 1 : 2)} MB`
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
-function getUploaderName(imageAsset: ImageAsset) {
-  return (
-    imageAsset.uploaded_by_nickname || imageAsset.uploaded_by_username || '上传人已删除或未记录'
-  )
-}
-
 function markImageFailed(imageAssetId: number) {
   failedImageIds.value.add(imageAssetId)
 }
@@ -360,6 +327,13 @@ onUnmounted(() => {
   <section class="asset-page">
     <!-- ============ 文件名搜索 ============ -->
     <header class="page-header">
+      <AppSearchInput
+        v-model="filters.keyword"
+        class="asset-search"
+        placeholder="搜索原始文件名"
+        aria-label="搜索图片原始文件名"
+        @search="submitSearch"
+      />
       <button
         v-if="canUpload"
         class="app-button primary-button"
@@ -369,13 +343,6 @@ onUnmounted(() => {
         <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
         上传图片
       </button>
-      <AppSearchInput
-        v-model="filters.keyword"
-        class="asset-search"
-        placeholder="搜索原始文件名"
-        aria-label="搜索图片原始文件名"
-        @search="submitSearch"
-      />
     </header>
 
     <!-- ============ 图片资源筛选 ============ -->
@@ -434,7 +401,7 @@ onUnmounted(() => {
       </div>
     </div>
 
-    <!-- ============ 图片网格和分页 ============ -->
+    <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
       <div class="asset-data-body">
         <Transition name="app-fade-slide" mode="out-in">
@@ -445,7 +412,6 @@ onUnmounted(() => {
             description="正在获取最新图片和元数据。"
             icon="bi bi-arrow-repeat"
             variant="loading"
-            embedded
           />
 
           <AppDataState
@@ -456,7 +422,6 @@ onUnmounted(() => {
             icon="bi bi-exclamation-circle"
             variant="error"
             action-text="重新加载"
-            embedded
             @action="loadImageAssets"
           />
 
@@ -470,78 +435,49 @@ onUnmounted(() => {
                 : '上传图片后会在这里展示。'
             "
             icon="bi bi-images"
-            embedded
           />
 
           <div v-else :key="`grid-${contentVersion}`" class="asset-grid">
-            <article v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card">
-              <div class="asset-preview">
-                <img
-                  v-if="!failedImageIds.has(imageAsset.id)"
-                  :src="imageAsset.url"
-                  :alt="imageAsset.original_filename"
-                  loading="lazy"
-                  @error="markImageFailed(imageAsset.id)"
-                />
-                <div
-                  v-else
-                  class="image-fallback"
-                  role="img"
-                  :aria-label="`${imageAsset.original_filename} 加载失败`"
-                >
-                  <i class="bi bi-image" aria-hidden="true"></i>
-                  <span>图片暂时无法加载</span>
-                </div>
-              </div>
-
-              <div class="asset-card-body">
-                <header>
-                  <h2 :title="imageAsset.original_filename">{{ imageAsset.original_filename }}</h2>
-                  <AppStatusBadge variant="info" compact>{{
-                    imageAsset.image_format_label
-                  }}</AppStatusBadge>
-                </header>
-
-                <dl class="asset-facts">
-                  <div>
-                    <dt>文件大小</dt>
-                    <dd>{{ formatFileSize(imageAsset.file_size) }}</dd>
-                  </div>
-                  <div>
-                    <dt>图片尺寸</dt>
-                    <dd>{{ imageAsset.width }} × {{ imageAsset.height }}</dd>
-                  </div>
-                  <div>
-                    <dt>上传人</dt>
-                    <dd :title="getUploaderName(imageAsset)">{{ getUploaderName(imageAsset) }}</dd>
-                  </div>
-                  <div>
-                    <dt>上传时间</dt>
-                    <dd>
-                      <time :datetime="imageAsset.created_at">{{
-                        formatDateTime(imageAsset.created_at)
-                      }}</time>
-                    </dd>
-                  </div>
-                </dl>
+            <article
+              v-for="imageAsset in imageAssets"
+              :key="imageAsset.id"
+              class="asset-card"
+              :title="imageAsset.original_filename"
+              :aria-label="`图片：${imageAsset.original_filename}`"
+            >
+              <img
+                v-if="!failedImageIds.has(imageAsset.id)"
+                :src="imageAsset.url"
+                :alt="imageAsset.original_filename"
+                loading="lazy"
+                @error="markImageFailed(imageAsset.id)"
+              />
+              <div
+                v-else
+                class="image-fallback"
+                role="img"
+                :aria-label="`${imageAsset.original_filename} 加载失败`"
+              >
+                <i class="bi bi-image" aria-hidden="true"></i>
+                <span>图片暂时无法加载</span>
               </div>
             </article>
           </div>
         </Transition>
       </div>
-
-      <AppPagination
-        :current-page="filters.page"
-        :total-pages="pagination.totalPages"
-        :total-items="pagination.count"
-        :page-size="filters.pageSize"
-        item-label="张图片"
-        :disabled="isLoading || isUpdating"
-        aria-label="图片资源分页"
-        variant="integrated"
-        @change="changePage"
-      />
     </section>
+
+    <!-- ============ 公共分页 ============ -->
+    <AppPagination
+      :current-page="filters.page"
+      :total-pages="pagination.totalPages"
+      :total-items="pagination.count"
+      :page-size="filters.pageSize"
+      item-label="张图片"
+      :disabled="isLoading || isUpdating"
+      aria-label="图片资源分页"
+      @change="changePage"
+    />
 
     <ImageAssetUploadDialog v-model="isUploadOpen" @uploaded="handleImageUploaded" />
   </section>
@@ -560,8 +496,7 @@ onUnmounted(() => {
 .page-header,
 .filter-toolbar,
 .filter-group,
-.filter-actions,
-.asset-card-body > header {
+.filter-actions {
   display: flex;
   align-items: center;
 }
@@ -605,38 +540,31 @@ onUnmounted(() => {
 }
 
 .asset-data-panel {
-  display: flex;
-  min-height: 420px;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  flex: 1 1 auto;
-  flex-direction: column;
+  min-width: 0;
 }
 
 .asset-data-body {
-  display: flex;
-  min-height: 340px;
-  padding: var(--space-4);
-  flex: 1 1 auto;
+  min-width: 0;
 }
 
 .asset-grid {
   display: grid;
   width: 100%;
   align-content: start;
-  gap: var(--space-4);
-  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
 }
 
 .asset-card {
+  display: grid;
+  aspect-ratio: 1;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: var(--color-surface);
+  background: var(--color-surface-muted);
+  box-shadow: var(--shadow-card);
+  place-items: center;
   transition: var(--transition-hover);
 }
 
@@ -645,16 +573,7 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card-hover);
 }
 
-.asset-preview {
-  display: grid;
-  aspect-ratio: 4 / 3;
-  overflow: hidden;
-  border-bottom: 1px solid var(--color-divider);
-  background: var(--color-surface-muted);
-  place-items: center;
-}
-
-.asset-preview img {
+.asset-card img {
   display: block;
   width: 100%;
   height: 100%;
@@ -674,57 +593,6 @@ onUnmounted(() => {
 .image-fallback i {
   color: var(--color-status-disabled);
   font-size: var(--font-size-metric);
-}
-
-.asset-card-body {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-4);
-}
-
-.asset-card-body > header {
-  min-width: 0;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.asset-card h2 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.45;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.asset-facts {
-  display: grid;
-  margin: 0;
-  gap: var(--space-3) var(--space-4);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.asset-facts > div {
-  min-width: 0;
-}
-
-.asset-facts dt {
-  margin-bottom: var(--space-1);
-  color: var(--list-label-color);
-  font-size: var(--list-label-size);
-}
-
-.asset-facts dd {
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-text);
-  font-size: var(--list-value-size);
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 @media (max-width: 1180px) {
@@ -769,21 +637,8 @@ onUnmounted(() => {
     justify-content: space-between;
   }
 
-  .asset-data-body {
-    padding: var(--space-3);
-  }
-
   .asset-grid {
-    gap: var(--space-3);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .asset-card-body {
-    padding: var(--space-3);
-  }
-
-  .asset-facts {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
 }
 
@@ -807,10 +662,6 @@ onUnmounted(() => {
   }
 
   .asset-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .asset-facts {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
