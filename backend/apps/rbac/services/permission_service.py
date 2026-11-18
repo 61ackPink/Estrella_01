@@ -6,12 +6,13 @@
 @Desc  : 操作权限业务
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 
 from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Page, Permission
+from common.database import is_unique_constraint_violation
 
 
 _PAGE_NOT_PROVIDED = object()
@@ -57,7 +58,7 @@ def create_permission(
     )
 
     permission.full_clean()
-    permission.save()
+    _save_permission(permission)
 
     create_operation_log(
         operator=operator,
@@ -152,7 +153,7 @@ def update_permission(
     permission.full_clean()
     changed_fields = list(update_fields)
     update_fields.append("updated_at")
-    permission.save(update_fields=update_fields)
+    _save_permission(permission, update_fields=update_fields)
 
     new_snapshot = _build_permission_snapshot(permission)
     changes = {
@@ -256,3 +257,23 @@ def _build_permission_snapshot(permission):
         "is_system": permission.is_system,
         "is_active": permission.is_active,
     }
+
+
+def _save_permission(permission, **save_kwargs):
+    """保存权限，并转换能够确认来源的编码唯一冲突。"""
+    try:
+        with transaction.atomic():
+            permission.save(**save_kwargs)
+    except IntegrityError as exc:
+        if not is_unique_constraint_violation(exc):
+            raise
+
+        if Permission.objects.exclude(pk=permission.pk).filter(
+            code__iexact=permission.code,
+        ).exists():
+            raise PermissionManageError(
+                "这个权限编码已经被使用。",
+                code="permission_code_conflict",
+            ) from exc
+
+        raise

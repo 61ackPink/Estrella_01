@@ -6,12 +6,13 @@
 @Desc  : 角色业务
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 
 from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
+from common.database import is_unique_constraint_violation
 
 
 @transaction.atomic
@@ -33,7 +34,7 @@ def create_role(
     )
 
     role.full_clean()
-    role.save()
+    _save_role(role)
 
     create_operation_log(
         operator=operator,
@@ -100,7 +101,7 @@ def update_role(
     role.full_clean()
     changed_fields = list(update_fields)
     update_fields.append("updated_at")
-    role.save(update_fields=update_fields)
+    _save_role(role, update_fields=update_fields)
 
     changes = {
         field: {
@@ -191,3 +192,30 @@ def _build_role_snapshot(role):
         "is_system": role.is_system,
         "is_active": role.is_active,
     }
+
+
+def _save_role(role, **save_kwargs):
+    """保存角色，并只转换能够确认字段来源的并发唯一冲突。"""
+    try:
+        # 保存点先恢复事务可用状态，随后才能查询具体冲突字段。
+        with transaction.atomic():
+            role.save(**save_kwargs)
+    except IntegrityError as exc:
+        if not is_unique_constraint_violation(exc):
+            raise
+
+        conflicts = Role.objects.exclude(pk=role.pk)
+        if conflicts.filter(name__iexact=role.name).exists():
+            raise RoleManageError(
+                "这个角色名称已经被使用。",
+                code="role_name_conflict",
+            ) from exc
+
+        if conflicts.filter(code__iexact=role.code).exists():
+            raise RoleManageError(
+                "这个角色编码已经被使用。",
+                code="role_code_conflict",
+            ) from exc
+
+        # 无法对应到已知唯一字段时保留原异常，不能误报成重复角色。
+        raise
