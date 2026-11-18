@@ -16,6 +16,7 @@ import AuditLogDetailContent from './AuditLogDetailContent.vue'
 const props = defineProps<{
   targetType: string
   targetId: number
+  targetName: string
 }>()
 
 const router = useRouter()
@@ -65,7 +66,14 @@ function formatTime(value: string) {
 
 function viewAll() {
   isDetailOpen.value = false
-  router.push({ path: '/admin/audit-logs', query: { target_type: props.targetType, target_id: String(props.targetId) } })
+  router.push({
+    path: '/admin/audit-logs',
+    query: {
+      target_type: props.targetType,
+      target_id: String(props.targetId),
+      target_name: props.targetName,
+    },
+  })
 }
 
 watch(() => [props.targetType, props.targetId], loadLogs)

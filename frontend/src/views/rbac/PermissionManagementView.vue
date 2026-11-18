@@ -477,7 +477,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd>
           </div>
         </AppDetailFields>
-        <ObjectAuditLogList v-else key="audit" target-type="permission" :target-id="detailTarget.id" />
+        <ObjectAuditLogList v-else key="audit" target-type="permission" :target-id="detailTarget.id"
+          :target-name="detailTarget.name" />
         </Transition>
       </div>
     </AppModal>

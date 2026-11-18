@@ -797,7 +797,8 @@ onUnmounted(() => {
               <dd>{{ selectedUser.review_reason || '暂无说明' }}</dd>
             </div>
           </AppDetailFields>
-          <ObjectAuditLogList v-else key="audit" target-type="user" :target-id="selectedUser.id" />
+          <ObjectAuditLogList v-else key="audit" target-type="user" :target-id="selectedUser.id"
+            :target-name="selectedUser.username" />
         </Transition>
       </div>
 

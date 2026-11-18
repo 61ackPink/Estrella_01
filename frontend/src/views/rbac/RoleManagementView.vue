@@ -936,7 +936,8 @@ onUnmounted(() => {
               <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
             </AppDetailFields>
           </div>
-          <ObjectAuditLogList v-else key="audit" target-type="role" :target-id="detailTarget.id" />
+          <ObjectAuditLogList v-else key="audit" target-type="role" :target-id="detailTarget.id"
+            :target-name="detailTarget.name" />
         </Transition>
       </div>
     </AppModal>

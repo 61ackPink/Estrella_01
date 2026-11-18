@@ -2,7 +2,7 @@
 // 这个页面负责：查询操作日志、筛选操作记录并查看完整日志详情
 
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppDataState from '@/components/data-display/AppDataState.vue'
@@ -30,6 +30,7 @@ import AuditLogDetailContent from './components/AuditLogDetailContent.vue'
 type ResultFilter = 'all' | AuditLogResult
 const logs = ref<AuditLogItem[]>([])
 const route = useRoute()
+const router = useRouter()
 const isLoading = ref(false)
 const isUpdating = ref(false)
 const hasLoaded = ref(false)
@@ -39,6 +40,7 @@ const resultFilter = ref<ResultFilter>('all')
 const moduleFilter = ref('')
 const targetTypeFilter = ref(typeof route.query.target_type === 'string' ? route.query.target_type : '')
 const targetIdFilter = ref(typeof route.query.target_id === 'string' && Number.isFinite(Number(route.query.target_id)) ? Number(route.query.target_id) : undefined)
+const targetNameFilter = ref(typeof route.query.target_name === 'string' ? route.query.target_name : '')
 const startTime = ref('')
 const endTime = ref('')
 const currentPage = ref(1)
@@ -87,6 +89,15 @@ const pageSizeOptions = [8, 12, 20].map((value) => ({
   label: `每页 ${value} 条`,
   value: String(value),
 }))
+
+const activeObjectScope = computed(() => {
+  if (!targetTypeFilter.value || targetIdFilter.value === undefined) return null
+  const type = targetTypeOptions.find((item) => item.value === targetTypeFilter.value)?.label || targetTypeFilter.value
+  const name = targetNameFilter.value
+    || logs.value.find((log) => String(log.target_id) === String(targetIdFilter.value))?.target_name
+    || `${type} #${targetIdFilter.value}`
+  return { type, name }
+})
 
 const groupedLogs = computed(() => {
   const groups = new Map<string, { key: string; label: string; logs: AuditLogItem[] }>()
@@ -187,9 +198,25 @@ function resetAndLoad() {
   loadLogs()
 }
 
+async function removeObjectScopeQuery() {
+  const { target_type, target_id, target_name, ...query } = route.query
+  await router.replace({ query })
+}
+
 function changeTargetTypeFilter() {
   targetIdFilter.value = undefined
+  targetNameFilter.value = ''
+  void removeObjectScopeQuery()
   resetAndLoad()
+}
+
+function clearObjectScope() {
+  targetTypeFilter.value = ''
+  targetIdFilter.value = undefined
+  targetNameFilter.value = ''
+  currentPage.value = 1
+  void removeObjectScopeQuery()
+  loadLogs()
 }
 
 function changePage(nextPage: number) {
@@ -321,6 +348,14 @@ onUnmounted(() => {
         <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
         <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
       </div>
+    </div>
+
+    <div v-if="activeObjectScope" class="object-scope" role="status">
+      <div><i class="bi bi-funnel" aria-hidden="true"></i><span>当前日志范围：</span><strong>{{ activeObjectScope.type }}【{{ activeObjectScope.name }}】</strong></div>
+      <button type="button" class="app-button secondary-button" @click="clearObjectScope">
+        <i class="bi bi-x-lg" aria-hidden="true"></i><span class="scope-reset-desktop">查看全部日志</span><span
+          class="scope-reset-mobile">全部日志</span>
+      </button>
     </div>
 
     <!-- ============ 日志列表和常驻详情 ============ -->
@@ -457,6 +492,46 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
+.object-scope {
+  display: flex;
+  min-height: var(--control-height-default);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-hover-border);
+  border-radius: var(--radius-control);
+  color: var(--color-text-secondary);
+  background: var(--color-primary-soft);
+}
+
+.object-scope > div,
+.object-scope button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.object-scope > div {
+  min-width: 0;
+}
+
+.object-scope strong {
+  overflow: hidden;
+  color: var(--color-primary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.object-scope button {
+  min-height: var(--control-height-small);
+  flex: 0 0 auto;
+}
+
+.scope-reset-mobile {
+  display: none;
+}
+
 .filter-actions :deep(.app-select) {
   min-width: 150px;
 }
@@ -526,6 +601,14 @@ onUnmounted(() => {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+.audit-main :deep(.app-pagination) {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-divider);
 }
 
 .audit-detail-panel {
@@ -1079,6 +1162,30 @@ onUnmounted(() => {
     box-shadow: none;
   }
 
+  .object-scope {
+    min-height: var(--control-height-large);
+    padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
+  }
+
+  .object-scope button {
+    min-height: var(--control-height-small);
+    padding-inline: var(--space-2);
+  }
+
+  .object-scope > div > span,
+  .scope-reset-desktop {
+    display: none;
+  }
+
+  .scope-reset-mobile {
+    display: inline;
+  }
+
+  .audit-main :deep(.app-pagination) {
+    min-height: 68px;
+    padding: var(--space-3);
+  }
+
   .content-area {
     overflow: visible;
   }
@@ -1162,11 +1269,12 @@ onUnmounted(() => {
   }
 
   .audit-list-row {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
     gap: var(--space-1) var(--space-2);
     min-height: 0;
     margin: 0;
-    padding: var(--space-2) var(--space-3);
+    padding: var(--space-3);
     border: 0;
     border-radius: 0;
     background: var(--color-surface);
@@ -1181,12 +1289,13 @@ onUnmounted(() => {
 
   .audit-list-time {
     grid-column: 1;
-    grid-row: 1;
+    grid-row: 1/3;
+    align-self: center;
   }
 
   .audit-list-operator {
-    grid-column: 1/-1;
-    grid-row: 2;
+    grid-column: 2;
+    grid-row: 1;
   }
 
   .audit-list-target {
@@ -1198,14 +1307,14 @@ onUnmounted(() => {
   }
 
   .audit-list-summary {
-    grid-column: 1/-1;
-    grid-row: 3;
+    grid-column: 2/4;
+    grid-row: 2;
     padding-top: var(--space-1);
     border-top: 0;
   }
 
   .audit-list-row .audit-result-badge {
-    grid-column: 2;
+    grid-column: 3;
     grid-row: 1;
   }
 

@@ -638,7 +638,8 @@ onUnmounted(() => {
             <dd>{{ formatDate(selectedPage.updated_at) }}</dd>
           </div>
         </AppDetailFields>
-        <ObjectAuditLogList v-else key="audit" target-type="page" :target-id="selectedPage.id" />
+        <ObjectAuditLogList v-else key="audit" target-type="page" :target-id="selectedPage.id"
+          :target-name="selectedPage.name" />
         </Transition>
       </div>
     </AppModal>
