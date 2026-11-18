@@ -95,6 +95,8 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "common.api.renderers.CustomJSONRenderer",
     ],
+    # 统一异常总体提示，并保留 DRF 的字段错误结构。
+    "EXCEPTION_HANDLER": "common.api.exceptions.custom_exception_handler",
     # 使用项目自定义JWT认证。
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.users.authentication.JWTAuthentication",
