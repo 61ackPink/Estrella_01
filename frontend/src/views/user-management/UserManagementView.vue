@@ -819,7 +819,8 @@ onUnmounted(() => {
     <!-- ============ 分配用户角色弹出层 ============ -->
     <AppModal :model-value="isRoleModalOpen" title="分配角色" size="small" :close-disabled="isRoleSubmitting"
       @update:model-value="handleRoleModelUpdate">
-      <div v-if="roleTarget" class="role-assignment">
+      <form v-if="roleTarget" id="role-assignment-form" class="role-assignment"
+        @submit.prevent="submitRoleAssignment">
         <div class="role-user">
           <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
             @error="handleAvatarError(roleTarget)" />
@@ -843,14 +844,13 @@ onUnmounted(() => {
           {{ roleError }}
           <button v-if="!roles.length" type="button" @click="loadRoles">重新加载</button>
         </p>
-      </div>
+      </form>
 
       <template #footer>
         <button class="app-button secondary-button" type="button" :disabled="isRoleSubmitting"
           @click="requestCloseRoleModal">取消</button>
-        <button class="app-button primary-button" type="button"
-          :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
-          @click="submitRoleAssignment">
+        <button class="app-button primary-button" type="submit" form="role-assignment-form"
+          :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)">
           <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
           {{ isRoleSubmitting ? '正在保存' : '保存角色' }}
         </button>
@@ -880,7 +880,7 @@ onUnmounted(() => {
     <!-- ============ 用户审核弹出层 ============ -->
     <AppModal :model-value="isReviewOpen" title="审核用户" size="small" :close-disabled="isReviewSubmitting"
       @update:model-value="handleReviewModelUpdate">
-      <div v-if="reviewTarget" class="review-content">
+      <form v-if="reviewTarget" id="user-review-form" class="review-content" @submit.prevent="submitReview">
         <div class="review-user">
           <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像"
             @error="handleAvatarError(reviewTarget)" />
@@ -915,12 +915,12 @@ onUnmounted(() => {
         </Transition>
 
         <p v-if="reviewError" class="review-error">{{ reviewError }}</p>
-      </div>
+      </form>
 
       <template #footer>
         <button class="app-button secondary-button" type="button" :disabled="isReviewSubmitting"
           @click="requestCloseReviewModal">取消</button>
-        <button class="app-button primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
+        <button class="app-button primary-button" type="submit" form="user-review-form" :disabled="isReviewSubmitting">
           <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
           {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
         </button>
