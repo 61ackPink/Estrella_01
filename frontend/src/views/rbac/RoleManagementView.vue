@@ -255,7 +255,15 @@ function validateRoleForm() {
 }
 
 async function submitRoleForm() {
-  if (!validateRoleForm() || isFormSubmitting.value) {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建角色权限' : '当前账号没有修改角色权限')
+    return
+  }
+
+  if (!validateRoleForm()) {
     await focusFirstInvalidField(roleFormElement.value)
     return
   }
@@ -316,6 +324,10 @@ function openStatusModal(role: RoleItem) {
 
 async function submitStatusChange() {
   if (!statusTarget.value || isStatusSubmitting.value) return
+  if (!canUpdate.value) {
+    message.warning('当前账号没有修改角色权限')
+    return
+  }
   isStatusSubmitting.value = true
 
   try {
@@ -342,6 +354,10 @@ function openDeleteModal(role: RoleItem) {
 
 async function submitDeleteRole() {
   if (!deleteTarget.value || deleteTarget.value.is_system || isDeleteSubmitting.value) return
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除角色权限')
+    return
+  }
   isDeleteSubmitting.value = true
 
   try {
@@ -750,6 +766,10 @@ async function openAuthorizationModal(role: RoleItem) {
 
 async function saveAuthorization() {
   if (!authorizationTarget.value || isAuthorizationSaving.value) return
+  if (!canAuthorizeRole(authorizationTarget.value)) {
+    message.warning('当前账号不能修改这个角色的权限')
+    return
+  }
   isAuthorizationSaving.value = true
 
   try {
@@ -794,21 +814,21 @@ function formatDateTime(value: string) {
 function getRoleCardStyle(role: RoleItem) {
   if (!role.is_active) {
     return {
-      '--role-accent': '#b46a79',
-      '--role-soft': '#fbeef1',
+      '--role-accent': 'var(--color-status-disabled)',
+      '--role-soft': 'var(--color-status-disabled-background)',
     }
   }
 
   if (role.is_system) {
     return {
-      '--role-accent': '#6366f1',
-      '--role-soft': '#eeeeff',
+      '--role-accent': 'var(--color-info)',
+      '--role-soft': 'var(--color-info-soft)',
     }
   }
 
   return {
-    '--role-accent': '#168667',
-    '--role-soft': '#eaf8f3',
+    '--role-accent': 'var(--color-success)',
+    '--role-soft': 'var(--color-success-soft)',
   }
 }
 

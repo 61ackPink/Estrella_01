@@ -248,7 +248,15 @@ function validateForm() {
 }
 
 async function submitForm() {
-  if (!validateForm() || isFormSubmitting.value) {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建操作权限的权限' : '当前账号没有修改操作权限的权限')
+    return
+  }
+
+  if (!validateForm()) {
     await focusFirstInvalidField(permissionFormElement.value)
     return
   }
@@ -325,6 +333,10 @@ function handleAction(action: string, permission: PermissionItem) {
 
 async function submitStatusChange() {
   if (!statusTarget.value || isStatusSubmitting.value) return
+  if (!canUpdate.value) {
+    message.warning('当前账号没有修改操作权限的权限')
+    return
+  }
   isStatusSubmitting.value = true
   try {
     const result = await updatePermission(statusTarget.value.id, { is_active: !statusTarget.value.is_active })
@@ -340,6 +352,10 @@ async function submitStatusChange() {
 
 async function submitDelete() {
   if (!deleteTarget.value || deleteTarget.value.is_system || deleteTarget.value.role_count > 0 || isDeleteSubmitting.value) return
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除操作权限的权限')
+    return
+  }
   isDeleteSubmitting.value = true
   try {
     const result = await deletePermission(deleteTarget.value.id)

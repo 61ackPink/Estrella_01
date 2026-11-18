@@ -333,6 +333,14 @@ function openEditModal(pageItem: PageItem) {
   isFormOpen.value = true
 }
 async function submitPageForm() {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建页面权限' : '当前账号没有修改页面权限')
+    return
+  }
+
   formErrors.value = {}
   if (!pageForm.name.trim() || !pageForm.code.trim() || (pageForm.page_type === 'page' && !pageForm.component_key)) {
     if (!pageForm.name.trim()) formErrors.value.name = '请填写页面名称'
@@ -505,7 +513,7 @@ onUnmounted(() => {
                   @click.stop="openPageDetail(child)" @keydown.enter.stop="openPageDetail(child)">
                   <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code
         }}</code></span>
-                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{
+                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{
                     child.is_active ? '正常' :
                     '停用' }}</AppStatusBadge>
                   <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon"
@@ -538,9 +546,9 @@ onUnmounted(() => {
                 </div>
                 <code>{{ group.root.route_path || '—' }}</code>
                 <AppStatusBadge class="type-label"
-                  :variant="group.root.page_type === 'directory' ? 'directory' : 'info'">{{
+                  :variant="group.root.page_type === 'directory' ? 'directory' : 'info'" compact>{{
                     group.root.page_type_label }}</AppStatusBadge>
-                <AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{
+                <AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'" compact>{{
                   group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
                 <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon"
                   :options="getPageActions(group.root)" aria-label="页面快捷操作" @click.stop
@@ -555,8 +563,8 @@ onUnmounted(() => {
                           class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code
                 }}</code></span></div>
                     <code>{{ child.route_path || '—' }}</code>
-                    <AppStatusBadge class="type-label" variant="info">{{ child.page_type_label }}</AppStatusBadge>
-                    <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{
+                    <AppStatusBadge class="type-label" variant="info" compact>{{ child.page_type_label }}</AppStatusBadge>
+                    <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{
                       child.is_active ?
                       '正常' : '已停用' }}</AppStatusBadge>
                     <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon"
@@ -1843,9 +1851,7 @@ onUnmounted(() => {
   white-space: nowrap
 }
 
-.tree-card-meta>span:last-child,
-.tree-child>span:nth-child(2),
-.status-label {
+.tree-card-meta>span:last-child {
   display: inline-flex;
   min-height: 22px;
   align-items: center;
@@ -1857,15 +1863,13 @@ onUnmounted(() => {
 }
 
 .tree-card-meta .is-on,
-.tree-child .is-on,
-.status-label.is-on {
+.tree-child .is-on {
   color: #157b62;
   background: #eaf8f3
 }
 
 .tree-card-meta .is-off,
-.tree-child .is-off,
-.status-label.is-off {
+.tree-child .is-off {
   color: #a14d5e;
   background: #fbeef1
 }
@@ -2063,19 +2067,6 @@ onUnmounted(() => {
   transform: translateY(-15px)
 }
 
-.type-label {
-  display: inline-flex;
-  width: max-content;
-  min-height: 23px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 7px;
-  color: #555bb2;
-  background: #eeeeff;
-  font-size: 11px;
-  font-weight: 700
-}
-
 .tree-collapse {
   display: grid;
   grid-template-rows: 1fr;
@@ -2237,19 +2228,16 @@ onUnmounted(() => {
   content: ''
 }
 
-.tree-child>span:nth-child(2),
-.status-label {
+.tree-child>.status-label {
   min-width: 42px
 }
 
-.tree-child .is-on,
-.status-label.is-on {
+.tree-child .is-on {
   color: var(--color-status-success);
   background: var(--color-status-success-background)
 }
 
-.tree-child .is-off,
-.status-label.is-off {
+.tree-child .is-off {
   color: var(--color-status-warning);
   background: var(--color-status-warning-background)
 }
@@ -2262,11 +2250,6 @@ onUnmounted(() => {
 .tree-card.is-disabled .status-dot {
   background: var(--color-status-warning);
   box-shadow: 0 0 0 2px rgb(217 119 6 / 12%)
-}
-
-.tree-row .type-label {
-  color: #555bb2;
-  background: #f1f1ff
 }
 
 /* ============ 收紧目录树中名称与路径的间距 ============ */
@@ -2355,16 +2338,6 @@ onUnmounted(() => {
   width: max-content;
   min-width: 0;
   justify-self: start;
-}
-
-.tree-row>.type-label.is-directory {
-  color: #b66b08;
-  background: #fff5df;
-}
-
-.tree-row>.type-label.is-info {
-  color: #5b61b5;
-  background: #f0f0ff;
 }
 
 @media (min-width:1201px) {
@@ -2764,12 +2737,7 @@ onUnmounted(() => {
   margin-top: var(--space-3);
 }
 
-.page-badges span,
-.tree-child>span:nth-child(2),
-.status-label,
-.type-label,
-.page-management :deep(.app-status-badge.status-label),
-.page-management :deep(.app-status-badge.type-label) {
+.page-badges span {
   min-height: 24px;
   padding: 0 var(--space-2);
   border-radius: var(--radius-round);
