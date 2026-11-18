@@ -13,6 +13,7 @@ import AppSelect from '@/components/forms/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getImageAssetList, getImageAssetUploaderList } from '@/modules/assets/api'
 import { usePermissionStore } from '@/stores/permission'
+import ImageAssetDetailDialog from '@/views/assets/components/ImageAssetDetailDialog.vue'
 import ImageAssetUploadDialog from '@/views/assets/components/ImageAssetUploadDialog.vue'
 import type {
   ImageAsset,
@@ -31,6 +32,8 @@ const errorMessage = ref('')
 const contentVersion = ref(0)
 const failedImageIds = ref(new Set<number>())
 const isUploadOpen = ref(false)
+const isDetailOpen = ref(false)
+const selectedImageAssetId = ref<number | null>(null)
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
@@ -303,6 +306,12 @@ function markImageFailed(imageAssetId: number) {
   failedImageIds.value.add(imageAssetId)
 }
 
+// ============ 打开当前图片详情 ============
+function openImageDetail(imageAssetId: number) {
+  selectedImageAssetId.value = imageAssetId
+  isDetailOpen.value = true
+}
+
 // ============ 上传完成后重新获取第一页 ============
 function handleImageUploaded() {
   filters.page = 1
@@ -438,12 +447,15 @@ onUnmounted(() => {
           />
 
           <div v-else :key="`grid-${contentVersion}`" class="asset-grid">
-            <article
+            <button
               v-for="imageAsset in imageAssets"
               :key="imageAsset.id"
               class="asset-card"
+              type="button"
               :title="imageAsset.original_filename"
-              :aria-label="`图片：${imageAsset.original_filename}`"
+              :aria-label="`查看图片详情：${imageAsset.original_filename}`"
+              aria-haspopup="dialog"
+              @click="openImageDetail(imageAsset.id)"
             >
               <img
                 v-if="!failedImageIds.has(imageAsset.id)"
@@ -461,7 +473,11 @@ onUnmounted(() => {
                 <i class="bi bi-image" aria-hidden="true"></i>
                 <span>图片暂时无法加载</span>
               </div>
-            </article>
+              <span class="asset-card-action" aria-hidden="true">
+                <i class="bi bi-arrows-fullscreen"></i>
+                查看详情
+              </span>
+            </button>
           </div>
         </Transition>
       </div>
@@ -479,6 +495,11 @@ onUnmounted(() => {
       @change="changePage"
     />
 
+    <ImageAssetDetailDialog
+      v-model="isDetailOpen"
+      v-model:image-asset-id="selectedImageAssetId"
+      :image-assets="imageAssets"
+    />
     <ImageAssetUploadDialog v-model="isUploadOpen" @uploaded="handleImageUploaded" />
   </section>
 </template>
@@ -556,14 +577,19 @@ onUnmounted(() => {
 }
 
 .asset-card {
+  position: relative;
   display: grid;
+  width: 100%;
   aspect-ratio: 1;
   min-width: 0;
+  padding: 0;
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface-muted);
   box-shadow: var(--shadow-card);
+  cursor: pointer;
+  font: inherit;
   place-items: center;
   transition: var(--transition-hover);
 }
@@ -571,6 +597,10 @@ onUnmounted(() => {
 .asset-card:hover {
   border-color: var(--color-hover-border);
   box-shadow: var(--shadow-card-hover);
+}
+
+.asset-card:focus-visible {
+  border-color: var(--color-primary);
 }
 
 .asset-card img {
@@ -593,6 +623,30 @@ onUnmounted(() => {
 .image-fallback i {
   color: var(--color-status-disabled);
   font-size: var(--font-size-metric);
+}
+
+.asset-card-action {
+  position: absolute;
+  right: var(--space-2);
+  bottom: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-round);
+  color: #fff;
+  background: rgb(15 23 42 / 68%);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: var(--transition-hover);
+}
+
+.asset-card:hover .asset-card-action,
+.asset-card:focus-visible .asset-card-action {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 @media (max-width: 1180px) {
