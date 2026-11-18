@@ -8,12 +8,14 @@ withDefaults(defineProps<{
   variant?: 'default' | 'loading' | 'error'
   actionText?: string
   compact?: boolean
+  embedded?: boolean
 }>(), {
   description: '',
   icon: 'bi bi-inbox',
   variant: 'default',
   actionText: '',
   compact: false,
+  embedded: false,
 })
 
 const emit = defineEmits<{
@@ -22,7 +24,7 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <section class="app-data-state" :class="[`is-${variant}`, { 'is-compact': compact }]" role="status" aria-live="polite">
+  <section class="app-data-state" :class="[`is-${variant}`, { 'is-compact': compact, 'is-embedded': embedded }]" role="status" aria-live="polite">
     <span class="state-icon" aria-hidden="true">
       <i :class="[icon, { 'is-spinning': variant === 'loading' }]"></i>
     </span>
@@ -71,6 +73,14 @@ const emit = defineEmits<{
   padding: var(--space-5);
 }
 
+.app-data-state.is-embedded {
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--color-surface);
+  flex: 1;
+}
+
 .app-data-state strong {
   color: var(--color-heading);
   font-size: var(--font-size-card-title);
@@ -103,6 +113,12 @@ const emit = defineEmits<{
   border-color: var(--color-primary-hover);
   background: var(--color-primary-soft);
   box-shadow: var(--shadow-card);
+}
+
+@media (max-width: 820px) {
+  .app-data-state.is-embedded {
+    min-height: 220px;
+  }
 }
 
 @media (max-width: 620px) {

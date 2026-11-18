@@ -12,11 +12,13 @@ const props = withDefaults(
     itemLabel?: string
     disabled?: boolean
     ariaLabel?: string
+    variant?: 'default' | 'integrated'
   }>(),
   {
     itemLabel: '条数据',
     disabled: false,
     ariaLabel: '数据分页',
+    variant: 'default',
   },
 )
 
@@ -45,7 +47,7 @@ function changePage(page: number) {
 </script>
 
 <template>
-  <footer class="app-pagination" :aria-label="ariaLabel">
+  <footer class="app-pagination" :class="`is-${variant}`" :aria-label="ariaLabel">
     <span class="pagination-description">{{ pageDescription }}</span>
 
     <div class="pagination-controls">
@@ -86,6 +88,14 @@ function changePage(page: number) {
   padding: var(--space-5) 2px 0;
   color: var(--color-text-muted);
   font-size: var(--font-size-secondary);
+}
+
+.app-pagination.is-integrated {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border-top: 1px solid var(--color-divider);
 }
 
 .pagination-description {
@@ -130,6 +140,13 @@ function changePage(page: number) {
   color: var(--color-text-secondary);
   font-weight: 600;
   text-align: center;
+}
+
+@media (max-width: 820px) {
+  .app-pagination.is-integrated {
+    min-height: 68px;
+    padding: var(--space-3);
+  }
 }
 
 @media (max-width: 640px) {

@@ -199,7 +199,10 @@ function resetAndLoad() {
 }
 
 async function removeObjectScopeQuery() {
-  const { target_type, target_id, target_name, ...query } = route.query
+  const query = { ...route.query }
+  delete query.target_type
+  delete query.target_id
+  delete query.target_name
   await router.replace({ query })
 }
 
@@ -364,12 +367,12 @@ onUnmounted(() => {
         <div class="content-area">
           <Transition name="app-fade-slide" mode="out-in">
             <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。"
-              icon="bi bi-arrow-repeat" variant="loading" />
+              icon="bi bi-arrow-repeat" variant="loading" embedded />
             <AppDataState v-else-if="errorMessage && !logs.length" key="error" title="操作日志加载失败"
               :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
-              @action="refreshData" />
+              embedded @action="refreshData" />
             <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志"
-              description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" />
+              description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" embedded />
             <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
               <div class="audit-list-header" role="row">
                 <span>操作时间</span>
@@ -428,7 +431,8 @@ onUnmounted(() => {
 
         <!-- ============ 页码 ============ -->
         <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-          item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页" @change="changePage" />
+          item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页" variant="integrated"
+          @change="changePage" />
       </div>
 
       <!-- ============ 常驻日志详情 ============ -->
@@ -573,14 +577,6 @@ onUnmounted(() => {
   background: var(--color-surface);
 }
 
-.content-area :deep(.app-data-state) {
-  min-height: 0;
-  flex: 1;
-  border: 0;
-  border-radius: 0;
-  background: var(--color-surface);
-}
-
 .audit-workspace {
   display: grid;
   min-width: 0;
@@ -601,14 +597,6 @@ onUnmounted(() => {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
-}
-
-.audit-main :deep(.app-pagination) {
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
-  border-top: 1px solid var(--color-divider);
 }
 
 .audit-detail-panel {
@@ -1181,17 +1169,8 @@ onUnmounted(() => {
     display: inline;
   }
 
-  .audit-main :deep(.app-pagination) {
-    min-height: 68px;
-    padding: var(--space-3);
-  }
-
   .content-area {
     overflow: visible;
-  }
-
-  .content-area :deep(.app-data-state) {
-    min-height: 220px;
   }
 
   .page-topbar {
