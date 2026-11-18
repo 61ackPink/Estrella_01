@@ -23,6 +23,7 @@ export interface ImageAssetListParams {
   keyword?: string
   image_format?: ImageAssetFormat | ''
   uploaded_by_id?: number
+  has_uploader?: boolean
   created_after?: string
   created_before?: string
   page?: number
@@ -35,4 +36,25 @@ export interface ImageAssetListData {
   page_size: number
   total_pages: number
   results: ImageAsset[]
+}
+
+export interface ImageAssetUploaderOption {
+  id: number
+  username: string
+  nickname: string
+  display_name: string
+}
+
+export interface ImageAssetUploaderListParams {
+  keyword?: string
+  page?: number
+  page_size?: number
+}
+
+export interface ImageAssetUploaderListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: ImageAssetUploaderOption[]
 }
