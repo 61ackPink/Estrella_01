@@ -38,6 +38,12 @@ let hideUiTimer: ReturnType<typeof setTimeout> | undefined
 let isViewerRegistered = false
 let originalBodyOverflow = ''
 let previousFocusedElement: HTMLElement | null = null
+let touchStartX: number | null = null
+let touchStartY: number | null = null
+let touchStartTime = 0
+
+const minimumSwipeDistance = 56
+const maximumSwipeDuration = 700
 
 const currentImage = computed(() => props.images[props.activeIndex] ?? null)
 const canGoPrevious = computed(() => props.activeIndex > 0)
@@ -77,6 +83,7 @@ watch(detailsOpen, (isOpen) => {
 
 function closeViewer() {
   clearUiHideTimer()
+  resetTouchGesture()
   emit('update:modelValue', false)
 }
 
@@ -140,6 +147,54 @@ function handleWheel(event: WheelEvent) {
   zoomBy(event.deltaY < 0 ? 0.15 : -0.15)
 }
 
+function resetTouchGesture() {
+  touchStartX = null
+  touchStartY = null
+  touchStartTime = 0
+}
+
+function handleTouchStart(event: TouchEvent) {
+  if (event.touches.length !== 1) {
+    resetTouchGesture()
+    return
+  }
+
+  const touch = event.touches[0]
+  if (!touch) return
+
+  touchStartX = touch.clientX
+  touchStartY = touch.clientY
+  touchStartTime = Date.now()
+}
+
+function handleTouchEnd(event: TouchEvent) {
+  const touch = event.changedTouches[0]
+  if (touchStartX === null || touchStartY === null || !touch) {
+    resetTouchGesture()
+    return
+  }
+
+  const distanceX = touch.clientX - touchStartX
+  const distanceY = touch.clientY - touchStartY
+  const duration = Date.now() - touchStartTime
+  resetTouchGesture()
+
+  // 只有快速且方向明确的横向滑动才切图，避免点击和上下滑动被误判。
+  if (
+    duration > maximumSwipeDuration ||
+    Math.abs(distanceX) < minimumSwipeDistance ||
+    Math.abs(distanceX) <= Math.abs(distanceY) * 1.25
+  ) {
+    return
+  }
+
+  if (distanceX < 0 && canGoNext.value) {
+    changeImage(props.activeIndex + 1)
+  } else if (distanceX > 0 && canGoPrevious.value) {
+    changeImage(props.activeIndex - 1)
+  }
+}
+
 function handleKeydown(event: KeyboardEvent) {
   if (event.defaultPrevented || event.ctrlKey || event.altKey || event.metaKey) return
   resetUiHideTimer()
@@ -188,6 +243,7 @@ function markImageFailed() {
 
 onUnmounted(() => {
   clearUiHideTimer()
+  resetTouchGesture()
   unregisterViewer(false)
 })
 
@@ -252,6 +308,9 @@ watch(
           aria-label="大图预览"
           @wheel.prevent="handleWheel"
           @mousedown.self="closeViewer"
+          @touchstart.passive="handleTouchStart"
+          @touchend.passive="handleTouchEnd"
+          @touchcancel="resetTouchGesture"
         >
           <img
             v-if="currentImage && failedImageKey !== currentImage.key"
@@ -558,6 +617,7 @@ watch(
   justify-content: center;
   overflow: hidden;
   padding: 76px 60px 88px;
+  touch-action: pan-y;
 }
 
 .viewer-stage img {
