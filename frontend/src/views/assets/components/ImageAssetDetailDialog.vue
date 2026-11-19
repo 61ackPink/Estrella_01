@@ -14,11 +14,13 @@ const props = defineProps<{
   modelValue: boolean
   imageAssetId: number | null
   imageAssets: ImageAsset[]
+  canDelete?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'update:imageAssetId': [value: number]
+  'request-delete': [imageAsset: ImageAsset]
 }>()
 
 const detailAsset = ref<ImageAsset | null>(null)
@@ -201,6 +203,17 @@ onUnmounted(() => {
           <i class="bi bi-mouse" aria-hidden="true"></i>
           图片区域可以使用滚轮缩放，底部工具栏可以切换、旋转或恢复比例
         </p>
+
+        <footer v-if="canDelete" class="detail-actions">
+          <button
+            class="app-button danger-button"
+            type="button"
+            @click="emit('request-delete', visibleAsset)"
+          >
+            <i class="bi bi-trash" aria-hidden="true"></i>
+            删除图片
+          </button>
+        </footer>
       </aside>
 
       <div v-else class="missing-detail" role="status">
@@ -304,6 +317,11 @@ onUnmounted(() => {
 .detail-help i {
   margin-top: 2px;
   flex: 0 0 auto;
+}
+
+.detail-actions,
+.detail-actions .app-button {
+  width: 100%;
 }
 
 .missing-detail {

@@ -1,20 +1,27 @@
 <script setup lang="ts">
 // 这个页面负责：查询图片资源、组合筛选条件并用紧凑网格展示图片
 
+import axios from 'axios'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import { useMessage } from '@/composables/useMessage'
-import { getImageAssetList, getImageAssetUploaderList } from '@/modules/assets/api'
+import {
+  deleteImageAsset,
+  getImageAssetList,
+  getImageAssetUploaderList,
+} from '@/modules/assets/api'
 import { usePermissionStore } from '@/stores/permission'
 import ImageAssetDetailDialog from '@/views/assets/components/ImageAssetDetailDialog.vue'
 import ImageAssetUploadDialog from '@/views/assets/components/ImageAssetUploadDialog.vue'
+import type { ApiErrorResponse } from '@/types/api'
 import type {
   ImageAsset,
   ImageAssetFormat,
@@ -34,10 +41,14 @@ const failedImageIds = ref(new Set<number>())
 const isUploadOpen = ref(false)
 const isDetailOpen = ref(false)
 const selectedImageAssetId = ref<number | null>(null)
+const deleteTarget = ref<ImageAsset | null>(null)
+const isDeleteOpen = ref(false)
+const isDeleteSubmitting = ref(false)
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
 const canUpload = computed(() => permissionStore.hasPermission('assets.upload'))
+const canDelete = computed(() => permissionStore.hasPermission('assets.delete'))
 
 const filters = reactive({
   keyword: '',
@@ -312,6 +323,78 @@ function openImageDetail(imageAssetId: number) {
   isDetailOpen.value = true
 }
 
+// ============ 删除当前图片 ============
+function requestDeleteImage(imageAsset: ImageAsset) {
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除图片权限')
+    return
+  }
+
+  deleteTarget.value = imageAsset
+  isDeleteOpen.value = true
+}
+
+function closeDeleteConfirm() {
+  isDeleteOpen.value = false
+  deleteTarget.value = null
+}
+
+async function submitDeleteImage() {
+  const target = deleteTarget.value
+  if (!target || isDeleteSubmitting.value) return
+
+  if (!canDelete.value) {
+    closeDeleteConfirm()
+    message.warning('当前账号没有删除图片权限')
+    return
+  }
+
+  isDeleteSubmitting.value = true
+
+  try {
+    const shouldGoToPreviousPage = imageAssets.value.length === 1 && filters.page > 1
+    const result = await deleteImageAsset(target.id)
+
+    closeDeleteConfirm()
+    isDetailOpen.value = false
+    selectedImageAssetId.value = null
+
+    // 当前页最后一张被删除后退回上一页，避免停留在已经不存在的空页。
+    if (shouldGoToPreviousPage) filters.page -= 1
+
+    message.success(result.message)
+    await loadImageAssets()
+  } catch (error) {
+    const responseStatus = axios.isAxiosError<ApiErrorResponse>(error)
+      ? error.response?.status
+      : undefined
+    const responseCode = axios.isAxiosError<ApiErrorResponse>(error)
+      ? error.response?.data.errors?.code
+      : undefined
+
+    if (responseCode === 'asset_in_use') {
+      closeDeleteConfirm()
+      message.warning(getApiErrorMessage(error))
+    } else if (responseStatus === 404) {
+      closeDeleteConfirm()
+      isDetailOpen.value = false
+      selectedImageAssetId.value = null
+
+      if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
+
+      message.warning('图片资源已不存在，列表已重新刷新')
+      await loadImageAssets()
+    } else if (responseStatus === 403) {
+      closeDeleteConfirm()
+      message.error('当前账号没有删除图片权限')
+    } else {
+      message.error(getApiErrorMessage(error))
+    }
+  } finally {
+    isDeleteSubmitting.value = false
+  }
+}
+
 // ============ 上传完成后重新获取第一页 ============
 function handleImageUploaded() {
   filters.page = 1
@@ -499,6 +582,23 @@ onUnmounted(() => {
       v-model="isDetailOpen"
       v-model:image-asset-id="selectedImageAssetId"
       :image-assets="imageAssets"
+      :can-delete="canDelete"
+      @request-delete="requestDeleteImage"
+    />
+
+    <AppConfirmModal
+      v-if="deleteTarget"
+      v-model="isDeleteOpen"
+      title="删除图片"
+      heading="确认删除这张图片？"
+      :subject="deleteTarget.original_filename"
+      description="删除后图片资源将无法恢复。正在被业务数据使用的图片不能删除。"
+      variant="danger"
+      confirm-text="确认删除"
+      loading-text="正在删除"
+      :loading="isDeleteSubmitting"
+      @cancel="deleteTarget = null"
+      @confirm="submitDeleteImage"
     />
     <ImageAssetUploadDialog v-model="isUploadOpen" @uploaded="handleImageUploaded" />
   </section>
