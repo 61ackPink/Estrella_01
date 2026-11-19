@@ -14,6 +14,7 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
@@ -853,9 +854,10 @@ onUnmounted(() => {
       </div>
       <div class="role-header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>新建角色
-        </button>
+        <AppButton v-if="canCreate" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建角色
+        </AppButton>
       </div>
     </header>
 
@@ -988,11 +990,12 @@ onUnmounted(() => {
             type="button" role="switch" aria-label="立即启用" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
             @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting"
-            class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' :
-          '保存修改' }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitRoleForm">
+          {{ formMode === 'create' ? '创建角色' : '保存修改' }}
+        </AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃角色修改" heading="确定关闭角色表单？"
