@@ -919,12 +919,12 @@ onUnmounted(() => {
       </form>
 
       <template #footer>
-        <button class="app-button secondary-button" type="button" :disabled="isReviewSubmitting"
-          @click="requestCloseReviewModal">取消</button>
-        <button class="app-button primary-button" type="submit" form="user-review-form" :disabled="isReviewSubmitting">
-          <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
-        </button>
+        <AppButton variant="secondary" :disabled="isReviewSubmitting" @click="requestCloseReviewModal">
+          取消
+        </AppButton>
+        <AppButton type="submit" form="user-review-form" :loading="isReviewSubmitting" loading-text="正在提交">
+          确认审核
+        </AppButton>
       </template>
     </AppModal>
 
