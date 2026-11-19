@@ -804,16 +804,24 @@ onUnmounted(() => {
       </div>
 
       <template v-if="selectedUser" #footer>
-        <button v-if="canReviewUser(selectedUser)" class="app-button secondary-button" type="button"
-          @click="handleDetailAction('audit')">审核用户</button>
-        <button v-if="canAssignUserRole(selectedUser)" class="app-button secondary-button" type="button"
-          @click="handleDetailAction('assign-role')">分配角色</button>
-        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'"
-          class="app-button danger-button" type="button" @click="handleDetailAction('disable')">停用账号</button>
-        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'"
-          class="app-button secondary-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
-        <button v-if="canDeleteUser(selectedUser)" class="app-button danger-button" type="button"
-          @click="handleDetailAction('delete')">删除用户</button>
+        <AppButton v-if="canReviewUser(selectedUser)" variant="secondary" @click="handleDetailAction('audit')">
+          审核用户
+        </AppButton>
+        <AppButton v-if="canAssignUserRole(selectedUser)" variant="secondary"
+          @click="handleDetailAction('assign-role')">
+          分配角色
+        </AppButton>
+        <AppButton v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'" variant="danger"
+          @click="handleDetailAction('disable')">
+          停用账号
+        </AppButton>
+        <AppButton v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'" variant="secondary"
+          @click="handleDetailAction('restore')">
+          恢复账号
+        </AppButton>
+        <AppButton v-if="canDeleteUser(selectedUser)" variant="danger" @click="handleDetailAction('delete')">
+          删除用户
+        </AppButton>
       </template>
     </AppModal>
 
