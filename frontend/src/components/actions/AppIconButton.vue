@@ -66,29 +66,29 @@ defineExpose({ focus })
 
 .app-icon-button.is-neutral:hover:not(:disabled) {
   color: var(--color-primary);
-  background: var(--color-primary-soft);
+  background: var(--color-icon-button-hover-background);
 }
 
 .app-icon-button.is-neutral.is-active {
   color: var(--color-primary);
-  background: var(--color-primary-soft);
+  background: var(--color-icon-button-hover-background);
 }
 
 .app-icon-button.is-danger:hover:not(:disabled) {
   color: var(--color-danger);
-  background: var(--color-danger-soft);
+  background: var(--color-icon-button-danger-hover-background);
 }
 
 .app-icon-button:focus-visible {
   outline: none;
   color: var(--color-primary);
-  background: var(--color-primary-soft);
+  background: var(--color-icon-button-hover-background);
   box-shadow: var(--shadow-focus);
 }
 
 .app-icon-button.is-danger:focus-visible {
   color: var(--color-danger);
-  background: var(--color-danger-soft);
+  background: var(--color-icon-button-danger-hover-background);
 }
 
 .app-icon-button:disabled {
