@@ -36,6 +36,7 @@ const isUpdating = ref(false)
 const hasLoaded = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
+const loadedImageIds = ref(new Set<number>())
 const failedImageIds = ref(new Set<number>())
 const isUploadOpen = ref(false)
 const isDetailOpen = ref(false)
@@ -129,6 +130,7 @@ async function loadImageAssets() {
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
+    loadedImageIds.value = new Set()
     failedImageIds.value = new Set()
 
     if (!firstLoad) contentVersion.value += 1
@@ -310,6 +312,10 @@ function changeUploader(value: string) {
   if (uploaderSearchTimer) clearTimeout(uploaderSearchTimer)
   void loadUploaderOptions({ reset: true })
   resetAndLoad()
+}
+
+function markImageLoaded(imageAssetId: number) {
+  loadedImageIds.value.add(imageAssetId)
 }
 
 function markImageFailed(imageAssetId: number) {
@@ -547,11 +553,20 @@ onUnmounted(() => {
               aria-haspopup="dialog"
               @click="openImageDetail(imageAsset.id)"
             >
+              <span
+                v-if="
+                  !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
+                "
+                class="image-skeleton"
+                aria-hidden="true"
+              ></span>
               <img
                 v-if="!failedImageIds.has(imageAsset.id)"
                 :src="imageAsset.url"
                 :alt="imageAsset.original_filename"
+                :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }"
                 loading="lazy"
+                @load="markImageLoaded(imageAsset.id)"
                 @error="markImageFailed(imageAsset.id)"
               />
               <div
@@ -718,10 +733,37 @@ onUnmounted(() => {
 }
 
 .asset-card img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  opacity: 0;
+  transition: opacity 180ms ease;
+}
+
+.asset-card img.is-loaded {
+  opacity: 1;
+}
+
+.image-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    100deg,
+    var(--color-surface-muted) 30%,
+    var(--color-surface) 50%,
+    var(--color-surface-muted) 70%
+  );
+  background-size: 220% 100%;
+  animation: image-skeleton 1.4s ease infinite;
+}
+
+@keyframes image-skeleton {
+  to {
+    background-position: -220% 0;
+  }
 }
 
 .image-fallback {
@@ -821,6 +863,14 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .asset-card {
     transition-duration: 0.01ms !important;
+  }
+
+  .asset-card img {
+    transition-duration: 0.01ms !important;
+  }
+
+  .image-skeleton {
+    animation: none;
   }
 }
 </style>
