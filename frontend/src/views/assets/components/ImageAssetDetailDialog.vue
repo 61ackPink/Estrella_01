@@ -4,6 +4,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
@@ -225,14 +226,15 @@ onUnmounted(() => {
         </p>
 
         <footer v-if="canDelete" class="detail-actions">
-          <button
-            class="app-button danger-button"
-            type="button"
+          <AppButton
+            variant="danger"
             @click="emit('request-delete', visibleAsset)"
           >
-            <i class="bi bi-trash" aria-hidden="true"></i>
+            <template #icon>
+              <i class="bi bi-trash" aria-hidden="true"></i>
+            </template>
             删除图片
-          </button>
+          </AppButton>
         </footer>
       </aside>
 

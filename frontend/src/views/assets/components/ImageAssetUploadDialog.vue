@@ -4,6 +4,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
@@ -299,23 +300,22 @@ onUnmounted(() => {
     </form>
 
     <template #footer>
-      <button
-        class="app-button secondary-button"
-        type="button"
+      <AppButton
+        variant="secondary"
         :disabled="isChecking || isUploading"
         @click="requestClose"
       >
         取消
-      </button>
-      <button
-        class="app-button primary-button"
+      </AppButton>
+      <AppButton
         type="submit"
         form="image-asset-upload-form"
-        :disabled="!canUpload || !selectedFile || isChecking || isUploading"
+        :loading="isUploading"
+        loading-text="正在上传"
+        :disabled="!canUpload || !selectedFile || isChecking"
       >
-        <i v-if="isUploading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
-        {{ isUploading ? '正在上传' : '上传图片' }}
-      </button>
+        上传图片
+      </AppButton>
     </template>
   </AppModal>
 

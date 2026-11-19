@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -432,15 +433,15 @@ onUnmounted(() => {
         aria-label="搜索图片原始文件名"
         @search="submitSearch"
       />
-      <button
+      <AppButton
         v-if="canUpload"
-        class="app-button primary-button"
-        type="button"
         @click="isUploadOpen = true"
       >
-        <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        <template #icon>
+          <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+        </template>
         上传图片
-      </button>
+      </AppButton>
     </header>
 
     <!-- ============ 图片资源筛选 ============ -->
