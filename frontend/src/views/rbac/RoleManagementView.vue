@@ -21,6 +21,7 @@ import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppStatCard from '@/components/data-display/AppStatCard.vue'
@@ -969,20 +970,31 @@ onUnmounted(() => {
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
       <form ref="roleFormElement" class="app-entity-form" @submit.prevent="submitRoleForm">
-        <label class="app-form-field"><span>角色名称 <em>*</em></span><small v-if="formErrors.name"
-            id="role-name-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name
-            }}</small><input v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
-            placeholder="例如：订单专员" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-            :aria-describedby="formErrors.name ? 'role-name-error' : undefined"
-            data-modal-initial-focus @input="clearRoleFieldError('name')" /></label>
-        <label class="app-form-field"><span>角色编码 <em v-if="formMode === 'create'">*</em></span><small
-            v-if="formErrors.code" id="role-code-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle"
-              aria-hidden="true"></i>{{ formErrors.code
-            }}</small><input v-model="roleForm.code" class="app-field-control" type="text" maxlength="50"
-            placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': formErrors.code }"
-            :aria-invalid="Boolean(formErrors.code)" :aria-describedby="formErrors.code ? 'role-code-error role-code-helper' : 'role-code-helper'"
-            @input="clearRoleFieldError('code')" /><small id="role-code-helper" class="app-field-helper">{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'
-            }}</small></label>
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="role-name"
+          label="角色名称"
+          required
+          :error="formErrors.name"
+        >
+          <input id="role-name" v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
+            placeholder="例如：订单专员" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+            :aria-describedby="describedBy" data-modal-initial-focus @input="clearRoleFieldError('name')" />
+        </AppFormField>
+
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="role-code"
+          label="角色编码"
+          :required="formMode === 'create'"
+          :error="formErrors.code"
+          :helper="formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'"
+        >
+          <input id="role-code" v-model="roleForm.code" class="app-field-control" type="text" maxlength="50"
+            placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': invalid }"
+            :aria-invalid="invalid" :aria-describedby="describedBy" @input="clearRoleFieldError('code')" />
+        </AppFormField>
+
         <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4"
             placeholder="说明职责范围及适用人员"></textarea></label>
         <div class="app-switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small
