@@ -15,6 +15,7 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
@@ -847,13 +848,13 @@ onUnmounted(() => {
       </form>
 
       <template #footer>
-        <button class="app-button secondary-button" type="button" :disabled="isRoleSubmitting"
-          @click="requestCloseRoleModal">取消</button>
-        <button class="app-button primary-button" type="submit" form="role-assignment-form"
-          :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)">
-          <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isRoleSubmitting ? '正在保存' : '保存角色' }}
-        </button>
+        <AppButton variant="secondary" :disabled="isRoleSubmitting" @click="requestCloseRoleModal">
+          取消
+        </AppButton>
+        <AppButton type="submit" form="role-assignment-form" :loading="isRoleSubmitting" loading-text="正在保存"
+          :disabled="isRoleLoading || Boolean(roleError && !roles.length)">
+          保存角色
+        </AppButton>
       </template>
     </AppModal>
 
