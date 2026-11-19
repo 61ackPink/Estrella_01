@@ -13,12 +13,14 @@ withDefaults(defineProps<{
   type?: ButtonType
   disabled?: boolean
   loading?: boolean
+  active?: boolean
 }>(), {
   title: '',
   variant: 'neutral',
   type: 'button',
   disabled: false,
   loading: false,
+  active: false,
 })
 
 const buttonElement = ref<HTMLButtonElement | null>(null)
@@ -34,7 +36,7 @@ defineExpose({ focus })
   <button
     ref="buttonElement"
     class="app-icon-button"
-    :class="`is-${variant}`"
+    :class="[`is-${variant}`, { 'is-active': active }]"
     :type="type"
     :aria-label="label"
     :title="title || label"
@@ -63,6 +65,11 @@ defineExpose({ focus })
 }
 
 .app-icon-button.is-neutral:hover:not(:disabled) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.app-icon-button.is-neutral.is-active {
   color: var(--color-primary);
   background: var(--color-primary-soft);
 }
@@ -103,6 +110,13 @@ defineExpose({ focus })
   .app-icon-button {
     width: var(--control-height-large);
     height: var(--control-height-large);
+  }
+}
+
+@media (max-width: 340px) {
+  .app-icon-button {
+    width: var(--control-height-default);
+    height: var(--control-height-default);
   }
 }
 

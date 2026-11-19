@@ -356,57 +356,52 @@ watch(
       </div>
 
       <!-- ============ 底部查看工具 ============ -->
-          <footer class="viewer-controls viewer-ui" aria-label="图片查看工具" @mousedown.stop>
-        <button
-          type="button"
-          aria-label="查看上一张图片"
+      <footer class="viewer-controls viewer-ui" aria-label="图片查看工具" @mousedown.stop>
+        <AppIconButton
+          label="查看上一张图片"
           :disabled="!canGoPrevious"
           @click="changeImage(activeIndex - 1)"
         >
           <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        </button>
-        <button
-          type="button"
-          aria-label="查看下一张图片"
+        </AppIconButton>
+        <AppIconButton
+          label="查看下一张图片"
           :disabled="!canGoNext"
           @click="changeImage(activeIndex + 1)"
         >
           <i class="bi bi-chevron-right" aria-hidden="true"></i>
-        </button>
+        </AppIconButton>
         <span class="viewer-divider" aria-hidden="true"></span>
-        <button
-          type="button"
-          aria-label="缩小图片"
+        <AppIconButton
+          label="缩小图片"
           :disabled="scale <= 0.5"
           @click="zoomBy(-0.25)"
         >
           <i class="bi bi-zoom-out" aria-hidden="true"></i>
-        </button>
+        </AppIconButton>
         <span class="viewer-scale">{{ scaleText }}</span>
-        <button type="button" aria-label="放大图片" :disabled="scale >= 3" @click="zoomBy(0.25)">
+        <AppIconButton label="放大图片" :disabled="scale >= 3" @click="zoomBy(0.25)">
           <i class="bi bi-zoom-in" aria-hidden="true"></i>
-        </button>
-        <button type="button" aria-label="顺时针旋转图片" @click="rotateImage">
+        </AppIconButton>
+        <AppIconButton label="顺时针旋转图片" @click="rotateImage">
           <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-        </button>
-        <button type="button" aria-label="恢复图片比例" @click="resetTransform">
+        </AppIconButton>
+        <AppIconButton label="恢复图片比例" @click="resetTransform">
           <i class="bi bi-aspect-ratio" aria-hidden="true"></i>
-        </button>
+        </AppIconButton>
         <template v-if="$slots.details">
           <span class="viewer-divider" aria-hidden="true"></span>
-          <button
-            class="viewer-details-toggle"
-            type="button"
-            :aria-label="detailsOpen ? '收起图片详情' : '展开图片详情'"
+          <AppIconButton
+            :label="detailsOpen ? '收起图片详情' : '展开图片详情'"
             :aria-pressed="detailsOpen"
-            :class="{ 'is-active': detailsOpen }"
+            :active="detailsOpen"
             @click="detailsOpen = !detailsOpen"
           >
             <i class="bi bi-info-circle" aria-hidden="true"></i>
-          </button>
+          </AppIconButton>
         </template>
-          </footer>
-        </section>
+      </footer>
+    </section>
       </div>
     </Transition>
   </Teleport>
@@ -533,42 +528,6 @@ watch(
 
 .app-image-viewer.is-ui-hidden .viewer-controls {
   transform: translate(-50%, 20px);
-}
-
-.viewer-controls button {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  cursor: pointer;
-  place-items: center;
-  transition: var(--transition-hover);
-}
-
-.viewer-controls button:hover:not(:disabled) {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.viewer-controls button:focus-visible {
-  border-color: var(--color-hover-border);
-}
-
-.viewer-controls .viewer-details-toggle.is-active {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.viewer-controls button:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
 }
 
 .viewer-divider {
@@ -706,11 +665,6 @@ watch(
     display: none;
   }
 
-  .viewer-controls button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .viewer-scale {
     display: none;
   }
@@ -730,18 +684,10 @@ watch(
   }
 }
 
-@media (max-width: 340px) {
-  .viewer-controls button {
-    width: var(--control-height-default);
-    height: var(--control-height-default);
-  }
-}
-
 @media (prefers-reduced-motion: reduce) {
   .viewer-ui,
   .viewer-details,
-  .viewer-stage img,
-  .viewer-controls button {
+  .viewer-stage img {
     animation: none !important;
     transition-duration: 0.01ms !important;
   }
