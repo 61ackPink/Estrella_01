@@ -1,0 +1,114 @@
+<script setup lang="ts">
+// 全项目共用的小图标按钮，统一关闭、删除、刷新等紧凑操作的悬浮和焦点反馈
+
+import { ref } from 'vue'
+
+type IconButtonVariant = 'neutral' | 'danger'
+type ButtonType = 'button' | 'submit' | 'reset'
+
+withDefaults(defineProps<{
+  label: string
+  title?: string
+  variant?: IconButtonVariant
+  type?: ButtonType
+  disabled?: boolean
+  loading?: boolean
+}>(), {
+  title: '',
+  variant: 'neutral',
+  type: 'button',
+  disabled: false,
+  loading: false,
+})
+
+const buttonElement = ref<HTMLButtonElement | null>(null)
+
+function focus() {
+  buttonElement.value?.focus()
+}
+
+defineExpose({ focus })
+</script>
+
+<template>
+  <button
+    ref="buttonElement"
+    class="app-icon-button"
+    :class="`is-${variant}`"
+    :type="type"
+    :aria-label="label"
+    :title="title || label"
+    :disabled="disabled || loading"
+    :aria-busy="loading || undefined"
+  >
+    <i v-if="loading" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
+    <slot v-else></slot>
+  </button>
+</template>
+
+<style scoped>
+.app-icon-button {
+  display: grid;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: transparent;
+  cursor: pointer;
+  place-items: center;
+  transition: color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.app-icon-button.is-neutral:hover:not(:disabled) {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.app-icon-button.is-danger:hover:not(:disabled) {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.app-icon-button:focus-visible {
+  outline: none;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: var(--shadow-focus);
+}
+
+.app-icon-button.is-danger:focus-visible {
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.app-icon-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.loading-icon {
+  animation: app-icon-button-rotate 800ms linear infinite;
+}
+
+@keyframes app-icon-button-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 620px) {
+  .app-icon-button {
+    width: var(--control-height-large);
+    height: var(--control-height-large);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-icon {
+    animation-duration: 0.01ms;
+  }
+}
+</style>

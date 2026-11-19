@@ -16,6 +16,8 @@ import {
   watch,
 } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+
 type ModalSize = 'small' | 'medium' | 'large' | 'wide'
 type ModalPlacement = 'center' | 'right'
 
@@ -46,7 +48,7 @@ const emit = defineEmits<{
 }>()
 
 const modalId = Symbol('app-modal')
-const closeButton = ref<HTMLButtonElement | null>(null)
+const closeButton = ref<InstanceType<typeof AppIconButton> | null>(null)
 const modalPanel = ref<HTMLElement | null>(null)
 const isNested = ref(false)
 let isRegistered = false
@@ -205,10 +207,9 @@ onUnmounted(() => {
               <h2 v-if="title">{{ title }}</h2>
             </slot>
 
-            <button ref="closeButton" class="modal-close" type="button" aria-label="关闭弹出层"
-              :disabled="closeDisabled" @click="closeModal">
+            <AppIconButton ref="closeButton" label="关闭弹出层" :disabled="closeDisabled" @click="closeModal">
               <i class="bi bi-x-lg" aria-hidden="true"></i>
-            </button>
+            </AppIconButton>
           </header>
 
           <!-- ============ 弹出层内容 ============ -->
@@ -330,35 +331,6 @@ onUnmounted(() => {
   font-size: var(--font-size-section-title);
   font-weight: 600;
   line-height: 1.4;
-}
-
-.modal-close {
-  display: grid;
-  flex: 0 0 auto;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.modal-close:hover:not(:disabled) {
-  color: var(--color-heading);
-  background: var(--color-surface-muted);
-}
-
-.modal-close:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.modal-close:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
 }
 
 /* ============ 弹出层内容和底部 ============ */
