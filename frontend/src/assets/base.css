@@ -128,41 +128,12 @@ select:focus-visible,
   box-shadow: inset 3px 0 0 var(--color-navigation-active-marker), var(--shadow-navigation-active);
 }
 
-/* ============ 全站表单字段错误样式 ============ */
-.app-form-field {
-  position: relative;
-}
-
+/* ============ 全站表单控件状态样式 ============ */
 .app-field-control.is-error:not(.app-select),
 .app-field-control.is-error:not(.app-select):focus,
 .app-select.app-field-control.is-error .select-trigger {
   border-color: var(--color-status-danger) !important;
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-status-danger) 14%, transparent) !important;
-}
-
-.app-field-error-inline {
-  position: absolute;
-  top: 0;
-  right: 2px;
-  display: flex !important;
-  max-width: 65%;
-  align-items: center;
-  gap: 5px;
-  margin: 0 !important;
-  overflow: hidden;
-  color: var(--color-status-danger) !important;
-  font-size: 13px !important;
-  font-weight: 600;
-  line-height: 18px !important;
-  letter-spacing: 0.01em;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  animation: app-field-error-in 160ms ease both;
-}
-
-.app-field-error-inline i {
-  flex: 0 0 auto;
-  font-size: 13px;
 }
 
 .app-field-helper {
@@ -326,9 +297,4 @@ select:focus-visible,
   .app-entity-form {
     gap: var(--space-3);
   }
-}
-
-@keyframes app-field-error-in {
-  from { opacity: 0; transform: translateY(-3px); }
-  to { opacity: 1; transform: none; }
 }
