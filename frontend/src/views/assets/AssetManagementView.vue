@@ -1,10 +1,9 @@
 <script setup lang="ts">
 // 这个页面负责：查询图片资源、组合筛选条件并用紧凑网格展示图片
 
-import axios from 'axios'
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
-import { getApiErrorMessage } from '@/api/error'
+import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -21,7 +20,6 @@ import {
 import { usePermissionStore } from '@/stores/permission'
 import ImageAssetDetailDialog from '@/views/assets/components/ImageAssetDetailDialog.vue'
 import ImageAssetUploadDialog from '@/views/assets/components/ImageAssetUploadDialog.vue'
-import type { ApiErrorResponse } from '@/types/api'
 import type {
   ImageAsset,
   ImageAssetFormat,
@@ -323,6 +321,18 @@ function openImageDetail(imageAssetId: number) {
   isDetailOpen.value = true
 }
 
+async function handleImageDetailNotFound(imageAssetId: number) {
+  if (selectedImageAssetId.value !== imageAssetId) return
+
+  isDetailOpen.value = false
+  selectedImageAssetId.value = null
+
+  if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
+
+  message.warning('图片资源已不存在，列表已重新刷新')
+  await loadImageAssets()
+}
+
 // ============ 删除当前图片 ============
 function requestDeleteImage(imageAsset: ImageAsset) {
   if (!canDelete.value) {
@@ -365,12 +375,8 @@ async function submitDeleteImage() {
     message.success(result.message)
     await loadImageAssets()
   } catch (error) {
-    const responseStatus = axios.isAxiosError<ApiErrorResponse>(error)
-      ? error.response?.status
-      : undefined
-    const responseCode = axios.isAxiosError<ApiErrorResponse>(error)
-      ? error.response?.data.errors?.code
-      : undefined
+    const responseStatus = getApiErrorStatus(error)
+    const responseCode = getApiErrorCode(error)
 
     if (responseCode === 'asset_in_use') {
       closeDeleteConfirm()
@@ -583,6 +589,7 @@ onUnmounted(() => {
       v-model:image-asset-id="selectedImageAssetId"
       :image-assets="imageAssets"
       :can-delete="canDelete"
+      @not-found="handleImageDetailNotFound"
       @request-delete="requestDeleteImage"
     />
 
@@ -600,7 +607,11 @@ onUnmounted(() => {
       @cancel="deleteTarget = null"
       @confirm="submitDeleteImage"
     />
-    <ImageAssetUploadDialog v-model="isUploadOpen" @uploaded="handleImageUploaded" />
+    <ImageAssetUploadDialog
+      v-model="isUploadOpen"
+      :can-upload="canUpload"
+      @uploaded="handleImageUploaded"
+    />
   </section>
 </template>
 

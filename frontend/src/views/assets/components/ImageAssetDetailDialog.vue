@@ -3,7 +3,7 @@
 
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-import { getApiErrorMessage } from '@/api/error'
+import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
@@ -20,6 +20,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'update:imageAssetId': [value: number]
+  'not-found': [imageAssetId: number]
   'request-delete': [imageAsset: ImageAsset]
 }>()
 
@@ -68,6 +69,12 @@ async function loadDetail() {
     detailAsset.value = result.data
   } catch (error) {
     if (requestId !== latestRequestId) return
+
+    if (getApiErrorStatus(error) === 404) {
+      emit('not-found', imageAssetId)
+      return
+    }
+
     detailError.value = getApiErrorMessage(error)
   } finally {
     if (requestId === latestRequestId) isLoading.value = false

@@ -13,6 +13,7 @@ import type { ImageAsset } from '@/modules/assets/types'
 
 const props = defineProps<{
   modelValue: boolean
+  canUpload: boolean
 }>()
 
 const emit = defineEmits<{
@@ -89,6 +90,11 @@ watch(
 function openFilePicker() {
   if (isChecking.value || isUploading.value) return
 
+  if (!props.canUpload) {
+    message.warning('当前账号没有上传图片权限')
+    return
+  }
+
   if (fileInput.value) fileInput.value.value = ''
   fileInput.value?.click()
 }
@@ -109,6 +115,13 @@ function readImageSize(url: string) {
 
 async function handleFileChange(event: Event) {
   const input = event.target as HTMLInputElement
+
+  if (!props.canUpload) {
+    input.value = ''
+    message.warning('当前账号没有上传图片权限')
+    return
+  }
+
   const file = input.files?.[0]
   const currentVersion = ++selectionVersion
 
@@ -172,6 +185,11 @@ function formatFileSize(bytes: number) {
 async function submitUpload() {
   if (isChecking.value || isUploading.value) return
 
+  if (!props.canUpload) {
+    message.warning('当前账号没有上传图片权限')
+    return
+  }
+
   if (!selectedFile.value) {
     fileError.value = '请先选择一张图片。'
     openFilePicker()
@@ -223,7 +241,7 @@ onUnmounted(() => {
         type="file"
         tabindex="-1"
         accept="image/jpeg,image/png,image/webp"
-        :disabled="isChecking || isUploading"
+        :disabled="!canUpload || isChecking || isUploading"
         @change="handleFileChange"
       />
 
@@ -232,7 +250,7 @@ onUnmounted(() => {
         class="upload-picker"
         :class="{ 'has-image': previewUrl, 'is-error': fileError }"
         data-upload-picker
-        :disabled="isChecking || isUploading"
+        :disabled="!canUpload || isChecking || isUploading"
         :aria-invalid="Boolean(fileError)"
         :aria-describedby="fileError ? 'image-upload-error image-upload-help' : 'image-upload-help'"
         @click="openFilePicker"
@@ -257,7 +275,12 @@ onUnmounted(() => {
             >{{ formatFileSize(selectedFile.size) }} · {{ imageWidth }} × {{ imageHeight }}</small
           >
         </span>
-        <button type="button" class="replace-file" :disabled="isUploading" @click="openFilePicker">
+        <button
+          type="button"
+          class="replace-file"
+          :disabled="!canUpload || isUploading"
+          @click="openFilePicker"
+        >
           重新选择
         </button>
       </div>
@@ -288,7 +311,7 @@ onUnmounted(() => {
         class="app-button primary-button"
         type="submit"
         form="image-asset-upload-form"
-        :disabled="!selectedFile || isChecking || isUploading"
+        :disabled="!canUpload || !selectedFile || isChecking || isUploading"
       >
         <i v-if="isUploading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
         {{ isUploading ? '正在上传' : '上传图片' }}
