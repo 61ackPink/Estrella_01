@@ -463,7 +463,7 @@ onUnmounted(() => {
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
-        <AppButton v-if="canCreate" @click="openCreateModal">
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建页面
         </AppButton>
@@ -1198,10 +1198,6 @@ onUnmounted(() => {
     grid-template-columns: minmax(0, 1fr) auto
   }
 
-  .primary-button {
-    padding-inline: 13px
-  }
-
   .toolbar-right {
     display: grid;
     grid-template-columns: 1fr 1fr 40px auto
@@ -1449,7 +1445,7 @@ onUnmounted(() => {
   font-family: inherit
 }
 
-.header-actions>.primary-button {
+.header-actions>.create-button {
   flex: 0 0 auto;
   white-space: nowrap
 }
@@ -1589,9 +1585,8 @@ onUnmounted(() => {
     gap: 8px
   }
 
-  .header-actions>.primary-button {
-    min-width: 104px;
-    padding-inline: 12px
+  .header-actions>.create-button {
+    min-width: 104px
   }
 
   .toolbar {
