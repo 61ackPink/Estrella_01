@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
@@ -355,10 +356,11 @@ onUnmounted(() => {
 
     <div v-if="activeObjectScope" class="object-scope" role="status">
       <div><i class="bi bi-funnel" aria-hidden="true"></i><span>当前日志范围：</span><strong>{{ activeObjectScope.type }}【{{ activeObjectScope.name }}】</strong></div>
-      <button type="button" class="app-button secondary-button" @click="clearObjectScope">
-        <i class="bi bi-x-lg" aria-hidden="true"></i><span class="scope-reset-desktop">查看全部日志</span><span
+      <AppButton variant="secondary" @click="clearObjectScope">
+        <template #icon><i class="bi bi-x-lg" aria-hidden="true"></i></template>
+        <span class="scope-reset-desktop">查看全部日志</span><span
           class="scope-reset-mobile">全部日志</span>
-      </button>
+      </AppButton>
     </div>
 
     <!-- ============ 日志列表和常驻详情 ============ -->
