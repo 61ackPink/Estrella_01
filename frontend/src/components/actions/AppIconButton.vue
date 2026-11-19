@@ -3,7 +3,7 @@
 
 import { ref } from 'vue'
 
-type IconButtonVariant = 'neutral' | 'danger'
+type IconButtonVariant = 'neutral' | 'danger' | 'surface'
 type IconButtonSize = 'small' | 'default'
 type ButtonType = 'button' | 'submit' | 'reset'
 
@@ -87,6 +87,15 @@ defineExpose({ focus })
   background: var(--color-icon-button-danger-hover-background);
 }
 
+.app-icon-button.is-surface {
+  background: color-mix(in srgb, var(--color-surface) 52%, transparent);
+}
+
+.app-icon-button.is-surface:hover:not(:disabled) {
+  color: var(--color-heading);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+}
+
 .app-icon-button:focus-visible {
   outline: none;
   color: var(--color-primary);
@@ -97,6 +106,11 @@ defineExpose({ focus })
 .app-icon-button.is-danger:focus-visible {
   color: var(--color-danger);
   background: var(--color-icon-button-danger-hover-background);
+}
+
+.app-icon-button.is-surface:focus-visible {
+  color: var(--color-heading);
+  background: color-mix(in srgb, var(--color-surface) 88%, transparent);
 }
 
 .app-icon-button:disabled {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import { useMessage } from '@/composables/useMessage'
 import type { MessageType } from '@/types/message'
 
@@ -45,14 +46,14 @@ const hasMessages = computed(() => message.messages.value.length > 0)
         <p class="message-text">{{ item.text }}</p>
       </div>
 
-      <button
-        class="message-close"
-        type="button"
-        aria-label="关闭消息"
+      <AppIconButton
+        label="关闭消息"
+        size="small"
+        variant="surface"
         @click="message.dismiss(item.id)"
       >
         <i class="bi bi-x-lg" aria-hidden="true"></i>
-      </button>
+      </AppIconButton>
     </article>
   </div>
 </template>
@@ -167,36 +168,6 @@ const hasMessages = computed(() => message.messages.value.length > 0)
   font-weight: 400;
 }
 
-.message-close {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: rgb(255 255 255 / 52%);
-  cursor: pointer;
-  place-items: center;
-  transition:
-    color 180ms ease-in-out,
-    background-color 180ms ease-in-out;
-}
-
-.message-close:hover {
-  color: var(--color-heading);
-  background: rgb(255 255 255 / 86%);
-}
-
-.message-close:focus-visible {
-  outline: 0;
-  box-shadow: var(--shadow-focus);
-}
-
-.message-close i {
-  font-size: 16px;
-  line-height: 1;
-}
-
 .message-item::after {
   position: absolute;
   right: 0;
@@ -259,10 +230,6 @@ const hasMessages = computed(() => message.messages.value.length > 0)
     font-size: 15px;
   }
 
-  .message-close {
-    width: 36px;
-    height: 36px;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
