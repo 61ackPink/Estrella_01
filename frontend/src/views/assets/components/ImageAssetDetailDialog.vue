@@ -148,6 +148,19 @@ onUnmounted(() => {
     @change="changeViewerImage"
     @update:model-value="emit('update:modelValue', $event)"
   >
+    <template #actions>
+      <button
+        v-if="canDelete && visibleAsset"
+        class="viewer-action-button is-danger"
+        type="button"
+        title="删除图片"
+        :aria-label="`删除图片：${visibleAsset.original_filename}`"
+        @click="emit('request-delete', visibleAsset)"
+      >
+        <i class="bi bi-trash" aria-hidden="true"></i>
+      </button>
+    </template>
+
     <template #details>
       <aside v-if="visibleAsset" class="detail-card">
         <!-- ============ 文件标题 ============ -->

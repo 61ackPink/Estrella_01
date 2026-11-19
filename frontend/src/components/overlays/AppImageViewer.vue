@@ -289,6 +289,12 @@ watch(
           </span>
         </div>
         <div class="viewer-actions">
+          <slot
+            name="actions"
+            :image="currentImage"
+            :index="activeIndex"
+            :count="images.length"
+          ></slot>
           <button
             class="viewer-close"
             data-viewer-close
@@ -468,6 +474,7 @@ watch(
 }
 
 .viewer-file-info,
+.viewer-actions,
 .viewer-controls {
   border: 1px solid var(--color-border);
   background: color-mix(in srgb, var(--color-surface) 92%, transparent);
@@ -505,11 +512,15 @@ watch(
 
 .viewer-actions {
   display: flex;
+  gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: var(--radius-card);
   pointer-events: auto;
 }
 
 /* 图标按钮与现有刷新按钮保持相同的尺寸、圆角和交互反馈。 */
-.viewer-close {
+.viewer-close,
+.viewer-actions :slotted(.viewer-action-button) {
   display: grid;
   width: var(--control-height-default);
   height: var(--control-height-default);
@@ -523,15 +534,35 @@ watch(
   transition: var(--transition-hover);
 }
 
-.viewer-close:hover {
+.viewer-close:hover,
+.viewer-actions :slotted(.viewer-action-button:hover:not(:disabled)) {
   border-color: var(--color-hover-border);
   color: var(--color-primary);
   background: var(--color-hover-background);
   box-shadow: var(--shadow-card-hover);
 }
 
-.viewer-close:focus-visible {
+.viewer-close:focus-visible,
+.viewer-actions :slotted(.viewer-action-button:focus-visible) {
   border-color: var(--color-hover-border);
+}
+
+.viewer-actions :slotted(.viewer-action-button.is-danger:hover:not(:disabled)) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  box-shadow: 0 10px 24px color-mix(in srgb, var(--color-danger) 18%, transparent);
+}
+
+.viewer-actions :slotted(.viewer-action-button.is-danger:focus-visible) {
+  border-color: var(--color-danger);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+}
+
+.viewer-actions :slotted(.viewer-action-button:disabled) {
+  cursor: not-allowed;
+  opacity: 0.45;
 }
 
 .viewer-controls {
@@ -723,6 +754,7 @@ watch(
   }
 
   .viewer-close,
+  .viewer-actions :slotted(.viewer-action-button),
   .viewer-controls button {
     width: var(--control-height-large);
     height: var(--control-height-large);
