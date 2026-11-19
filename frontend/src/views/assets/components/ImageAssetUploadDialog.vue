@@ -43,6 +43,7 @@ const fileInput = ref<HTMLInputElement | null>(null)
 const queueItems = ref<UploadQueueItem[]>([])
 const fileError = ref('')
 const isUploading = ref(false)
+const hasStartedUpload = ref(false)
 const message = useMessage()
 
 let selectionVersion = 0
@@ -56,6 +57,20 @@ const isChecking = computed(() => queueItems.value.some((item) => item.status ==
 const uploadableItems = computed(() =>
   queueItems.value.filter((item) => item.status === 'ready' || item.canRetry),
 )
+const completedUploadCount = computed(
+  () =>
+    queueItems.value.filter((item) => item.status === 'success' || item.status === 'error').length,
+)
+const successfulUploadCount = computed(
+  () => queueItems.value.filter((item) => item.status === 'success').length,
+)
+const failedUploadCount = computed(
+  () => queueItems.value.filter((item) => item.status === 'error').length,
+)
+const uploadProgressPercent = computed(() => {
+  if (!queueItems.value.length) return 0
+  return Math.round((completedUploadCount.value / queueItems.value.length) * 100)
+})
 
 const {
   isDiscardOpen,
@@ -83,6 +98,7 @@ function resetSelection() {
   queueItems.value.forEach(revokePreview)
   queueItems.value = []
   fileError.value = ''
+  hasStartedUpload.value = false
 
   if (fileInput.value) fileInput.value.value = ''
 }
@@ -226,6 +242,7 @@ async function submitUpload() {
   if (!pendingItems.length) return
 
   isUploading.value = true
+  hasStartedUpload.value = true
   fileError.value = ''
   let successCount = 0
   let lastUploadedImage: ImageAsset | null = null
@@ -335,8 +352,26 @@ onUnmounted(() => {
 
       <section v-if="queueItems.length" class="upload-queue" aria-label="待上传图片">
         <header class="queue-header">
-          <strong>已选择 {{ queueItems.length }} 张图片</strong>
+          <span class="queue-heading">
+            <strong>已选择 {{ queueItems.length }} 张图片</strong>
+            <small v-if="hasStartedUpload">
+              已完成 {{ completedUploadCount }} / {{ queueItems.length }} · 成功
+              {{ successfulUploadCount }} · 失败 {{ failedUploadCount }}
+            </small>
+          </span>
         </header>
+
+        <div
+          v-if="hasStartedUpload"
+          class="upload-progress"
+          role="progressbar"
+          aria-label="批量上传进度"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          :aria-valuenow="uploadProgressPercent"
+        >
+          <span :style="{ width: `${uploadProgressPercent}%` }"></span>
+        </div>
 
         <ul class="queue-list">
           <li v-for="item in queueItems" :key="item.id" class="queue-item">
@@ -496,6 +531,32 @@ onUnmounted(() => {
   font-size: var(--font-size-secondary);
 }
 
+.queue-heading {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.queue-heading small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+  font-weight: 500;
+}
+
+.upload-progress {
+  height: 6px;
+  overflow: hidden;
+  border-radius: var(--radius-round);
+  background: var(--color-surface-muted);
+}
+
+.upload-progress span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--color-primary);
+  transition: width 180ms ease;
+}
+
 .queue-list {
   display: grid;
   max-height: 280px;
@@ -614,6 +675,10 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .is-spinning {
     animation-duration: 1.6s;
+  }
+
+  .upload-progress span {
+    transition-duration: 0.01ms !important;
   }
 }
 </style>
