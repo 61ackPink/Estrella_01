@@ -3,7 +3,7 @@
 
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
@@ -33,8 +33,9 @@ interface UploadQueueItem {
   previewUrl: string
   width: number
   height: number
-  status: 'checking' | 'ready' | 'error'
+  status: 'checking' | 'ready' | 'uploading' | 'success' | 'error'
   error: string
+  canRetry: boolean
 }
 
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -51,10 +52,9 @@ const isOpen = computed({
 })
 
 const isChecking = computed(() => queueItems.value.some((item) => item.status === 'checking'))
-const singleUploadItem = computed(() => {
-  if (queueItems.value.length !== 1 || queueItems.value[0]?.status !== 'ready') return null
-  return queueItems.value[0]
-})
+const uploadableItems = computed(() =>
+  queueItems.value.filter((item) => item.status === 'ready' || item.canRetry),
+)
 
 const {
   isDiscardOpen,
@@ -125,12 +125,14 @@ async function validateQueueItem(item: UploadQueueItem, currentVersion: number) 
   if (!allowedMimeTypes.has(item.file.type)) {
     item.status = 'error'
     item.error = '只支持 JPG、JPEG、PNG 和 WebP 格式'
+    item.canRetry = false
     return
   }
 
   if (item.file.size > maxFileSize) {
     item.status = 'error'
     item.error = '图片不能超过 10 MB'
+    item.canRetry = false
     return
   }
 
@@ -147,6 +149,7 @@ async function validateQueueItem(item: UploadQueueItem, currentVersion: number) 
     if (size.width > maxImageSide || size.height > maxImageSide) {
       item.status = 'error'
       item.error = '图片尺寸不能超过 8000 × 8000'
+      item.canRetry = false
       return
     }
 
@@ -158,6 +161,7 @@ async function validateQueueItem(item: UploadQueueItem, currentVersion: number) 
     item.previewUrl = ''
     item.status = 'error'
     item.error = '无法读取这张图片'
+    item.canRetry = false
   }
 }
 
@@ -183,6 +187,7 @@ async function handleFileChange(event: Event) {
     height: 0,
     status: 'checking',
     error: '',
+    canRetry: false,
   }))
 
   await Promise.all(queueItems.value.map((item) => validateQueueItem(item, currentVersion)))
@@ -201,7 +206,7 @@ function formatFileSize(bytes: number) {
   return `${megabytes.toFixed(megabytes >= 10 ? 1 : 2)} MB`
 }
 
-// ============ 上传当前图片 ============
+// ============ 按队列逐张上传 ============
 async function submitUpload() {
   if (isChecking.value || isUploading.value) return
 
@@ -216,30 +221,56 @@ async function submitUpload() {
     return
   }
 
-  if (!singleUploadItem.value) return
+  const pendingItems = [...uploadableItems.value]
+  if (!pendingItems.length) return
 
   isUploading.value = true
   fileError.value = ''
+  let successCount = 0
+  let lastUploadedImage: ImageAsset | null = null
 
-  try {
-    const result = await uploadImageAsset(singleUploadItem.value.file)
+  // 后端目前是单图接口，所以这里按顺序逐张调用，避免一次发出过多存储请求。
+  for (const item of pendingItems) {
+    item.status = 'uploading'
+    item.error = ''
+    item.canRetry = false
 
-    message.success(result.message || '图片上传成功。')
-    emit('uploaded', result.data)
-    closeAfterSave()
-  } catch (error) {
-    const fieldErrors = getApiFieldErrors(error)
+    try {
+      const result = await uploadImageAsset(item.file)
+      item.status = 'success'
+      successCount += 1
+      lastUploadedImage = result.data
+    } catch (error) {
+      const fieldErrors = getApiFieldErrors(error)
+      const responseStatus = getApiErrorStatus(error)
 
-    if (fieldErrors.file) {
-      // 服务端会检查图片真实内容，伪造扩展名或损坏图片会在这里得到准确提示。
-      singleUploadItem.value.error = fieldErrors.file
-      singleUploadItem.value.status = 'error'
-    } else {
-      message.error(getApiErrorMessage(error))
+      item.status = 'error'
+      if (fieldErrors.file) {
+        // 服务端会检查图片真实内容，伪造扩展名或损坏图片会在这里得到准确提示。
+        item.error = fieldErrors.file
+        item.canRetry = false
+      } else {
+        item.error = getApiErrorMessage(error)
+        item.canRetry = responseStatus !== 401 && responseStatus !== 403
+      }
+
+      // 登录失效或没有权限时，后续图片也一定失败，直接保留在队列里等待用户处理。
+      if (responseStatus === 401 || responseStatus === 403) break
     }
-  } finally {
-    isUploading.value = false
   }
+
+  isUploading.value = false
+
+  if (lastUploadedImage) emit('uploaded', lastUploadedImage)
+
+  const remainingCount = queueItems.value.filter((item) => item.status !== 'success').length
+  if (!remainingCount) {
+    message.success(`${successCount} 张图片上传成功。`)
+    closeAfterSave()
+    return
+  }
+
+  message.warning(`上传完成：${successCount} 张成功，${remainingCount} 张未上传。`)
 }
 
 onUnmounted(() => {
@@ -303,6 +334,12 @@ onUnmounted(() => {
             <span class="file-summary">
               <strong :title="item.file.name">{{ item.file.name }}</strong>
               <small v-if="item.status === 'checking'">正在检查图片…</small>
+              <small v-else-if="item.status === 'uploading'" class="is-uploading">
+                正在上传…
+              </small>
+              <small v-else-if="item.status === 'success'" class="is-success">
+                上传成功
+              </small>
               <small v-else-if="item.status === 'ready'" class="is-ready">
                 {{ formatFileSize(item.file.size) }} · {{ item.width }} × {{ item.height }}
               </small>
@@ -318,10 +355,6 @@ onUnmounted(() => {
             </AppIconButton>
           </li>
         </ul>
-
-        <p v-if="queueItems.length > 1" class="queue-notice">
-          多张图片的逐项上传将在下一阶段接入。
-        </p>
       </section>
 
       <div class="upload-feedback" aria-live="polite">
@@ -349,10 +382,10 @@ onUnmounted(() => {
         type="submit"
         form="image-asset-upload-form"
         :loading="isUploading"
-        loading-text="正在上传"
-        :disabled="!canUpload || !singleUploadItem || isChecking"
+        loading-text="正在逐张上传"
+        :disabled="!canUpload || !uploadableItems.length || isChecking"
       >
-        上传图片
+        {{ uploadableItems.length > 1 ? `上传 ${uploadableItems.length} 张图片` : '上传图片' }}
       </AppButton>
     </template>
   </AppModal>
@@ -509,15 +542,17 @@ onUnmounted(() => {
   color: var(--color-status-success);
 }
 
-.file-summary .is-error {
-  color: var(--color-status-danger);
+.file-summary .is-uploading {
+  color: var(--color-primary);
 }
 
-.queue-notice {
-  margin: 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  line-height: 1.6;
+.file-summary .is-success {
+  color: var(--color-status-success);
+  font-weight: 600;
+}
+
+.file-summary .is-error {
+  color: var(--color-status-danger);
 }
 
 .upload-error,
