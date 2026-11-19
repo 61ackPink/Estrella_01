@@ -4,6 +4,7 @@
 import { onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { getSystemDashboard } from '@/modules/dashboard/api'
 import type { SystemDashboardSummary } from '@/modules/dashboard/types'
@@ -43,7 +44,7 @@ onMounted(loadSystemSummary)
       <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
       <strong>系统数据加载失败</strong>
       <p>{{ errorMessage }}</p>
-      <button type="button" @click="loadSystemSummary">重新加载</button>
+      <AppButton class="retry-button" variant="secondary" @click="loadSystemSummary">重新加载</AppButton>
     </div>
 
     <!-- ============ 系统统计卡片 ============ -->
@@ -82,7 +83,7 @@ onMounted(loadSystemSummary)
       <i class="bi bi-inbox" aria-hidden="true"></i>
       <strong>暂无系统数据</strong>
       <p>当前接口没有返回可展示的统计信息。</p>
-      <button type="button" @click="loadSystemSummary">重新加载</button>
+      <AppButton class="retry-button" variant="secondary" @click="loadSystemSummary">重新加载</AppButton>
     </div>
   </section>
 </template>
@@ -209,23 +210,8 @@ onMounted(loadSystemSummary)
   font-size: var(--font-size-secondary);
 }
 
-.system-state button {
-  min-height: var(--control-height-default);
+.system-state .retry-button {
   margin-top: var(--space-1);
-  padding: 0 var(--space-4);
-  border: 1px solid var(--color-primary);
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-surface);
-  font: 600 var(--font-size-body) inherit;
-  cursor: pointer;
-  transition: var(--transition-hover);
-}
-
-.system-state button:hover {
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
 }
 
 @media (max-width: 1100px) {

@@ -4,6 +4,7 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { getOverviewDashboard } from '@/modules/dashboard/api'
@@ -75,7 +76,7 @@ onMounted(loadOverview)
       <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
       <strong>综合数据加载失败</strong>
       <p>{{ errorMessage }}</p>
-      <button type="button" @click="loadOverview">重新加载</button>
+      <AppButton class="retry-button" variant="secondary" @click="loadOverview">重新加载</AppButton>
     </div>
 
     <!-- ============ 综合总览便当盒 ============ -->
@@ -457,8 +458,7 @@ onMounted(loadOverview)
 .overview-state i { color: var(--color-danger); font-size: var(--font-size-section-title); }
 .overview-state strong { color: var(--color-heading); font-size: var(--font-size-card-title); }
 .overview-state p { margin: 0; font-size: var(--font-size-secondary); }
-.overview-state button { min-height: var(--control-height-default); margin-top: var(--space-1); padding: 0 var(--space-3); border: 1px solid var(--color-primary); border-radius: var(--radius-control); color: var(--color-primary); background: var(--color-surface); font: 600 var(--font-size-body) inherit; cursor: pointer; transition: var(--transition-hover); }
-.overview-state button:hover { border-color: var(--color-hover-border); background: var(--color-hover-background); box-shadow: var(--shadow-card-hover); }
+.overview-state .retry-button { margin-top: var(--space-1); }
 
 @media (max-width: 1050px) {
   .summary-card,
