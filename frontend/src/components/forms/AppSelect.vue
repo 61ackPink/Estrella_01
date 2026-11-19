@@ -22,6 +22,7 @@ export interface SelectOption {
 interface Props {
   modelValue: string
   options: SelectOption[]
+  controlId?: string
   placeholder?: string
   ariaLabel?: string
   ariaDescribedby?: string
@@ -268,7 +269,7 @@ onUnmounted(() => {
     :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon', 'is-remote': remote }"
     @keydown="handleKeydown">
     <!-- ============ 下拉框按钮 ============ -->
-    <button ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
+    <button :id="controlId" ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
       :aria-describedby="ariaDescribedby" :aria-invalid="ariaInvalid || undefined" aria-haspopup="listbox"
       :aria-expanded="isOpen" @click="toggleSelect">
       <slot name="trigger" :selected-option="selectedOption">
