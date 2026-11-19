@@ -523,14 +523,19 @@ onUnmounted(() => {
                             </div>
                         </header>
 
-                        <div class="field">
-                            <label for="old-password">当前密码</label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="old-password"
+                            label="当前密码"
+                            :error="passwordErrors.oldPassword"
+                        >
                             <div class="password-input">
-                                <input id="old-password" v-model="passwordForm.oldPassword"
+                                <input id="old-password" v-model="passwordForm.oldPassword" class="app-field-control"
                                     :type="passwordVisibility.oldPassword ? 'text' : 'password'"
                                     autocomplete="current-password" placeholder="请输入当前密码"
-                                    :aria-invalid="Boolean(passwordErrors.oldPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('oldPassword')" />
 
                                 <button type="button" :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
@@ -539,20 +544,21 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
+                        </AppFormField>
 
-                            <p v-if="passwordErrors.oldPassword" class="field-error">
-                                {{ passwordErrors.oldPassword }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="new-password">新密码</label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="new-password"
+                            label="新密码"
+                            :error="passwordErrors.newPassword"
+                        >
                             <div class="password-input">
-                                <input id="new-password" v-model="passwordForm.newPassword"
+                                <input id="new-password" v-model="passwordForm.newPassword" class="app-field-control"
                                     :type="passwordVisibility.newPassword ? 'text' : 'password'"
                                     autocomplete="new-password" placeholder="请输入新密码"
-                                    :aria-invalid="Boolean(passwordErrors.newPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('newPassword')" />
 
                                 <button type="button" :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
@@ -561,22 +567,22 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
+                        </AppFormField>
 
-                            <p v-if="passwordErrors.newPassword" class="field-error">
-                                {{ passwordErrors.newPassword }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="confirm-password">
-                                确认新密码
-                            </label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="confirm-password"
+                            label="确认新密码"
+                            :error="passwordErrors.confirmPassword"
+                        >
                             <div class="password-input">
                                 <input id="confirm-password" v-model="passwordForm.confirmPassword"
+                                    class="app-field-control"
                                     :type="passwordVisibility.confirmPassword ? 'text' : 'password'"
                                     autocomplete="new-password" placeholder="请再次输入新密码"
-                                    :aria-invalid="Boolean(passwordErrors.confirmPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('confirmPassword')" />
 
                                 <button type="button"
@@ -587,11 +593,7 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
-
-                            <p v-if="passwordErrors.confirmPassword" class="field-error">
-                                {{ passwordErrors.confirmPassword }}
-                            </p>
-                        </div>
+                        </AppFormField>
 
                         <div class="security-tip">
                             <i class="bi bi-info-circle" aria-hidden="true"></i>
