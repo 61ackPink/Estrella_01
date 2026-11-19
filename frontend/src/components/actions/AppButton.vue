@@ -4,10 +4,12 @@
 import { computed } from 'vue'
 
 type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'success' | 'warning'
+type ButtonSize = 'default' | 'large'
 type ButtonType = 'button' | 'submit' | 'reset'
 
 const props = withDefaults(defineProps<{
   variant?: ButtonVariant
+  size?: ButtonSize
   type?: ButtonType
   loading?: boolean
   loadingText?: string
@@ -15,6 +17,7 @@ const props = withDefaults(defineProps<{
   emphasis?: boolean
 }>(), {
   variant: 'primary',
+  size: 'default',
   type: 'button',
   loading: false,
   loadingText: '正在处理',
@@ -37,7 +40,7 @@ const variantClasses = computed(() => {
 <template>
   <button
     class="app-button"
-    :class="variantClasses"
+    :class="[variantClasses, `is-${size}`]"
     :type="type"
     :disabled="disabled || loading"
     :aria-busy="loading || undefined"
@@ -71,6 +74,11 @@ const variantClasses = computed(() => {
 .app-button:disabled {
   cursor: not-allowed;
   opacity: 0.55;
+}
+
+.app-button.is-large {
+  min-height: var(--control-height-large);
+  padding-inline: var(--control-padding-inline-large);
 }
 
 .primary-button,

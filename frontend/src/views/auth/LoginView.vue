@@ -365,7 +365,13 @@ async function handleRequest() {
                 <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
               </div>
 
-              <AppButton type="submit" :loading="isLoginSubmitting" loading-text="正在登录">
+              <AppButton
+                class="auth-submit-button"
+                size="large"
+                type="submit"
+                :loading="isLoginSubmitting"
+                loading-text="正在登录"
+              >
                 进入仪表盘 <span aria-hidden="true">→</span>
               </AppButton>
             </form>
@@ -440,7 +446,13 @@ async function handleRequest() {
                 </p>
               </div>
 
-              <AppButton type="submit" :loading="isRequestSubmitting" loading-text="正在提交">
+              <AppButton
+                class="auth-submit-button"
+                size="large"
+                type="submit"
+                :loading="isRequestSubmitting"
+                loading-text="正在提交"
+              >
                 提交申请 <span aria-hidden="true">→</span>
               </AppButton>
             </form>
@@ -818,13 +830,6 @@ input:focus {
     0 10px 24px rgb(99 102 241 / 10%);
 }
 
-/* ============ 登录按钮状态 ============ */
-.primary-button:disabled {
-  cursor: wait;
-  opacity: 0.75;
-  transform: none;
-}
-
 /* ============ 字段错误样式 ============ */
 input[aria-invalid='true'] {
   background: var(--color-message-error-background);
@@ -1122,15 +1127,9 @@ input:focus {
   font-size: var(--font-size-card-title);
 }
 
-.primary-button {
+.auth-submit-button {
   width: 100%;
-  min-height: var(--control-height-large);
-  gap: var(--space-2);
   margin-top: var(--space-4);
-  border-radius: var(--radius-control);
-  box-shadow: var(--shadow-card-hover);
-  font-size: var(--font-size-body);
-  transition: var(--transition-hover);
 }
 
 button:focus-visible {
