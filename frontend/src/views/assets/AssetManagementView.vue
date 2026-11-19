@@ -86,6 +86,7 @@ const pageSizeOptions = [8, 12, 20].map((value) => ({
   label: `每页 ${value} 张`,
   value: String(value),
 }))
+const maxConcurrentDeletes = 2
 
 const hasActiveFilters = computed(() => {
   return Boolean(
@@ -487,29 +488,40 @@ async function submitBatchDelete() {
   const removedIds = new Set<number>()
   let assetInUseCount = 0
   let firstErrorMessage = ''
+  let nextTargetIndex = 0
+  let shouldStop = false
 
-  // 后端目前是单图删除接口，先按顺序处理，确保部分失败时能准确保留对应图片。
-  for (const target of targets) {
-    try {
-      await deleteImageAsset(target.id)
-      removedIds.add(target.id)
-    } catch (error) {
-      const responseStatus = getApiErrorStatus(error)
-      const responseCode = getApiErrorCode(error)
+  async function deleteNextTarget() {
+    while (!shouldStop) {
+      const target = targets[nextTargetIndex]
+      nextTargetIndex += 1
+      if (!target) return
 
-      // 资源已经不存在也视为处理完成，刷新后直接从当前列表移除。
-      if (responseStatus === 404) {
+      try {
+        await deleteImageAsset(target.id)
         removedIds.add(target.id)
-        continue
+      } catch (error) {
+        const responseStatus = getApiErrorStatus(error)
+        const responseCode = getApiErrorCode(error)
+
+        // 资源已经不存在也视为处理完成，刷新后直接从当前列表移除。
+        if (responseStatus === 404) {
+          removedIds.add(target.id)
+          continue
+        }
+
+        if (responseCode === 'asset_in_use') assetInUseCount += 1
+        if (!firstErrorMessage) firstErrorMessage = getApiErrorMessage(error)
+
+        // 登录失效或权限不足时，不再领取后续任务；已发出的删除请求仍正常结束。
+        if (responseStatus === 401 || responseStatus === 403) shouldStop = true
       }
-
-      if (responseCode === 'asset_in_use') assetInUseCount += 1
-      if (!firstErrorMessage) firstErrorMessage = getApiErrorMessage(error)
-
-      // 登录失效或权限不足时，后续请求也不会成功，直接停止这一批操作。
-      if (responseStatus === 401 || responseStatus === 403) break
     }
   }
+
+  // 后端仍是单图删除接口，固定两个删除任务并行，避免给服务端造成瞬时压力。
+  const workerCount = Math.min(maxConcurrentDeletes, targets.length)
+  await Promise.all(Array.from({ length: workerCount }, deleteNextTarget))
 
   isBatchDeleteOpen.value = false
   const failedIds = targets
