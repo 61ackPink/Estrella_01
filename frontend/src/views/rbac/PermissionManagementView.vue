@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
@@ -388,8 +389,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
-            class="bi bi-plus-lg"></i>新建权限</button>
+        <AppButton v-if="canCreate" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建权限
+        </AppButton>
       </div>
     </header>
 
@@ -532,9 +535,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
             @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitForm">保存权限</AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃权限修改" heading="确定关闭权限表单？"
