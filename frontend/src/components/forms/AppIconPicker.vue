@@ -4,6 +4,7 @@
 import { computed, nextTick, ref, watch } from 'vue'
 import bootstrapIcons from 'bootstrap-icons/font/bootstrap-icons.json'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 
 const props = defineProps<{
@@ -119,8 +120,12 @@ async function handleIconKeydown(event: KeyboardEvent, index: number) {
           <i class="bi bi-search" aria-hidden="true"></i>
           <input ref="searchInput" v-model="keyword" type="search" aria-label="搜索图标"
             placeholder="搜索图标名称，例如 person、apple、shield" />
-          <button v-if="keyword" type="button" aria-label="清空搜索" @click="keyword = ''"><i
-              class="bi bi-x-lg"></i></button>
+          <!-- 固定保留清空区域，搜索前后输入框宽度保持一致。 -->
+          <span class="icon-search-clear-slot">
+            <AppIconButton v-if="keyword" label="清空图标搜索" size="small" @click="keyword = ''">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </AppIconButton>
+          </span>
         </label>
 
         <div class="icon-result-text">找到 {{ filteredIcons.length }} 个图标，点击图标即可选择</div>
@@ -252,15 +257,12 @@ async function handleIconKeydown(event: KeyboardEvent, index: number) {
   display: none
 }
 
-.icon-search button {
+.icon-search-clear-slot {
   display: grid;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: var(--color-text-muted);
-  background: transparent;
-  place-items: center
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  flex: 0 0 var(--control-height-small);
+  place-items: center;
 }
 
 .icon-result-text {
