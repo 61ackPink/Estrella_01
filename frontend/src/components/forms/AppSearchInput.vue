@@ -3,6 +3,8 @@
 
 import { ref } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+
 withDefaults(defineProps<{
   modelValue: string
   placeholder?: string
@@ -50,15 +52,15 @@ function clearSearch() {
       autocomplete="off"
       @input="updateValue"
     />
-    <button
+    <AppIconButton
       v-if="modelValue"
-      type="button"
-      aria-label="清空搜索"
+      label="清空搜索"
+      size="small"
       :disabled="disabled"
       @click="clearSearch"
     >
       <i class="bi bi-x-lg" aria-hidden="true"></i>
-    </button>
+    </AppIconButton>
   </form>
 </template>
 
@@ -126,27 +128,6 @@ function clearSearch() {
   color: var(--color-text-muted);
 }
 
-.app-search-input button {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-round);
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-  transition: var(--transition-hover);
-}
-
-.app-search-input button:hover:not(:disabled) {
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-}
-
-.app-search-input button:disabled,
 .app-search-input input:disabled {
   cursor: not-allowed;
 }

@@ -4,12 +4,14 @@
 import { ref } from 'vue'
 
 type IconButtonVariant = 'neutral' | 'danger'
+type IconButtonSize = 'small' | 'default'
 type ButtonType = 'button' | 'submit' | 'reset'
 
 withDefaults(defineProps<{
   label: string
   title?: string
   variant?: IconButtonVariant
+  size?: IconButtonSize
   type?: ButtonType
   disabled?: boolean
   loading?: boolean
@@ -17,6 +19,7 @@ withDefaults(defineProps<{
 }>(), {
   title: '',
   variant: 'neutral',
+  size: 'default',
   type: 'button',
   disabled: false,
   loading: false,
@@ -36,7 +39,7 @@ defineExpose({ focus })
   <button
     ref="buttonElement"
     class="app-icon-button"
-    :class="[`is-${variant}`, { 'is-active': active }]"
+    :class="[`is-${variant}`, `is-${size}`, { 'is-active': active }]"
     :type="type"
     :aria-label="label"
     :title="title || label"
@@ -62,6 +65,11 @@ defineExpose({ focus })
   cursor: pointer;
   place-items: center;
   transition: color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+}
+
+.app-icon-button.is-small {
+  width: var(--control-height-small);
+  height: var(--control-height-small);
 }
 
 .app-icon-button.is-neutral:hover:not(:disabled) {
@@ -107,14 +115,14 @@ defineExpose({ focus })
 }
 
 @media (max-width: 620px) {
-  .app-icon-button {
+  .app-icon-button.is-default {
     width: var(--control-height-large);
     height: var(--control-height-large);
   }
 }
 
 @media (max-width: 340px) {
-  .app-icon-button {
+  .app-icon-button.is-default {
     width: var(--control-height-default);
     height: var(--control-height-default);
   }
