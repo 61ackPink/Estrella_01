@@ -26,6 +26,7 @@ const emit = defineEmits<{
 const allowedMimeTypes = new Set(['image/jpeg', 'image/png', 'image/webp'])
 const maxFileSize = 10 * 1024 * 1024
 const maxImageSide = 8000
+const maxConcurrentUploads = 2
 
 interface UploadQueueItem {
   id: string
@@ -229,35 +230,47 @@ async function submitUpload() {
   let successCount = 0
   let lastUploadedImage: ImageAsset | null = null
 
-  // 后端目前是单图接口，所以这里按顺序逐张调用，避免一次发出过多存储请求。
-  for (const item of pendingItems) {
-    item.status = 'uploading'
-    item.error = ''
-    item.canRetry = false
+  let nextItemIndex = 0
+  let shouldStop = false
 
-    try {
-      const result = await uploadImageAsset(item.file)
-      item.status = 'success'
-      successCount += 1
-      lastUploadedImage = result.data
-    } catch (error) {
-      const fieldErrors = getApiFieldErrors(error)
-      const responseStatus = getApiErrorStatus(error)
+  async function uploadNextItem() {
+    while (!shouldStop) {
+      const item = pendingItems[nextItemIndex]
+      nextItemIndex += 1
+      if (!item) return
 
-      item.status = 'error'
-      if (fieldErrors.file) {
-        // 服务端会检查图片真实内容，伪造扩展名或损坏图片会在这里得到准确提示。
-        item.error = fieldErrors.file
-        item.canRetry = false
-      } else {
-        item.error = getApiErrorMessage(error)
-        item.canRetry = responseStatus !== 401 && responseStatus !== 403
+      item.status = 'uploading'
+      item.error = ''
+      item.canRetry = false
+
+      try {
+        const result = await uploadImageAsset(item.file)
+        item.status = 'success'
+        successCount += 1
+        lastUploadedImage = result.data
+      } catch (error) {
+        const fieldErrors = getApiFieldErrors(error)
+        const responseStatus = getApiErrorStatus(error)
+
+        item.status = 'error'
+        if (fieldErrors.file) {
+          // 服务端会检查图片真实内容，伪造扩展名或损坏图片会在这里得到准确提示。
+          item.error = fieldErrors.file
+          item.canRetry = false
+        } else {
+          item.error = getApiErrorMessage(error)
+          item.canRetry = responseStatus !== 401 && responseStatus !== 403
+        }
+
+        // 登录失效或没有权限时，不再领取后续任务；已经发出的请求仍等待正常结束。
+        if (responseStatus === 401 || responseStatus === 403) shouldStop = true
       }
-
-      // 登录失效或没有权限时，后续图片也一定失败，直接保留在队列里等待用户处理。
-      if (responseStatus === 401 || responseStatus === 403) break
     }
   }
+
+  // 后端仍是单图接口，固定两个上传任务并行，兼顾等待时间和存储服务压力。
+  const workerCount = Math.min(maxConcurrentUploads, pendingItems.length)
+  await Promise.all(Array.from({ length: workerCount }, uploadNextItem))
 
   isUploading.value = false
 
