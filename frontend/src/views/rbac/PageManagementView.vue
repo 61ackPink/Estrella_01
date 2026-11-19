@@ -12,6 +12,7 @@ import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppIconPicker from '@/components/forms/AppIconPicker.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppStatCard from '@/components/data-display/AppStatCard.vue'
@@ -660,19 +661,31 @@ onUnmounted(() => {
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
       <form ref="pageFormElement" class="app-entity-form" @submit.prevent="submitPageForm">
-        <div class="app-form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name"
-              id="page-name-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
-              formErrors.name
-              }}</small><input v-model="pageForm.name" class="app-field-control" maxlength="50" placeholder="例如：页面管理"
-              :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-              :aria-describedby="formErrors.name ? 'page-name-error' : undefined"
-              data-modal-initial-focus @input="clearPageFieldError('name')" /></label><label class="app-form-field"><span>页面编码
-              <em>*</em></span><small v-if="formErrors.code" id="page-code-error" class="app-field-error-inline" role="alert"><i
-                class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
-              v-model="pageForm.code" class="app-field-control" maxlength="100" placeholder="例如：system_page"
-              :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)"
-              :aria-describedby="formErrors.code ? 'page-code-error' : undefined"
-              @input="clearPageFieldError('code')" /></label></div>
+        <div class="app-form-grid">
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-name"
+            label="页面名称"
+            required
+            :error="formErrors.name"
+          >
+            <input id="page-name" v-model="pageForm.name" class="app-field-control" maxlength="50"
+              placeholder="例如：页面管理" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+              :aria-describedby="describedBy" data-modal-initial-focus @input="clearPageFieldError('name')" />
+          </AppFormField>
+
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-code"
+            label="页面编码"
+            required
+            :error="formErrors.code"
+          >
+            <input id="page-code" v-model="pageForm.code" class="app-field-control" maxlength="100"
+              placeholder="例如：system_page" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+              :aria-describedby="describedBy" @input="clearPageFieldError('code')" />
+          </AppFormField>
+        </div>
         <div class="app-form-grid"><label><span>页面类型</span>
             <AppSelect :model-value="pageForm.page_type"
               :options="[{ label: '目录', value: 'directory' }, { label: '普通页面', value: 'page' }]"
@@ -683,17 +696,21 @@ onUnmounted(() => {
               @update:model-value="pageForm.parent_id = $event === '' ? null : Number($event)" />
           </label></div>
         <div class="app-form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255"
-              placeholder="/admin/pages" /></label><label class="app-form-field"><span>前端组件 <em
-                v-if="pageForm.page_type === 'page'">*</em></span><small v-if="formErrors.component_key"
-              id="page-component-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
-                formErrors.component_key }}</small>
-            <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.component_key }"
+              placeholder="/admin/pages" /></label>
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-component"
+            label="前端组件"
+            :required="pageForm.page_type === 'page'"
+            :error="formErrors.component_key"
+          >
+            <AppSelect control-id="page-component" class="app-field-control" :class="{ 'is-error': invalid }"
               :disabled="pageForm.page_type === 'directory'" :model-value="pageForm.component_key || ''"
-              :aria-invalid="Boolean(formErrors.component_key)"
-              :aria-describedby="formErrors.component_key ? 'page-component-error' : undefined"
-              :options="pageComponentOptions" :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
+              :aria-invalid="invalid" :aria-describedby="describedBy" :options="pageComponentOptions"
+              :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
               @update:model-value="updatePageComponent" />
-          </label></div>
+          </AppFormField>
+        </div>
         <div class="app-form-grid"><label><span>页面图标</span>
             <AppIconPicker v-model="pageForm.icon" />
           </label><label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small
