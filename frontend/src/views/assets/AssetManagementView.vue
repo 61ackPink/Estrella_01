@@ -38,6 +38,8 @@ const errorMessage = ref('')
 const contentVersion = ref(0)
 const loadedImageIds = ref(new Set<number>())
 const failedImageIds = ref(new Set<number>())
+const isSelectionMode = ref(false)
+const selectedImageIds = ref(new Set<number>())
 const isUploadOpen = ref(false)
 const isDetailOpen = ref(false)
 const selectedImageAssetId = ref<number | null>(null)
@@ -132,6 +134,7 @@ async function loadImageAssets() {
     pagination.totalPages = Math.max(result.data.total_pages, 1)
     loadedImageIds.value = new Set()
     failedImageIds.value = new Set()
+    selectedImageIds.value = new Set()
 
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
@@ -197,6 +200,12 @@ watch(
     searchTimer = setTimeout(resetAndLoad, 180)
   },
 )
+
+watch(canDelete, (isAllowed) => {
+  if (isAllowed) return
+  isSelectionMode.value = false
+  selectedImageIds.value = new Set()
+})
 
 // ============ 远程获取上传人筛选选项 ============
 const uploaderSearch = ref('')
@@ -322,6 +331,28 @@ function markImageFailed(imageAssetId: number) {
   failedImageIds.value.add(imageAssetId)
 }
 
+// ============ 批量管理选择模式 ============
+function toggleSelectionMode() {
+  isSelectionMode.value = !isSelectionMode.value
+  selectedImageIds.value = new Set()
+}
+
+function clearSelection() {
+  selectedImageIds.value = new Set()
+}
+
+function handleImageCardClick(imageAssetId: number) {
+  if (!isSelectionMode.value) {
+    openImageDetail(imageAssetId)
+    return
+  }
+
+  const nextSelection = new Set(selectedImageIds.value)
+  if (nextSelection.has(imageAssetId)) nextSelection.delete(imageAssetId)
+  else nextSelection.add(imageAssetId)
+  selectedImageIds.value = nextSelection
+}
+
 // ============ 打开当前图片详情 ============
 function openImageDetail(imageAssetId: number) {
   selectedImageAssetId.value = imageAssetId
@@ -440,6 +471,18 @@ onUnmounted(() => {
         @search="submitSearch"
       />
       <AppButton
+        v-if="canDelete"
+        variant="secondary"
+        :disabled="isLoading || isUpdating"
+        :aria-pressed="isSelectionMode"
+        @click="toggleSelectionMode"
+      >
+        <template #icon>
+          <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
+        </template>
+        {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
+      </AppButton>
+      <AppButton
         v-if="canUpload"
         @click="isUploadOpen = true"
       >
@@ -506,6 +549,17 @@ onUnmounted(() => {
       </div>
     </div>
 
+    <div v-if="isSelectionMode" class="selection-toolbar" aria-live="polite">
+      <span>已选择 {{ selectedImageIds.size }} 张图片</span>
+      <AppButton
+        variant="secondary"
+        :disabled="!selectedImageIds.size"
+        @click="clearSelection"
+      >
+        清空选择
+      </AppButton>
+    </div>
+
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
       <div class="asset-data-body">
@@ -547,12 +601,26 @@ onUnmounted(() => {
               v-for="imageAsset in imageAssets"
               :key="imageAsset.id"
               class="asset-card"
+              :class="{
+                'is-selecting': isSelectionMode,
+                'is-selected': selectedImageIds.has(imageAsset.id),
+              }"
               type="button"
               :title="imageAsset.original_filename"
-              :aria-label="`查看图片详情：${imageAsset.original_filename}`"
-              aria-haspopup="dialog"
-              @click="openImageDetail(imageAsset.id)"
+              :aria-label="
+                isSelectionMode
+                  ? `${selectedImageIds.has(imageAsset.id) ? '取消选择' : '选择'}图片：${imageAsset.original_filename}`
+                  : `查看图片详情：${imageAsset.original_filename}`
+              "
+              :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
+              :aria-haspopup="isSelectionMode ? undefined : 'dialog'"
+              @click="handleImageCardClick(imageAsset.id)"
             >
+              <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
+                <i
+                  :class="selectedImageIds.has(imageAsset.id) ? 'bi bi-check-lg' : 'bi bi-circle'"
+                ></i>
+              </span>
               <span
                 v-if="
                   !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
@@ -655,6 +723,20 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
+.selection-toolbar {
+  display: flex;
+  min-height: var(--control-height-default);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-control);
+  color: var(--color-heading);
+  background: var(--color-primary-soft);
+  font-size: var(--font-size-secondary);
+  font-weight: 600;
+}
+
 .filter-group,
 .filter-actions {
   flex-wrap: wrap;
@@ -730,6 +812,31 @@ onUnmounted(() => {
   outline: none;
   border-color: var(--color-primary);
   box-shadow: var(--shadow-focus);
+}
+
+.asset-card.is-selected {
+  border-color: var(--color-primary);
+  box-shadow: var(--shadow-focus);
+}
+
+.selection-indicator {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: grid;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-round);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
+  box-shadow: var(--shadow-card);
+  place-items: center;
+}
+
+.asset-card.is-selected .selection-indicator {
+  color: #fff;
+  background: var(--color-primary);
 }
 
 .asset-card img {
@@ -857,6 +964,10 @@ onUnmounted(() => {
 
   .asset-grid {
     gap: var(--space-2);
+  }
+
+  .selection-toolbar {
+    padding: var(--space-2);
   }
 }
 
