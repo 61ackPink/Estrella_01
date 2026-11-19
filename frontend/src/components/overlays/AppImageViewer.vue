@@ -3,6 +3,8 @@
 
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+
 export interface ViewerImage {
   key: string | number
   src: string
@@ -295,15 +297,13 @@ watch(
             :index="activeIndex"
             :count="images.length"
           ></slot>
-          <button
-            class="viewer-close"
+          <AppIconButton
             data-viewer-close
-            type="button"
-            aria-label="关闭图片预览"
+            label="关闭图片预览"
             @click="closeViewer"
           >
             <i class="bi bi-x-lg" aria-hidden="true"></i>
-          </button>
+          </AppIconButton>
         </div>
       </header>
 
@@ -518,53 +518,6 @@ watch(
   pointer-events: auto;
 }
 
-/* 图标按钮与现有刷新按钮保持相同的尺寸、圆角和交互反馈。 */
-.viewer-close,
-.viewer-actions :slotted(.viewer-action-button) {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  padding: 0;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  cursor: pointer;
-  place-items: center;
-  transition: var(--transition-hover);
-}
-
-.viewer-close:hover,
-.viewer-actions :slotted(.viewer-action-button:hover:not(:disabled)) {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.viewer-close:focus-visible,
-.viewer-actions :slotted(.viewer-action-button:focus-visible) {
-  border-color: var(--color-hover-border);
-}
-
-.viewer-actions :slotted(.viewer-action-button.is-danger:hover:not(:disabled)) {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  box-shadow: 0 10px 24px color-mix(in srgb, var(--color-danger) 18%, transparent);
-}
-
-.viewer-actions :slotted(.viewer-action-button.is-danger:focus-visible) {
-  border-color: var(--color-danger);
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-}
-
-.viewer-actions :slotted(.viewer-action-button:disabled) {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
 .viewer-controls {
   position: absolute;
   z-index: 4;
@@ -753,8 +706,6 @@ watch(
     display: none;
   }
 
-  .viewer-close,
-  .viewer-actions :slotted(.viewer-action-button),
   .viewer-controls button {
     width: var(--control-height-large);
     height: var(--control-height-large);
@@ -790,7 +741,6 @@ watch(
   .viewer-ui,
   .viewer-details,
   .viewer-stage img,
-  .viewer-close,
   .viewer-controls button {
     animation: none !important;
     transition-duration: 0.01ms !important;
