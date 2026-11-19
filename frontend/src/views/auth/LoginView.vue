@@ -11,6 +11,7 @@ import {
   getApiFieldErrors,
 } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import {
   login,
   register,
@@ -335,35 +336,41 @@ async function handleRequest() {
             <!-- ============ 登录表单 ============ -->
             <form class="auth-panel" :class="{ 'is-active': mode === 'login' }" :aria-hidden="mode !== 'login'"
               :inert="mode !== 'login'" novalidate @submit.prevent="handleLogin">
-              <div class="field">
-                <div class="field-top">
-                  <label for="login-username">用户名</label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="login-username"
+                label="用户名"
+                :error="loginErrors.username"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-person input-icon" aria-hidden="true"></i>
                   <input id="login-username" v-model="loginForm.username" name="username" autocomplete="username"
-                    placeholder="请输入用户名" :aria-invalid="Boolean(loginErrors.username)"
+                    class="app-field-control" :class="{ 'is-error': invalid }" placeholder="请输入用户名"
+                    :aria-invalid="invalid" :aria-describedby="describedBy"
                     @input="clearLoginError('username')" />
                 </div>
-                <p v-if="loginErrors.username" class="field-error">{{ loginErrors.username }}</p>
-              </div>
+              </AppFormField>
 
-              <div class="field">
-                <div class="field-top">
-                  <label for="login-password">密码</label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="login-password"
+                label="密码"
+                :error="loginErrors.password"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="login-password" v-model="loginForm.password" name="password" :type="passwordType('login')"
-                    autocomplete="current-password" placeholder="请输入密码" :aria-invalid="Boolean(loginErrors.password)"
+                    class="app-field-control" :class="{ 'is-error': invalid }" autocomplete="current-password"
+                    placeholder="请输入密码" :aria-invalid="invalid" :aria-describedby="describedBy"
                     @input="clearLoginError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.login ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.login" @click="togglePassword('login')">
                     <i class="bi" :class="visiblePasswords.login ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
-                <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
-              </div>
+              </AppFormField>
 
               <AppButton
                 class="auth-submit-button"
@@ -379,72 +386,79 @@ async function handleRequest() {
             <!-- ============ 申请加入表单 ============ -->
             <form class="auth-panel" :class="{ 'is-active': mode === 'request' }" :aria-hidden="mode !== 'request'"
               :inert="mode !== 'request'" novalidate @submit.prevent="handleRequest">
-              <div class="field">
-                <div class="field-top">
-                  <label for="request-username">用户名</label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="request-username"
+                label="用户名"
+                :error="requestErrors.username"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-person input-icon" aria-hidden="true"></i>
                   <input id="request-username" v-model="requestForm.username" name="username" autocomplete="username"
-                    placeholder="请输入用户名" :aria-invalid="Boolean(requestErrors.username)"
+                    class="app-field-control" :class="{ 'is-error': invalid }" placeholder="请输入用户名"
+                    :aria-invalid="invalid" :aria-describedby="describedBy"
                     @input="clearRequestError('username')" />
                 </div>
-                <p v-if="requestErrors.username" class="field-error">
-                  {{ requestErrors.username }}
-                </p>
-              </div>
+              </AppFormField>
 
-              <div class="field">
-                <div class="field-top">
-                  <label for="request-email">邮箱 <span class="optional">选填</span></label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="request-email"
+                label="邮箱"
+                optional
+                :error="requestErrors.email"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-envelope input-icon" aria-hidden="true"></i>
                   <input id="request-email" v-model="requestForm.email" name="email" type="email" autocomplete="email"
-                    placeholder="请输入邮箱（选填）" :aria-invalid="Boolean(requestErrors.email)"
+                    class="app-field-control" :class="{ 'is-error': invalid }" placeholder="请输入邮箱（选填）"
+                    :aria-invalid="invalid" :aria-describedby="describedBy"
                     @input="clearRequestError('email')" />
                 </div>
-                <p v-if="requestErrors.email" class="field-error">{{ requestErrors.email }}</p>
-              </div>
+              </AppFormField>
 
-              <div class="field">
-                <div class="field-top">
-                  <label for="request-password">密码</label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="request-password"
+                label="密码"
+                :error="requestErrors.password"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="request-password" v-model="requestForm.password" name="password"
-                    :type="passwordType('request')" autocomplete="new-password" placeholder="请设置密码"
-                    :aria-invalid="Boolean(requestErrors.password)" @input="clearRequestError('password')" />
+                    :type="passwordType('request')" class="app-field-control" :class="{ 'is-error': invalid }"
+                    autocomplete="new-password" placeholder="请设置密码" :aria-invalid="invalid"
+                    :aria-describedby="describedBy" @input="clearRequestError('password')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.request ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.request" @click="togglePassword('request')">
                     <i class="bi" :class="visiblePasswords.request ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
-                <p v-if="requestErrors.password" class="field-error">
-                  {{ requestErrors.password }}
-                </p>
-              </div>
+              </AppFormField>
 
-              <div class="field">
-                <div class="field-top">
-                  <label for="request-password-confirm">确认密码</label>
-                </div>
+              <AppFormField
+                v-slot="{ invalid, describedBy }"
+                class="field"
+                control-id="request-password-confirm"
+                label="确认密码"
+                :error="requestErrors.passwordConfirm"
+              >
                 <div class="input-wrap">
                   <i class="bi bi-lock input-icon" aria-hidden="true"></i>
                   <input id="request-password-confirm" v-model="requestForm.passwordConfirm" name="password_confirm"
-                    :type="passwordType('confirm')" autocomplete="new-password" placeholder="请再次输入密码"
-                    :aria-invalid="Boolean(requestErrors.passwordConfirm)"
+                    :type="passwordType('confirm')" class="app-field-control" :class="{ 'is-error': invalid }"
+                    autocomplete="new-password" placeholder="请再次输入密码" :aria-invalid="invalid"
+                    :aria-describedby="describedBy"
                     @input="clearRequestError('passwordConfirm')" />
                   <button class="eye-button" type="button" :aria-label="visiblePasswords.confirm ? '隐藏密码' : '显示密码'"
                     :aria-pressed="visiblePasswords.confirm" @click="togglePassword('confirm')">
                     <i class="bi" :class="visiblePasswords.confirm ? 'bi-eye-slash' : 'bi-eye'" aria-hidden="true"></i>
                   </button>
                 </div>
-                <p v-if="requestErrors.passwordConfirm" class="field-error">
-                  {{ requestErrors.passwordConfirm }}
-                </p>
-              </div>
+              </AppFormField>
 
               <AppButton
                 class="auth-submit-button"
@@ -767,25 +781,6 @@ async function handleRequest() {
   margin-bottom: 10px;
 }
 
-.field-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 7px;
-}
-
-label {
-  color: #374151;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.optional {
-  color: var(--color-text-muted);
-  font-size: 11px;
-  font-weight: 400;
-}
-
 .input-wrap {
   position: relative;
 }
@@ -838,14 +833,6 @@ input[aria-invalid='true'] {
 
 .input-wrap:has(input[aria-invalid='true']) .input-icon {
   color: var(--color-message-error);
-}
-
-.field-error {
-  margin: 6px 4px 0;
-  color: var(--color-message-error);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.4;
 }
 
 .input-wrap:focus-within .input-icon {
@@ -1078,18 +1065,6 @@ button:focus-visible {
   margin-bottom: var(--space-3);
 }
 
-.field-top {
-  margin-bottom: var(--space-2);
-}
-
-label {
-  font-size: var(--font-size-secondary);
-}
-
-.optional {
-  font-size: var(--font-size-caption);
-}
-
 .input-icon {
   left: var(--space-4);
   font-size: var(--font-size-section-title);
@@ -1106,11 +1081,6 @@ input {
 input:focus {
   border-color: var(--color-hover-border);
   box-shadow: var(--shadow-focus);
-}
-
-.field-error {
-  margin-top: var(--space-1);
-  font-size: var(--font-size-caption);
 }
 
 .eye-button {
