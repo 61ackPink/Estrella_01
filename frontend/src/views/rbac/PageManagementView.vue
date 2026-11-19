@@ -1113,10 +1113,6 @@ onUnmounted(() => {
   justify-self: center
 }
 
-.field-error {
-  color: #c44f66 !important
-}
-
 .confirm-box {
   text-align: center
 }
@@ -2606,18 +2602,6 @@ onUnmounted(() => {
   background: #eeeeff;
   font-size: 13px;
   place-items: center;
-}
-
-@keyframes field-error-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 
 .tree-card-grid .tree-child strong {
