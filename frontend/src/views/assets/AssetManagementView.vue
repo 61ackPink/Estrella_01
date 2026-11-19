@@ -563,10 +563,6 @@ onUnmounted(() => {
                 <i class="bi bi-image" aria-hidden="true"></i>
                 <span>图片暂时无法加载</span>
               </div>
-              <span class="asset-card-action" aria-hidden="true">
-                <i class="bi bi-arrows-fullscreen"></i>
-                查看详情
-              </span>
             </button>
           </div>
         </Transition>
@@ -674,6 +670,10 @@ onUnmounted(() => {
 
 .asset-data-panel {
   min-width: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
 }
 
 .asset-data-body {
@@ -685,7 +685,7 @@ onUnmounted(() => {
   width: 100%;
   align-content: start;
   gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
 }
 
 .asset-card {
@@ -712,7 +712,9 @@ onUnmounted(() => {
 }
 
 .asset-card:focus-visible {
+  outline: none;
   border-color: var(--color-primary);
+  box-shadow: var(--shadow-focus);
 }
 
 .asset-card img {
@@ -735,30 +737,6 @@ onUnmounted(() => {
 .image-fallback i {
   color: var(--color-status-disabled);
   font-size: var(--font-size-metric);
-}
-
-.asset-card-action {
-  position: absolute;
-  right: var(--space-2);
-  bottom: var(--space-2);
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-2);
-  border-radius: var(--radius-round);
-  color: #fff;
-  background: rgb(15 23 42 / 68%);
-  font-size: var(--font-size-caption);
-  font-weight: 600;
-  opacity: 0;
-  transform: translateY(4px);
-  transition: var(--transition-hover);
-}
-
-.asset-card:hover .asset-card-action,
-.asset-card:focus-visible .asset-card-action {
-  opacity: 1;
-  transform: translateY(0);
 }
 
 @media (max-width: 1180px) {
@@ -829,6 +807,14 @@ onUnmounted(() => {
 
   .asset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .asset-data-panel {
+    padding: var(--space-2);
+  }
+
+  .asset-grid {
+    gap: var(--space-2);
   }
 }
 
