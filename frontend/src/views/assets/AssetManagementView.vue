@@ -46,6 +46,8 @@ const selectedImageAssetId = ref<number | null>(null)
 const deleteTarget = ref<ImageAsset | null>(null)
 const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
+const isBatchDeleteOpen = ref(false)
+const isBatchDeleteSubmitting = ref(false)
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
@@ -439,6 +441,94 @@ async function submitDeleteImage() {
   }
 }
 
+// ============ 批量删除当前页已选图片 ============
+function requestBatchDelete() {
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除图片权限')
+    return
+  }
+
+  if (!selectedImageIds.value.size) return
+  isBatchDeleteOpen.value = true
+}
+
+async function submitBatchDelete() {
+  if (isBatchDeleteSubmitting.value) return
+
+  if (!canDelete.value) {
+    isBatchDeleteOpen.value = false
+    message.warning('当前账号没有删除图片权限')
+    return
+  }
+
+  const targets = imageAssets.value.filter((item) => selectedImageIds.value.has(item.id))
+  if (!targets.length) {
+    isBatchDeleteOpen.value = false
+    clearSelection()
+    return
+  }
+
+  isBatchDeleteSubmitting.value = true
+  const removedIds = new Set<number>()
+  let assetInUseCount = 0
+  let firstErrorMessage = ''
+
+  // 后端目前是单图删除接口，先按顺序处理，确保部分失败时能准确保留对应图片。
+  for (const target of targets) {
+    try {
+      await deleteImageAsset(target.id)
+      removedIds.add(target.id)
+    } catch (error) {
+      const responseStatus = getApiErrorStatus(error)
+      const responseCode = getApiErrorCode(error)
+
+      // 资源已经不存在也视为处理完成，刷新后直接从当前列表移除。
+      if (responseStatus === 404) {
+        removedIds.add(target.id)
+        continue
+      }
+
+      if (responseCode === 'asset_in_use') assetInUseCount += 1
+      if (!firstErrorMessage) firstErrorMessage = getApiErrorMessage(error)
+
+      // 登录失效或权限不足时，后续请求也不会成功，直接停止这一批操作。
+      if (responseStatus === 401 || responseStatus === 403) break
+    }
+  }
+
+  isBatchDeleteOpen.value = false
+  const failedIds = targets
+    .filter((item) => !removedIds.has(item.id))
+    .map((item) => item.id)
+
+  if (removedIds.size) {
+    const removedCurrentPage = imageAssets.value.every((item) => removedIds.has(item.id))
+    if (removedCurrentPage && filters.page > 1) filters.page -= 1
+
+    await loadImageAssets()
+
+    if (failedIds.length) {
+      const visibleIds = new Set(imageAssets.value.map((item) => item.id))
+      selectedImageIds.value = new Set(failedIds.filter((id) => visibleIds.has(id)))
+    } else {
+      isSelectionMode.value = false
+    }
+  }
+
+  if (!failedIds.length) {
+    message.success(`${removedIds.size} 张图片已删除。`)
+  } else if (removedIds.size) {
+    const inUseText = assetInUseCount ? `，其中 ${assetInUseCount} 张正在被使用` : ''
+    message.warning(`批量删除完成：${removedIds.size} 张成功，${failedIds.length} 张失败${inUseText}。`)
+  } else if (assetInUseCount) {
+    message.warning(`所选图片未删除，其中 ${assetInUseCount} 张正在被使用。`)
+  } else {
+    message.error(firstErrorMessage || '批量删除失败，请稍后重试')
+  }
+
+  isBatchDeleteSubmitting.value = false
+}
+
 // ============ 上传完成后重新获取第一页 ============
 function handleImageUploaded() {
   filters.page = 1
@@ -473,7 +563,7 @@ onUnmounted(() => {
       <AppButton
         v-if="canDelete"
         variant="secondary"
-        :disabled="isLoading || isUpdating"
+        :disabled="isLoading || isUpdating || isBatchDeleteSubmitting"
         :aria-pressed="isSelectionMode"
         @click="toggleSelectionMode"
       >
@@ -551,13 +641,23 @@ onUnmounted(() => {
 
     <div v-if="isSelectionMode" class="selection-toolbar" aria-live="polite">
       <span>已选择 {{ selectedImageIds.size }} 张图片</span>
-      <AppButton
-        variant="secondary"
-        :disabled="!selectedImageIds.size"
-        @click="clearSelection"
-      >
-        清空选择
-      </AppButton>
+      <div class="selection-actions">
+        <AppButton
+          variant="secondary"
+          :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+          @click="clearSelection"
+        >
+          清空选择
+        </AppButton>
+        <AppButton
+          variant="danger"
+          :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+          @click="requestBatchDelete"
+        >
+          <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
+          删除所选
+        </AppButton>
+      </div>
     </div>
 
     <!-- ============ 紧凑图片网格 ============ -->
@@ -606,6 +706,7 @@ onUnmounted(() => {
                 'is-selected': selectedImageIds.has(imageAsset.id),
               }"
               type="button"
+              :disabled="isBatchDeleteSubmitting"
               :title="imageAsset.original_filename"
               :aria-label="
                 isSelectionMode
@@ -659,7 +760,7 @@ onUnmounted(() => {
       :total-items="pagination.count"
       :page-size="filters.pageSize"
       item-label="张图片"
-      :disabled="isLoading || isUpdating"
+      :disabled="isLoading || isUpdating || isBatchDeleteSubmitting"
       aria-label="图片资源分页"
       @change="changePage"
     />
@@ -686,6 +787,18 @@ onUnmounted(() => {
       :loading="isDeleteSubmitting"
       @cancel="deleteTarget = null"
       @confirm="submitDeleteImage"
+    />
+    <AppConfirmModal
+      v-model="isBatchDeleteOpen"
+      title="批量删除图片"
+      heading="确认删除所选图片？"
+      :subject="`${selectedImageIds.size} 张图片`"
+      description="系统会逐张删除；正在被业务数据使用的图片将保留，并在完成后显示处理结果。"
+      variant="danger"
+      confirm-text="确认批量删除"
+      loading-text="正在逐张删除"
+      :loading="isBatchDeleteSubmitting"
+      @confirm="submitBatchDelete"
     />
     <ImageAssetUploadDialog
       v-model="isUploadOpen"
@@ -735,6 +848,12 @@ onUnmounted(() => {
   background: var(--color-primary-soft);
   font-size: var(--font-size-secondary);
   font-weight: 600;
+}
+
+.selection-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .filter-group,
@@ -967,7 +1086,13 @@ onUnmounted(() => {
   }
 
   .selection-toolbar {
+    align-items: stretch;
     padding: var(--space-2);
+    flex-direction: column;
+  }
+
+  .selection-actions > :deep(.app-button) {
+    flex: 1 1 0;
   }
 }
 
