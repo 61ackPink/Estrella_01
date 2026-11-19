@@ -390,7 +390,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
-        <AppButton v-if="canCreate" @click="openCreateModal">
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建权限
         </AppButton>
@@ -615,7 +615,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: 10px
 }
 
-.header-actions .primary-button {
+.header-actions .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
