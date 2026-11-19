@@ -14,6 +14,7 @@ import {
     getApiErrorMessage,
     getApiFieldErrors,
 } from '@/api/error'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
 import { clearTokens } from '@/modules/auth/token'
@@ -471,31 +472,30 @@ onUnmounted(() => {
                             </p>
                         </div>
 
-                        <div class="field">
-                            <label for="profile-nickname">昵称</label>
-
-                            <input id="profile-nickname" v-model="profileForm.nickname" type="text" maxlength="100"
-                                :aria-invalid="Boolean(profileErrors.nickname)
-                                    " :aria-describedby="profileErrors.nickname ? 'profile-nickname-error' : undefined"
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="profile-nickname"
+                            label="昵称"
+                            :error="profileErrors.nickname"
+                        >
+                            <input id="profile-nickname" v-model="profileForm.nickname" class="app-field-control"
+                                type="text" maxlength="100" :class="{ 'is-error': invalid }"
+                                :aria-invalid="invalid" :aria-describedby="describedBy"
                                 @input="clearProfileError('nickname')" />
+                        </AppFormField>
 
-                            <p v-if="profileErrors.nickname" id="profile-nickname-error" class="field-error">
-                                {{ profileErrors.nickname }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="profile-email">邮箱</label>
-
-                            <input id="profile-email" v-model="profileForm.email" type="email"
-                                :aria-invalid="Boolean(profileErrors.email)"
-                                :aria-describedby="profileErrors.email ? 'profile-email-error' : undefined"
-                                @input="clearProfileError('email')" />
-
-                            <p v-if="profileErrors.email" id="profile-email-error" class="field-error">
-                                {{ profileErrors.email }}
-                            </p>
-                        </div>
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="profile-email"
+                            label="邮箱"
+                            :error="profileErrors.email"
+                        >
+                            <input id="profile-email" v-model="profileForm.email" class="app-field-control"
+                                type="email" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                :aria-describedby="describedBy" @input="clearProfileError('email')" />
+                        </AppFormField>
 
                         <div class="form-actions">
                             <button class="save-button" type="submit" :disabled="isProfileSaving">
