@@ -14,6 +14,7 @@ import {
     getApiErrorMessage,
     getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
@@ -498,16 +499,10 @@ onUnmounted(() => {
                         </AppFormField>
 
                         <div class="form-actions">
-                            <button class="save-button" type="submit" :disabled="isProfileSaving">
-                                <i v-if="isProfileSaving" class="bi bi-arrow-repeat loading-icon"
-                                    aria-hidden="true"></i>
-
-                                {{
-                                    isProfileSaving
-                                        ? '正在保存'
-                                        : '保存个人资料'
-                                }}
-                            </button>
+                            <AppButton class="profile-submit-button" size="large" type="submit"
+                                :loading="isProfileSaving" loading-text="正在保存">
+                                保存个人资料
+                            </AppButton>
                         </div>
                     </form>
 
@@ -601,16 +596,10 @@ onUnmounted(() => {
                         </div>
 
                         <div class="form-actions">
-                            <button class="save-button" type="submit" :disabled="isPasswordSaving">
-                                <i v-if="isPasswordSaving" class="bi bi-arrow-repeat loading-icon"
-                                    aria-hidden="true"></i>
-
-                                {{
-                                    isPasswordSaving
-                                        ? '正在修改'
-                                        : '修改密码'
-                                }}
-                            </button>
+                            <AppButton class="profile-submit-button" size="large" type="submit"
+                                :loading="isPasswordSaving" loading-text="正在修改">
+                                修改密码
+                            </AppButton>
                         </div>
                     </form>
                 </Transition>
@@ -898,42 +887,8 @@ onUnmounted(() => {
     padding-top: 10px;
 }
 
-.save-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 132px;
-    min-height: 48px;
-    gap: 8px;
-    padding: 9px 18px;
-    border: 0;
-    border-radius: 12px;
-    color: white;
-    background: var(--color-primary);
-    box-shadow: 0 9px 20px rgb(99 102 241 / 22%);
-    cursor: pointer;
-    font-weight: 600;
-}
-
-.save-button:hover {
-    box-shadow: 0 15px 30px rgb(99 102 241 / 34%);
-    transform: translateY(-1px);
-}
-
-.save-button:disabled {
-    cursor: wait;
-    opacity: 0.7;
-    transform: none;
-}
-
-.loading-icon {
-    animation: loading-rotate 800ms linear infinite;
-}
-
-@keyframes loading-rotate {
-    to {
-        transform: rotate(360deg);
-    }
+.profile-submit-button {
+    min-width: 138px;
 }
 
 /* ============ 手机和平板样式 ============ */
@@ -983,7 +938,7 @@ onUnmounted(() => {
         max-width: none;
     }
 
-    .save-button {
+    .profile-submit-button {
         width: 100%;
     }
 }
@@ -1282,13 +1237,6 @@ onUnmounted(() => {
     padding-top: 4px;
 }
 
-.save-button {
-    min-width: 138px;
-    min-height: 46px;
-    border-radius: 11px;
-    box-shadow: 0 8px 18px rgb(99 102 241 / 20%);
-}
-
 /* ============ 小屏幕布局 ============ */
 @media (max-width: 920px) {
     .settings-shell {
@@ -1344,7 +1292,7 @@ onUnmounted(() => {
         padding-bottom: 20px;
     }
 
-    .save-button {
+    .profile-submit-button {
         width: 100%;
     }
 }
@@ -1545,20 +1493,6 @@ onUnmounted(() => {
     font-size: var(--font-size-secondary);
 }
 
-.save-button {
-    min-height: var(--control-height-large);
-    gap: var(--space-2);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-card);
-    font-size: var(--font-size-body);
-}
-
-.save-button:hover {
-    box-shadow: var(--shadow-card-hover);
-    transform: none;
-}
-
 @media (max-width: 920px) {
     .profile-summary {
         padding-inline: var(--space-5);
@@ -1592,8 +1526,5 @@ onUnmounted(() => {
         padding-bottom: var(--space-4);
     }
 
-    .save-button {
-        min-height: var(--control-height-large);
-    }
 }
 </style>
