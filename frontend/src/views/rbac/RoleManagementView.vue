@@ -1127,13 +1127,17 @@ onUnmounted(() => {
           </section>
         </div>
       </div>
-      <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size
-            }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button
-          class="app-button secondary-button" type="button" :disabled="isAuthorizationSaving"
-          @click="requestCloseAuthorization">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)"
-          @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{
-            isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+      <template #footer>
+        <span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size }}</strong> 个操作权限</span>
+        <span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span>
+        <AppButton variant="secondary" :disabled="isAuthorizationSaving" @click="requestCloseAuthorization">
+          取消
+        </AppButton>
+        <AppButton :loading="isAuthorizationSaving" loading-text="正在保存"
+          :disabled="isAuthorizationLoading || Boolean(authorizationError)" @click="saveAuthorization">
+          保存授权
+        </AppButton>
+      </template>
     </AppModal>
 
     <!-- ============ 放弃未保存的授权修改 ============ -->
