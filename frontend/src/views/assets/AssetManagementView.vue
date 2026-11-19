@@ -53,6 +53,12 @@ const permissionStore = usePermissionStore()
 
 const canUpload = computed(() => permissionStore.hasPermission('assets.upload'))
 const canDelete = computed(() => permissionStore.hasPermission('assets.delete'))
+const isCurrentPageFullySelected = computed(() => {
+  return (
+    imageAssets.value.length > 0 &&
+    imageAssets.value.every((item) => selectedImageIds.value.has(item.id))
+  )
+})
 
 const filters = reactive({
   keyword: '',
@@ -341,6 +347,15 @@ function toggleSelectionMode() {
 
 function clearSelection() {
   selectedImageIds.value = new Set()
+}
+
+function toggleCurrentPageSelection() {
+  if (isCurrentPageFullySelected.value) {
+    clearSelection()
+    return
+  }
+
+  selectedImageIds.value = new Set(imageAssets.value.map((item) => item.id))
 }
 
 function handleImageCardClick(imageAssetId: number) {
@@ -644,6 +659,13 @@ onUnmounted(() => {
       <div class="selection-actions">
         <AppButton
           variant="secondary"
+          :disabled="!imageAssets.length || isBatchDeleteSubmitting"
+          @click="toggleCurrentPageSelection"
+        >
+          {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
+        </AppButton>
+        <AppButton
+          variant="secondary"
           :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
           @click="clearSelection"
         >
@@ -853,6 +875,7 @@ onUnmounted(() => {
 .selection-actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
 
@@ -1092,7 +1115,11 @@ onUnmounted(() => {
   }
 
   .selection-actions > :deep(.app-button) {
-    flex: 1 1 0;
+    flex: 1 1 calc(50% - var(--space-2));
+  }
+
+  .selection-actions > :deep(.app-button:last-child) {
+    flex-basis: 100%;
   }
 }
 
