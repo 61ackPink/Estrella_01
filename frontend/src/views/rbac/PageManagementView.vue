@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
@@ -461,8 +462,10 @@ onUnmounted(() => {
       </div>
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
-            class="bi bi-plus-lg"></i>新建页面</button>
+        <AppButton v-if="canCreate" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建页面
+        </AppButton>
       </div>
     </header>
 
@@ -704,10 +707,10 @@ onUnmounted(() => {
               @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div>
         </div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面'
-          }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitPageForm">保存页面</AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃页面修改" heading="确定关闭页面表单？"
