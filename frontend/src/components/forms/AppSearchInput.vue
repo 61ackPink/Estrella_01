@@ -52,15 +52,18 @@ function clearSearch() {
       autocomplete="off"
       @input="updateValue"
     />
-    <AppIconButton
-      v-if="modelValue"
-      label="清空搜索"
-      size="small"
-      :disabled="disabled"
-      @click="clearSearch"
-    >
-      <i class="bi bi-x-lg" aria-hidden="true"></i>
-    </AppIconButton>
+    <!-- 始终保留清空按钮的宽度，输入内容前后搜索框不会因为按钮出现而变长或缩短。 -->
+    <span class="search-clear-slot">
+      <AppIconButton
+        v-if="modelValue"
+        label="清空搜索"
+        size="small"
+        :disabled="disabled"
+        @click="clearSearch"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </AppIconButton>
+    </span>
   </form>
 </template>
 
@@ -126,6 +129,14 @@ function clearSearch() {
 
 .app-search-input input::placeholder {
   color: var(--color-text-muted);
+}
+
+.search-clear-slot {
+  display: grid;
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  flex: 0 0 var(--control-height-small);
+  place-items: center;
 }
 
 .app-search-input input:disabled {
