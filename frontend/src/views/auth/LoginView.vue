@@ -10,6 +10,7 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import {
   login,
   register,
@@ -364,16 +365,9 @@ async function handleRequest() {
                 <p v-if="loginErrors.password" class="field-error">{{ loginErrors.password }}</p>
               </div>
 
-              <button class="app-button primary-button" type="submit" :disabled="isLoginSubmitting">
-                <template v-if="isLoginSubmitting">
-                  <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-                  正在登录
-                </template>
-
-                <template v-else>
-                  进入仪表盘 <span aria-hidden="true">→</span>
-                </template>
-              </button>
+              <AppButton type="submit" :loading="isLoginSubmitting" loading-text="正在登录">
+                进入仪表盘 <span aria-hidden="true">→</span>
+              </AppButton>
             </form>
 
             <!-- ============ 申请加入表单 ============ -->
@@ -446,16 +440,9 @@ async function handleRequest() {
                 </p>
               </div>
 
-              <button class="app-button primary-button" type="submit" :disabled="isRequestSubmitting">
-                <template v-if="isRequestSubmitting">
-                  <i class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-                  正在提交
-                </template>
-
-                <template v-else>
-                  提交申请 <span aria-hidden="true">→</span>
-                </template>
-              </button>
+              <AppButton type="submit" :loading="isRequestSubmitting" loading-text="正在提交">
+                提交申请 <span aria-hidden="true">→</span>
+              </AppButton>
             </form>
           </div>
         </div>
@@ -838,18 +825,6 @@ input:focus {
   transform: none;
 }
 
-.loading-icon {
-  font-size: 17px;
-  line-height: 1;
-  animation: loading-rotate 800ms linear infinite;
-}
-
-@keyframes loading-rotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ============ 字段错误样式 ============ */
 input[aria-invalid='true'] {
   background: var(--color-message-error-background);
@@ -1143,8 +1118,7 @@ input:focus {
   box-shadow: none;
 }
 
-.eye-button i,
-.loading-icon {
+.eye-button i {
   font-size: var(--font-size-card-title);
 }
 
