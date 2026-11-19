@@ -118,7 +118,6 @@ const variantClasses = computed(() => {
   border-color: var(--color-primary-hover);
   background: var(--color-primary-hover);
   box-shadow: var(--shadow-card-hover);
-  transform: translateY(-1px);
 }
 
 .primary-button.is-success:hover:not(:disabled) {
@@ -136,7 +135,6 @@ const variantClasses = computed(() => {
   color: var(--color-primary);
   background: var(--color-hover-background);
   box-shadow: var(--shadow-card-hover);
-  transform: translateY(-1px);
 }
 
 .danger-button:hover:not(:disabled) {
@@ -144,14 +142,12 @@ const variantClasses = computed(() => {
   color: #fff;
   background: var(--color-danger-hover);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--color-danger) 22%, transparent);
-  transform: translateY(-1px);
 }
 
 .primary-button:active:not(:disabled),
 .secondary-button:active:not(:disabled),
 .danger-button:active:not(:disabled) {
   box-shadow: none;
-  transform: translateY(0);
 }
 
 .primary-button:focus-visible,
