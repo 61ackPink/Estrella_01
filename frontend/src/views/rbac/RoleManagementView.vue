@@ -855,7 +855,7 @@ onUnmounted(() => {
       </div>
       <div class="role-header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
-        <AppButton v-if="canCreate" @click="openCreateModal">
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建角色
         </AppButton>
@@ -1219,7 +1219,7 @@ onUnmounted(() => {
   gap: 10px
 }
 
-.role-header-actions .primary-button {
+.role-header-actions .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -2184,10 +2184,6 @@ onUnmounted(() => {
   .role-header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
-  }
-
-  .role-header-actions .primary-button {
-    padding-inline: 13px
   }
 
   .role-toolbar {

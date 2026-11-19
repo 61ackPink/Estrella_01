@@ -226,6 +226,7 @@ onUnmounted(() => {
 
         <footer v-if="canDelete" class="detail-actions">
           <AppButton
+            class="delete-button"
             variant="danger"
             @click="emit('request-delete', visibleAsset)"
           >
@@ -341,7 +342,7 @@ onUnmounted(() => {
 }
 
 .detail-actions,
-.detail-actions .app-button {
+.detail-actions .delete-button {
   width: 100%;
 }
 
