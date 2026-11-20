@@ -1,6 +1,7 @@
 // 这个文件负责：定义操作日志列表、详情和筛选参数
 
 export type AuditLogResult = 'success' | 'failed'
+export type AuditLogBatchResult = AuditLogResult | 'partial'
 
 export type AuditPresentationTemplate =
   | 'audit.operation.created'
@@ -68,8 +69,40 @@ export interface AuditLogItem {
   result: AuditLogResult
   failure_code: string
   failure_message: string
+  batch_id: string | null
   created_at: string
 }
+
+export interface AuditLogSingleRecord extends AuditLogItem {
+  record_type: 'single'
+  record_key: string
+}
+
+export interface AuditLogBatchRecord {
+  record_type: 'batch'
+  record_key: string
+  batch_id: string
+  latest_log_id: number
+  operator_id_snapshot: string
+  operator_username: string
+  operator_nickname: string
+  operator_role_name: string
+  operator_avatar: string | null
+  module: string
+  module_name: string
+  action: string
+  action_name: string
+  summary: string
+  batch_result: AuditLogBatchResult
+  total_count: number
+  success_count: number
+  failed_count: number
+  started_at: string
+  finished_at: string
+  created_at: string
+}
+
+export type AuditLogTimelineRecord = AuditLogSingleRecord | AuditLogBatchRecord
 
 export interface AuditLogDetail extends AuditLogItem {
   changes: Record<string, unknown> | null
@@ -87,14 +120,24 @@ export interface AuditLogListData {
   results: AuditLogItem[]
 }
 
+export interface AuditLogTimelineListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: AuditLogTimelineRecord[]
+}
+
 export interface AuditLogListParams {
   page?: number
   page_size?: number
   keyword?: string
   module?: string
   action?: string
+  batch_id?: string
+  collapse_batches?: boolean
   result?: AuditLogResult | ''
-  operator_id?: number
+  operator_id?: string | number
   target_type?: string
   target_id?: number
   related_user_id?: number
