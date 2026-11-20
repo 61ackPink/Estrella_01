@@ -4,14 +4,20 @@
 import { onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { appConfig } from '@/config/app'
 import { getAuditPlainSummary, getAuditTargetName } from '@/config/auditLogPresentation'
-import { getAuditLogBatchDetailList } from '@/modules/audit-log/api'
-import type { AuditLogBatchRecord, AuditLogItem } from '@/modules/audit-log/types'
+import { getAuditLogBatchDetailList, getAuditLogDetail } from '@/modules/audit-log/api'
+import type {
+  AuditLogBatchRecord,
+  AuditLogDetail,
+  AuditLogItem,
+} from '@/modules/audit-log/types'
+import AuditLogDetailContent from './AuditLogDetailContent.vue'
 
 const props = defineProps<{
   batch: AuditLogBatchRecord
@@ -24,8 +30,13 @@ const currentPage = ref(1)
 const pageSize = 5
 const count = ref(0)
 const totalPages = ref(1)
+const selectedDetailId = ref<number | null>(null)
+const selectedDetail = ref<AuditLogDetail | null>(null)
+const isDetailLoading = ref(false)
+const detailError = ref('')
 
 let latestRequestId = 0
+let latestDetailRequestId = 0
 
 async function loadBatchItems(options: { reset?: boolean } = {}) {
   if (options.reset) {
@@ -62,15 +73,47 @@ function changePage(page: number) {
   void loadBatchItems()
 }
 
+function closeItemDetail() {
+  // 返回批次时让尚未完成的详情请求失效，避免它稍后把详情重新打开。
+  latestDetailRequestId += 1
+  selectedDetailId.value = null
+  selectedDetail.value = null
+  isDetailLoading.value = false
+  detailError.value = ''
+}
+
+async function openItemDetail(item: AuditLogItem) {
+  const requestId = ++latestDetailRequestId
+  selectedDetailId.value = item.id
+  selectedDetail.value = null
+  isDetailLoading.value = true
+  detailError.value = ''
+
+  try {
+    const result = await getAuditLogDetail(item.id)
+    if (requestId !== latestDetailRequestId) return
+    selectedDetail.value = result.data
+  } catch (error) {
+    if (requestId !== latestDetailRequestId) return
+    detailError.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestDetailRequestId) isDetailLoading.value = false
+  }
+}
+
 watch(
   () => props.batch.record_key,
-  () => void loadBatchItems({ reset: true }),
+  () => {
+    closeItemDetail()
+    void loadBatchItems({ reset: true })
+  },
   { immediate: true },
 )
 
 onUnmounted(() => {
   // 让离开当前批次后才返回的旧请求失效，避免覆盖下一次打开的数据。
   latestRequestId += 1
+  latestDetailRequestId += 1
 })
 
 function operatorName() {
@@ -125,7 +168,7 @@ function formatDateTime(value: string) {
 
 <template>
   <div class="batch-detail-content">
-    <section class="batch-identity">
+    <section v-show="selectedDetailId === null" class="batch-identity">
       <span class="batch-avatar" aria-hidden="true">
         <span>{{ operatorName().slice(0, 1).toUpperCase() }}</span>
         <img v-if="operatorAvatar()" :src="operatorAvatar()" alt="" @error="hideBrokenImage" />
@@ -137,18 +180,18 @@ function formatDateTime(value: string) {
       <AppStatusBadge :variant="resultVariant()">{{ resultLabel() }}</AppStatusBadge>
     </section>
 
-    <section class="batch-summary">
+    <section v-show="selectedDetailId === null" class="batch-summary">
       <h3>{{ batch.action_name || batch.action }}</h3>
       <p>{{ batch.summary }}</p>
     </section>
 
-    <section class="batch-counts" aria-label="批次处理结果">
+    <section v-show="selectedDetailId === null" class="batch-counts" aria-label="批次处理结果">
       <div><span>总数</span><strong>{{ batch.total_count }}</strong></div>
       <div class="is-success"><span>成功</span><strong>{{ batch.success_count }}</strong></div>
       <div class="is-failed"><span>失败</span><strong>{{ batch.failed_count }}</strong></div>
     </section>
 
-    <AppDetailFields :columns="2">
+    <AppDetailFields v-show="selectedDetailId === null" :columns="2">
       <div>
         <dt>开始时间</dt>
         <dd>{{ formatDateTime(batch.started_at) }}</dd>
@@ -167,7 +210,7 @@ function formatDateTime(value: string) {
       </div>
     </AppDetailFields>
 
-    <section class="batch-items" aria-label="批次单项明细">
+    <section v-show="selectedDetailId === null" class="batch-items" aria-label="批次单项明细">
       <header>
         <h4>单项明细</h4>
         <span>共 {{ count }} 条</span>
@@ -182,7 +225,8 @@ function formatDateTime(value: string) {
         description="当前批次没有可以展示的单项日志。" icon="bi bi-inbox" compact embedded />
 
       <div v-else class="batch-item-list">
-        <article v-for="item in detailItems" :key="item.id" class="batch-item">
+        <button v-for="item in detailItems" :key="item.id" type="button" class="batch-item"
+          :aria-label="`查看单项日志详情：${getAuditTargetName(item)}`" @click="openItemDetail(item)">
           <div>
             <strong>{{ getAuditTargetName(item) }}</strong>
             <span>{{ getAuditPlainSummary(item) }}</span>
@@ -191,12 +235,23 @@ function formatDateTime(value: string) {
           <AppStatusBadge :variant="itemResultVariant(item)" compact>
             {{ itemResultLabel(item) }}
           </AppStatusBadge>
-        </article>
+        </button>
       </div>
 
       <AppPagination v-if="detailItems.length" :current-page="currentPage" :total-pages="totalPages"
         :total-items="count" :page-size="pageSize" item-label="条明细" :disabled="isLoading"
         aria-label="批次明细分页" variant="integrated" @change="changePage" />
+    </section>
+
+    <section v-if="selectedDetailId !== null" class="item-detail-drilldown">
+      <header>
+        <AppButton variant="secondary" @click="closeItemDetail">
+          <template #icon><i class="bi bi-arrow-left" aria-hidden="true"></i></template>
+          返回批次详情
+        </AppButton>
+      </header>
+      <AuditLogDetailContent :detail="selectedDetail" :loading="isDetailLoading"
+        :error="detailError" :animate="false" />
     </section>
   </div>
 </template>
@@ -341,16 +396,30 @@ function formatDateTime(value: string) {
 
 .batch-item {
   display: grid;
+  width: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3);
+  border: 0;
   border-bottom: 1px solid var(--color-divider);
+  color: inherit;
   background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: var(--transition-hover);
 }
 
 .batch-item:last-child {
   border-bottom: 0;
+}
+
+.batch-item:hover,
+.batch-item:focus-visible {
+  outline: none;
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
 .batch-item > div {
@@ -388,6 +457,17 @@ function formatDateTime(value: string) {
 
 .batch-items :deep(.app-pagination) {
   min-height: 0;
+}
+
+.item-detail-drilldown {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-4);
+}
+
+.item-detail-drilldown > header {
+  display: flex;
+  justify-content: flex-start;
 }
 
 @media (max-width: 560px) {
