@@ -38,6 +38,12 @@ class OperationLogQuerySerializer(serializers.Serializer):
         max_length=100,
         required=False,
     )
+    batch_id = serializers.UUIDField(
+        required=False,
+        error_messages={
+            "invalid": "批次编号格式不正确。",
+        },
+    )
     result = serializers.ChoiceField(
         choices=["success", "failed"],
         required=False,
@@ -68,6 +74,15 @@ class OperationLogQuerySerializer(serializers.Serializer):
 
     def validate(self, attrs):
         """检查组合查询条件。"""
+        batch_id = attrs.get("batch_id")
+
+        if batch_id and batch_id.version != 4:
+            raise serializers.ValidationError(
+                {
+                    "batch_id": "批次编号必须是 UUID v4。",
+                }
+            )
+
         if (
             "relation" in self.initial_data
             and not attrs.get("related_user_id")
@@ -116,6 +131,10 @@ class OperationLogListSerializer(serializers.Serializer):
     result = serializers.CharField(read_only=True)
     failure_code = serializers.CharField(read_only=True)
     failure_message = serializers.CharField(read_only=True)
+    batch_id = serializers.UUIDField(
+        read_only=True,
+        allow_null=True,
+    )
     created_at = serializers.DateTimeField(read_only=True)
 
     def get_presentation(self, obj):

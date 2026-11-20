@@ -6,6 +6,8 @@
 @Desc  : 操作日志查询接口测试
 """
 
+from uuid import UUID, uuid4
+
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -53,6 +55,7 @@ class OperationLogApiTests(TestCase):
             status=User.Status.ACTIVE,
             avatar="users/avatars/other-user.png",
         )
+        self.batch_id = uuid4()
 
         self.target_log = OperationLog.objects.create(
             operator=self.other_user,
@@ -66,6 +69,7 @@ class OperationLogApiTests(TestCase):
             target_id=str(self.target_user.pk),
             target_name=self.target_user.username,
             summary="修改目标用户。",
+            batch_id=self.batch_id,
             changes={
                 "status": {
                     "before": "pending",
@@ -150,6 +154,58 @@ class OperationLogApiTests(TestCase):
         self.assertEqual(
             detail_response.data["module_name"],
             "用户管理",
+        )
+        self.assertEqual(
+            UUID(detail_response.data["batch_id"]),
+            self.batch_id,
+        )
+
+    def test_batch_id_filter_returns_only_matching_logs(self):
+        """批次编号筛选只返回同一次批量操作的单项日志。"""
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "batch_id": str(self.batch_id),
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["id"],
+            self.target_log.pk,
+        )
+        self.assertEqual(
+            UUID(response.data["results"][0]["batch_id"]),
+            self.batch_id,
+        )
+
+    def test_unbatched_log_returns_null_batch_id(self):
+        """历史单项日志没有批次编号时应明确返回空值。"""
+        response = self.client.get(
+            f"/api/audit/logs/{self.operator_log.pk}/",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data["batch_id"])
+
+    def test_batch_id_filter_rejects_non_v4_uuid(self):
+        """查询批次明细时不能使用其他版本的 UUID。"""
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "batch_id": "12345678-1234-1234-1234-123456789abc",
+            },
+        )
+        payload = response.json()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            payload["errors"]["batch_id"][0],
+            "批次编号必须是 UUID v4。",
         )
 
     def test_deleted_operator_returns_null_avatar(self):

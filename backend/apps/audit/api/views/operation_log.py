@@ -56,6 +56,7 @@ class OperationLogListView(APIView):
         for field in [
             "module",
             "action",
+            "batch_id",
             "result",
             "target_type",
             "target_id",
