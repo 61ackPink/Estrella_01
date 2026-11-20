@@ -73,11 +73,13 @@ export interface AuditLogItem {
   created_at: string
 }
 
+// 只有开启服务端批次折叠时，普通日志才会额外带上 single 标识和稳定键。
 export interface AuditLogSingleRecord extends AuditLogItem {
   record_type: 'single'
   record_key: string
 }
 
+// 批次摘要只负责描述整批结果，没有单项日志的目标、失败原因和 presentation。
 export interface AuditLogBatchRecord {
   record_type: 'batch'
   record_key: string
@@ -102,6 +104,7 @@ export interface AuditLogBatchRecord {
   created_at: string
 }
 
+// 页面必须先判断 record_type，再读取当前分支独有的字段。
 export type AuditLogTimelineRecord = AuditLogSingleRecord | AuditLogBatchRecord
 
 export interface AuditLogDetail extends AuditLogItem {
