@@ -9,6 +9,7 @@
 from apps.audit.config import (
     ACTION_SUMMARY_RULES,
     AVATAR_OPERATION_SUMMARIES,
+    BATCH_SUMMARY_TEMPLATE,
     CHANGE_SUMMARY_TEMPLATE,
     FALLBACK_ACTION_REPLACEMENTS,
     FIELD_NAMES,
@@ -16,6 +17,22 @@ from apps.audit.config import (
     MULTI_CHANGE_SUFFIX_TEMPLATE,
     VALUE_NAMES,
 )
+
+
+def build_operation_log_batch_summary(
+    *,
+    action_name,
+    total_count,
+    success_count,
+    failed_count,
+):
+    """生成批次顶层记录使用的中文摘要。"""
+    return BATCH_SUMMARY_TEMPLATE.format(
+        action_name=action_name.strip(),
+        total_count=total_count,
+        success_count=success_count,
+        failed_count=failed_count,
+    )
 
 
 def build_operation_log_summary(

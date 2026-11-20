@@ -189,6 +189,135 @@ class OperationLogApiTests(TestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIsNone(response.data["batch_id"])
 
+    def test_default_list_keeps_batch_items_as_individual_logs(self):
+        """不传折叠参数时应保持原来的单项日志接口契约。"""
+        OperationLog.objects.create(
+            operator=self.other_user,
+            operator_id_snapshot=str(self.other_user.pk),
+            operator_username=self.other_user.username,
+            operator_nickname=self.other_user.nickname,
+            module="users",
+            action="users.update",
+            action_name="修改用户",
+            target_type="user",
+            target_id="99",
+            target_name="另一个用户",
+            summary="修改另一个用户。",
+            batch_id=self.batch_id,
+        )
+
+        response = self.client.get("/api/audit/logs/")
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 3)
+        self.assertTrue(
+            all(
+                "record_type" not in item
+                for item in response.data["results"]
+            )
+        )
+
+    def test_collapsed_list_returns_batch_summary_and_single_log(self):
+        """折叠列表应保留普通日志并汇总同组批次明细。"""
+        OperationLog.objects.create(
+            operator=self.other_user,
+            operator_id_snapshot=str(self.other_user.pk),
+            operator_username=self.other_user.username,
+            operator_nickname=self.other_user.nickname,
+            module="users",
+            action="users.update",
+            action_name="修改用户",
+            target_type="user",
+            target_id="99",
+            target_name="另一个用户",
+            summary="修改另一个用户失败。",
+            result=OperationLog.Result.FAILED,
+            failure_code="user_update_failed",
+            failure_message="修改失败。",
+            batch_id=self.batch_id,
+        )
+
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "collapse_batches": "true",
+                "page_size": 1,
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        # 原始日志共有三条，但分页总数应按一个批次加一个单项计算。
+        self.assertEqual(response.data["count"], 2)
+        self.assertEqual(response.data["total_pages"], 2)
+        batch_summary = response.data["results"][0]
+        self.assertEqual(batch_summary["record_type"], "batch")
+        self.assertTrue(batch_summary["record_key"].startswith("batch:"))
+        self.assertEqual(UUID(batch_summary["batch_id"]), self.batch_id)
+        self.assertEqual(batch_summary["total_count"], 2)
+        self.assertEqual(batch_summary["success_count"], 1)
+        self.assertEqual(batch_summary["failed_count"], 1)
+        self.assertEqual(batch_summary["batch_result"], "partial")
+        self.assertEqual(
+            batch_summary["summary"],
+            "批量修改用户：共 2 项，成功 1 项，失败 1 项",
+        )
+        self.assertEqual(batch_summary["created_at"], batch_summary["finished_at"])
+
+        second_page = self.client.get(
+            "/api/audit/logs/",
+            {
+                "collapse_batches": "true",
+                "page_size": 1,
+                "page": 2,
+            },
+        )
+        single_log = second_page.data["results"][0]
+        self.assertEqual(single_log["record_type"], "single")
+        self.assertEqual(single_log["id"], self.operator_log.pk)
+        self.assertEqual(
+            single_log["record_key"],
+            f"single:{self.operator_log.pk}",
+        )
+
+    def test_collapsed_list_separates_reused_batch_id_by_action(self):
+        """同一批次编号下不同业务动作不能被误合并。"""
+        OperationLog.objects.create(
+            operator=self.other_user,
+            operator_id_snapshot=str(self.other_user.pk),
+            operator_username=self.other_user.username,
+            operator_nickname=self.other_user.nickname,
+            module="users",
+            action="users.delete",
+            action_name="删除用户",
+            target_type="user",
+            target_id="99",
+            target_name="另一个用户",
+            summary="删除另一个用户。",
+            batch_id=self.batch_id,
+        )
+
+        response = self.client.get(
+            "/api/audit/logs/",
+            {
+                "collapse_batches": "true",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["count"], 3)
+        batch_actions = {
+            item["action"]
+            for item in response.data["results"]
+            if item["record_type"] == "batch"
+        }
+        self.assertSetEqual(
+            batch_actions,
+            {
+                "users.update",
+                "users.delete",
+            },
+        )
+
     def test_batch_id_filter_rejects_non_v4_uuid(self):
         """查询批次明细时不能使用其他版本的 UUID。"""
         response = self.client.get(

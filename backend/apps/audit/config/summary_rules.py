@@ -117,6 +117,10 @@ IGNORED_CHANGE_FIELDS = {
 
 CHANGE_SUMMARY_TEMPLATE = "将{field}{before}修改为{after}"
 MULTI_CHANGE_SUFFIX_TEMPLATE = "，另有 {count} 项变更"
+BATCH_SUMMARY_TEMPLATE = (
+    "批量{action_name}：共 {total_count} 项，"
+    "成功 {success_count} 项，失败 {failed_count} 项"
+)
 
 FALLBACK_ACTION_REPLACEMENTS = {
     "创建": "新增了",

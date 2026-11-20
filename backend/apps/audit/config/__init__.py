@@ -9,6 +9,7 @@
 from apps.audit.config.summary_rules import (
     ACTION_SUMMARY_RULES,
     AVATAR_OPERATION_SUMMARIES,
+    BATCH_SUMMARY_TEMPLATE,
     CHANGE_SUMMARY_TEMPLATE,
     FALLBACK_ACTION_REPLACEMENTS,
     FIELD_NAMES,
@@ -21,6 +22,7 @@ from apps.audit.config.summary_rules import (
 __all__ = [
     "ACTION_SUMMARY_RULES",
     "AVATAR_OPERATION_SUMMARIES",
+    "BATCH_SUMMARY_TEMPLATE",
     "CHANGE_SUMMARY_TEMPLATE",
     "FALLBACK_ACTION_REPLACEMENTS",
     "FIELD_NAMES",
