@@ -39,6 +39,9 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOW_HEADERS = (
     *default_headers,
     "x-device-id",
+    # 每个请求使用独立 request_id；同一次批量操作额外共享 batch_id。
+    "x-request-id",
+    "x-batch-id",
 )
 
 DATABASES = {

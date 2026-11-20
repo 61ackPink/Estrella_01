@@ -7,6 +7,7 @@
 """
 
 from copy import deepcopy
+from uuid import UUID
 
 from apps.audit.models import OperationLog
 from apps.audit.services.operation_log_summary import (
@@ -50,6 +51,29 @@ def _sanitize_value(value):
     return value
 
 
+def _normalize_batch_id(value):
+    """只接收标准 UUID v4，并返回统一的小写字符串。"""
+    raw_value = str(value or "").strip()[:100]
+
+    if not raw_value:
+        return None
+
+    try:
+        parsed_value = UUID(raw_value)
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+    # UUID() 也能解析无连字符或带大括号的写法；批次请求头只接受
+    # 标准 36 位格式，避免同一个编号出现多种文本表示。
+    if (
+        parsed_value.version != 4
+        or str(parsed_value) != raw_value.lower()
+    ):
+        return None
+
+    return str(parsed_value)
+
+
 def build_audit_context(request):
     """从请求中提取写入日志需要的安全上下文。"""
     request_meta = getattr(request, "META", {})
@@ -63,6 +87,10 @@ def build_audit_context(request):
             "HTTP_X_REQUEST_ID",
             "",
         )[:100],
+        # batch_id 只负责关联同一批单项请求，不代替每次请求自己的 request_id。
+        "batch_id": _normalize_batch_id(
+            request_meta.get("HTTP_X_BATCH_ID"),
+        ),
     }
 
 
@@ -138,6 +166,7 @@ def create_operation_log(
             "request_path",
             "",
         )[:500],
+        batch_id=audit_context.get("batch_id") or None,
         request_id=audit_context.get(
             "request_id",
             "",

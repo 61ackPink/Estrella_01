@@ -262,6 +262,7 @@ class ImageAssetApiTests(TestCase):
                     f"/api/assets/images/{image_asset_id}/"
                 ),
                 "request_id": "",
+                "batch_id": None,
             },
         )
 
