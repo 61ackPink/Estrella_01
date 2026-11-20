@@ -6,6 +6,8 @@
 @Desc  : 图片资源上传、列表、上传人选项、详情和删除接口
 """
 
+from pathlib import Path
+
 from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
@@ -35,6 +37,38 @@ from common.api.responses import CustomResponse
 
 
 User = get_user_model()
+
+
+def _create_batch_failure_log(
+    *,
+    operator,
+    action,
+    action_name,
+    target_id="",
+    target_name="",
+    failure_code,
+    failure_message,
+    audit_context,
+):
+    """为带批次编号的单项失败创建可展开的审计明细。"""
+    if not audit_context.get("batch_id"):
+        # 普通单项请求保持原有审计范围，不因为批次功能制造大量失败日志。
+        return
+
+    create_operation_log(
+        operator=operator,
+        module="assets",
+        action=action,
+        action_name=action_name,
+        target_type="image_asset",
+        target_id=target_id,
+        target_name=target_name,
+        changes={},
+        result=OperationLog.Result.FAILED,
+        failure_code=failure_code,
+        failure_message=failure_message,
+        audit_context=audit_context,
+    )
 
 
 class ImageAssetListCreateView(APIView):
@@ -136,14 +170,39 @@ class ImageAssetListCreateView(APIView):
     def post(self, request):
         """上传一张公共图片。"""
         # 审计上下文包含请求地址、方法和 IP，由服务层与上传日志一起保存。
+        audit_context = build_audit_context(request)
         serializer = ImageAssetUploadSerializer(
             data=request.data,
             context={
                 "request": request,
-                "audit_context": build_audit_context(request),
+                "audit_context": audit_context,
             },
         )
-        serializer.is_valid(raise_exception=True)
+        if not serializer.is_valid():
+            uploaded_file = request.FILES.get("file")
+            original_filename = Path(
+                str(getattr(uploaded_file, "name", ""))
+            ).name.strip()[:255]
+            file_errors = serializer.errors.get("file", [])
+            failure_message = (
+                str(file_errors[0])[:500]
+                if file_errors
+                else "图片上传校验失败。"
+            )
+
+            # 校验失败时还没有图片资源 ID，只记录安全文件名和错误摘要，
+            # 不读取或保存上传文件内容。
+            _create_batch_failure_log(
+                operator=request.user,
+                action="assets.upload",
+                action_name="上传图片资源",
+                target_name=original_filename,
+                failure_code="image_validation_failed",
+                failure_message=failure_message,
+                audit_context=audit_context,
+            )
+            raise ValidationError(serializer.errors)
+
         image_asset = serializer.save()
 
         return CustomResponse(
@@ -252,12 +311,23 @@ class ImageAssetDetailView(APIView):
 
     def delete(self, request, image_asset_id):
         """删除没有被其他业务引用的图片资源。"""
-        # 先取快照是为了业务失败时仍能写出可读的审计日志。
-        image_asset = get_object_or_404(
-            ImageAsset,
-            pk=image_asset_id,
-        )
         audit_context = build_audit_context(request)
+
+        # 先取快照是为了业务失败时仍能写出可读的审计日志。
+        try:
+            image_asset = ImageAsset.objects.get(pk=image_asset_id)
+        except ImageAsset.DoesNotExist as exc:
+            # 批量删除需要保留每个不存在项的明细；路由中的资源 ID 可以安全记录。
+            _create_batch_failure_log(
+                operator=request.user,
+                action="assets.delete",
+                action_name="删除图片资源",
+                target_id=image_asset_id,
+                failure_code="image_asset_not_found",
+                failure_message="图片资源不存在。",
+                audit_context=audit_context,
+            )
+            raise NotFound("图片资源不存在。") from exc
 
         try:
             delete_image_asset(
@@ -271,6 +341,16 @@ class ImageAssetDetailView(APIView):
             # 这种情况对接口调用方仍然是“资源不存在”，必须稳定返回 404，
             # 不能因为错误发生在服务层就被包装成参数校验失败的 400。
             if exc.code == "image_asset_not_found":
+                _create_batch_failure_log(
+                    operator=request.user,
+                    action="assets.delete",
+                    action_name="删除图片资源",
+                    target_id=image_asset.pk,
+                    target_name=image_asset.original_filename,
+                    failure_code=exc.code,
+                    failure_message=exc.message,
+                    audit_context=audit_context,
+                )
                 raise NotFound(exc.message) from exc
 
             # “正在使用”属于需要追溯的业务拒绝，不能只给前端报错而不留日志。
