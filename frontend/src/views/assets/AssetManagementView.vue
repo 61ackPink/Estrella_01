@@ -581,206 +581,131 @@ onUnmounted(() => {
 
 <template>
   <section class="asset-page">
-    <!-- ============ 文件名搜索 ============ -->
+    <!-- ============ 筛选、搜索和主要操作 ============ -->
     <header class="page-header">
-      <AppSearchInput
-        v-model="filters.keyword"
-        class="asset-search"
-        placeholder="搜索原始文件名"
-        aria-label="搜索图片原始文件名"
-        @search="submitSearch"
-      />
-      <AppButton
-        v-if="canDelete"
-        variant="secondary"
-        :disabled="isLoading || isUpdating || isBatchDeleteSubmitting"
-        :aria-pressed="isSelectionMode"
-        @click="toggleSelectionMode"
-      >
-        <template #icon>
-          <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
-        </template>
-        {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
-      </AppButton>
-      <AppButton
-        v-if="canUpload"
-        @click="isUploadOpen = true"
-      >
-        <template #icon>
-          <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
-        </template>
-        上传图片
-      </AppButton>
-    </header>
-
-    <!-- ============ 图片资源筛选 ============ -->
-    <div class="filter-toolbar">
       <div class="filter-group">
-        <AppSelect
-          v-model="filters.imageFormat"
-          class="format-filter"
-          :options="formatOptions"
-          aria-label="筛选图片格式"
-          @change="resetAndLoad"
-        />
+        <AppSelect v-model="filters.imageFormat" class="format-filter" :options="formatOptions" aria-label="筛选图片格式"
+          @change="resetAndLoad" />
 
-        <AppSelect
-          class="uploader-filter"
-          :model-value="filters.uploader"
-          :options="uploaderOptions"
-          remote
-          v-model:search-value="uploaderSearch"
-          search-placeholder="搜索上传人用户名或昵称"
-          :loading="uploaderLoading"
-          :has-more="hasMoreUploaders"
-          empty-text="没有匹配的上传人"
-          aria-label="筛选图片上传人"
-          @open="openUploaderSelect"
-          @search="searchUploaders"
-          @load-more="loadMoreUploaders"
-          @update:model-value="changeUploader"
-        />
+        <AppSelect class="uploader-filter" :model-value="filters.uploader" :options="uploaderOptions" remote
+          v-model:search-value="uploaderSearch" search-placeholder="搜索上传人用户名或昵称" :loading="uploaderLoading"
+          :has-more="hasMoreUploaders" empty-text="没有匹配的上传人" aria-label="筛选图片上传人" @open="openUploaderSelect"
+          @search="searchUploaders" @load-more="loadMoreUploaders" @update:model-value="changeUploader" />
 
-        <AppDateTimeRange
-          v-model:start="filters.createdAfter"
-          v-model:end="filters.createdBefore"
-          class="time-filter"
-          start-label="上传开始时间"
-          end-label="上传结束时间"
-          compact
-          @change="resetAndLoad"
-        />
+        <AppDateTimeRange v-model:start="filters.createdAfter" v-model:end="filters.createdBefore" class="time-filter"
+          start-label="上传开始时间" end-label="上传结束时间" compact @change="resetAndLoad" />
       </div>
 
-      <div class="filter-actions">
-        <AppSelect
-          :model-value="String(filters.pageSize)"
-          class="page-size-filter"
-          :options="pageSizeOptions"
-          aria-label="选择每页图片数量"
-          @update:model-value="changePageSize"
-        />
-        <AppRefreshButton
-          label="刷新图片资源"
-          :disabled="isLoading"
-          :loading="isUpdating"
-          @refresh="refreshData"
-        />
-      </div>
-    </div>
-
-    <div v-if="isSelectionMode" class="selection-toolbar" aria-live="polite">
-      <span>已选择 {{ selectedImageIds.size }} 张图片</span>
-      <div class="selection-actions">
-        <AppButton
+      <div class="page-actions">
+        <AppSearchInput v-model="filters.keyword" class="asset-search" placeholder="搜索原始文件名" aria-label="搜索图片原始文件名"
+          @search="submitSearch" />
+        <AppButton v-if="canDelete" class="batch-mode-button" :class="{ 'is-selection-mode': isSelectionMode }"
           variant="secondary"
-          :disabled="!imageAssets.length || isBatchDeleteSubmitting"
-          @click="toggleCurrentPageSelection"
-        >
-          {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
+          :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" :aria-pressed="isSelectionMode"
+          @click="toggleSelectionMode">
+          <template #icon>
+            <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
+          </template>
+          {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
         </AppButton>
-        <AppButton
-          variant="secondary"
-          :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-          @click="clearSelection"
-        >
-          清空选择
-        </AppButton>
-        <AppButton
-          variant="danger"
-          :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-          @click="requestBatchDelete"
-        >
-          <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
-          删除所选
+        <AppButton v-if="canUpload" @click="isUploadOpen = true">
+          <template #icon>
+            <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
+          </template>
+          上传图片
         </AppButton>
       </div>
-    </div>
+    </header>
 
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
+      <!-- 批量模式只替换图库头部，避免额外插入一行导致整个图片区域上下跳动。 -->
+      <header class="asset-data-header">
+        <Transition name="app-fade-slide" mode="out-in">
+          <div v-if="isSelectionMode" key="selection" class="asset-panel-toolbar is-selection" aria-live="polite">
+            <div class="asset-panel-summary">
+              <span class="asset-panel-icon" aria-hidden="true">
+                <i class="bi bi-check2-square"></i>
+              </span>
+              <span>
+                <strong>批量管理</strong>
+                <small>已选择 {{ selectedImageIds.size }} 张图片</small>
+              </span>
+            </div>
+
+            <div class="selection-actions">
+              <AppButton variant="secondary" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
+                @click="toggleCurrentPageSelection">
+                {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
+              </AppButton>
+              <AppButton variant="secondary" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+                @click="clearSelection">
+                清空选择
+              </AppButton>
+              <AppButton variant="danger" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+                @click="requestBatchDelete">
+                <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
+                删除所选
+              </AppButton>
+            </div>
+          </div>
+
+          <div v-else key="default" class="asset-panel-toolbar">
+            <div class="asset-panel-summary">
+              <span class="asset-panel-icon" aria-hidden="true">
+                <i class="bi bi-images"></i>
+              </span>
+              <span>
+                <strong>图片资源</strong>
+                <small>共 {{ pagination.count }} 张图片</small>
+              </span>
+            </div>
+
+            <div class="asset-panel-actions">
+              <AppSelect :model-value="String(filters.pageSize)" class="page-size-filter" :options="pageSizeOptions"
+                aria-label="选择每页图片数量" @update:model-value="changePageSize" />
+              <AppRefreshButton label="刷新图片资源" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
+            </div>
+          </div>
+        </Transition>
+      </header>
+
       <div class="asset-data-body">
         <Transition name="app-fade-slide" mode="out-in">
-          <AppDataState
-            v-if="isLoading"
-            key="loading"
-            title="正在加载图片资源"
-            description="正在获取最新图片和元数据。"
-            icon="bi bi-arrow-repeat"
-            variant="loading"
-          />
+          <AppDataState v-if="isLoading" key="loading" title="正在加载图片资源" description="正在获取最新图片和元数据。"
+            icon="bi bi-arrow-repeat" variant="loading" />
 
-          <AppDataState
-            v-else-if="errorMessage && !imageAssets.length"
-            key="error"
-            title="图片资源加载失败"
-            :description="errorMessage"
-            icon="bi bi-exclamation-circle"
-            variant="error"
-            action-text="重新加载"
-            @action="loadImageAssets"
-          />
+          <AppDataState v-else-if="errorMessage && !imageAssets.length" key="error" title="图片资源加载失败"
+            :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
+            @action="loadImageAssets" />
 
-          <AppDataState
-            v-else-if="!imageAssets.length"
-            :key="`empty-${contentVersion}`"
-            :title="hasActiveFilters ? '没有符合条件的图片' : '还没有图片资源'"
-            :description="
-              hasActiveFilters
-                ? '可以调整文件名、格式、上传人或上传时间筛选。'
-                : '上传图片后会在这里展示。'
-            "
-            icon="bi bi-images"
-          />
+          <AppDataState v-else-if="!imageAssets.length" :key="`empty-${contentVersion}`"
+            :title="hasActiveFilters ? '没有符合条件的图片' : '还没有图片资源'" :description="hasActiveFilters
+              ? '可以调整文件名、格式、上传人或上传时间筛选。'
+              : '上传图片后会在这里展示。'
+              " icon="bi bi-images" />
 
           <div v-else :key="`grid-${contentVersion}`" class="asset-grid">
-            <button
-              v-for="imageAsset in imageAssets"
-              :key="imageAsset.id"
-              class="asset-card"
-              :class="{
-                'is-selecting': isSelectionMode,
-                'is-selected': selectedImageIds.has(imageAsset.id),
-              }"
-              type="button"
-              :disabled="isBatchDeleteSubmitting"
-              :title="imageAsset.original_filename"
-              :aria-label="
-                isSelectionMode
-                  ? `${selectedImageIds.has(imageAsset.id) ? '取消选择' : '选择'}图片：${imageAsset.original_filename}`
-                  : `查看图片详情：${imageAsset.original_filename}`
-              "
-              :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
-              :aria-haspopup="isSelectionMode ? undefined : 'dialog'"
-              @click="handleImageCardClick(imageAsset.id)"
-            >
-              <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
-                <i
-                  :class="selectedImageIds.has(imageAsset.id) ? 'bi bi-check-lg' : 'bi bi-circle'"
-                ></i>
-              </span>
-              <span
-                v-if="
-                  !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
-                "
-                class="image-skeleton"
-                aria-hidden="true"
-              ></span>
-              <img
-                v-if="!failedImageIds.has(imageAsset.id)"
-                :src="imageAsset.url"
-                :alt="imageAsset.original_filename"
-                :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }"
-                loading="lazy"
-                @load="markImageLoaded(imageAsset.id)"
-                @error="markImageFailed(imageAsset.id)"
-              />
-              <div
-                v-else
-                class="image-fallback"
-                role="img"
-                :aria-label="`${imageAsset.original_filename} 加载失败`"
-              >
+            <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card" :class="{
+              'is-selecting': isSelectionMode,
+              'is-selected': selectedImageIds.has(imageAsset.id),
+            }" type="button" :disabled="isBatchDeleteSubmitting" :title="imageAsset.original_filename" :aria-label="isSelectionMode
+              ? `${selectedImageIds.has(imageAsset.id) ? '取消选择' : '选择'}图片：${imageAsset.original_filename}`
+              : `查看图片详情：${imageAsset.original_filename}`
+              " :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
+              :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
+              <Transition name="app-fade-slide">
+                <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
+                  <i :class="selectedImageIds.has(imageAsset.id) ? 'bi bi-check-lg' : 'bi bi-circle'"></i>
+                </span>
+              </Transition>
+              <span v-if="
+                !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
+              " class="image-skeleton" aria-hidden="true"></span>
+              <img v-if="!failedImageIds.has(imageAsset.id)" :src="imageAsset.url" :alt="imageAsset.original_filename"
+                :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }" loading="lazy"
+                @load="markImageLoaded(imageAsset.id)" @error="markImageFailed(imageAsset.id)" />
+              <div v-else class="image-fallback" role="img" :aria-label="`${imageAsset.original_filename} 加载失败`">
                 <i class="bi bi-image" aria-hidden="true"></i>
                 <span>图片暂时无法加载</span>
               </div>
@@ -788,60 +713,25 @@ onUnmounted(() => {
           </div>
         </Transition>
       </div>
+
+      <!-- 分页属于图库本身，放进面板底部后，少量图片时也能保持稳定的页面骨架。 -->
+      <AppPagination variant="integrated" :current-page="filters.page" :total-pages="pagination.totalPages"
+        :total-items="pagination.count" :page-size="filters.pageSize" item-label="张图片"
+        :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" aria-label="图片资源分页" @change="changePage" />
     </section>
 
-    <!-- ============ 公共分页 ============ -->
-    <AppPagination
-      :current-page="filters.page"
-      :total-pages="pagination.totalPages"
-      :total-items="pagination.count"
-      :page-size="filters.pageSize"
-      item-label="张图片"
-      :disabled="isLoading || isUpdating || isBatchDeleteSubmitting"
-      aria-label="图片资源分页"
-      @change="changePage"
-    />
+    <ImageAssetDetailDialog v-model="isDetailOpen" v-model:image-asset-id="selectedImageAssetId"
+      :image-assets="imageAssets" :can-delete="canDelete" @not-found="handleImageDetailNotFound"
+      @request-delete="requestDeleteImage" />
 
-    <ImageAssetDetailDialog
-      v-model="isDetailOpen"
-      v-model:image-asset-id="selectedImageAssetId"
-      :image-assets="imageAssets"
-      :can-delete="canDelete"
-      @not-found="handleImageDetailNotFound"
-      @request-delete="requestDeleteImage"
-    />
-
-    <AppConfirmModal
-      v-if="deleteTarget"
-      v-model="isDeleteOpen"
-      title="删除图片"
-      heading="确认删除这张图片？"
-      :subject="deleteTarget.original_filename"
-      description="删除后图片资源将无法恢复。正在被业务数据使用的图片不能删除。"
-      variant="danger"
-      confirm-text="确认删除"
-      loading-text="正在删除"
-      :loading="isDeleteSubmitting"
-      @cancel="deleteTarget = null"
-      @confirm="submitDeleteImage"
-    />
-    <AppConfirmModal
-      v-model="isBatchDeleteOpen"
-      title="批量删除图片"
-      heading="确认删除所选图片？"
-      :subject="`${selectedImageIds.size} 张图片`"
-      description="系统会逐张删除；正在被业务数据使用的图片将保留，并在完成后显示处理结果。"
-      variant="danger"
-      confirm-text="确认批量删除"
-      loading-text="正在逐张删除"
-      :loading="isBatchDeleteSubmitting"
-      @confirm="submitBatchDelete"
-    />
-    <ImageAssetUploadDialog
-      v-model="isUploadOpen"
-      :can-upload="canUpload"
-      @uploaded="handleImageUploaded"
-    />
+    <AppConfirmModal v-if="deleteTarget" v-model="isDeleteOpen" title="删除图片" heading="确认删除这张图片？"
+      :subject="deleteTarget.original_filename" description="删除后图片资源将无法恢复。正在被业务数据使用的图片不能删除。" variant="danger"
+      confirm-text="确认删除" loading-text="正在删除" :loading="isDeleteSubmitting" @cancel="deleteTarget = null"
+      @confirm="submitDeleteImage" />
+    <AppConfirmModal v-model="isBatchDeleteOpen" title="批量删除图片" heading="确认删除所选图片？"
+      :subject="`${selectedImageIds.size} 张图片`" description="系统会逐张删除；正在被业务数据使用的图片将保留，并在完成后显示处理结果。" variant="danger"
+      confirm-text="确认批量删除" loading-text="正在逐张删除" :loading="isBatchDeleteSubmitting" @confirm="submitBatchDelete" />
+    <ImageAssetUploadDialog v-model="isUploadOpen" :can-upload="canUpload" @uploaded="handleImageUploaded" />
   </section>
 </template>
 
@@ -856,35 +746,18 @@ onUnmounted(() => {
 }
 
 .page-header,
-.filter-toolbar,
 .filter-group,
-.filter-actions {
+.page-actions,
+.asset-panel-toolbar,
+.asset-panel-summary,
+.asset-panel-actions {
   display: flex;
   align-items: center;
 }
 
 .page-header {
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-.filter-toolbar {
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.selection-toolbar {
-  display: flex;
-  min-height: var(--control-height-default);
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--color-heading);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-secondary);
-  font-weight: 600;
 }
 
 .selection-actions {
@@ -894,19 +767,31 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
-.filter-group,
-.filter-actions {
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
 .filter-group {
   min-width: 0;
+  gap: var(--space-2);
   flex: 1 1 auto;
 }
 
-.filter-actions {
+.page-actions {
+  min-width: 0;
+  gap: var(--space-2);
   flex: 0 0 auto;
+}
+
+.page-actions> :deep(.app-button) {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.batch-mode-button {
+  width: 112px;
+  transition: width 180ms ease, color 180ms ease, border-color 180ms ease, background-color 180ms ease,
+    box-shadow 180ms ease, transform 180ms ease;
+}
+
+.batch-mode-button.is-selection-mode {
+  width: 140px;
 }
 
 .format-filter,
@@ -923,15 +808,78 @@ onUnmounted(() => {
 }
 
 .asset-data-panel {
+  display: flex;
   min-width: 0;
-  padding: var(--space-3);
+  min-height: 0;
+  overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
   background: var(--color-surface);
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.asset-data-header {
+  min-height: 64px;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.asset-panel-toolbar {
+  width: 100%;
+  min-height: var(--control-height-default);
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+.asset-panel-summary {
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.asset-panel-summary>span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.asset-panel-summary strong,
+.asset-panel-summary small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.asset-panel-summary strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.asset-panel-summary small {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.asset-panel-icon {
+  display: grid;
+  width: var(--control-height-default);
+  height: var(--control-height-default);
+  flex: 0 0 auto;
+  border-radius: var(--radius-control);
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+  place-items: center;
+}
+
+.asset-panel-actions {
+  flex: 0 0 auto;
+  gap: var(--space-2);
 }
 
 .asset-data-body {
   min-width: 0;
+  padding: var(--space-3);
+  flex: 1 1 auto;
 }
 
 .asset-grid {
@@ -1014,12 +962,10 @@ onUnmounted(() => {
 .image-skeleton {
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    100deg,
-    var(--color-surface-muted) 30%,
-    var(--color-surface) 50%,
-    var(--color-surface-muted) 70%
-  );
+  background: linear-gradient(100deg,
+      var(--color-surface-muted) 30%,
+      var(--color-surface) 50%,
+      var(--color-surface-muted) 70%);
   background-size: 220% 100%;
   animation: image-skeleton 1.4s ease infinite;
 }
@@ -1045,25 +991,30 @@ onUnmounted(() => {
   font-size: var(--font-size-metric);
 }
 
-@media (max-width: 1180px) {
-  .filter-toolbar {
+@media (max-width: 1480px) {
+  .page-header {
     align-items: stretch;
-    flex-direction: column;
+    flex-direction: column-reverse;
   }
 
-  .filter-actions {
+  .page-actions {
     justify-content: flex-end;
   }
 }
 
 @media (max-width: 820px) {
-  .page-header {
+  .page-actions {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .page-header,
+  .page-actions,
   .asset-search {
+    width: 100%;
+  }
+
+  .batch-mode-button,
+  .batch-mode-button.is-selection-mode {
     width: 100%;
   }
 
@@ -1083,10 +1034,6 @@ onUnmounted(() => {
     grid-column: 1 / -1;
   }
 
-  .filter-actions {
-    justify-content: space-between;
-  }
-
   .asset-grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
@@ -1102,10 +1049,6 @@ onUnmounted(() => {
     grid-column: auto;
   }
 
-  .filter-actions {
-    align-items: stretch;
-  }
-
   .page-size-filter {
     min-width: 0;
     flex: 1 1 auto;
@@ -1115,7 +1058,8 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .asset-data-panel {
+  .asset-data-header,
+  .asset-data-body {
     padding: var(--space-2);
   }
 
@@ -1123,17 +1067,16 @@ onUnmounted(() => {
     gap: var(--space-2);
   }
 
-  .selection-toolbar {
+  .asset-panel-toolbar.is-selection {
     align-items: stretch;
-    padding: var(--space-2);
     flex-direction: column;
   }
 
-  .selection-actions > :deep(.app-button) {
+  .selection-actions> :deep(.app-button) {
     flex: 1 1 calc(50% - var(--space-2));
   }
 
-  .selection-actions > :deep(.app-button:last-child) {
+  .selection-actions> :deep(.app-button:last-child) {
     flex-basis: 100%;
   }
 }

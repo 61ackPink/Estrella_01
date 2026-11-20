@@ -38,6 +38,7 @@ const workspaceMenus: MenuItem[] = [
 
 // ============ 布局状态 ============
 const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
+const MOBILE_VIEWPORT_QUERY = '(max-width: 820px)'
 const isSidebarCollapsed = ref(false)
 const isMobileMenuOpen = ref(false)
 const isAccountMenuOpen = ref(false)
@@ -56,6 +57,7 @@ const {
 } = useCurrentUser()
 
 const isLoggingOut = ref(false)
+let mobileViewportQuery: MediaQueryList | null = null
 
 function resolveMenuIcon(icon: string) {
   return resolveBootstrapIcon(icon)
@@ -164,6 +166,11 @@ function closeMobileMenu() {
   isMobileMenuOpen.value = false
 }
 
+function handleMobileViewportChange(event: MediaQueryListEvent) {
+  // F12 从手机预览切回电脑宽度时，移动端菜单状态也要同步关闭，不能只依赖 CSS 隐藏侧边栏。
+  if (!event.matches) closeMobileMenu()
+}
+
 async function selectMenu(item: MenuItem) {
   activeMenu.value = item.label
   closeMobileMenu()
@@ -247,11 +254,14 @@ async function handleLogout() {
 
 onMounted(() => {
   isSidebarCollapsed.value = localStorage.getItem(SIDEBAR_KEY) === 'true'
+  mobileViewportQuery = window.matchMedia(MOBILE_VIEWPORT_QUERY)
+  mobileViewportQuery.addEventListener('change', handleMobileViewportChange)
   window.addEventListener('keydown', handleEscape)
   document.addEventListener('mousedown', handleOutsideAccountClick)
 })
 
 onUnmounted(() => {
+  mobileViewportQuery?.removeEventListener('change', handleMobileViewportChange)
   window.removeEventListener('keydown', handleEscape)
   document.removeEventListener('mousedown', handleOutsideAccountClick)
 })
