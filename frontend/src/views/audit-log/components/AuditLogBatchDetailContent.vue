@@ -151,6 +151,17 @@ function itemResultLabel(item: AuditLogItem) {
   return item.result === 'success' ? '成功' : '失败'
 }
 
+function formatItemTime(value: string) {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return '—'
+  return new Intl.DateTimeFormat('zh-CN', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(date)
+}
+
 function formatDateTime(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value || '—'
@@ -231,12 +242,14 @@ function formatDateTime(value: string) {
           :aria-label="`查看单项日志详情：${getAuditTargetName(item)}`" @click="openItemDetail(item)">
           <div>
             <strong>{{ getAuditTargetName(item) }}</strong>
-            <span>{{ getAuditPlainSummary(item) }}</span>
+            <span class="batch-item-meta">{{ getAuditPlainSummary(item) }}</span>
           </div>
-          <time>{{ formatDateTime(item.created_at) }}</time>
-          <AppStatusBadge :variant="itemResultVariant(item)" compact>
-            {{ itemResultLabel(item) }}
-          </AppStatusBadge>
+          <div class="batch-item-side">
+            <AppStatusBadge :variant="itemResultVariant(item)" compact>
+              {{ itemResultLabel(item) }}
+            </AppStatusBadge>
+            <time>{{ formatItemTime(item.created_at) }}</time>
+          </div>
         </button>
       </div>
 
@@ -407,8 +420,9 @@ function formatDateTime(value: string) {
   width: 100%;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-3);
+  gap: var(--space-2);
+  min-height: 64px;
+  padding: var(--space-2) var(--space-3);
   border: 0;
   border-bottom: 1px solid var(--color-divider);
   color: inherit;
@@ -433,11 +447,11 @@ function formatDateTime(value: string) {
 .batch-item > div {
   display: grid;
   min-width: 0;
-  gap: var(--space-1);
+  gap: 3px;
 }
 
 .batch-item strong,
-.batch-item span {
+.batch-item-meta {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -445,26 +459,27 @@ function formatDateTime(value: string) {
 
 .batch-item strong {
   color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.batch-item-meta {
+  color: var(--color-text-muted);
   font-size: var(--font-size-secondary);
 }
 
-.batch-item span,
-.batch-item time {
+.batch-item-side {
+  justify-items: end;
+}
+
+.batch-item-side time {
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
-}
-
-.batch-item time {
-  justify-self: end;
-}
-
-.batch-item :deep(.app-status-badge) {
-  grid-column: 2;
-  justify-self: end;
+  font-variant-numeric: tabular-nums;
 }
 
 .batch-items :deep(.app-pagination) {
-  min-height: 0;
+  /* 抵消详情正文的底部内边距，滚到底时与左侧分页底栏保持相同距离。 */
+  margin-bottom: calc(-1 * var(--space-4));
 }
 
 .item-detail-drilldown {
@@ -478,18 +493,4 @@ function formatDateTime(value: string) {
   justify-content: flex-start;
 }
 
-@media (max-width: 560px) {
-  .batch-item {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .batch-item time {
-    grid-column: 1;
-    justify-self: start;
-  }
-
-  .batch-item :deep(.app-status-badge) {
-    grid-row: 1 / 3;
-  }
-}
 </style>
