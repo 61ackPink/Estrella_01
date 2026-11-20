@@ -168,7 +168,9 @@ function formatDateTime(value: string) {
 
 <template>
   <div class="batch-detail-content">
-    <section v-show="selectedDetailId === null" class="batch-identity">
+    <Transition name="app-fade-slide" mode="out-in">
+      <div v-if="selectedDetailId === null" key="batch-overview" class="batch-overview">
+    <section class="batch-identity">
       <span class="batch-avatar" aria-hidden="true">
         <span>{{ operatorName().slice(0, 1).toUpperCase() }}</span>
         <img v-if="operatorAvatar()" :src="operatorAvatar()" alt="" @error="hideBrokenImage" />
@@ -180,18 +182,18 @@ function formatDateTime(value: string) {
       <AppStatusBadge :variant="resultVariant()">{{ resultLabel() }}</AppStatusBadge>
     </section>
 
-    <section v-show="selectedDetailId === null" class="batch-summary">
+    <section class="batch-summary">
       <h3>{{ batch.action_name || batch.action }}</h3>
       <p>{{ batch.summary }}</p>
     </section>
 
-    <section v-show="selectedDetailId === null" class="batch-counts" aria-label="批次处理结果">
+    <section class="batch-counts" aria-label="批次处理结果">
       <div><span>总数</span><strong>{{ batch.total_count }}</strong></div>
       <div class="is-success"><span>成功</span><strong>{{ batch.success_count }}</strong></div>
       <div class="is-failed"><span>失败</span><strong>{{ batch.failed_count }}</strong></div>
     </section>
 
-    <AppDetailFields v-show="selectedDetailId === null" :columns="2">
+    <AppDetailFields :columns="2">
       <div>
         <dt>开始时间</dt>
         <dd>{{ formatDateTime(batch.started_at) }}</dd>
@@ -210,7 +212,7 @@ function formatDateTime(value: string) {
       </div>
     </AppDetailFields>
 
-    <section v-show="selectedDetailId === null" class="batch-items" aria-label="批次单项明细">
+    <section class="batch-items" aria-label="批次单项明细">
       <header>
         <h4>单项明细</h4>
         <span>共 {{ count }} 条</span>
@@ -242,8 +244,9 @@ function formatDateTime(value: string) {
         :total-items="count" :page-size="pageSize" item-label="条明细" :disabled="isLoading"
         aria-label="批次明细分页" variant="integrated" @change="changePage" />
     </section>
+      </div>
 
-    <section v-if="selectedDetailId !== null" class="item-detail-drilldown">
+    <section v-else key="item-detail" class="item-detail-drilldown">
       <header>
         <AppButton variant="secondary" @click="closeItemDetail">
           <template #icon><i class="bi bi-arrow-left" aria-hidden="true"></i></template>
@@ -253,11 +256,16 @@ function formatDateTime(value: string) {
       <AuditLogDetailContent :detail="selectedDetail" :loading="isDetailLoading"
         :error="detailError" :animate="false" />
     </section>
+    </Transition>
   </div>
 </template>
 
 <style scoped>
 .batch-detail-content {
+  min-height: 0;
+}
+
+.batch-overview {
   display: flex;
   min-height: 0;
   flex-direction: column;

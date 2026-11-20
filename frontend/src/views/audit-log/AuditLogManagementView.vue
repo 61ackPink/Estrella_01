@@ -514,18 +514,24 @@ onUnmounted(() => {
           </div>
         </header>
         <div class="audit-detail-body">
-          <AuditLogBatchDetailContent v-if="selectedBatch" :batch="selectedBatch" />
-          <AuditLogDetailContent v-else :detail="detailTarget" :loading="isDetailLoading"
-            :error="detailError" />
+          <Transition name="app-fade-slide" mode="out-in">
+            <AuditLogBatchDetailContent v-if="selectedBatch" :key="selectedBatch.record_key"
+              :batch="selectedBatch" />
+            <AuditLogDetailContent v-else :key="selectedRecordKey ?? 'empty-detail'" :detail="detailTarget"
+              :loading="isDetailLoading" :error="detailError" />
+          </Transition>
         </div>
       </aside>
     </div>
 
     <AppModal v-if="isMobileViewport" v-model="isDetailOpen" :title="selectedBatch ? '批次详情' : '操作详情'"
       size="medium">
-      <AuditLogBatchDetailContent v-if="selectedBatch" :batch="selectedBatch" />
-      <AuditLogDetailContent v-else :detail="detailTarget" :loading="isDetailLoading" :error="detailError"
-        :animate="false" />
+      <Transition name="app-fade-slide" mode="out-in">
+        <AuditLogBatchDetailContent v-if="selectedBatch" :key="selectedBatch.record_key"
+          :batch="selectedBatch" />
+        <AuditLogDetailContent v-else :key="selectedRecordKey ?? 'empty-detail'" :detail="detailTarget"
+          :loading="isDetailLoading" :error="detailError" :animate="false" />
+      </Transition>
     </AppModal>
   </section>
 </template>
