@@ -696,7 +696,7 @@ onUnmounted(() => {
               :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
               <Transition name="app-fade-slide">
                 <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
-                  <i :class="selectedImageIds.has(imageAsset.id) ? 'bi bi-check-lg' : 'bi bi-circle'"></i>
+                  <i v-if="selectedImageIds.has(imageAsset.id)" class="bi bi-check-lg"></i>
                 </span>
               </Transition>
               <span v-if="
@@ -886,8 +886,8 @@ onUnmounted(() => {
   display: grid;
   width: 100%;
   align-content: start;
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
 }
 
 .asset-card {
@@ -898,19 +898,20 @@ onUnmounted(() => {
   min-width: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--color-border);
+  border: 1px solid var(--color-divider);
   border-radius: var(--radius-card);
-  background: var(--color-surface-muted);
-  box-shadow: var(--shadow-card);
+  background: color-mix(in srgb, var(--color-surface-muted) 66%, var(--color-surface));
+  box-shadow: none;
   cursor: pointer;
   font: inherit;
   place-items: center;
-  transition: var(--transition-hover);
+  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .asset-card:hover {
   border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
+  background: var(--color-hover-background);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-heading) 7%, transparent);
 }
 
 .asset-card:focus-visible {
@@ -921,7 +922,7 @@ onUnmounted(() => {
 
 .asset-card.is-selected {
   border-color: var(--color-primary);
-  box-shadow: var(--shadow-focus);
+  box-shadow: inset 0 0 0 2px var(--color-primary);
 }
 
 .selection-indicator {
@@ -930,16 +931,19 @@ onUnmounted(() => {
   top: var(--space-2);
   right: var(--space-2);
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-round);
   color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 90%, transparent);
-  box-shadow: var(--shadow-card);
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+  box-shadow: 0 3px 9px color-mix(in srgb, var(--color-heading) 7%, transparent);
+  font-size: 12px;
   place-items: center;
 }
 
 .asset-card.is-selected .selection-indicator {
+  border-color: var(--color-primary);
   color: #fff;
   background: var(--color-primary);
 }
