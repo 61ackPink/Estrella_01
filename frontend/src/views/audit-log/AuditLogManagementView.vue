@@ -24,12 +24,25 @@ import {
   getAuditSpecialChange,
   getAuditTargetName as getTargetName,
 } from '@/config/auditLogPresentation'
-import { getAuditLogDetail, getAuditLogList } from '@/modules/audit-log/api'
-import type { AuditLogDetail, AuditLogItem, AuditLogListParams, AuditLogResult } from '@/modules/audit-log/types'
+import {
+  getAuditLogDetail,
+  getAuditLogList,
+  getCollapsedAuditLogList,
+} from '@/modules/audit-log/api'
+import type {
+  AuditLogBatchRecord,
+  AuditLogBatchResult,
+  AuditLogDetail,
+  AuditLogListParams,
+  AuditLogResult,
+  AuditLogSingleRecord,
+  AuditLogTimelineRecord,
+} from '@/modules/audit-log/types'
+import AuditLogBatchDetailContent from './components/AuditLogBatchDetailContent.vue'
 import AuditLogDetailContent from './components/AuditLogDetailContent.vue'
 
 type ResultFilter = 'all' | AuditLogResult
-const logs = ref<AuditLogItem[]>([])
+const logs = ref<AuditLogTimelineRecord[]>([])
 const route = useRoute()
 const router = useRouter()
 const isLoading = ref(false)
@@ -94,14 +107,18 @@ const pageSizeOptions = [8, 12, 20].map((value) => ({
 const activeObjectScope = computed(() => {
   if (!targetTypeFilter.value || targetIdFilter.value === undefined) return null
   const type = targetTypeOptions.find((item) => item.value === targetTypeFilter.value)?.label || targetTypeFilter.value
+  const matchingLog = logs.value.find(
+    (log): log is AuditLogSingleRecord => log.record_type === 'single'
+      && String(log.target_id) === String(targetIdFilter.value),
+  )
   const name = targetNameFilter.value
-    || logs.value.find((log) => String(log.target_id) === String(targetIdFilter.value))?.target_name
+    || matchingLog?.target_name
     || `${type} #${targetIdFilter.value}`
   return { type, name }
 })
 
 const groupedLogs = computed(() => {
-  const groups = new Map<string, { key: string; label: string; logs: AuditLogItem[] }>()
+  const groups = new Map<string, { key: string; label: string; logs: AuditLogTimelineRecord[] }>()
 
   logs.value.forEach((log) => {
     const date = new Date(log.created_at)
@@ -146,17 +163,22 @@ async function loadLogs() {
   errorMessage.value = ''
 
   try {
-    const result = await getAuditLogList(getListParams())
+    const result = await getCollapsedAuditLogList(getListParams())
     if (requestId !== latestRequestId) return
     logs.value = result.data.results
     count.value = result.data.count
     currentPage.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
-    const selectedLog = logs.value.find((log) => log.id === selectedLogId.value)
-    if (!selectedLog && logs.value[0] && !isMobileViewport.value) {
-      void openDetail(logs.value[0], false)
-    } else if (!logs.value.length || (!selectedLog && isMobileViewport.value)) {
-      selectedLogId.value = null
+    const selectedRecord = logs.value.find(
+      (record) => record.record_key === selectedRecordKey.value,
+    )
+    if (selectedRecord?.record_type === 'batch') selectedBatch.value = selectedRecord
+
+    if (!selectedRecord && logs.value[0] && !isMobileViewport.value) {
+      void openRecord(logs.value[0], false)
+    } else if (!logs.value.length || (!selectedRecord && isMobileViewport.value)) {
+      selectedRecordKey.value = null
+      selectedBatch.value = null
       detailTarget.value = null
       detailError.value = ''
     }
@@ -239,18 +261,41 @@ const isDetailOpen = ref(false)
 const isDetailLoading = ref(false)
 const detailTarget = ref<AuditLogDetail | null>(null)
 const detailError = ref('')
-const selectedLogId = ref<number | null>(null)
+const selectedRecordKey = ref<string | null>(null)
+const selectedBatch = ref<AuditLogBatchRecord | null>(null)
 let latestDetailRequestId = 0
 
-async function openDetail(log: AuditLogItem, openMobilePanel = true) {
+function openBatchDetail(batch: AuditLogBatchRecord, openMobilePanel = true) {
+  // 切换到批次时让尚未返回的单项详情失效，避免旧请求覆盖当前面板。
+  latestDetailRequestId += 1
+  selectedRecordKey.value = batch.record_key
+  selectedBatch.value = batch
+  detailTarget.value = null
+  detailError.value = ''
+  isDetailLoading.value = false
+  isDetailOpen.value = openMobilePanel
+}
+
+function openRecord(record: AuditLogTimelineRecord, openMobilePanel = true) {
+  if (record.record_type === 'batch') {
+    openBatchDetail(record, openMobilePanel)
+    return
+  }
+
+  void openDetail(record, openMobilePanel)
+}
+
+async function openDetail(log: AuditLogSingleRecord, openMobilePanel = true) {
   if (detailTarget.value?.id === log.id && !detailError.value) {
-    selectedLogId.value = log.id
+    selectedRecordKey.value = log.record_key
+    selectedBatch.value = null
     isDetailOpen.value = openMobilePanel
     return
   }
 
   const requestId = ++latestDetailRequestId
-  selectedLogId.value = log.id
+  selectedRecordKey.value = log.record_key
+  selectedBatch.value = null
   isDetailLoading.value = true
   detailError.value = ''
   detailTarget.value = null
@@ -270,19 +315,23 @@ async function openDetail(log: AuditLogItem, openMobilePanel = true) {
 }
 
 // ============ 页面显示文字 ============
-function getResultVariant(result: AuditLogResult) {
-  return result === 'success' ? 'success' : 'danger'
+function getResultVariant(result: AuditLogBatchResult) {
+  if (result === 'success') return 'success'
+  if (result === 'partial') return 'warning'
+  return 'danger'
 }
 
-function getResultLabel(result: AuditLogResult) {
-  return result === 'success' ? '成功' : '失败'
+function getResultLabel(result: AuditLogBatchResult) {
+  if (result === 'success') return '成功'
+  if (result === 'partial') return '部分成功'
+  return '失败'
 }
 
-function getOperatorName(log: AuditLogItem) {
+function getOperatorName(log: AuditLogTimelineRecord) {
   return log.operator_nickname || log.operator_username || '系统'
 }
 
-function getOperatorAvatar(log: AuditLogItem) {
+function getOperatorAvatar(log: AuditLogTimelineRecord) {
   const avatar = log.operator_avatar
   if (!avatar) return ''
   if (avatar.startsWith('http://') || avatar.startsWith('https://')) return avatar
@@ -298,8 +347,22 @@ function getModuleLabel(value: string) {
   return moduleOptions.find((item) => item.value === value)?.label || value || '未分类'
 }
 
-function getLogModuleLabel(log: AuditLogItem) {
+function getLogModuleLabel(log: AuditLogTimelineRecord) {
   return log.module_name || getModuleLabel(log.module)
+}
+
+function getRecordTarget(record: AuditLogTimelineRecord) {
+  return record.record_type === 'batch'
+    ? `共 ${record.total_count} 条明细`
+    : getTargetName(record)
+}
+
+function getRecordSummary(record: AuditLogTimelineRecord) {
+  return record.record_type === 'batch' ? record.summary : getAuditPlainSummary(record)
+}
+
+function getRecordResult(record: AuditLogTimelineRecord) {
+  return record.record_type === 'batch' ? record.batch_result : record.result
 }
 
 function formatTime(value: string) {
@@ -388,9 +451,9 @@ onUnmounted(() => {
               <section v-for="group in groupedLogs" :key="group.key" class="audit-list-group">
                 <header class="audit-list-date"><time>{{ group.label }}</time><span>{{ group.logs.length }} 条</span>
                 </header>
-                <article v-for="log in group.logs" :key="log.id" class="audit-list-row"
-                  :class="{ 'is-selected': selectedLogId === log.id }" role="row" tabindex="0" @click="openDetail(log)"
-                  @keydown.enter="openDetail(log)">
+                <article v-for="log in group.logs" :key="log.record_key" class="audit-list-row"
+                  :class="{ 'is-selected': selectedRecordKey === log.record_key }" role="row" tabindex="0"
+                  @click="openRecord(log)" @keydown.enter="openRecord(log)">
                   <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
                   <div class="audit-list-operator">
                     <span class="audit-list-avatar" aria-hidden="true">
@@ -404,25 +467,31 @@ onUnmounted(() => {
                   <AppStatusBadge class="audit-list-module" variant="info" compact>{{ getLogModuleLabel(log) }}
                   </AppStatusBadge>
                   <div class="audit-list-target">
-                    <strong>{{ getTargetName(log) }}</strong>
+                    <strong>{{ getRecordTarget(log) }}</strong>
                   </div>
                   <div class="audit-list-summary">
                     <AppStatusBadge class="audit-action-badge" :variant="getActionMeta(log).variant" compact>{{
                       getActionMeta(log).label }}</AppStatusBadge>
-                    <span v-if="getAuditSpecialChange(log)" class="audit-summary-text">{{ getAuditSpecialChange(log)?.label }}</span>
-                    <span v-if="getAuditSpecialChange(log)" class="audit-list-icon-change">
-                      <span class="audit-list-icon-value"><i v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.before !== '无'"
+                    <span v-if="log.record_type === 'single' && getAuditSpecialChange(log)"
+                      class="audit-summary-text">{{ getAuditSpecialChange(log)?.label }}</span>
+                    <span v-if="log.record_type === 'single' && getAuditSpecialChange(log)"
+                      class="audit-list-icon-change">
+                      <span class="audit-list-icon-value"><i
+                          v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.before !== '无'"
                           :class="`bi bi-${getAuditSpecialChange(log)?.before}`"
-                          :title="getAuditSpecialChange(log)?.before"></i><strong v-else class="audit-summary-value">{{ getAuditSpecialChange(log)?.before }}</strong></span>
+                          :title="getAuditSpecialChange(log)?.before"></i><strong v-else class="audit-summary-value">{{
+                            getAuditSpecialChange(log)?.before }}</strong></span>
                       <span>→</span>
-                      <span class="audit-list-icon-value"><i v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.after !== '无'"
+                      <span class="audit-list-icon-value"><i
+                          v-if="getAuditSpecialChange(log)?.kind === 'icon' && getAuditSpecialChange(log)?.after !== '无'"
                           :class="`bi bi-${getAuditSpecialChange(log)?.after}`"
-                          :title="getAuditSpecialChange(log)?.after"></i><strong v-else class="audit-summary-value">{{ getAuditSpecialChange(log)?.after }}</strong></span>
+                          :title="getAuditSpecialChange(log)?.after"></i><strong v-else class="audit-summary-value">{{
+                            getAuditSpecialChange(log)?.after }}</strong></span>
                     </span>
-                    <span v-else class="audit-summary-text">{{ getAuditPlainSummary(log) }}</span>
+                    <span v-else class="audit-summary-text">{{ getRecordSummary(log) }}</span>
                   </div>
-                  <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(log.result)">{{
-                    getResultLabel(log.result) }}
+                  <AppStatusBadge class="audit-result-badge" :variant="getResultVariant(getRecordResult(log))">{{
+                    getResultLabel(getRecordResult(log)) }}
                   </AppStatusBadge>
                   <i class="bi bi-chevron-right audit-list-arrow" aria-hidden="true"></i>
                 </article>
@@ -441,17 +510,22 @@ onUnmounted(() => {
       <aside v-if="!isMobileViewport" class="audit-detail-panel" aria-label="操作日志详情">
         <header class="audit-detail-header">
           <div><i class="bi bi-layers" aria-hidden="true"></i>
-            <h2>操作详情</h2>
+            <h2>{{ selectedBatch ? '批次详情' : '操作详情' }}</h2>
           </div>
         </header>
         <div class="audit-detail-body">
-          <AuditLogDetailContent :detail="detailTarget" :loading="isDetailLoading" :error="detailError" />
+          <AuditLogBatchDetailContent v-if="selectedBatch" :batch="selectedBatch" />
+          <AuditLogDetailContent v-else :detail="detailTarget" :loading="isDetailLoading"
+            :error="detailError" />
         </div>
       </aside>
     </div>
 
-    <AppModal v-if="isMobileViewport" v-model="isDetailOpen" title="操作详情" size="medium">
-      <AuditLogDetailContent :detail="detailTarget" :loading="isDetailLoading" :error="detailError" :animate="false" />
+    <AppModal v-if="isMobileViewport" v-model="isDetailOpen" :title="selectedBatch ? '批次详情' : '操作详情'"
+      size="medium">
+      <AuditLogBatchDetailContent v-if="selectedBatch" :batch="selectedBatch" />
+      <AuditLogDetailContent v-else :detail="detailTarget" :loading="isDetailLoading" :error="detailError"
+        :animate="false" />
     </AppModal>
   </section>
 </template>

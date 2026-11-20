@@ -72,7 +72,7 @@ const genericActionRules: Array<[RegExp, AuditActionRule]> = [
   [/(update|edit|change|reset)/, { label: '修改', variant: 'info' }],
 ]
 
-function resolveActionRule(log: AuditLogItem): AuditActionRule {
+function resolveActionRule(log: Pick<AuditLogItem, 'action'>): AuditActionRule {
   const exactRule = auditActionPresentation[log.action]
   if (exactRule) return exactRule
 
@@ -96,7 +96,7 @@ export function getAuditTargetName(log: AuditLogItem) {
   return log.target_name || (log.target_id ? `${getAuditTargetTypeLabel(log.target_type)} #${log.target_id}` : '—')
 }
 
-export function getAuditActionMeta(log: AuditLogItem) {
+export function getAuditActionMeta(log: Pick<AuditLogItem, 'action'>) {
   const rule = resolveActionRule(log)
   return { label: rule.label, variant: rule.variant }
 }
