@@ -484,6 +484,9 @@ async function submitBatchDelete() {
     return
   }
 
+  // 后端仍逐张删除，但同一次批量操作共用一个编号，操作日志页面才能折叠为一条。
+  // 只选择一张时不发送批次编号，避免普通删除被包装成批次摘要。
+  const batchId = targets.length > 1 ? crypto.randomUUID() : undefined
   isBatchDeleteSubmitting.value = true
   const removedIds = new Set<number>()
   let assetInUseCount = 0
@@ -498,7 +501,7 @@ async function submitBatchDelete() {
       if (!target) return
 
       try {
-        await deleteImageAsset(target.id)
+        await deleteImageAsset(target.id, batchId)
         removedIds.add(target.id)
       } catch (error) {
         const responseStatus = getApiErrorStatus(error)

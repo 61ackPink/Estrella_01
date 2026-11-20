@@ -241,6 +241,9 @@ async function submitUpload() {
   const pendingItems = [...uploadableItems.value]
   if (!pendingItems.length) return
 
+  // 同一次多图提交共用一个批次编号，后端才能把逐张写入的审计日志折叠展示。
+  // 单张提交不带批次编号，继续保持普通日志语义。
+  const batchId = pendingItems.length > 1 ? crypto.randomUUID() : undefined
   isUploading.value = true
   hasStartedUpload.value = true
   fileError.value = ''
@@ -261,7 +264,7 @@ async function submitUpload() {
       item.canRetry = false
 
       try {
-        const result = await uploadImageAsset(item.file)
+        const result = await uploadImageAsset(item.file, batchId)
         item.status = 'success'
         successCount += 1
         lastUploadedImage = result.data
