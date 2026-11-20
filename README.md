@@ -511,6 +511,6 @@ git push -u origin main
 
 ## 本地开发文档
 
-`docs/` 用于本地开发记录，当前被 `.gitignore` 忽略，不会上传 GitHub，也不会在多台电脑之间通过 Git 同步。
+`docs/rule/` 保存需要随仓库同步的正式开发和 Git 规范。`docs/` 下的规划、进度、模块笔记等内部资料默认被 `.gitignore` 忽略，不会通过 GitHub 在多台电脑之间同步。
 
-重要文档应另外备份。
+本地内部文档应由使用者另外备份；项目内部文档入口不在本 README 中维护。
