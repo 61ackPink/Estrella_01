@@ -1,14 +1,77 @@
 <script setup lang="ts">
-// 这个组件只展示批次汇总；单项日志仍由普通详情组件负责，避免混用两套字段。
+// 这个组件展示批次汇总和单项明细列表；单项完整详情仍交给普通详情组件。
 
+import { onUnmounted, ref, watch } from 'vue'
+
+import { getApiErrorMessage } from '@/api/error'
+import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { appConfig } from '@/config/app'
-import type { AuditLogBatchRecord } from '@/modules/audit-log/types'
+import { getAuditPlainSummary, getAuditTargetName } from '@/config/auditLogPresentation'
+import { getAuditLogBatchDetailList } from '@/modules/audit-log/api'
+import type { AuditLogBatchRecord, AuditLogItem } from '@/modules/audit-log/types'
 
 const props = defineProps<{
   batch: AuditLogBatchRecord
 }>()
+
+const detailItems = ref<AuditLogItem[]>([])
+const isLoading = ref(false)
+const errorMessage = ref('')
+const currentPage = ref(1)
+const pageSize = 5
+const count = ref(0)
+const totalPages = ref(1)
+
+let latestRequestId = 0
+
+async function loadBatchItems(options: { reset?: boolean } = {}) {
+  if (options.reset) {
+    currentPage.value = 1
+    detailItems.value = []
+  }
+
+  const requestId = ++latestRequestId
+  isLoading.value = true
+  errorMessage.value = ''
+
+  try {
+    const result = await getAuditLogBatchDetailList(props.batch, {
+      page: currentPage.value,
+      page_size: pageSize,
+    })
+    if (requestId !== latestRequestId) return
+
+    detailItems.value = result.data.results
+    currentPage.value = result.data.page
+    count.value = result.data.count
+    totalPages.value = Math.max(result.data.total_pages, 1)
+  } catch (error) {
+    if (requestId !== latestRequestId) return
+    errorMessage.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestRequestId) isLoading.value = false
+  }
+}
+
+function changePage(page: number) {
+  if (page < 1 || page > totalPages.value || page === currentPage.value || isLoading.value) return
+  currentPage.value = page
+  void loadBatchItems()
+}
+
+watch(
+  () => props.batch.record_key,
+  () => void loadBatchItems({ reset: true }),
+  { immediate: true },
+)
+
+onUnmounted(() => {
+  // 让离开当前批次后才返回的旧请求失效，避免覆盖下一次打开的数据。
+  latestRequestId += 1
+})
 
 function operatorName() {
   return props.batch.operator_nickname || props.batch.operator_username || '系统'
@@ -35,6 +98,14 @@ function resultLabel() {
   if (props.batch.batch_result === 'success') return '全部成功'
   if (props.batch.batch_result === 'partial') return '部分成功'
   return '全部失败'
+}
+
+function itemResultVariant(item: AuditLogItem) {
+  return item.result === 'success' ? 'success' : 'danger'
+}
+
+function itemResultLabel(item: AuditLogItem) {
+  return item.result === 'success' ? '成功' : '失败'
 }
 
 function formatDateTime(value: string) {
@@ -95,6 +166,38 @@ function formatDateTime(value: string) {
         <dd>{{ batch.action_name || batch.action }}</dd>
       </div>
     </AppDetailFields>
+
+    <section class="batch-items" aria-label="批次单项明细">
+      <header>
+        <h4>单项明细</h4>
+        <span>共 {{ count }} 条</span>
+      </header>
+
+      <AppDataState v-if="isLoading" title="正在加载批次明细" icon="bi bi-arrow-repeat"
+        variant="loading" compact embedded />
+      <AppDataState v-else-if="errorMessage" title="批次明细加载失败" :description="errorMessage"
+        icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" compact embedded
+        @action="loadBatchItems" />
+      <AppDataState v-else-if="!detailItems.length" title="没有批次明细"
+        description="当前批次没有可以展示的单项日志。" icon="bi bi-inbox" compact embedded />
+
+      <div v-else class="batch-item-list">
+        <article v-for="item in detailItems" :key="item.id" class="batch-item">
+          <div>
+            <strong>{{ getAuditTargetName(item) }}</strong>
+            <span>{{ getAuditPlainSummary(item) }}</span>
+          </div>
+          <time>{{ formatDateTime(item.created_at) }}</time>
+          <AppStatusBadge :variant="itemResultVariant(item)" compact>
+            {{ itemResultLabel(item) }}
+          </AppStatusBadge>
+        </article>
+      </div>
+
+      <AppPagination v-if="detailItems.length" :current-page="currentPage" :total-pages="totalPages"
+        :total-items="count" :page-size="pageSize" item-label="条明细" :disabled="isLoading"
+        aria-label="批次明细分页" variant="integrated" @change="changePage" />
+    </section>
   </div>
 </template>
 
@@ -203,5 +306,102 @@ function formatDateTime(value: string) {
 
 .batch-counts .is-failed strong {
   color: var(--color-danger);
+}
+
+.batch-items {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+}
+
+.batch-items > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.batch-items h4 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.batch-items header span {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.batch-item-list {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+}
+
+.batch-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border-bottom: 1px solid var(--color-divider);
+  background: var(--color-surface);
+}
+
+.batch-item:last-child {
+  border-bottom: 0;
+}
+
+.batch-item > div {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+
+.batch-item strong,
+.batch-item span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.batch-item strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-secondary);
+}
+
+.batch-item span,
+.batch-item time {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.batch-item time {
+  justify-self: end;
+}
+
+.batch-item :deep(.app-status-badge) {
+  grid-column: 2;
+  justify-self: end;
+}
+
+.batch-items :deep(.app-pagination) {
+  min-height: 0;
+}
+
+@media (max-width: 560px) {
+  .batch-item {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .batch-item time {
+    grid-column: 1;
+    justify-self: start;
+  }
+
+  .batch-item :deep(.app-status-badge) {
+    grid-row: 1 / 3;
+  }
 }
 </style>
