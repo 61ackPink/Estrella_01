@@ -415,7 +415,9 @@ onUnmounted(() => {
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量"
           @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
         <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
-        <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
+        <div class="filter-refresh">
+          <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
+        </div>
       </div>
     </div>
 
@@ -578,6 +580,11 @@ onUnmounted(() => {
 
 .filter-actions {
   gap: var(--space-2);
+}
+
+.filter-refresh {
+  display: flex;
+  align-items: center;
 }
 
 .object-scope {
@@ -1281,14 +1288,14 @@ onUnmounted(() => {
   }
 
   .filter-actions {
-    position: relative;
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .filter-actions :deep(.app-select:first-child) {
     grid-column: 1/-1;
-    margin-right: calc(var(--control-height-default) + var(--space-2));
+    grid-row: 1;
+    margin-right: calc(var(--control-height-large) + var(--space-2));
   }
 
   .filter-actions :deep(.app-select) {
@@ -1299,12 +1306,10 @@ onUnmounted(() => {
     grid-column: 1/-1;
   }
 
-  .filter-actions :deep(.app-refresh-button) {
-    position: absolute;
-    top: 0;
-    right: 0;
-    width: var(--control-height-default);
-    height: var(--control-height-default);
+  .filter-refresh {
+    grid-column: 1/-1;
+    grid-row: 1;
+    justify-self: end;
   }
 
   .audit-list {

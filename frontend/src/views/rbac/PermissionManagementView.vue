@@ -406,12 +406,14 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
           @update:model-value="pageFilter = String($event); resetAndLoad()" />
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
           @update:model-value="pageSize = Number($event); resetAndLoad()" />
-        <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
-          @refresh="refreshData" />
-        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
-            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
-            :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
-              class="bi bi-list-ul"></i></button></div>
+        <div class="toolbar-actions">
+          <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
+          <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
+              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
+              :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
+                class="bi bi-list-ul"></i></button></div>
+        </div>
       </div>
     </div>
 
@@ -592,6 +594,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .toolbar,
 .header-actions,
 .toolbar-right,
+.toolbar-actions,
 .view-switch,
 .stats {
   display: flex;
@@ -627,6 +630,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 .toolbar-right,
+.toolbar-actions,
 .view-switch {
   gap: 7px
 }
@@ -1019,19 +1023,20 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   }
 
   .toolbar-right {
-    display: flex;
-    flex-wrap: wrap
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr))
   }
 
   .toolbar-right .page-filter-select,
   .toolbar-right .page-size-select {
-    width: calc(50% - 4px);
+    width: 100%;
     min-width: 0;
-    flex: 0 0 calc(50% - 4px)
   }
 
-  .toolbar-right > :deep(.app-refresh-button) {
-    margin-left: auto
+  /* 手机端筛选和操作各占一行，避免按钮跟随可用宽度随机换位。 */
+  .toolbar-actions {
+    grid-column: 1/-1;
+    justify-self: end
   }
 
   .permission-collection.is-grid {
