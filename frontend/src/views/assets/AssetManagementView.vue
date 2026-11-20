@@ -1008,12 +1008,21 @@ onUnmounted(() => {
 
 @media (max-width: 820px) {
   .page-actions {
+    display: grid;
     align-items: stretch;
-    flex-direction: column;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .page-actions,
   .asset-search {
+    width: 100%;
+  }
+
+  .asset-search {
+    grid-column: 1 / -1;
+  }
+
+  .page-actions > :deep(.app-button) {
     width: 100%;
   }
 
@@ -1033,7 +1042,6 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .uploader-filter,
   .time-filter {
     grid-column: 1 / -1;
   }
@@ -1067,6 +1075,19 @@ onUnmounted(() => {
     padding: var(--space-2);
   }
 
+  .asset-panel-toolbar {
+    gap: var(--space-2);
+  }
+
+  .asset-panel-summary {
+    gap: var(--space-2);
+  }
+
+  .asset-panel-actions {
+    min-width: 0;
+    gap: var(--space-1);
+  }
+
   .asset-grid {
     gap: var(--space-2);
   }
@@ -1082,6 +1103,18 @@ onUnmounted(() => {
 
   .selection-actions> :deep(.app-button:last-child) {
     flex-basis: 100%;
+  }
+}
+
+@media (max-width: 380px) {
+  .asset-panel-toolbar:not(.is-selection) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .asset-panel-actions,
+  .page-size-filter {
+    width: 100%;
   }
 }
 
