@@ -85,6 +85,7 @@ const moduleOptions = [
   { label: '用户管理', value: 'users' },
   { label: '权限管理', value: 'rbac' },
   { label: '系统审计', value: 'audit' },
+  { label: '图片资源', value: 'assets' },
   { label: '商品管理', value: 'products' },
   { label: '库存管理', value: 'inventory' },
   { label: '订单管理', value: 'orders' },
@@ -97,6 +98,7 @@ const targetTypeOptions = [
   { label: '角色', value: 'role' },
   { label: '页面', value: 'page' },
   { label: '操作权限', value: 'permission' },
+  { label: '图片资源', value: 'image_asset' },
 ]
 
 const pageSizeOptions = [8, 12, 20].map((value) => ({
