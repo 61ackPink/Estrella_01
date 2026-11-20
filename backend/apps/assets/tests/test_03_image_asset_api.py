@@ -7,6 +7,7 @@
 """
 
 from io import BytesIO
+from unittest.mock import patch
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
@@ -14,6 +15,7 @@ from PIL import Image
 from rest_framework import status
 from rest_framework.test import APIClient
 
+from apps.assets.exceptions import ImageAssetManageError
 from apps.assets.models import ImageAsset
 from apps.audit.models import OperationLog
 from apps.rbac.models import Role
@@ -215,6 +217,53 @@ class ImageAssetApiTests(TestCase):
             ImageAsset.objects.filter(pk=image_asset.pk).exists()
         )
         self.assertFalse(storage.exists(object_name))
+
+    @patch(
+        "apps.assets.api.views.image_asset.delete_image_asset",
+        side_effect=ImageAssetManageError(
+            "图片资源不存在。",
+            code="image_asset_not_found",
+        ),
+    )
+    def test_concurrent_delete_missing_row_returns_not_found(
+        self,
+        mocked_delete_image_asset,
+    ):
+        """首次查询后被其他请求删除的图片也应返回 404。"""
+        upload_response = self.upload_image(
+            name="并发删除测试.png",
+        )
+        image_asset_id = upload_response.data["id"]
+
+        # 模拟并发窗口：视图能够查到图片，但服务层加锁时记录已经被
+        # 另一个请求删除。这里专门验证异常到 HTTP 状态码的映射。
+        response = self.client.delete(
+            f"/api/assets/images/{image_asset_id}/",
+        )
+        payload = response.json()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(payload["code"], status.HTTP_404_NOT_FOUND)
+        self.assertEqual(payload["message"], "请求的资源不存在。")
+        self.assertEqual(
+            payload["errors"]["detail"],
+            "图片资源不存在。",
+        )
+        mocked_delete_image_asset.assert_called_once_with(
+            image_asset_id=image_asset_id,
+            operator=self.root_user,
+            audit_context={
+                "ip_address": "127.0.0.1",
+                "request_method": "DELETE",
+                "request_path": (
+                    f"/api/assets/images/{image_asset_id}/"
+                ),
+                "request_id": "",
+            },
+        )
 
     def test_gif_is_rejected_by_business_rules(self):
         """有效 GIF 也不属于允许的业务图片格式。"""

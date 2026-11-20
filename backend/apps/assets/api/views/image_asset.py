@@ -10,7 +10,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -266,6 +266,13 @@ class ImageAssetDetailView(APIView):
                 audit_context=audit_context,
             )
         except ImageAssetManageError as exc:
+            # 两个请求同时删除同一张图片时，它们可能都通过上面的首次查询。
+            # 先拿到行锁的请求删除成功后，后一个请求会在服务层发现记录已不存在。
+            # 这种情况对接口调用方仍然是“资源不存在”，必须稳定返回 404，
+            # 不能因为错误发生在服务层就被包装成参数校验失败的 400。
+            if exc.code == "image_asset_not_found":
+                raise NotFound(exc.message) from exc
+
             # “正在使用”属于需要追溯的业务拒绝，不能只给前端报错而不留日志。
             if exc.code == "asset_in_use":
                 create_operation_log(
