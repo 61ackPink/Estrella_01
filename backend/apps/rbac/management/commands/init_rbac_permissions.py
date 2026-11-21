@@ -81,14 +81,24 @@ PRODUCT_DIRECTORY = {
 
 PRODUCT_PAGES = [
     {
+        "name": "商品列表",
+        "code": "product_management",
+        "route_path": "/products/list",
+        "icon": "box-seam",
+        "component_key": "product-management",
+        "sort_order": 1,
+        # 商品前端页面尚未开发，只预留页面和权限数据。
+        "is_visible": False,
+    },
+    {
         "name": "图片资源",
         "code": "product_assets",
         "route_path": "/products/assets",
         "icon": "image",
         "component_key": "asset-management",
-        "sort_order": 1,
-        # 前端组件还没有开发，先保留页面和权限记录但不显示菜单。
-        "is_visible": False,
+        "sort_order": 2,
+        # 图片资源前端已经交付，初始化数据必须与当前实际菜单状态一致。
+        "is_visible": True,
     },
 ]
 
@@ -220,6 +230,18 @@ SYSTEM_PERMISSIONS = [
         "page_code": "product_assets",
         "description": "删除没有被业务引用的图片资源。",
     },
+    {
+        "name": "查看商品",
+        "code": "products.view",
+        "page_code": "product_management",
+        "description": "查看商品、分类和标签。",
+    },
+    {
+        "name": "管理商品分类和标签",
+        "code": "products.manage_taxonomy",
+        "page_code": "product_management",
+        "description": "创建、修改和删除商品分类与标签。",
+    },
 ]
 
 
@@ -287,7 +309,7 @@ class Command(BaseCommand):
             if key != "code"
         }
         product_directory, directory_created = (
-            # 商品目录以后还会放商品列表、分类等页面，现在先由图片资源复用。
+            # 商品目录统一承载商品列表、分类标签和图片资源页面。
             Page.objects.update_or_create(
                 code=PRODUCT_DIRECTORY["code"],
                 defaults={
@@ -314,7 +336,7 @@ class Command(BaseCommand):
                     **page_defaults,
                     "page_type": Page.Type.PAGE,
                     "parent": product_directory,
-                    # 图片资源前端还未开发时保留页面记录，但不能提前显示空菜单。
+                    # 每个商品页面按自身前端交付状态决定菜单是否可见。
                     "is_visible": page_data.get(
                         "is_visible",
                         True,
