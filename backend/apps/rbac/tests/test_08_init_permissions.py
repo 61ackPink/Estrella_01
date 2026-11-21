@@ -32,7 +32,7 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 9)
-        self.assertEqual(Permission.objects.count(), 24)
+        self.assertEqual(Permission.objects.count(), 25)
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -98,7 +98,7 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(asset_page.is_visible)
 
         self.assertIn("页面新增9项", output)
-        self.assertIn("权限新增24项", output)
+        self.assertIn("权限新增25项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -151,7 +151,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 9)
-        self.assertEqual(Permission.objects.count(), 24)
+        self.assertEqual(Permission.objects.count(), 25)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -167,7 +167,7 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
         self.assertIn("页面新增8项、更新1项", output)
-        self.assertIn("权限新增23项、更新1项", output)
+        self.assertIn("权限新增24项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
@@ -175,6 +175,6 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 9)
-        self.assertEqual(Permission.objects.count(), 24)
+        self.assertEqual(Permission.objects.count(), 25)
         self.assertIn("页面新增0项、更新9项", output)
-        self.assertIn("权限新增0项、更新24项", output)
+        self.assertIn("权限新增0项、更新25项", output)

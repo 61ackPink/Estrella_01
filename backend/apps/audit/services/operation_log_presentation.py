@@ -41,6 +41,16 @@ FIELD_NAMES = {
     "product": "商品",
     "categories": "商品分类",
     "tags": "商品标签",
+    "sku": "内部 SKU",
+    "name_zh": "中文名称",
+    "name_en": "英文名称",
+    "description_zh": "中文描述",
+    "description_en": "英文描述",
+    "length_cm": "长度",
+    "width_cm": "宽度",
+    "height_cm": "高度",
+    "weight_g": "重量",
+    "attempted_fields": "尝试修改的字段",
     "affected_product_count": "受影响商品数量",
 }
 

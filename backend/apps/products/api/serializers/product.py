@@ -13,7 +13,7 @@ from rest_framework import serializers
 
 from apps.products.exceptions import ProductManageError
 from apps.products.models import Product, ProductCategory, ProductTag
-from apps.products.services import create_product
+from apps.products.services import create_product, update_product
 
 
 class ProductCreateSerializer(serializers.Serializer):
@@ -174,6 +174,57 @@ class ProductCreateSerializer(serializers.Serializer):
                     "message": exc.message,
                 }
             ) from exc
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {"non_field_errors": exc.messages}
+            ) from exc
+
+
+class ProductUpdateSerializer(ProductCreateSerializer):
+    """检查商品草稿局部修改参数。"""
+
+    category_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+    )
+    tag_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+    )
+
+    def validate_sku(self, value):
+        """SKU 不能与当前商品以外的数据重复。"""
+        value = (value or "").strip() or None
+
+        if value and Product.objects.exclude(
+            pk=self.instance.pk,
+        ).filter(sku__iexact=value).exists():
+            raise serializers.ValidationError("这个 SKU 已经被使用。")
+
+        return value
+
+    def validate(self, attrs):
+        """至少提交一个本阶段支持的修改字段。"""
+        attrs = super().validate(attrs)
+        if not attrs:
+            raise serializers.ValidationError("请填写要修改的商品信息。")
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        """调用商品服务修改草稿。"""
+        try:
+            return update_product(
+                product_id=instance.pk,
+                **validated_data,
+            )
         except DjangoValidationError as exc:
             if hasattr(exc, "message_dict"):
                 raise serializers.ValidationError(

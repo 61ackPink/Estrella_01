@@ -17,6 +17,7 @@ from apps.products.api.serializers.product import (
     ProductDetailInfoSerializer,
     ProductListInfoSerializer,
     ProductQuerySerializer,
+    ProductUpdateSerializer,
 )
 from apps.products.api.serializers.tag import (
     ProductTagCreateSerializer,
@@ -35,6 +36,7 @@ __all__ = [
     "ProductDetailInfoSerializer",
     "ProductListInfoSerializer",
     "ProductQuerySerializer",
+    "ProductUpdateSerializer",
     "ProductTagCreateSerializer",
     "ProductTagInfoSerializer",
     "ProductTagQuerySerializer",

@@ -243,6 +243,12 @@ SYSTEM_PERMISSIONS = [
         "description": "创建商品草稿并维护初始分类和标签。",
     },
     {
+        "name": "修改商品",
+        "code": "products.update",
+        "page_code": "product_management",
+        "description": "修改商品草稿的普通字段、分类和标签。",
+    },
+    {
         "name": "管理商品分类和标签",
         "code": "products.manage_taxonomy",
         "page_code": "product_management",
