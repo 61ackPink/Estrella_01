@@ -15,6 +15,7 @@ from apps.products.api.views import (
     ProductImageUpdateView,
     ProductListView,
     ProductSensitiveInfoView,
+    ProductSkuSuggestionView,
     ProductStatusUpdateView,
     ProductTagDetailView,
     ProductTagListCreateView,
@@ -24,6 +25,12 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 根据已有商品编号推荐下一个标准 SKU
+    path(
+        "sku-suggestion/",
+        ProductSkuSuggestionView.as_view(),
+        name="product-sku-suggestion",
+    ),
     # 商品主档列表
     path(
         "",

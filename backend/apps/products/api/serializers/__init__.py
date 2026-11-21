@@ -26,6 +26,9 @@ from apps.products.api.serializers.product_sensitive import (
     ProductSensitiveInfoSerializer,
     ProductSensitiveInfoUpdateSerializer,
 )
+from apps.products.api.serializers.product_sku import (
+    ProductSkuSuggestionQuerySerializer,
+)
 from apps.products.api.serializers.product_status import (
     ProductStatusUpdateSerializer,
 )
@@ -49,6 +52,7 @@ __all__ = [
     "ProductQuerySerializer",
     "ProductSensitiveInfoSerializer",
     "ProductSensitiveInfoUpdateSerializer",
+    "ProductSkuSuggestionQuerySerializer",
     "ProductStatusUpdateSerializer",
     "ProductUpdateSerializer",
     "ProductTagCreateSerializer",

@@ -18,6 +18,7 @@ from apps.products.services.product_query_service import get_product_queryset
 from apps.products.services.product_sensitive_service import (
     update_product_sensitive_info,
 )
+from apps.products.services.product_sku_service import suggest_product_sku
 from apps.products.services.product_status_service import (
     change_product_status,
     validate_product_active_requirements,
@@ -40,6 +41,7 @@ __all__ = [
     "delete_product_tag",
     "get_product_queryset",
     "replace_product_images",
+    "suggest_product_sku",
     "update_product",
     "update_product_category",
     "update_product_tag",
