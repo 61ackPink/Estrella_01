@@ -1,0 +1,80 @@
+"""
+-*- coding: utf-8 -*-
+@File  : product_batch_tag.py
+@Author: 61ackPink
+@Time  : 2026/11/21
+@Desc  : 商品批量标签操作参数校验
+"""
+
+from rest_framework import serializers
+
+from apps.products.exceptions import ProductManageError
+from apps.products.services import (
+    ProductTagBatchOperation,
+    update_product_tags_batch,
+)
+
+
+class ProductBatchTagUpdateSerializer(serializers.Serializer):
+    """校验一次最多一百个商品和一百个目标标签。"""
+
+    product_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+        max_length=100,
+    )
+    operation = serializers.ChoiceField(
+        choices=(
+            ProductTagBatchOperation.ADD,
+            ProductTagBatchOperation.REMOVE,
+        ),
+    )
+    tag_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        allow_empty=False,
+        max_length=100,
+    )
+
+    def validate_product_ids(self, value):
+        """同一批次不能重复处理同一个商品。"""
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("商品编号不能重复。")
+        return value
+
+    def validate_tag_ids(self, value):
+        """同一批次不能重复选择同一个标签。"""
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("商品标签编号不能重复。")
+        return value
+
+    def validate(self, attrs):
+        """批量标签接口只接收商品、操作和标签编号。"""
+        allowed_fields = {"product_ids", "operation", "tag_ids"}
+        unknown_fields = set(self.initial_data) - allowed_fields
+        if unknown_fields:
+            raise serializers.ValidationError(
+                {
+                    field: "商品批量标签接口不支持这个字段。"
+                    for field in sorted(unknown_fields)
+                }
+            )
+        return attrs
+
+    def create(self, validated_data):
+        """调用批量服务并转换批次级标签选择错误。"""
+        try:
+            return update_product_tags_batch(
+                product_ids=validated_data["product_ids"],
+                operation=validated_data["operation"],
+                tag_ids=validated_data["tag_ids"],
+                operator=validated_data["operator"],
+                audit_context=validated_data["audit_context"],
+            )
+        except ProductManageError as exc:
+            raise serializers.ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                    **exc.details,
+                }
+            ) from exc

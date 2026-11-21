@@ -13,6 +13,7 @@ from apps.products.api.views import (
     ProductCategoryListCreateView,
     ProductBatchCategoryUpdateView,
     ProductBatchStatusUpdateView,
+    ProductBatchTagUpdateView,
     ProductDetailView,
     ProductImageUpdateView,
     ProductListView,
@@ -27,6 +28,12 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 商品批量添加或移除标签
+    path(
+        "batch/tags/",
+        ProductBatchTagUpdateView.as_view(),
+        name="product-batch-tag-update",
+    ),
     # 商品批量添加或移除分类
     path(
         "batch/categories/",

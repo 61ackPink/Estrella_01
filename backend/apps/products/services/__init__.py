@@ -14,6 +14,10 @@ from apps.products.services.category_service import (
 from apps.products.services.product_batch_status_service import (
     change_product_status_batch,
 )
+from apps.products.services.product_batch_tag_service import (
+    ProductTagBatchOperation,
+    update_product_tags_batch,
+)
 from apps.products.services.product_batch_category_service import (
     ProductCategoryBatchOperation,
     update_product_categories_batch,
@@ -50,10 +54,12 @@ __all__ = [
     "get_product_queryset",
     "replace_product_images",
     "ProductCategoryBatchOperation",
+    "ProductTagBatchOperation",
     "suggest_product_sku",
     "update_product",
     "update_product_category",
     "update_product_categories_batch",
+    "update_product_tags_batch",
     "update_product_tag",
     "update_product_sensitive_info",
     "validate_product_active_requirements",
