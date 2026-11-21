@@ -42,6 +42,7 @@ HIGH_RISK_PERMISSION_CODES = {
     "permissions.delete",
     "assets.upload",
     "assets.delete",
+    "products.manage_taxonomy",
 }
 # 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
 # 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。
@@ -134,9 +135,22 @@ class HasRBACPermission(BasePermission):
             return
 
         module = permission_code.split(".", 1)[0]
-        target_type, target_kwarg = TARGET_CONFIG[module]
+        # 同一权限可能用于分类和标签等不同对象，视图可以显式声明审计目标。
+        target_type = getattr(view, "audit_target_type", "")
+        target_kwarg = getattr(view, "audit_target_kwarg", "")
+
+        if not target_type:
+            target_type, target_kwarg = TARGET_CONFIG.get(
+                module,
+                (module, ""),
+            )
+
         view_kwargs = getattr(view, "kwargs", {})
-        target_id = view_kwargs.get(target_kwarg, "")
+        target_id = (
+            view_kwargs.get(target_kwarg, "")
+            if target_kwarg
+            else ""
+        )
 
         try:
             create_operation_log(

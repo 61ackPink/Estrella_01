@@ -1,0 +1,24 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/20
+@Desc  : 商品接口视图统一导出
+"""
+
+from apps.products.api.views.category import (
+    ProductCategoryDetailView,
+    ProductCategoryListCreateView,
+)
+from apps.products.api.views.tag import (
+    ProductTagDetailView,
+    ProductTagListCreateView,
+)
+
+
+__all__ = [
+    "ProductCategoryDetailView",
+    "ProductCategoryListCreateView",
+    "ProductTagDetailView",
+    "ProductTagListCreateView",
+]

@@ -1,0 +1,32 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/20
+@Desc  : 商品序列化器统一导出
+"""
+
+from apps.products.api.serializers.category import (
+    ProductCategoryCreateSerializer,
+    ProductCategoryInfoSerializer,
+    ProductCategoryQuerySerializer,
+    ProductCategoryUpdateSerializer,
+)
+from apps.products.api.serializers.tag import (
+    ProductTagCreateSerializer,
+    ProductTagInfoSerializer,
+    ProductTagQuerySerializer,
+    ProductTagUpdateSerializer,
+)
+
+
+__all__ = [
+    "ProductCategoryCreateSerializer",
+    "ProductCategoryInfoSerializer",
+    "ProductCategoryQuerySerializer",
+    "ProductCategoryUpdateSerializer",
+    "ProductTagCreateSerializer",
+    "ProductTagInfoSerializer",
+    "ProductTagQuerySerializer",
+    "ProductTagUpdateSerializer",
+]

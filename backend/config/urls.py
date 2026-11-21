@@ -19,6 +19,9 @@ urlpatterns = [
 
     # 图片资源模块
     path("api/assets/", include("apps.assets.api.urls")),
+
+    # 商品模块
+    path("api/products/", include("apps.products.api.urls")),
 ]
 
 # 只有使用本地存储时才由 Django 提供上传文件。
