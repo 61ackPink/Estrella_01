@@ -3,7 +3,7 @@
 @File  : product_update_service.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品草稿普通字段和分类标签修改服务
+@Desc  : 商品普通字段和分类标签修改服务
 """
 
 from django.db import IntegrityError, transaction
@@ -19,6 +19,9 @@ from apps.products.services.product_query_service import get_product_queryset
 from apps.products.services.product_relation_service import (
     get_locked_product_categories,
     get_locked_product_tags,
+)
+from apps.products.services.product_status_service import (
+    validate_product_active_requirements,
 )
 from common.database import is_unique_constraint_violation
 
@@ -51,14 +54,8 @@ def update_product(
     audit_context=None,
     **data,
 ):
-    """修改草稿商品的普通字段、分类和标签。"""
+    """修改商品普通字段、分类和标签，正常商品保持资料完整。"""
     product = _get_locked_product(product_id)
-
-    if product.status != Product.Status.DRAFT:
-        raise ProductManageError(
-            "当前只允许修改草稿商品。",
-            code="product_not_draft",
-        )
 
     category_ids = data.pop("category_ids", _RELATION_NOT_SUBMITTED)
     tag_ids = data.pop("tag_ids", _RELATION_NOT_SUBMITTED)
@@ -145,6 +142,9 @@ def update_product(
                 for tag in tags
             ]
         )
+
+    if product.status == Product.Status.ACTIVE:
+        validate_product_active_requirements(product)
 
     new_product_snapshot = _build_product_snapshot(product)
     changes = {

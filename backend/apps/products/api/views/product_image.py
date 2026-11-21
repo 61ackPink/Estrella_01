@@ -3,7 +3,7 @@
 @File  : product_image.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 草稿商品图片关系整体替换接口
+@Desc  : 商品图片关系整体替换接口
 """
 
 from django.shortcuts import get_object_or_404
@@ -25,7 +25,7 @@ from common.api.responses import CustomResponse
 
 
 class ProductImageUpdateView(APIView):
-    """整体替换草稿商品的有序图片关系。"""
+    """整体替换商品的有序图片关系。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {"PUT": "products.update"}
@@ -61,6 +61,7 @@ class ProductImageUpdateView(APIView):
                 {
                     "code": exc.code,
                     "message": exc.message,
+                    **exc.details,
                 }
             ) from exc
 
@@ -82,9 +83,9 @@ def _record_product_image_failure(
     attempted_image_count,
     audit_context,
 ):
-    """记录非草稿保护等关键图片关系拒绝。"""
+    """记录正常商品完整性等关键图片关系拒绝。"""
     if failure.code not in {
-        "product_not_draft",
+        "product_active_requirements_missing",
         "product_image_unavailable",
     }:
         return
@@ -97,7 +98,14 @@ def _record_product_image_failure(
         target_type="product",
         target_id=product.pk,
         target_name=product.sku or product.name_zh or f"商品 {product.pk}",
-        changes={"attempted_image_count": attempted_image_count},
+        changes={
+            "attempted_image_count": attempted_image_count,
+            **(
+                {"missing_fields": failure.details["missing_fields"]}
+                if failure.details.get("missing_fields")
+                else {}
+            ),
+        },
         result=OperationLog.Result.FAILED,
         failure_code=failure.code,
         failure_message=failure.message,

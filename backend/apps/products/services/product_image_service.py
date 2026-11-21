@@ -3,7 +3,7 @@
 @File  : product_image_service.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 草稿商品图片关系整体替换和主图排序服务
+@Desc  : 商品图片关系整体替换和主图排序服务
 """
 
 from django.db import transaction
@@ -13,6 +13,9 @@ from apps.audit.services import create_operation_log
 from apps.products.exceptions import ProductManageError
 from apps.products.models import Product, ProductImage
 from apps.products.services.product_query_service import get_product_queryset
+from apps.products.services.product_status_service import (
+    validate_product_active_requirements,
+)
 
 
 @transaction.atomic
@@ -23,7 +26,7 @@ def replace_product_images(
     operator,
     audit_context=None,
 ):
-    """按提交顺序整体替换草稿商品图片，第一项自动成为主图。"""
+    """按提交顺序整体替换商品图片，正常商品保持至少一张图片。"""
     if len(image_ids) != len(set(image_ids)):
         raise ProductManageError(
             "商品图片不能重复选择。",
@@ -31,11 +34,6 @@ def replace_product_images(
         )
 
     product = _get_locked_product(product_id)
-    if product.status != Product.Status.DRAFT:
-        raise ProductManageError(
-            "当前只允许修改草稿商品的图片。",
-            code="product_not_draft",
-        )
 
     old_relations = list(
         ProductImage.objects.select_for_update()
@@ -66,6 +64,10 @@ def replace_product_images(
             for sort_order, image_asset in enumerate(image_assets)
         ]
     )
+
+    if product.status == Product.Status.ACTIVE:
+        validate_product_active_requirements(product)
+
     product.updated_by = operator
     product.save(update_fields=["updated_by", "updated_at"])
 

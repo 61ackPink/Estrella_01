@@ -83,6 +83,9 @@ ACTION_SUMMARY_RULES = {
     "product_images.update": {
         "failed_template": "修改商品图片{target}",
     },
+    "products.change_status": {
+        "failed_template": "修改商品状态{target}",
+    },
     "users.login": {
         "template": "用户{target}登录了系统",
     },
@@ -138,10 +141,13 @@ FIELD_NAMES = {
     "attempted_fields": "尝试修改的字段",
     "images": "商品图片",
     "attempted_image_count": "尝试关联图片数量",
+    "attempted_status": "尝试修改的状态",
+    "missing_fields": "缺少的必填资料",
     "affected_product_count": "受影响商品数量",
 }
 
 VALUE_NAMES = {
+    "draft": "草稿",
     "active": "正常",
     "disabled": "停用",
     "pending": "待审核",

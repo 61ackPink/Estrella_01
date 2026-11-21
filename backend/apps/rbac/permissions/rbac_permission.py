@@ -44,6 +44,7 @@ HIGH_RISK_PERMISSION_CODES = {
     "assets.delete",
     "products.create",
     "products.update",
+    "products.change_status",
     "products.manage_taxonomy",
 }
 # 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。

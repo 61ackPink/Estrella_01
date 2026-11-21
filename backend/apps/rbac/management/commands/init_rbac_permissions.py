@@ -246,7 +246,13 @@ SYSTEM_PERMISSIONS = [
         "name": "修改商品",
         "code": "products.update",
         "page_code": "product_management",
-        "description": "修改商品草稿的普通字段、分类和标签。",
+        "description": "修改商品普通字段、分类、标签和图片关系。",
+    },
+    {
+        "name": "修改商品状态",
+        "code": "products.change_status",
+        "page_code": "product_management",
+        "description": "启用、停用或重新启用商品。",
     },
     {
         "name": "管理商品分类和标签",

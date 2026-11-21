@@ -281,27 +281,50 @@ class ProductUpdateAPITests(TestCase):
             "uncategorized_category_unavailable",
         )
 
-    def test_non_draft_update_is_rejected_and_audited(self):
-        """正常或停用商品在状态阶段完成前不能通过本接口修改。"""
+    def test_active_incomplete_update_is_rejected_and_audited(self):
+        """正常商品修改后资料不完整时回滚并记录失败。"""
         self.product.status = Product.Status.ACTIVE
         self.product.save(update_fields=["status", "updated_at"])
 
         response = self.client.patch(
             f"/api/products/{self.product.pk}/",
-            {"name_zh": "不能修改"},
+            {"name_zh": "更新名称"},
             format="json",
         )
 
         self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["code"], "product_not_draft")
+        self.assertEqual(
+            response.data["code"],
+            "product_active_requirements_missing",
+        )
+        self.assertEqual(response.data["missing_fields"], ["images"])
         self.product.refresh_from_db()
         self.assertEqual(self.product.name_zh, "旧商品")
         log = OperationLog.objects.get(
             action="products.update",
             result=OperationLog.Result.FAILED,
         )
-        self.assertEqual(log.failure_code, "product_not_draft")
+        self.assertEqual(
+            log.failure_code,
+            "product_active_requirements_missing",
+        )
         self.assertEqual(log.changes["attempted_fields"], ["name_zh"])
+
+    def test_disabled_product_can_update_incomplete_fields(self):
+        """停用商品可以清空普通必填资料并继续维护。"""
+        self.product.status = Product.Status.DISABLED
+        self.product.save(update_fields=["status", "updated_at"])
+
+        response = self.client.patch(
+            f"/api/products/{self.product.pk}/",
+            {"sku": "", "name_zh": ""},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.product.refresh_from_db()
+        self.assertIsNone(self.product.sku)
+        self.assertEqual(self.product.name_zh, "")
 
     def test_update_without_permission_returns_403_and_audit_log(self):
         """商品修改权限拒绝记录商品编号和所需权限。"""

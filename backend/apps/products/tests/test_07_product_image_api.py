@@ -3,7 +3,7 @@
 @File  : test_07_product_image_api.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 草稿商品图片关系和主图排序接口测试
+@Desc  : 商品图片关系和主图排序接口测试
 """
 
 from unittest.mock import patch
@@ -206,9 +206,9 @@ class ProductImageAPITests(TestCase):
         )
         self.assertFalse(OperationLog.objects.exists())
 
-    def test_non_draft_image_update_is_rejected_and_audited(self):
-        """非草稿商品图片在状态阶段完成前保持保护。"""
-        self.product.status = Product.Status.ACTIVE
+    def test_disabled_product_can_replace_images(self):
+        """停用商品可以继续替换或清空图片关系。"""
+        self.product.status = Product.Status.DISABLED
         self.product.save(update_fields=["status", "updated_at"])
 
         response = self.client.put(
@@ -217,17 +217,11 @@ class ProductImageAPITests(TestCase):
             format="json",
         )
 
-        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
-        self.assertEqual(response.data["code"], "product_not_draft")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(
             self.product.image_relations.get().image_asset,
-            self.first_image,
+            self.second_image,
         )
-        log = OperationLog.objects.get(
-            action="product_images.update",
-            result=OperationLog.Result.FAILED,
-        )
-        self.assertEqual(log.failure_code, "product_not_draft")
 
     def test_image_update_without_permission_returns_403_and_log(self):
         """商品修改权限拒绝包含商品目标编号。"""

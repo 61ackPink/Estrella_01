@@ -3,7 +3,7 @@
 @File  : product.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品草稿创建修改、列表和详情查询接口
+@Desc  : 商品创建修改、列表和详情查询接口
 """
 
 from django.shortcuts import get_object_or_404
@@ -111,7 +111,7 @@ class ProductDetailView(APIView):
         )
 
     def patch(self, request, product_id):
-        """局部修改草稿商品普通字段、分类或标签。"""
+        """局部修改商品普通字段、分类或标签。"""
         product = get_object_or_404(Product, pk=product_id)
         serializer = ProductUpdateSerializer(
             product,
@@ -155,6 +155,7 @@ def _raise_product_error(exc):
         {
             "code": exc.code,
             "message": exc.message,
+            **exc.details,
         }
     ) from exc
 
@@ -167,9 +168,9 @@ def _record_product_failure(
     attempted_fields,
     audit_context,
 ):
-    """记录非草稿保护和系统分类缺失等关键业务拒绝。"""
+    """记录商品完整性和系统分类缺失等关键业务拒绝。"""
     if failure.code not in {
-        "product_not_draft",
+        "product_active_requirements_missing",
         "uncategorized_category_unavailable",
     }:
         return
@@ -182,7 +183,14 @@ def _record_product_failure(
         target_type="product",
         target_id=product.pk,
         target_name=product.sku or product.name_zh or f"商品 {product.pk}",
-        changes={"attempted_fields": attempted_fields},
+        changes={
+            "attempted_fields": attempted_fields,
+            **(
+                {"missing_fields": failure.details["missing_fields"]}
+                if failure.details.get("missing_fields")
+                else {}
+            ),
+        },
         result=OperationLog.Result.FAILED,
         failure_code=failure.code,
         failure_message=failure.message,

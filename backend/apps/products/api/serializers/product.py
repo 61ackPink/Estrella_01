@@ -186,7 +186,7 @@ class ProductCreateSerializer(serializers.Serializer):
 
 
 class ProductUpdateSerializer(ProductCreateSerializer):
-    """检查商品草稿局部修改参数。"""
+    """检查商品普通字段和关系局部修改参数。"""
 
     category_ids = serializers.ListField(
         child=serializers.IntegerField(min_value=1),
@@ -219,7 +219,7 @@ class ProductUpdateSerializer(ProductCreateSerializer):
         return attrs
 
     def update(self, instance, validated_data):
-        """调用商品服务修改草稿。"""
+        """调用商品服务修改普通字段和关系。"""
         try:
             return update_product(
                 product_id=instance.pk,

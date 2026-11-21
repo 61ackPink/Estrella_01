@@ -40,7 +40,9 @@ class ProductManageError(Exception):
         self,
         message,
         code="product_manage_error",
+        details=None,
     ):
         self.message = message
         self.code = code
+        self.details = details or {}
         super().__init__(message)
