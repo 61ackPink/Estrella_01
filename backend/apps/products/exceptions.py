@@ -31,3 +31,16 @@ class ProductTagManageError(Exception):
         self.message = message
         self.code = code
         super().__init__(message)
+
+
+class ProductManageError(Exception):
+    """商品主档管理错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_manage_error",
+    ):
+        self.message = message
+        self.code = code
+        super().__init__(message)

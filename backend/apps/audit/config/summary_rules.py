@@ -22,6 +22,9 @@ ACTION_SUMMARY_RULES = {
     "assets.upload": {
         "template": "上传了图片资源{target}",
     },
+    "products.create": {
+        "template": "新增了商品{target}",
+    },
     "product_categories.create": {
         "template": "新增了商品分类{target}",
     },
@@ -114,6 +117,9 @@ FIELD_NAMES = {
     "page": "所属页面",
     "category": "商品分类",
     "tag": "商品标签",
+    "product": "商品",
+    "categories": "商品分类",
+    "tags": "商品标签",
     "affected_product_count": "受影响商品数量",
 }
 

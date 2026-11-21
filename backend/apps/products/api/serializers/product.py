@@ -3,12 +3,186 @@
 @File  : product.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品主档查询参数和普通信息返回结构
+@Desc  : 商品主档创建、查询参数和普通信息返回结构
 """
 
+from decimal import Decimal
+
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
-from apps.products.models import Product
+from apps.products.exceptions import ProductManageError
+from apps.products.models import Product, ProductCategory, ProductTag
+from apps.products.services import create_product
+
+
+class ProductCreateSerializer(serializers.Serializer):
+    """检查商品草稿创建参数。"""
+
+    sku = serializers.CharField(
+        max_length=100,
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+        trim_whitespace=True,
+        default=None,
+    )
+    name_zh = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default="",
+    )
+    name_en = serializers.CharField(
+        max_length=200,
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default="",
+    )
+    description_zh = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default="",
+    )
+    description_en = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+        default="",
+    )
+    length_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    width_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    height_cm = serializers.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    weight_g = serializers.DecimalField(
+        max_digits=12,
+        decimal_places=2,
+        min_value=Decimal("0.01"),
+        required=False,
+        allow_null=True,
+        default=None,
+    )
+    category_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+        default=list,
+    )
+    tag_ids = serializers.ListField(
+        child=serializers.IntegerField(min_value=1),
+        required=False,
+        allow_empty=True,
+        default=list,
+    )
+
+    def validate_sku(self, value):
+        """SKU 为空时保存为 NULL，非空时不区分大小写检查重复。"""
+        value = (value or "").strip() or None
+
+        if value and Product.objects.filter(sku__iexact=value).exists():
+            raise serializers.ValidationError("这个 SKU 已经被使用。")
+
+        return value
+
+    def validate_category_ids(self, value):
+        """新商品只能选择不重复的普通启用分类。"""
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("商品分类不能重复选择。")
+
+        available_count = ProductCategory.objects.filter(
+            pk__in=value,
+            is_active=True,
+            is_system=False,
+        ).count()
+        if available_count != len(value):
+            raise serializers.ValidationError(
+                "商品分类不存在、已停用或属于系统分类。"
+            )
+
+        return value
+
+    def validate_tag_ids(self, value):
+        """新商品只能选择不重复的启用标签。"""
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError("商品标签不能重复选择。")
+
+        available_count = ProductTag.objects.filter(
+            pk__in=value,
+            is_active=True,
+        ).count()
+        if available_count != len(value):
+            raise serializers.ValidationError("商品标签不存在或已停用。")
+
+        return value
+
+    def validate(self, attrs):
+        """创建接口固定草稿状态，且不提前接收后续阶段字段。"""
+        unsupported_fields = {
+            "status": "创建商品时固定为草稿，状态请在后续状态接口修改。",
+            "image_ids": "商品图片关系将在后续阶段提供。",
+            "images": "商品图片关系将在后续阶段提供。",
+            "sensitive_info": "商品敏感资料将在独立接口提供。",
+            "purchase_cost": "商品敏感资料将在独立接口提供。",
+            "purchase_currency": "商品敏感资料将在独立接口提供。",
+            "reference_price": "商品敏感资料将在独立接口提供。",
+            "reference_currency": "商品敏感资料将在独立接口提供。",
+            "purchase_url": "商品敏感资料将在独立接口提供。",
+            "contact_phone": "商品敏感资料将在独立接口提供。",
+            "purchase_notes": "商品敏感资料将在独立接口提供。",
+        }
+        errors = {
+            field: message
+            for field, message in unsupported_fields.items()
+            if field in self.initial_data
+        }
+        if errors:
+            raise serializers.ValidationError(errors)
+
+        return attrs
+
+    def create(self, validated_data):
+        """调用商品服务创建草稿。"""
+        try:
+            return create_product(**validated_data)
+        except ProductManageError as exc:
+            raise serializers.ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {"non_field_errors": exc.messages}
+            ) from exc
 
 
 class ProductQuerySerializer(serializers.Serializer):

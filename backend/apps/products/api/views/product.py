@@ -3,7 +3,7 @@
 @File  : product.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品主档列表和详情查询接口
+@Desc  : 商品草稿创建、列表和详情查询接口
 """
 
 from django.shortcuts import get_object_or_404
@@ -11,7 +11,9 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.products.api.serializers import (
+    ProductCreateSerializer,
     ProductDetailInfoSerializer,
     ProductListInfoSerializer,
     ProductQuerySerializer,
@@ -26,7 +28,12 @@ class ProductListView(APIView):
     """分页查看商品主档。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
-    permission_map = {"GET": "products.view"}
+    permission_map = {
+        "GET": "products.view",
+        "POST": "products.create",
+    }
+    audit_target_type = "product"
+    audit_target_kwarg = "product_id"
 
     def get(self, request):
         """搜索、筛选并分页返回商品普通信息。"""
@@ -50,6 +57,24 @@ class ProductListView(APIView):
                 many=True,
                 context={"request": request},
             ).data,
+        )
+
+    def post(self, request):
+        """创建固定为草稿状态的商品主档。"""
+        serializer = ProductCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        product = serializer.save(
+            operator=request.user,
+            audit_context=build_audit_context(request),
+        )
+
+        return CustomResponse(
+            data=ProductDetailInfoSerializer(
+                product,
+                context={"request": request},
+            ).data,
+            message="商品创建成功。",
+            status=status.HTTP_201_CREATED,
         )
 
 

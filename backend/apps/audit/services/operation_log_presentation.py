@@ -38,6 +38,9 @@ FIELD_NAMES = {
     "image_asset": "图片资源",
     "category": "商品分类",
     "tag": "商品标签",
+    "product": "商品",
+    "categories": "商品分类",
+    "tags": "商品标签",
     "affected_product_count": "受影响商品数量",
 }
 
@@ -60,6 +63,7 @@ TARGET_MODULE_NAMES = {
     "image_asset": "图片资源",
     "product_category": "商品分类",
     "product_tag": "商品标签",
+    "product": "商品管理",
 }
 
 MODULE_NAMES = {

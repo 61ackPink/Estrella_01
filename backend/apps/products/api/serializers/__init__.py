@@ -13,6 +13,7 @@ from apps.products.api.serializers.category import (
     ProductCategoryUpdateSerializer,
 )
 from apps.products.api.serializers.product import (
+    ProductCreateSerializer,
     ProductDetailInfoSerializer,
     ProductListInfoSerializer,
     ProductQuerySerializer,
@@ -30,6 +31,7 @@ __all__ = [
     "ProductCategoryInfoSerializer",
     "ProductCategoryQuerySerializer",
     "ProductCategoryUpdateSerializer",
+    "ProductCreateSerializer",
     "ProductDetailInfoSerializer",
     "ProductListInfoSerializer",
     "ProductQuerySerializer",

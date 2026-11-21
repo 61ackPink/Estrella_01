@@ -237,6 +237,12 @@ SYSTEM_PERMISSIONS = [
         "description": "查看商品、分类和标签。",
     },
     {
+        "name": "创建商品",
+        "code": "products.create",
+        "page_code": "product_management",
+        "description": "创建商品草稿并维护初始分类和标签。",
+    },
+    {
         "name": "管理商品分类和标签",
         "code": "products.manage_taxonomy",
         "page_code": "product_management",
