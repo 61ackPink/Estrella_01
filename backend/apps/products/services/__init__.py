@@ -14,6 +14,9 @@ from apps.products.services.category_service import (
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_image_service import replace_product_images
 from apps.products.services.product_query_service import get_product_queryset
+from apps.products.services.product_sensitive_service import (
+    update_product_sensitive_info,
+)
 from apps.products.services.product_status_service import (
     change_product_status,
     validate_product_active_requirements,
@@ -38,5 +41,6 @@ __all__ = [
     "update_product",
     "update_product_category",
     "update_product_tag",
+    "update_product_sensitive_info",
     "validate_product_active_requirements",
 ]

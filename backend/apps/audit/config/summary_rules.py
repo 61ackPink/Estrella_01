@@ -86,6 +86,10 @@ ACTION_SUMMARY_RULES = {
     "products.change_status": {
         "failed_template": "修改商品状态{target}",
     },
+    "product_sensitive_info.update": {
+        "template": "修改了商品敏感资料{target}",
+        "failed_template": "修改商品敏感资料{target}",
+    },
     "users.login": {
         "template": "用户{target}登录了系统",
     },
@@ -143,6 +147,7 @@ FIELD_NAMES = {
     "attempted_image_count": "尝试关联图片数量",
     "attempted_status": "尝试修改的状态",
     "missing_fields": "缺少的必填资料",
+    "changed_sensitive_fields": "已修改的敏感字段",
     "affected_product_count": "受影响商品数量",
 }
 

@@ -14,6 +14,7 @@ from apps.products.api.views import (
     ProductDetailView,
     ProductImageUpdateView,
     ProductListView,
+    ProductSensitiveInfoView,
     ProductStatusUpdateView,
     ProductTagDetailView,
     ProductTagListCreateView,
@@ -46,6 +47,12 @@ urlpatterns = [
         "<int:product_id>/status/",
         ProductStatusUpdateView.as_view(),
         name="product-status-update",
+    ),
+    # 商品敏感资料独立查询和修改
+    path(
+        "<int:product_id>/sensitive-info/",
+        ProductSensitiveInfoView.as_view(),
+        name="product-sensitive-info",
     ),
     # 商品分类列表和创建
     path(

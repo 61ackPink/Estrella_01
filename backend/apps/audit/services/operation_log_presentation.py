@@ -55,6 +55,7 @@ FIELD_NAMES = {
     "attempted_image_count": "尝试关联图片数量",
     "attempted_status": "尝试修改的状态",
     "missing_fields": "缺少的必填资料",
+    "changed_sensitive_fields": "已修改的敏感字段",
     "affected_product_count": "受影响商品数量",
 }
 

@@ -255,6 +255,18 @@ SYSTEM_PERMISSIONS = [
         "description": "启用、停用或重新启用商品。",
     },
     {
+        "name": "查看商品敏感资料",
+        "code": "products.view_sensitive",
+        "page_code": "product_management",
+        "description": "查看商品采购成本、参考售价和采购信息。",
+    },
+    {
+        "name": "修改商品敏感资料",
+        "code": "products.update_sensitive",
+        "page_code": "product_management",
+        "description": "修改商品采购成本、参考售价和采购信息。",
+    },
+    {
         "name": "管理商品分类和标签",
         "code": "products.manage_taxonomy",
         "page_code": "product_management",
