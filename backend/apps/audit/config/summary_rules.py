@@ -22,6 +22,12 @@ ACTION_SUMMARY_RULES = {
     "assets.upload": {
         "template": "上传了图片资源{target}",
     },
+    "product_categories.create": {
+        "template": "新增了商品分类{target}",
+    },
+    "product_tags.create": {
+        "template": "新增了商品标签{target}",
+    },
     "users.delete": {
         "template": "删除了用户{target}",
         "failed_template": "删除用户{target}",
@@ -42,6 +48,14 @@ ACTION_SUMMARY_RULES = {
         "template": "删除了图片资源{target}",
         "failed_template": "删除图片资源{target}",
     },
+    "product_categories.delete": {
+        "template": "删除了商品分类{target}",
+        "failed_template": "删除商品分类{target}",
+    },
+    "product_tags.delete": {
+        "template": "删除了商品标签{target}",
+        "failed_template": "删除商品标签{target}",
+    },
     "users.update": {
         "failed_template": "修改用户{target}",
     },
@@ -53,6 +67,12 @@ ACTION_SUMMARY_RULES = {
     },
     "permissions.update": {
         "failed_template": "修改操作权限{target}",
+    },
+    "product_categories.update": {
+        "failed_template": "修改商品分类{target}",
+    },
+    "product_tags.update": {
+        "failed_template": "修改商品标签{target}",
     },
     "users.login": {
         "template": "用户{target}登录了系统",
@@ -92,6 +112,9 @@ FIELD_NAMES = {
     "component_key": "组件标识",
     "sort_order": "排序值",
     "page": "所属页面",
+    "category": "商品分类",
+    "tag": "商品标签",
+    "affected_product_count": "受影响商品数量",
 }
 
 VALUE_NAMES = {

@@ -1,0 +1,33 @@
+"""
+-*- coding: utf-8 -*-
+@File  : exceptions.py
+@Author: 61ackPink
+@Time  : 2026/11/20
+@Desc  : 商品模块业务异常
+"""
+
+
+class ProductCategoryManageError(Exception):
+    """商品分类管理错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_category_manage_error",
+    ):
+        self.message = message
+        self.code = code
+        super().__init__(message)
+
+
+class ProductTagManageError(Exception):
+    """商品标签管理错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_tag_manage_error",
+    ):
+        self.message = message
+        self.code = code
+        super().__init__(message)

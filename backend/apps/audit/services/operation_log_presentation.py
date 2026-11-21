@@ -36,6 +36,9 @@ FIELD_NAMES = {
     "width": "图片宽度",
     "height": "图片高度",
     "image_asset": "图片资源",
+    "category": "商品分类",
+    "tag": "商品标签",
+    "affected_product_count": "受影响商品数量",
 }
 
 VALUE_NAMES = {
@@ -55,6 +58,8 @@ TARGET_MODULE_NAMES = {
     "page": "页面管理",
     "permission": "权限管理",
     "image_asset": "图片资源",
+    "product_category": "商品分类",
+    "product_tag": "商品标签",
 }
 
 MODULE_NAMES = {
@@ -63,6 +68,7 @@ MODULE_NAMES = {
     "audit": "操作日志",
     "dashboard": "仪表盘",
     "assets": "图片资源",
+    "products": "商品管理",
 }
 
 

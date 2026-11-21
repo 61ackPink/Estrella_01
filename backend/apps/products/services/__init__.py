@@ -1,0 +1,28 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/20
+@Desc  : 商品业务服务统一导出
+"""
+
+from apps.products.services.category_service import (
+    create_product_category,
+    delete_product_category,
+    update_product_category,
+)
+from apps.products.services.tag_service import (
+    create_product_tag,
+    delete_product_tag,
+    update_product_tag,
+)
+
+
+__all__ = [
+    "create_product_category",
+    "create_product_tag",
+    "delete_product_category",
+    "delete_product_tag",
+    "update_product_category",
+    "update_product_tag",
+]
