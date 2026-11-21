@@ -10,6 +10,9 @@ from apps.products.api.views.category import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
 )
+from apps.products.api.views.product_batch_status import (
+    ProductBatchStatusUpdateView,
+)
 from apps.products.api.views.product import (
     ProductDetailView,
     ProductListView,
@@ -27,6 +30,7 @@ from apps.products.api.views.tag import (
 __all__ = [
     "ProductCategoryDetailView",
     "ProductCategoryListCreateView",
+    "ProductBatchStatusUpdateView",
     "ProductDetailView",
     "ProductImageUpdateView",
     "ProductListView",

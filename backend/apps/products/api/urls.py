@@ -11,6 +11,7 @@ from django.urls import path
 from apps.products.api.views import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
+    ProductBatchStatusUpdateView,
     ProductDetailView,
     ProductImageUpdateView,
     ProductListView,
@@ -25,6 +26,12 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 商品批量停用或重新启用
+    path(
+        "batch/status/",
+        ProductBatchStatusUpdateView.as_view(),
+        name="product-batch-status-update",
+    ),
     # 根据已有商品编号推荐下一个标准 SKU
     path(
         "sku-suggestion/",
