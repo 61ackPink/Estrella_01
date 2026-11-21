@@ -278,6 +278,18 @@ SYSTEM_PERMISSIONS = [
         "page_code": "product_management",
         "description": "创建、修改和删除商品分类与标签。",
     },
+    {
+        "name": "导入商品 Excel",
+        "code": "products.import_excel",
+        "page_code": "product_management",
+        "description": "下载商品模板并执行商品 Excel 导入。",
+    },
+    {
+        "name": "导出商品 Excel",
+        "code": "products.export_excel",
+        "page_code": "product_management",
+        "description": "按授权范围导出商品 Excel。",
+    },
 ]
 
 

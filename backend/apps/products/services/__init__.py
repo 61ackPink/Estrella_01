@@ -27,6 +27,10 @@ from apps.products.services.product_batch_delete_service import (
 )
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_delete_service import delete_product
+from apps.products.services.product_excel_template_service import (
+    build_product_excel_template,
+    get_product_excel_template_filename,
+)
 from apps.products.services.product_image_service import replace_product_images
 from apps.products.services.product_query_service import get_product_queryset
 from apps.products.services.product_sensitive_service import (
@@ -55,6 +59,8 @@ __all__ = [
     "delete_product",
     "delete_products_batch",
     "delete_product_tag",
+    "build_product_excel_template",
+    "get_product_excel_template_filename",
     "get_product_queryset",
     "replace_product_images",
     "ProductCategoryBatchOperation",

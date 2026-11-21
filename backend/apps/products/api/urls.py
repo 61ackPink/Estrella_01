@@ -16,6 +16,7 @@ from apps.products.api.views import (
     ProductBatchStatusUpdateView,
     ProductBatchTagUpdateView,
     ProductDetailView,
+    ProductExcelTemplateDownloadView,
     ProductImageUpdateView,
     ProductListView,
     ProductSensitiveInfoView,
@@ -29,6 +30,19 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 商品 Excel 新增和更新模板
+    path(
+        "excel/templates/create/",
+        ProductExcelTemplateDownloadView.as_view(),
+        {"template_type": "create"},
+        name="product-excel-create-template",
+    ),
+    path(
+        "excel/templates/update/",
+        ProductExcelTemplateDownloadView.as_view(),
+        {"template_type": "update"},
+        name="product-excel-update-template",
+    ),
     # 商品批量安全删除
     path(
         "batch/delete/",

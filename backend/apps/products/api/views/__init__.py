@@ -26,6 +26,9 @@ from apps.products.api.views.product import (
     ProductDetailView,
     ProductListView,
 )
+from apps.products.api.views.product_excel import (
+    ProductExcelTemplateDownloadView,
+)
 from apps.products.api.views.product_image import ProductImageUpdateView
 from apps.products.api.views.product_sensitive import ProductSensitiveInfoView
 from apps.products.api.views.product_sku import ProductSkuSuggestionView
@@ -44,6 +47,7 @@ __all__ = [
     "ProductBatchStatusUpdateView",
     "ProductBatchTagUpdateView",
     "ProductDetailView",
+    "ProductExcelTemplateDownloadView",
     "ProductImageUpdateView",
     "ProductListView",
     "ProductSensitiveInfoView",
