@@ -19,6 +19,9 @@ from apps.products.api.views.product_batch_tag import (
 from apps.products.api.views.product_batch_category import (
     ProductBatchCategoryUpdateView,
 )
+from apps.products.api.views.product_batch_delete import (
+    ProductBatchDeleteView,
+)
 from apps.products.api.views.product import (
     ProductDetailView,
     ProductListView,
@@ -37,6 +40,7 @@ __all__ = [
     "ProductCategoryDetailView",
     "ProductCategoryListCreateView",
     "ProductBatchCategoryUpdateView",
+    "ProductBatchDeleteView",
     "ProductBatchStatusUpdateView",
     "ProductBatchTagUpdateView",
     "ProductDetailView",

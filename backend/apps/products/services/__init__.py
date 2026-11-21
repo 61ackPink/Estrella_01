@@ -22,6 +22,9 @@ from apps.products.services.product_batch_category_service import (
     ProductCategoryBatchOperation,
     update_product_categories_batch,
 )
+from apps.products.services.product_batch_delete_service import (
+    delete_products_batch,
+)
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_delete_service import delete_product
 from apps.products.services.product_image_service import replace_product_images
@@ -50,6 +53,7 @@ __all__ = [
     "change_product_status_batch",
     "delete_product_category",
     "delete_product",
+    "delete_products_batch",
     "delete_product_tag",
     "get_product_queryset",
     "replace_product_images",
