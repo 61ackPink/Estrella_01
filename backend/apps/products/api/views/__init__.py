@@ -10,6 +10,10 @@ from apps.products.api.views.category import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
 )
+from apps.products.api.views.product import (
+    ProductDetailView,
+    ProductListView,
+)
 from apps.products.api.views.tag import (
     ProductTagDetailView,
     ProductTagListCreateView,
@@ -19,6 +23,8 @@ from apps.products.api.views.tag import (
 __all__ = [
     "ProductCategoryDetailView",
     "ProductCategoryListCreateView",
+    "ProductDetailView",
+    "ProductListView",
     "ProductTagDetailView",
     "ProductTagListCreateView",
 ]

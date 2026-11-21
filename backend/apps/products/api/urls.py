@@ -11,6 +11,8 @@ from django.urls import path
 from apps.products.api.views import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
+    ProductDetailView,
+    ProductListView,
     ProductTagDetailView,
     ProductTagListCreateView,
 )
@@ -19,6 +21,18 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 商品主档列表
+    path(
+        "",
+        ProductListView.as_view(),
+        name="product-list",
+    ),
+    # 商品主档详情
+    path(
+        "<int:product_id>/",
+        ProductDetailView.as_view(),
+        name="product-detail",
+    ),
     # 商品分类列表和创建
     path(
         "categories/",
