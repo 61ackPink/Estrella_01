@@ -11,6 +11,7 @@ from django.urls import path
 from apps.products.api.views import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
+    ProductBatchCategoryUpdateView,
     ProductBatchStatusUpdateView,
     ProductDetailView,
     ProductImageUpdateView,
@@ -26,6 +27,12 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 商品批量添加或移除分类
+    path(
+        "batch/categories/",
+        ProductBatchCategoryUpdateView.as_view(),
+        name="product-batch-category-update",
+    ),
     # 商品批量停用或重新启用
     path(
         "batch/status/",

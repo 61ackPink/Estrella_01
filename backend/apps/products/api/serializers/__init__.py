@@ -15,6 +15,9 @@ from apps.products.api.serializers.category import (
 from apps.products.api.serializers.product_batch_status import (
     ProductBatchStatusUpdateSerializer,
 )
+from apps.products.api.serializers.product_batch_category import (
+    ProductBatchCategoryUpdateSerializer,
+)
 from apps.products.api.serializers.product import (
     ProductCreateSerializer,
     ProductDetailInfoSerializer,
@@ -48,6 +51,7 @@ __all__ = [
     "ProductCategoryInfoSerializer",
     "ProductCategoryQuerySerializer",
     "ProductCategoryUpdateSerializer",
+    "ProductBatchCategoryUpdateSerializer",
     "ProductBatchStatusUpdateSerializer",
     "ProductCreateSerializer",
     "ProductDetailInfoSerializer",
