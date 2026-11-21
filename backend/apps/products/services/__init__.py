@@ -13,6 +13,7 @@ from apps.products.services.category_service import (
 )
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_query_service import get_product_queryset
+from apps.products.services.product_update_service import update_product
 from apps.products.services.tag_service import (
     create_product_tag,
     delete_product_tag,
@@ -27,6 +28,7 @@ __all__ = [
     "delete_product_category",
     "delete_product_tag",
     "get_product_queryset",
+    "update_product",
     "update_product_category",
     "update_product_tag",
 ]

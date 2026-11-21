@@ -3,21 +3,26 @@
 @File  : product.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品草稿创建、列表和详情查询接口
+@Desc  : 商品草稿创建修改、列表和详情查询接口
 """
 
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import build_audit_context, create_operation_log
 from apps.products.api.serializers import (
     ProductCreateSerializer,
     ProductDetailInfoSerializer,
     ProductListInfoSerializer,
     ProductQuerySerializer,
+    ProductUpdateSerializer,
 )
+from apps.products.exceptions import ProductManageError
+from apps.products.models import Product
 from apps.products.services import get_product_queryset
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
@@ -82,7 +87,12 @@ class ProductDetailView(APIView):
     """查看单个商品主档普通信息。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
-    permission_map = {"GET": "products.view"}
+    permission_map = {
+        "GET": "products.view",
+        "PATCH": "products.update",
+    }
+    audit_target_type = "product"
+    audit_target_kwarg = "product_id"
 
     def get(self, request, product_id):
         """返回商品普通字段和公开关系，不读取敏感资料。"""
@@ -99,3 +109,82 @@ class ProductDetailView(APIView):
             message="获取商品详情成功。",
             status=status.HTTP_200_OK,
         )
+
+    def patch(self, request, product_id):
+        """局部修改草稿商品普通字段、分类或标签。"""
+        product = get_object_or_404(Product, pk=product_id)
+        serializer = ProductUpdateSerializer(
+            product,
+            data=request.data,
+            partial=True,
+        )
+        serializer.is_valid(raise_exception=True)
+        audit_context = build_audit_context(request)
+
+        try:
+            product = serializer.save(
+                operator=request.user,
+                audit_context=audit_context,
+            )
+        except ProductManageError as exc:
+            _record_product_failure(
+                request=request,
+                product=product,
+                failure=exc,
+                attempted_fields=sorted(serializer.validated_data),
+                audit_context=audit_context,
+            )
+            _raise_product_error(exc)
+
+        return CustomResponse(
+            data=ProductDetailInfoSerializer(
+                product,
+                context={"request": request},
+            ).data,
+            message="商品修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+
+def _raise_product_error(exc):
+    """将商品业务异常转换为稳定 HTTP 错误。"""
+    if exc.code == "product_not_found":
+        raise NotFound(exc.message) from exc
+
+    raise ValidationError(
+        {
+            "code": exc.code,
+            "message": exc.message,
+        }
+    ) from exc
+
+
+def _record_product_failure(
+    *,
+    request,
+    product,
+    failure,
+    attempted_fields,
+    audit_context,
+):
+    """记录非草稿保护和系统分类缺失等关键业务拒绝。"""
+    if failure.code not in {
+        "product_not_draft",
+        "uncategorized_category_unavailable",
+    }:
+        return
+
+    create_operation_log(
+        operator=request.user,
+        module="products",
+        action="products.update",
+        action_name="修改商品",
+        target_type="product",
+        target_id=product.pk,
+        target_name=product.sku or product.name_zh or f"商品 {product.pk}",
+        changes={"attempted_fields": attempted_fields},
+        result=OperationLog.Result.FAILED,
+        failure_code=failure.code,
+        failure_message=failure.message,
+        audit_context=audit_context,
+    )

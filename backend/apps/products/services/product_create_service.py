@@ -12,13 +12,14 @@ from apps.audit.services import create_operation_log
 from apps.products.exceptions import ProductManageError
 from apps.products.models import (
     Product,
-    ProductCategory,
     ProductCategoryRelation,
-    ProductTag,
     ProductTagRelation,
 )
-from apps.products.models.category import UNCATEGORIZED_CATEGORY_CODE
 from apps.products.services.product_query_service import get_product_queryset
+from apps.products.services.product_relation_service import (
+    get_locked_product_categories,
+    get_locked_product_tags,
+)
 from common.database import is_unique_constraint_violation
 
 
@@ -40,8 +41,8 @@ def create_product(
     weight_g=None,
 ):
     """创建草稿商品，并在同一事务中初始化分类、标签和日志。"""
-    categories = _get_locked_categories(category_ids or [])
-    tags = _get_locked_tags(tag_ids or [])
+    categories = get_locked_product_categories(category_ids or [])
+    tags = get_locked_product_tags(tag_ids or [])
     normalized_sku = (sku or "").strip() or None
 
     if (
@@ -128,79 +129,6 @@ def create_product(
     )
 
     return get_product_queryset().get(pk=product.pk)
-
-
-def _get_locked_categories(category_ids):
-    """按提交顺序锁定可用于新商品的普通启用分类。"""
-    if len(category_ids) != len(set(category_ids)):
-        raise ProductManageError(
-            "商品分类不能重复选择。",
-            code="product_category_duplicated",
-        )
-
-    if not category_ids:
-        try:
-            return [
-                ProductCategory.objects.select_for_update().get(
-                    code=UNCATEGORIZED_CATEGORY_CODE,
-                    is_system=True,
-                    is_active=True,
-                )
-            ]
-        except ProductCategory.DoesNotExist as exc:
-            raise ProductManageError(
-                "系统“未分类”不存在或已失效。",
-                code="uncategorized_category_unavailable",
-            ) from exc
-
-    categories = {
-        category.pk: category
-        for category in ProductCategory.objects.select_for_update().filter(
-            pk__in=category_ids,
-            is_active=True,
-            is_system=False,
-        )
-    }
-    invalid_ids = [
-        category_id
-        for category_id in category_ids
-        if category_id not in categories
-    ]
-    if invalid_ids:
-        raise ProductManageError(
-            "商品分类不存在、已停用或属于系统分类。",
-            code="product_category_unavailable",
-        )
-
-    return [categories[category_id] for category_id in category_ids]
-
-
-def _get_locked_tags(tag_ids):
-    """按提交顺序锁定可用于新商品的启用标签。"""
-    if len(tag_ids) != len(set(tag_ids)):
-        raise ProductManageError(
-            "商品标签不能重复选择。",
-            code="product_tag_duplicated",
-        )
-
-    if not tag_ids:
-        return []
-
-    tags = {
-        tag.pk: tag
-        for tag in ProductTag.objects.select_for_update().filter(
-            pk__in=tag_ids,
-            is_active=True,
-        )
-    }
-    invalid_ids = [tag_id for tag_id in tag_ids if tag_id not in tags]
-    if invalid_ids:
-        raise ProductManageError(
-            "商品标签不存在或已停用。",
-            code="product_tag_unavailable",
-        )
-
-    return [tags[tag_id] for tag_id in tag_ids]
 
 
 def _save_product(product):
