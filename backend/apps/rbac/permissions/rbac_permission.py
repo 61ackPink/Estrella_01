@@ -45,6 +45,7 @@ HIGH_RISK_PERMISSION_CODES = {
     "products.create",
     "products.update",
     "products.change_status",
+    "products.delete",
     "products.update_sensitive",
     "products.manage_taxonomy",
 }

@@ -255,6 +255,12 @@ SYSTEM_PERMISSIONS = [
         "description": "启用、停用或重新启用商品。",
     },
     {
+        "name": "删除商品",
+        "code": "products.delete",
+        "page_code": "product_management",
+        "description": "删除没有受保护业务关联的商品。",
+    },
+    {
         "name": "查看商品敏感资料",
         "code": "products.view_sensitive",
         "page_code": "product_management",

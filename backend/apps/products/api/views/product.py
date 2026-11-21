@@ -23,7 +23,7 @@ from apps.products.api.serializers import (
 )
 from apps.products.exceptions import ProductManageError
 from apps.products.models import Product
-from apps.products.services import get_product_queryset
+from apps.products.services import delete_product, get_product_queryset
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -90,6 +90,7 @@ class ProductDetailView(APIView):
     permission_map = {
         "GET": "products.view",
         "PATCH": "products.update",
+        "DELETE": "products.delete",
     }
     audit_target_type = "product"
     audit_target_kwarg = "product_id"
@@ -145,6 +146,32 @@ class ProductDetailView(APIView):
             status=status.HTTP_200_OK,
         )
 
+    def delete(self, request, product_id):
+        """删除没有受保护业务关联的商品。"""
+        product = get_object_or_404(Product, pk=product_id)
+        audit_context = build_audit_context(request)
+
+        try:
+            snapshot = delete_product(
+                product_id=product.pk,
+                operator=request.user,
+                audit_context=audit_context,
+            )
+        except ProductManageError as exc:
+            _record_product_delete_failure(
+                request=request,
+                product=product,
+                failure=exc,
+                audit_context=audit_context,
+            )
+            _raise_product_error(exc)
+
+        return CustomResponse(
+            data={"deleted_product_id": snapshot["id"]},
+            message="商品删除成功。",
+            status=status.HTTP_200_OK,
+        )
+
 
 def _raise_product_error(exc):
     """将商品业务异常转换为稳定 HTTP 错误。"""
@@ -190,6 +217,35 @@ def _record_product_failure(
                 if failure.details.get("missing_fields")
                 else {}
             ),
+        },
+        result=OperationLog.Result.FAILED,
+        failure_code=failure.code,
+        failure_message=failure.message,
+        audit_context=audit_context,
+    )
+
+
+def _record_product_delete_failure(
+    *,
+    request,
+    product,
+    failure,
+    audit_context,
+):
+    """记录受保护业务关联导致的商品删除拒绝。"""
+    if failure.code != "product_has_business_relations":
+        return
+
+    create_operation_log(
+        operator=request.user,
+        module="products",
+        action="products.delete",
+        action_name="删除商品",
+        target_type="product",
+        target_id=product.pk,
+        target_name=product.sku or product.name_zh or f"商品 {product.pk}",
+        changes={
+            "attempted_status": product.status,
         },
         result=OperationLog.Result.FAILED,
         failure_code=failure.code,

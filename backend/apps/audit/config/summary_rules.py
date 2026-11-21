@@ -59,6 +59,10 @@ ACTION_SUMMARY_RULES = {
         "template": "删除了商品标签{target}",
         "failed_template": "删除商品标签{target}",
     },
+    "products.delete": {
+        "template": "删除了商品{target}",
+        "failed_template": "删除商品{target}",
+    },
     "users.update": {
         "failed_template": "修改用户{target}",
     },
