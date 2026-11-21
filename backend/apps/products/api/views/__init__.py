@@ -14,6 +14,7 @@ from apps.products.api.views.product import (
     ProductDetailView,
     ProductListView,
 )
+from apps.products.api.views.product_image import ProductImageUpdateView
 from apps.products.api.views.tag import (
     ProductTagDetailView,
     ProductTagListCreateView,
@@ -24,6 +25,7 @@ __all__ = [
     "ProductCategoryDetailView",
     "ProductCategoryListCreateView",
     "ProductDetailView",
+    "ProductImageUpdateView",
     "ProductListView",
     "ProductTagDetailView",
     "ProductTagListCreateView",

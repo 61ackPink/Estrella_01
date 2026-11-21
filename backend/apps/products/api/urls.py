@@ -12,6 +12,7 @@ from apps.products.api.views import (
     ProductCategoryDetailView,
     ProductCategoryListCreateView,
     ProductDetailView,
+    ProductImageUpdateView,
     ProductListView,
     ProductTagDetailView,
     ProductTagListCreateView,
@@ -32,6 +33,12 @@ urlpatterns = [
         "<int:product_id>/",
         ProductDetailView.as_view(),
         name="product-detail",
+    ),
+    # 商品图片关系整体替换
+    path(
+        "<int:product_id>/images/",
+        ProductImageUpdateView.as_view(),
+        name="product-image-update",
     ),
     # 商品分类列表和创建
     path(

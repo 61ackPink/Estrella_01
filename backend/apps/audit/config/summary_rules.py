@@ -80,6 +80,9 @@ ACTION_SUMMARY_RULES = {
     "products.update": {
         "failed_template": "修改商品{target}",
     },
+    "product_images.update": {
+        "failed_template": "修改商品图片{target}",
+    },
     "users.login": {
         "template": "用户{target}登录了系统",
     },
@@ -133,6 +136,8 @@ FIELD_NAMES = {
     "height_cm": "高度",
     "weight_g": "重量",
     "attempted_fields": "尝试修改的字段",
+    "images": "商品图片",
+    "attempted_image_count": "尝试关联图片数量",
     "affected_product_count": "受影响商品数量",
 }
 

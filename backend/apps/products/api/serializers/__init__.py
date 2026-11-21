@@ -19,6 +19,9 @@ from apps.products.api.serializers.product import (
     ProductQuerySerializer,
     ProductUpdateSerializer,
 )
+from apps.products.api.serializers.product_image import (
+    ProductImageReplaceSerializer,
+)
 from apps.products.api.serializers.tag import (
     ProductTagCreateSerializer,
     ProductTagInfoSerializer,
@@ -34,6 +37,7 @@ __all__ = [
     "ProductCategoryUpdateSerializer",
     "ProductCreateSerializer",
     "ProductDetailInfoSerializer",
+    "ProductImageReplaceSerializer",
     "ProductListInfoSerializer",
     "ProductQuerySerializer",
     "ProductUpdateSerializer",
