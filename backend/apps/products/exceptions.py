@@ -48,6 +48,21 @@ class ProductManageError(Exception):
         super().__init__(message)
 
 
+class ProductAttachmentManageError(Exception):
+    """商品附件创建、访问和维护错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_attachment_manage_error",
+        details=None,
+    ):
+        self.message = message
+        self.code = code
+        self.details = details or {}
+        super().__init__(message)
+
+
 class ProductExcelPreviewError(Exception):
     """商品 Excel 文件级校验错误。"""
 

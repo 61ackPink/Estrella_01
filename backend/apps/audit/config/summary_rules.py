@@ -25,6 +25,10 @@ ACTION_SUMMARY_RULES = {
     "products.create": {
         "template": "新增了商品{target}",
     },
+    "product_attachments.create": {
+        "template": "新增了商品附件{target}",
+        "failed_template": "新增商品附件{target}",
+    },
     "products.export_excel": {
         "template": "导出了商品 Excel",
         "failed_template": "导出商品 Excel",
@@ -163,6 +167,11 @@ FIELD_NAMES = {
     "includes_sensitive_fields": "是否包含敏感字段",
     "requested_product_count": "请求商品数量",
     "filter_fields": "筛选字段",
+    "product_id": "商品编号",
+    "source_type": "附件来源",
+    "attachment_type": "附件类型",
+    "original_filename": "原始文件名",
+    "file_size": "文件大小",
 }
 
 VALUE_NAMES = {
@@ -175,6 +184,13 @@ VALUE_NAMES = {
     "approved": "审核通过",
     "selected": "选中商品",
     "filtered": "筛选结果",
+    "file": "实际文件",
+    "external_url": "外部链接",
+    "product_images": "商品套图",
+    "design_source": "设计源文件",
+    "manual": "产品说明书",
+    "test_report": "检测报告",
+    "other": "其他资料",
     "directory": "目录",
     "page": "普通页面",
 }

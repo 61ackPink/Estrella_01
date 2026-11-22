@@ -25,6 +25,14 @@ from apps.products.services.product_batch_category_service import (
 from apps.products.services.product_batch_delete_service import (
     delete_products_batch,
 )
+from apps.products.services.product_attachment_file_service import (
+    ProductAttachmentFileMetadata,
+    validate_product_attachment_file,
+)
+from apps.products.services.product_attachment_service import (
+    create_product_external_attachment,
+    create_product_file_attachment,
+)
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_delete_service import delete_product
 from apps.products.services.product_excel_import_service import (
@@ -71,6 +79,8 @@ from apps.products.services.tag_service import (
 
 __all__ = [
     "create_product",
+    "create_product_external_attachment",
+    "create_product_file_attachment",
     "create_product_category",
     "create_product_tag",
     "change_product_status",
@@ -90,6 +100,7 @@ __all__ = [
     "prepare_product_excel_export",
     "replace_product_images",
     "ProductCategoryBatchOperation",
+    "ProductAttachmentFileMetadata",
     "ProductExcelExportField",
     "ProductExcelExportPlan",
     "ProductExcelExportResult",
@@ -102,5 +113,6 @@ __all__ = [
     "update_product_tags_batch",
     "update_product_tag",
     "update_product_sensitive_info",
+    "validate_product_attachment_file",
     "validate_product_active_requirements",
 ]
