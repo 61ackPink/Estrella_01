@@ -6,6 +6,10 @@
 @Desc  : 商品附件创建、列表、详情和权限接口测试
 """
 
+import json
+from unittest.mock import patch
+
+from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
 from rest_framework import status
@@ -114,7 +118,7 @@ class ProductAttachmentAPITests(TestCase):
         )
 
     def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
-        """来源混用、缺少来源内容和额外字段均明确拒绝。"""
+        """参数与文件失败会被拒绝，并只记录安全的尝试元数据。"""
         cases = [
             (
                 {
@@ -181,6 +185,92 @@ class ProductAttachmentAPITests(TestCase):
         )
         self.assertFalse(ProductAttachment.objects.exists())
 
+        failure_logs = OperationLog.objects.filter(
+            action="product_attachments.create",
+            result=OperationLog.Result.FAILED,
+        ).order_by("id")
+        self.assertEqual(failure_logs.count(), 5)
+        self.assertEqual(
+            failure_logs.last().failure_code,
+            "product_attachment_file_content_invalid",
+        )
+        self.assertEqual(
+            set(failure_logs.last().changes),
+            {
+                "attempted_source_type",
+                "attempted_attachment_type",
+                "attempted_original_filename",
+                "attempted_file_size",
+                "has_external_url",
+            },
+        )
+        serialized_logs = json.dumps(
+            list(failure_logs.values("changes")),
+            ensure_ascii=False,
+        )
+        self.assertNotIn("products/attachments/secret.pdf", serialized_logs)
+        self.assertNotIn("https://example.com/file.pdf", serialized_logs)
+        self.assertNotIn("伪造 PDF", serialized_logs)
+
+    def test_create_hides_storage_and_internal_failure_details(self):
+        """存储与内部异常使用稳定状态码，且不回传底层错误。"""
+        storage_secret = "secret-private-storage-bucket"
+        with patch(
+            "apps.products.services.product_attachment_service."
+            "get_private_media_storage",
+            side_effect=ImproperlyConfigured(storage_secret),
+        ):
+            storage_response = self.client.post(
+                self.list_url,
+                {
+                    "source_type": "file",
+                    "name": "存储失败文件",
+                    "file": SimpleUploadedFile(
+                        "storage-failure.pdf",
+                        b"%PDF-1.7\ncontent",
+                        content_type="application/pdf",
+                    ),
+                },
+                format="multipart",
+            )
+
+        self.assertEqual(
+            storage_response.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        self.assertEqual(
+            storage_response.data["code"],
+            "product_attachment_storage_unavailable",
+        )
+        self.assertNotIn(storage_secret, str(storage_response.data))
+
+        audit_secret = "secret-audit-backend"
+        with patch(
+            "apps.products.services.product_attachment_service."
+            "create_operation_log",
+            side_effect=RuntimeError(audit_secret),
+        ):
+            internal_response = self.client.post(
+                self.list_url,
+                {
+                    "source_type": "external_url",
+                    "name": "审计失败外链",
+                    "external_url": "https://example.com/internal-failure",
+                },
+                format="json",
+            )
+
+        self.assertEqual(
+            internal_response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            internal_response.data["code"],
+            "product_attachment_create_failed",
+        )
+        self.assertNotIn(audit_secret, str(internal_response.data))
+        self.assertFalse(ProductAttachment.objects.exists())
+
     def test_view_and_manage_permissions_are_separate_and_denial_is_audited(self):
         """查看和管理权限分离，管理权限拒绝记录商品目标。"""
         view_permission = Permission.objects.create(
@@ -237,6 +327,7 @@ class ProductAttachmentAPITests(TestCase):
         self.assertEqual(denial_log.target_type, "product")
         self.assertEqual(denial_log.target_id, str(self.product.pk))
         self.assertEqual(denial_log.failure_code, "rbac_permission_denied")
+
 
 def _assert_private_location_hidden(test_case, data):
     """普通附件结构不能包含任何存储或访问定位字段。"""

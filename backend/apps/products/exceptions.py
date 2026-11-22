@@ -63,6 +63,13 @@ class ProductAttachmentManageError(Exception):
         super().__init__(message)
 
 
+class ProductAttachmentStorageError(Exception):
+    """商品附件私有存储不可用错误。"""
+
+    def __init__(self):
+        super().__init__("商品附件私有存储暂时不可用。")
+
+
 class ProductExcelPreviewError(Exception):
     """商品 Excel 文件级校验错误。"""
 

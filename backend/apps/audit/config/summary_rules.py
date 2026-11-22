@@ -172,6 +172,11 @@ FIELD_NAMES = {
     "attachment_type": "附件类型",
     "original_filename": "原始文件名",
     "file_size": "文件大小",
+    "attempted_source_type": "尝试的附件来源",
+    "attempted_attachment_type": "尝试的附件类型",
+    "attempted_original_filename": "尝试的原始文件名",
+    "attempted_file_size": "尝试的文件大小",
+    "has_external_url": "是否提交外部链接",
 }
 
 VALUE_NAMES = {

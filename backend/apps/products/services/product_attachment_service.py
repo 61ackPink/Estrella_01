@@ -6,14 +6,17 @@
 @Desc  : 商品实际文件和外部链接附件创建服务
 """
 
-from django.core.exceptions import ValidationError
+from django.core.exceptions import ImproperlyConfigured, ValidationError
 from django.core.validators import URLValidator
 from django.db import transaction
 from django.utils import timezone
 
 from apps.audit.services import create_operation_log
 from apps.products.constants import PRODUCT_ATTACHMENT_MAX_COUNT
-from apps.products.exceptions import ProductAttachmentManageError
+from apps.products.exceptions import (
+    ProductAttachmentManageError,
+    ProductAttachmentStorageError,
+)
 from apps.products.models import Product, ProductAttachment
 from apps.products.services.product_attachment_file_service import (
     validate_product_attachment_file,
@@ -53,7 +56,10 @@ def create_product_file_attachment(
     )
     cleanup_object_name = requested_object_name
     storage_write_attempted = False
-    storage = get_private_media_storage()
+    try:
+        storage = get_private_media_storage()
+    except ImproperlyConfigured as exc:
+        raise ProductAttachmentStorageError() from exc
 
     try:
         with transaction.atomic():
@@ -61,10 +67,13 @@ def create_product_file_attachment(
             _validate_attachment_capacity(product)
             uploaded_file.seek(0)
             storage_write_attempted = True
-            cleanup_object_name = storage.save(
-                requested_object_name,
-                uploaded_file,
-            )
+            try:
+                cleanup_object_name = storage.save(
+                    requested_object_name,
+                    uploaded_file,
+                )
+            except Exception as exc:
+                raise ProductAttachmentStorageError() from exc
             attachment = ProductAttachment(
                 product=product,
                 source_type=ProductAttachment.SourceType.FILE,

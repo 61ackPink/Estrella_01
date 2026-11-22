@@ -6,20 +6,51 @@
 @Desc  : 商品附件创建、列表和详情接口
 """
 
+import logging
+from pathlib import PurePosixPath
+
 from django.shortcuts import get_object_or_404
 from rest_framework import status
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import build_audit_context, create_operation_log
 from apps.products.api.serializers import (
     ProductAttachmentCreateSerializer,
     ProductAttachmentInfoSerializer,
 )
+from apps.products.exceptions import ProductAttachmentStorageError
 from apps.products.models import Product, ProductAttachment
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
+
+
+logger = logging.getLogger(__name__)
+
+
+class ProductAttachmentStorageUnavailable(APIException):
+    """附件私有存储暂时不可用。"""
+
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = {
+        "code": "product_attachment_storage_unavailable",
+        "message": "商品附件存储暂时不可用，请稍后重试。",
+    }
+    default_code = "product_attachment_storage_unavailable"
+
+
+class ProductAttachmentCreateFailed(APIException):
+    """附件创建发生未预期内部异常。"""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    default_detail = {
+        "code": "product_attachment_create_failed",
+        "message": "商品附件创建失败，请稍后重试。",
+    }
+    default_code = "product_attachment_create_failed"
 
 
 class ProductAttachmentListCreateView(APIView):
@@ -62,16 +93,55 @@ class ProductAttachmentListCreateView(APIView):
     def post(self, request, product_id):
         """创建实际文件或外部链接附件。"""
         product = get_object_or_404(Product, pk=product_id)
+        audit_context = build_audit_context(request)
         serializer = ProductAttachmentCreateSerializer(
             data=request.data,
             context={
                 "request": request,
                 "product_id": product.pk,
-                "audit_context": build_audit_context(request),
+                "audit_context": audit_context,
             },
         )
-        serializer.is_valid(raise_exception=True)
-        attachment = serializer.save()
+        if not serializer.is_valid():
+            _record_attachment_create_failure(
+                request=request,
+                product=product,
+                failure_code="product_attachment_validation_failed",
+                failure_message="商品附件创建参数校验失败。",
+                audit_context=audit_context,
+            )
+            raise ValidationError(serializer.errors)
+
+        try:
+            attachment = serializer.save()
+        except ValidationError as exc:
+            _record_attachment_create_failure(
+                request=request,
+                product=product,
+                failure_code=_get_error_detail(
+                    exc.detail.get("code"),
+                    "product_attachment_validation_failed",
+                ),
+                failure_message="商品附件创建被业务规则拒绝。",
+                audit_context=audit_context,
+            )
+            raise
+        except ProductAttachmentStorageError as exc:
+            _record_attachment_create_failure(
+                request=request,
+                product=product,
+                failure_code="product_attachment_storage_unavailable",
+                failure_message="商品附件私有存储暂时不可用。",
+                audit_context=audit_context,
+            )
+            raise ProductAttachmentStorageUnavailable() from exc
+        except Exception as exc:
+            logger.exception(
+                "商品附件创建发生未预期异常，product_id=%s，user_id=%s",
+                product.pk,
+                request.user.pk,
+            )
+            raise ProductAttachmentCreateFailed() from exc
 
         return CustomResponse(
             data=ProductAttachmentInfoSerializer(attachment).data,
@@ -104,3 +174,85 @@ class ProductAttachmentDetailView(APIView):
             message="获取商品附件成功。",
             status=status.HTTP_200_OK,
         )
+
+
+def _record_attachment_create_failure(
+    *,
+    request,
+    product,
+    failure_code,
+    failure_message,
+    audit_context,
+):
+    """尽力记录不包含名称、备注、对象键或外链内容的创建失败。"""
+    try:
+        create_operation_log(
+            operator=request.user,
+            module="products",
+            action="product_attachments.create",
+            action_name="新增商品附件",
+            target_type="product",
+            target_id=product.pk,
+            target_name=(
+                product.sku
+                or product.name_zh
+                or f"商品 {product.pk}"
+            ),
+            changes=_build_attachment_attempt_snapshot(request),
+            result=OperationLog.Result.FAILED,
+            failure_code=failure_code,
+            failure_message=failure_message,
+            audit_context=audit_context,
+        )
+    except Exception:
+        logger.exception(
+            "商品附件创建失败日志写入失败，product_id=%s，user_id=%s",
+            product.pk,
+            request.user.pk,
+        )
+
+
+def _build_attachment_attempt_snapshot(request):
+    """只从请求中提取固定枚举、文件元数据和外链存在标记。"""
+    uploaded_file = request.FILES.get("file")
+    source_type = str(request.data.get("source_type", "")).strip()
+    attachment_type = str(
+        request.data.get("attachment_type", "")
+    ).strip()
+    original_filename = ""
+    file_size = None
+
+    if uploaded_file is not None:
+        normalized_filename = str(
+            getattr(uploaded_file, "name", "")
+        ).replace("\\", "/")
+        original_filename = PurePosixPath(
+            normalized_filename
+        ).name.strip()[:255]
+        file_size = int(getattr(uploaded_file, "size", 0) or 0)
+
+    return {
+        "attempted_source_type": (
+            source_type
+            if source_type in ProductAttachment.SourceType.values
+            else ""
+        ),
+        "attempted_attachment_type": (
+            attachment_type
+            if attachment_type in ProductAttachment.AttachmentType.values
+            else ""
+        ),
+        "attempted_original_filename": original_filename,
+        "attempted_file_size": file_size,
+        "has_external_url": bool(
+            str(request.data.get("external_url", "")).strip()
+        ),
+    }
+
+
+def _get_error_detail(value, default):
+    """从 DRF 错误详情中取得稳定标量编码。"""
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+
+    return str(value or default)
