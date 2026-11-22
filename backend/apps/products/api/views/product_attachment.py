@@ -9,6 +9,7 @@
 import logging
 from pathlib import PurePosixPath
 
+from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status
 from rest_framework.exceptions import APIException, ValidationError
@@ -52,6 +53,17 @@ class ProductAttachmentCreateFailed(APIException):
         "message": "商品附件创建失败，请稍后重试。",
     }
     default_code = "product_attachment_create_failed"
+
+
+class ProductAttachmentUpdateFailed(APIException):
+    """附件修改发生未预期内部异常。"""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    default_detail = {
+        "code": "product_attachment_update_failed",
+        "message": "商品附件修改失败，请稍后重试。",
+    }
+    default_code = "product_attachment_update_failed"
 
 
 class ProductAttachmentListCreateView(APIView):
@@ -181,22 +193,81 @@ class ProductAttachmentDetailView(APIView):
 
     def patch(self, request, product_id, attachment_id):
         """局部修改附件名称、类型或备注，不改变文件定位。"""
-        attachment = get_object_or_404(
-            ProductAttachment,
-            pk=attachment_id,
-            product_id=product_id,
-        )
+        audit_context = build_audit_context(request)
+        try:
+            attachment = get_object_or_404(
+                ProductAttachment,
+                pk=attachment_id,
+                product_id=product_id,
+            )
+        except Http404:
+            _record_attachment_update_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                attachment=None,
+                failure_code="product_attachment_not_found",
+                failure_message="商品附件不存在。",
+                audit_context=audit_context,
+            )
+            raise
+
         serializer = ProductAttachmentUpdateSerializer(
             attachment,
             data=request.data,
             partial=True,
             context={
                 "request": request,
-                "audit_context": build_audit_context(request),
+                "audit_context": audit_context,
             },
         )
-        serializer.is_valid(raise_exception=True)
-        attachment = serializer.save()
+        if not serializer.is_valid():
+            _record_attachment_update_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                attachment=attachment,
+                failure_code="product_attachment_validation_failed",
+                failure_message="商品附件修改参数校验失败。",
+                audit_context=audit_context,
+            )
+            raise ValidationError(serializer.errors)
+
+        try:
+            attachment = serializer.save()
+        except ValidationError as exc:
+            detail = exc.detail if isinstance(exc.detail, dict) else {}
+            _record_attachment_update_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                attachment=attachment,
+                failure_code=_get_error_detail(
+                    detail.get("code"),
+                    "product_attachment_validation_failed",
+                ),
+                failure_message="商品附件修改被业务规则拒绝。",
+                audit_context=audit_context,
+            )
+            raise
+        except Exception as exc:
+            logger.exception(
+                "商品附件修改发生未预期异常，product_id=%s，"
+                "attachment_id=%s，user_id=%s",
+                product_id,
+                attachment_id,
+                request.user.pk,
+            )
+            _record_attachment_update_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                attachment=attachment,
+                failure_code="product_attachment_update_failed",
+                failure_message="商品附件修改发生内部异常。",
+                audit_context=audit_context,
+            )
+            raise ProductAttachmentUpdateFailed() from exc
 
         return CustomResponse(
             data=ProductAttachmentInfoSerializer(attachment).data,
@@ -275,6 +346,66 @@ def _build_attachment_attempt_snapshot(request):
         "attempted_file_size": file_size,
         "has_external_url": bool(
             str(request.data.get("external_url", "")).strip()
+        ),
+    }
+
+
+def _record_attachment_update_failure(
+    *,
+    request,
+    product_id,
+    attachment_id,
+    attachment,
+    failure_code,
+    failure_message,
+    audit_context,
+):
+    """尽力记录不包含名称、备注、外链或未知字段内容的修改失败。"""
+    try:
+        create_operation_log(
+            operator=request.user,
+            module="products",
+            action="product_attachments.update",
+            action_name="修改商品附件",
+            target_type="product_attachment",
+            target_id=attachment_id,
+            target_name=attachment.name if attachment else "",
+            changes={
+                "product_id": product_id,
+                **_build_attachment_update_attempt_snapshot(request),
+            },
+            result=OperationLog.Result.FAILED,
+            failure_code=failure_code,
+            failure_message=failure_message,
+            audit_context=audit_context,
+        )
+    except Exception:
+        logger.exception(
+            "商品附件修改失败日志写入失败，product_id=%s，"
+            "attachment_id=%s，user_id=%s",
+            product_id,
+            attachment_id,
+            request.user.pk,
+        )
+
+
+def _build_attachment_update_attempt_snapshot(request):
+    """只提取修改字段编码、合法附件类型和额外字段存在标记。"""
+    supported_fields = {"attachment_type", "name", "notes"}
+    submitted_fields = set(request.data)
+    attachment_type = str(
+        request.data.get("attachment_type", "")
+    ).strip()
+
+    return {
+        "attempted_fields": sorted(submitted_fields & supported_fields),
+        "attempted_attachment_type": (
+            attachment_type
+            if attachment_type in ProductAttachment.AttachmentType.values
+            else ""
+        ),
+        "has_unsupported_fields": bool(
+            submitted_fields - supported_fields
         ),
     }
 

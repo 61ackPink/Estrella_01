@@ -62,6 +62,7 @@ FIELD_NAMES = {
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",
     "notes_changed": "附件备注是否修改",
+    "has_unsupported_fields": "是否提交不支持字段",
 }
 
 VALUE_NAMES = {

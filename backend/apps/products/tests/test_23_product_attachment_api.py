@@ -198,6 +198,70 @@ class ProductAttachmentAPITests(TestCase):
             mismatched_response.status_code,
             status.HTTP_404_NOT_FOUND,
         )
+        failure_logs = OperationLog.objects.filter(
+            action="product_attachments.update",
+            result=OperationLog.Result.FAILED,
+        ).order_by("id")
+        self.assertEqual(failure_logs.count(), 3)
+        self.assertEqual(
+            [item.failure_code for item in failure_logs],
+            [
+                "product_attachment_validation_failed",
+                "product_attachment_not_changed",
+                "product_attachment_not_found",
+            ],
+        )
+        self.assertTrue(failure_logs.first().changes["has_unsupported_fields"])
+        serialized_failures = json.dumps(
+            list(failure_logs.values("changes")),
+            ensure_ascii=False,
+        )
+        self.assertNotIn("https://example.com/changed.pdf", serialized_failures)
+        self.assertNotIn("跨商品修改", serialized_failures)
+        self.assertNotIn("内部新备注", serialized_failures)
+
+    def test_update_hides_audit_failure_and_rolls_back(self):
+        """成功审计失败时修改回滚，并返回不含内部详情的稳定 500。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="修改前名称",
+            external_url="https://example.com/manual.pdf",
+        )
+        audit_secret = "secret-update-audit-backend"
+        with patch(
+            "apps.products.services.product_attachment_update_service."
+            "create_operation_log",
+            side_effect=RuntimeError(audit_secret),
+        ):
+            response = self.client.patch(
+                f"{self.list_url}{attachment.pk}/",
+                {"name": "修改后名称", "notes": "私密备注"},
+                format="json",
+            )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            response.data["code"],
+            "product_attachment_update_failed",
+        )
+        self.assertNotIn(audit_secret, str(response.data))
+        attachment.refresh_from_db()
+        self.assertEqual(attachment.name, "修改前名称")
+        self.assertEqual(attachment.notes, "")
+        failure_log = OperationLog.objects.get(
+            action="product_attachments.update",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            failure_log.failure_code,
+            "product_attachment_update_failed",
+        )
+        self.assertNotIn("修改后名称", str(failure_log.changes))
+        self.assertNotIn("私密备注", str(failure_log.changes))
 
     def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
         """参数与文件失败会被拒绝，并只记录安全的尝试元数据。"""

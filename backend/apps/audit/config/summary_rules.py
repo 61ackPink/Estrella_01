@@ -186,6 +186,7 @@ FIELD_NAMES = {
     "attempted_file_size": "尝试的文件大小",
     "has_external_url": "是否提交外部链接",
     "notes_changed": "附件备注是否修改",
+    "has_unsupported_fields": "是否提交不支持字段",
 }
 
 VALUE_NAMES = {
