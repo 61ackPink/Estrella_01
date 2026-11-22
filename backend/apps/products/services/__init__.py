@@ -38,6 +38,9 @@ from apps.products.services.product_attachment_service import (
     create_product_external_attachment,
     create_product_file_attachment,
 )
+from apps.products.services.product_attachment_update_service import (
+    update_product_attachment_info,
+)
 from apps.products.services.product_create_service import create_product
 from apps.products.services.product_delete_service import delete_product
 from apps.products.services.product_excel_import_service import (
@@ -116,6 +119,7 @@ __all__ = [
     "resolve_product_attachment_access",
     "suggest_product_sku",
     "update_product",
+    "update_product_attachment_info",
     "update_product_category",
     "update_product_categories_batch",
     "update_product_tags_batch",

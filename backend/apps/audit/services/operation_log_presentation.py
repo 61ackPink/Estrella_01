@@ -61,6 +61,7 @@ FIELD_NAMES = {
     "source_type": "附件来源",
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",
+    "notes_changed": "附件备注是否修改",
 }
 
 VALUE_NAMES = {

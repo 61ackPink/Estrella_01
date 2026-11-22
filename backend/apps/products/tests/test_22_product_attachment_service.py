@@ -29,6 +29,7 @@ from apps.products.services import (
     create_product_external_attachment,
     create_product_file_attachment,
     resolve_product_attachment_access,
+    update_product_attachment_info,
 )
 from apps.users.models import User
 from common.storage import (
@@ -368,6 +369,133 @@ class ProductAttachmentServiceTests(TestCase):
 
             with self.subTest(product_status=product_status):
                 self.assertEqual(attachment.product_id, product.pk)
+
+    def test_update_attachment_info_keeps_file_location_and_safe_log(self):
+        """展示信息原子更新，不改变文件定位且不记录备注内容。"""
+        attachment = self._create_file_attachment()
+        object_name = attachment.object_name
+        original_filename = attachment.original_filename
+        updater = User.objects.create(
+            username="AttachmentUpdater",
+            nickname="附件修改人",
+            status=User.Status.ACTIVE,
+        )
+        OperationLog.objects.all().delete()
+
+        updated = update_product_attachment_info(
+            product_id=self.product.pk,
+            attachment_id=attachment.pk,
+            attachment_type=ProductAttachment.AttachmentType.TEST_REPORT,
+            name=" 检测报告 ",
+            notes=" secret attachment note ",
+            operator=updater,
+        )
+
+        self.assertEqual(updated.name, "检测报告")
+        self.assertEqual(
+            updated.attachment_type,
+            ProductAttachment.AttachmentType.TEST_REPORT,
+        )
+        self.assertEqual(updated.notes, "secret attachment note")
+        self.assertEqual(updated.object_name, object_name)
+        self.assertEqual(updated.original_filename, original_filename)
+        self.assertEqual(updated.updated_by, updater)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.updated_by, updater)
+        operation_log = OperationLog.objects.get(
+            action="product_attachments.update",
+        )
+        self.assertEqual(operation_log.target_id, str(attachment.pk))
+        self.assertEqual(operation_log.target_name, "检测报告")
+        self.assertEqual(operation_log.changes["notes_changed"], True)
+        self.assertNotIn("secret attachment note", str(operation_log.changes))
+        self.assertNotIn(object_name, str(operation_log.changes))
+
+    def test_update_attachment_info_rejects_invalid_or_scoped_changes(self):
+        """空修改、无变化、不可变字段和跨商品修改均稳定拒绝。"""
+        attachment = create_product_external_attachment(
+            product_id=self.product.pk,
+            external_url="https://example.com/manual.pdf",
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="外部说明书",
+            operator=self.operator,
+        )
+        other_product = Product.objects.create(sku="SKU-UPDATE-OTHER")
+        cases = [
+            ({}, "product_attachment_update_empty", self.product.pk),
+            (
+                {"name": "外部说明书"},
+                "product_attachment_not_changed",
+                self.product.pk,
+            ),
+            (
+                {"external_url": "https://example.com/changed.pdf"},
+                "product_attachment_update_fields_invalid",
+                self.product.pk,
+            ),
+            (
+                {"name": ""},
+                "product_attachment_name_required",
+                self.product.pk,
+            ),
+            (
+                {"attachment_type": "invalid"},
+                "product_attachment_type_invalid",
+                self.product.pk,
+            ),
+            (
+                {"name": "跨商品修改"},
+                "product_attachment_not_found",
+                other_product.pk,
+            ),
+        ]
+
+        for data, expected_code, product_id in cases:
+            with self.subTest(expected_code=expected_code):
+                with self.assertRaises(
+                    ProductAttachmentManageError,
+                ) as context:
+                    update_product_attachment_info(
+                        product_id=product_id,
+                        attachment_id=attachment.pk,
+                        operator=self.operator,
+                        **data,
+                    )
+                self.assertEqual(context.exception.code, expected_code)
+
+        attachment.refresh_from_db()
+        self.assertEqual(
+            attachment.external_url,
+            "https://example.com/manual.pdf",
+        )
+        self.assertEqual(attachment.name, "外部说明书")
+
+    @patch(
+        "apps.products.services.product_attachment_update_service."
+        "create_operation_log",
+        side_effect=RuntimeError("audit failed"),
+    )
+    def test_update_attachment_audit_failure_rolls_back(self, _mock_log):
+        """修改日志失败时附件和商品修改人一起回滚。"""
+        attachment = self._create_file_attachment()
+        updater = User.objects.create(
+            username="AttachmentRollbackUpdater",
+            status=User.Status.ACTIVE,
+        )
+
+        with self.assertRaisesMessage(RuntimeError, "audit failed"):
+            update_product_attachment_info(
+                product_id=self.product.pk,
+                attachment_id=attachment.pk,
+                name="回滚后的名称",
+                operator=updater,
+            )
+
+        attachment.refresh_from_db()
+        self.product.refresh_from_db()
+        self.assertEqual(attachment.name, "manual.pdf")
+        self.assertEqual(attachment.updated_by, self.operator)
+        self.assertEqual(self.product.updated_by, self.operator)
 
     def test_access_resolves_external_url_and_protected_local_file(self):
         """外链直接返回，测试私有存储通过受保护文件流交付。"""

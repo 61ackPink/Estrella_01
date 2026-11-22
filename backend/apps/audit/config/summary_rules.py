@@ -33,6 +33,9 @@ ACTION_SUMMARY_RULES = {
         "template": "访问了商品附件{target}",
         "failed_template": "访问商品附件{target}",
     },
+    "product_attachments.update": {
+        "failed_template": "修改商品附件{target}",
+    },
     "products.export_excel": {
         "template": "导出了商品 Excel",
         "failed_template": "导出商品 Excel",
@@ -182,6 +185,7 @@ FIELD_NAMES = {
     "attempted_original_filename": "尝试的原始文件名",
     "attempted_file_size": "尝试的文件大小",
     "has_external_url": "是否提交外部链接",
+    "notes_changed": "附件备注是否修改",
 }
 
 VALUE_NAMES = {
