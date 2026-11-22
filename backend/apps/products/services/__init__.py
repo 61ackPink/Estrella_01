@@ -29,6 +29,11 @@ from apps.products.services.product_attachment_file_service import (
     ProductAttachmentFileMetadata,
     validate_product_attachment_file,
 )
+from apps.products.services.product_attachment_access_service import (
+    ProductAttachmentAccessResult,
+    ProductAttachmentAccessType,
+    resolve_product_attachment_access,
+)
 from apps.products.services.product_attachment_service import (
     create_product_external_attachment,
     create_product_file_attachment,
@@ -100,12 +105,15 @@ __all__ = [
     "prepare_product_excel_export",
     "replace_product_images",
     "ProductCategoryBatchOperation",
+    "ProductAttachmentAccessResult",
+    "ProductAttachmentAccessType",
     "ProductAttachmentFileMetadata",
     "ProductExcelExportField",
     "ProductExcelExportPlan",
     "ProductExcelExportResult",
     "ProductTagBatchOperation",
     "resolve_product_excel_export_fields",
+    "resolve_product_attachment_access",
     "suggest_product_sku",
     "update_product",
     "update_product_category",

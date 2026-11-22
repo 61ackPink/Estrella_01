@@ -12,20 +12,30 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.audit.models import OperationLog
 from apps.products.constants import (
     PRODUCT_ATTACHMENT_MAX_COUNT,
     PRODUCT_ATTACHMENT_MAX_FILE_SIZE,
 )
-from apps.products.exceptions import ProductAttachmentManageError
+from apps.products.exceptions import (
+    ProductAttachmentAccessError,
+    ProductAttachmentManageError,
+)
 from apps.products.models import Product, ProductAttachment
 from apps.products.services import (
+    ProductAttachmentAccessType,
     create_product_external_attachment,
     create_product_file_attachment,
+    resolve_product_attachment_access,
 )
 from apps.users.models import User
-from common.storage import get_private_media_storage
+from common.storage import (
+    PrivateStorageAccess,
+    PrivateStorageAccessError,
+    get_private_media_storage,
+)
 
 
 def _build_uploaded_file(name, content):
@@ -55,6 +65,37 @@ class ProductAttachmentServiceTests(TestCase):
         self.product = Product.objects.create(
             sku="SKU-ATTACHMENT",
         )
+
+    def _create_file_attachment(
+        self,
+        *,
+        filename="manual.pdf",
+        content=b"%PDF-1.7\ncontent",
+    ):
+        """复用最小合法文件附件，避免访问测试重复创建参数。"""
+        return create_product_file_attachment(
+            product_id=self.product.pk,
+            uploaded_file=_build_uploaded_file(filename, content),
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name=filename,
+            operator=self.operator,
+        )
+
+    def _assert_access_error(
+        self,
+        attachment,
+        expected_code,
+        *,
+        product_id=None,
+    ):
+        """断言访问解析返回指定稳定错误编码。"""
+        with self.assertRaises(ProductAttachmentAccessError) as caught:
+            resolve_product_attachment_access(
+                product_id=product_id or self.product.pk,
+                attachment_id=attachment.pk,
+            )
+        self.assertEqual(caught.exception.code, expected_code)
+        return caught.exception
 
     def test_file_attachment_saves_private_object_and_safe_log(self):
         """实际文件写入私有存储并记录不含对象键的操作日志。"""
@@ -327,3 +368,135 @@ class ProductAttachmentServiceTests(TestCase):
 
             with self.subTest(product_status=product_status):
                 self.assertEqual(attachment.product_id, product.pk)
+
+    def test_access_resolves_external_url_and_protected_local_file(self):
+        """外链直接返回，测试私有存储通过受保护文件流交付。"""
+        external_attachment = create_product_external_attachment(
+            product_id=self.product.pk,
+            external_url="https://example.com/manual.pdf",
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="外部说明书",
+            operator=self.operator,
+        )
+        file_attachment = self._create_file_attachment(
+            content=b"%PDF-1.7\nprotected-content",
+        )
+
+        external_access = resolve_product_attachment_access(
+            product_id=self.product.pk,
+            attachment_id=external_attachment.pk,
+        )
+        local_access = resolve_product_attachment_access(
+            product_id=self.product.pk,
+            attachment_id=file_attachment.pk,
+        )
+
+        self.assertEqual(
+            external_access.access_type,
+            ProductAttachmentAccessType.EXTERNAL_URL,
+        )
+        self.assertEqual(
+            external_access.url,
+            "https://example.com/manual.pdf",
+        )
+        self.assertEqual(
+            local_access.access_type,
+            ProductAttachmentAccessType.LOCAL_FILE,
+        )
+        self.assertEqual(local_access.download_name, "manual.pdf")
+        try:
+            self.assertEqual(
+                local_access.file.read(),
+                b"%PDF-1.7\nprotected-content",
+            )
+        finally:
+            local_access.file.close()
+
+    @patch(
+        "apps.products.services.product_attachment_access_service."
+        "create_private_storage_access",
+    )
+    def test_access_prefers_short_lived_signed_url(self, mocked_access):
+        """支持签名的私有后端只返回短期地址，不打开文件流。"""
+        attachment = self._create_file_attachment(
+            filename="design.ai",
+            content=b"%!PS-Adobe-3.0\ncontent",
+        )
+        expires_at = timezone.now()
+        mocked_access.return_value = PrivateStorageAccess(
+            url="https://private.example/file?signature=short-lived",
+            expires_at=expires_at,
+        )
+
+        result = resolve_product_attachment_access(
+            product_id=self.product.pk,
+            attachment_id=attachment.pk,
+        )
+
+        self.assertEqual(
+            result.access_type,
+            ProductAttachmentAccessType.SIGNED_URL,
+        )
+        self.assertEqual(result.expires_at, expires_at)
+        self.assertIsNone(result.file)
+        mocked_access.assert_called_once_with(
+            attachment.object_name,
+            download_name="design.ai",
+        )
+
+    def test_access_scopes_attachment_and_reports_missing_private_file(self):
+        """跨商品、异常对象键和丢失文件均返回稳定错误。"""
+        attachment = self._create_file_attachment()
+        other_product = Product.objects.create(sku="SKU-OTHER-ACCESS")
+
+        self._assert_access_error(
+            attachment,
+            "product_attachment_not_found",
+            product_id=other_product.pk,
+        )
+
+        ProductAttachment.objects.filter(pk=attachment.pk).update(
+            object_name="products/attachments/../secret.pdf",
+        )
+        attachment.refresh_from_db()
+        self._assert_access_error(
+            attachment,
+            "product_attachment_object_name_invalid",
+        )
+
+        ProductAttachment.objects.filter(pk=attachment.pk).update(
+            object_name="products/attachments/2026/11/missing.pdf",
+        )
+        attachment.refresh_from_db()
+        get_private_media_storage().delete(attachment.object_name)
+        self._assert_access_error(
+            attachment,
+            "product_attachment_file_missing",
+        )
+
+        invalid_external = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="异常外链",
+            external_url="javascript:alert(1)",
+        )
+        self._assert_access_error(
+            invalid_external,
+            "product_attachment_external_url_invalid",
+        )
+
+    @patch(
+        "apps.products.services.product_attachment_access_service."
+        "create_private_storage_access",
+        side_effect=PrivateStorageAccessError(
+            "provider token secret",
+            code="private_storage_access_failed",
+        ),
+    )
+    def test_access_hides_private_provider_failure(self, _mocked_access):
+        """签名供应商错误转换为不含底层内容的稳定业务错误。"""
+        caught = self._assert_access_error(
+            self._create_file_attachment(),
+            "product_attachment_access_unavailable",
+        )
+        self.assertNotIn("secret", str(caught))
