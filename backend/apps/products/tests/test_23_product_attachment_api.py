@@ -7,7 +7,7 @@
 """
 
 import json
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
@@ -18,6 +18,10 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.products.models import Product, ProductAttachment
+from apps.products.services import (
+    ProductAttachmentAccessResult,
+    ProductAttachmentAccessType,
+)
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from common.storage import PrivateStorageAccess
@@ -337,6 +341,32 @@ class ProductAttachmentAPITests(TestCase):
         self.assertEqual(signed_response.data["access_type"], "signed_url")
         self.assertEqual(signed_response.data["expires_at"], expires_at)
 
+        access_logs = OperationLog.objects.filter(
+            action="product_attachments.access",
+            result=OperationLog.Result.SUCCESS,
+        ).order_by("id")
+        self.assertEqual(access_logs.count(), 3)
+        self.assertEqual(
+            [item.changes["access_type"] for item in access_logs],
+            ["external_url", "local_file", "signed_url"],
+        )
+        self.assertEqual(
+            set(access_logs.first().changes),
+            {
+                "product_id",
+                "source_type",
+                "attachment_type",
+                "access_type",
+            },
+        )
+        serialized_logs = json.dumps(
+            list(access_logs.values("target_name", "changes")),
+            ensure_ascii=False,
+        )
+        self.assertNotIn("https://example.com/manual.pdf", serialized_logs)
+        self.assertNotIn("signature=short-lived", serialized_logs)
+        self.assertNotIn(file_attachment.object_name, serialized_logs)
+
     def test_access_rejects_body_and_maps_scoped_or_invalid_records(self):
         """访问请求拒绝额外参数，并稳定映射归属和异常历史数据。"""
         attachment = ProductAttachment.objects.create(
@@ -391,6 +421,101 @@ class ProductAttachmentAPITests(TestCase):
             invalid_response.data["code"],
             "product_attachment_object_name_invalid",
         )
+        failure_logs = OperationLog.objects.filter(
+            action="product_attachments.access",
+            result=OperationLog.Result.FAILED,
+        ).order_by("id")
+        self.assertEqual(failure_logs.count(), 2)
+        self.assertEqual(
+            [item.failure_code for item in failure_logs],
+            [
+                "product_attachment_not_found",
+                "product_attachment_object_name_invalid",
+            ],
+        )
+        self.assertEqual(
+            [item.changes for item in failure_logs],
+            [
+                {"product_id": other_product.pk},
+                {"product_id": self.product.pk},
+            ],
+        )
+
+    def test_access_hides_internal_failures_and_closes_unreleased_file(self):
+        """内部异常稳定脱敏，审计失败不会继续交付本地文件。"""
+        access_url = f"{self.list_url}999/access/"
+        resolver_secret = "secret-access-resolver"
+        with patch(
+            "apps.products.api.views.product_attachment_access."
+            "resolve_product_attachment_access",
+            side_effect=RuntimeError(resolver_secret),
+        ):
+            resolver_response = self.client.post(
+                access_url,
+                {},
+                format="json",
+            )
+
+        self.assertEqual(
+            resolver_response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            resolver_response.data["code"],
+            "product_attachment_access_failed",
+        )
+        self.assertNotIn(resolver_secret, str(resolver_response.data))
+        failure_log = OperationLog.objects.get(
+            action="product_attachments.access",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            failure_log.failure_code,
+            "product_attachment_access_failed",
+        )
+
+        local_file = MagicMock()
+        local_result = ProductAttachmentAccessResult(
+            attachment_id=999,
+            product_id=self.product.pk,
+            source_type=ProductAttachment.SourceType.FILE,
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            attachment_name="内部文件",
+            access_type=ProductAttachmentAccessType.LOCAL_FILE,
+            file=local_file,
+            download_name="manual.pdf",
+            mime_type="application/pdf",
+            file_size=100,
+        )
+        audit_secret = "secret-access-audit"
+        with (
+            patch(
+                "apps.products.api.views.product_attachment_access."
+                "resolve_product_attachment_access",
+                return_value=local_result,
+            ),
+            patch(
+                "apps.products.api.views.product_attachment_access."
+                "create_operation_log",
+                side_effect=RuntimeError(audit_secret),
+            ),
+        ):
+            audit_response = self.client.post(
+                access_url,
+                {},
+                format="json",
+            )
+
+        self.assertEqual(
+            audit_response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            audit_response.data["code"],
+            "product_attachment_access_failed",
+        )
+        self.assertNotIn(audit_secret, str(audit_response.data))
+        local_file.close.assert_called_once_with()
 
     def test_view_and_manage_permissions_are_separate_and_denial_is_audited(self):
         """查看、管理和访问权限分离，权限拒绝定位准确目标。"""

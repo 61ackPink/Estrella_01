@@ -57,6 +57,10 @@ FIELD_NAMES = {
     "missing_fields": "缺少的必填资料",
     "changed_sensitive_fields": "已修改的敏感字段",
     "affected_product_count": "受影响商品数量",
+    "product_id": "商品编号",
+    "source_type": "附件来源",
+    "attachment_type": "附件类型",
+    "access_type": "附件交付方式",
 }
 
 VALUE_NAMES = {
@@ -67,6 +71,15 @@ VALUE_NAMES = {
     "pending_review": "待审核",
     "rejected": "审核拒绝",
     "approved": "审核通过",
+    "file": "实际文件",
+    "external_url": "外部链接",
+    "signed_url": "短期签名地址",
+    "local_file": "受保护本地文件流",
+    "product_images": "商品套图",
+    "design_source": "设计源文件",
+    "manual": "产品说明书",
+    "test_report": "检测报告",
+    "other": "其他资料",
     "directory": "目录",
     "page": "普通页面",
 }
@@ -80,6 +93,7 @@ TARGET_MODULE_NAMES = {
     "product_category": "商品分类",
     "product_tag": "商品标签",
     "product": "商品管理",
+    "product_attachment": "商品管理",
 }
 
 MODULE_NAMES = {

@@ -29,6 +29,10 @@ ACTION_SUMMARY_RULES = {
         "template": "新增了商品附件{target}",
         "failed_template": "新增商品附件{target}",
     },
+    "product_attachments.access": {
+        "template": "访问了商品附件{target}",
+        "failed_template": "访问商品附件{target}",
+    },
     "products.export_excel": {
         "template": "导出了商品 Excel",
         "failed_template": "导出商品 Excel",
@@ -170,6 +174,7 @@ FIELD_NAMES = {
     "product_id": "商品编号",
     "source_type": "附件来源",
     "attachment_type": "附件类型",
+    "access_type": "附件交付方式",
     "original_filename": "原始文件名",
     "file_size": "文件大小",
     "attempted_source_type": "尝试的附件来源",
@@ -191,6 +196,8 @@ VALUE_NAMES = {
     "filtered": "筛选结果",
     "file": "实际文件",
     "external_url": "外部链接",
+    "signed_url": "短期签名地址",
+    "local_file": "受保护本地文件流",
     "product_images": "商品套图",
     "design_source": "设计源文件",
     "manual": "产品说明书",

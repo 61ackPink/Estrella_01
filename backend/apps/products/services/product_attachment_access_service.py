@@ -42,6 +42,10 @@ class ProductAttachmentAccessResult:
     """不暴露私有对象键的商品附件访问结果。"""
 
     attachment_id: int
+    product_id: int
+    source_type: str
+    attachment_type: str
+    attachment_name: str
     access_type: ProductAttachmentAccessType
     url: str = ""
     expires_at: datetime | None = None
@@ -73,6 +77,10 @@ def resolve_product_attachment_access(*, product_id, attachment_id):
         )
         return ProductAttachmentAccessResult(
             attachment_id=attachment.pk,
+            product_id=attachment.product_id,
+            source_type=attachment.source_type,
+            attachment_type=attachment.attachment_type,
+            attachment_name=attachment.name,
             access_type=ProductAttachmentAccessType.EXTERNAL_URL,
             url=external_url,
         )
@@ -117,6 +125,10 @@ def resolve_product_attachment_access(*, product_id, attachment_id):
 
     return ProductAttachmentAccessResult(
         attachment_id=attachment.pk,
+        product_id=attachment.product_id,
+        source_type=attachment.source_type,
+        attachment_type=attachment.attachment_type,
+        attachment_name=attachment.name,
         access_type=ProductAttachmentAccessType.SIGNED_URL,
         url=signed_access.url,
         expires_at=signed_access.expires_at,
@@ -214,6 +226,10 @@ def _open_protected_local_file(*, storage, attachment, object_name):
 
     return ProductAttachmentAccessResult(
         attachment_id=attachment.pk,
+        product_id=attachment.product_id,
+        source_type=attachment.source_type,
+        attachment_type=attachment.attachment_type,
+        attachment_name=attachment.name,
         access_type=ProductAttachmentAccessType.LOCAL_FILE,
         file=stored_file,
         download_name=attachment.original_filename,
