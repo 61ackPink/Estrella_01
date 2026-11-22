@@ -39,6 +39,11 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/assets/AssetManagementView.vue'),
     permissionCode: 'assets.view',
   },
+  'product-management': {
+    label: '商品管理',
+    component: () => import('@/views/products/ProductManagementView.vue'),
+    permissionCode: 'products.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(

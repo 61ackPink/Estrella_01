@@ -1,0 +1,102 @@
+// 这个文件负责：定义商品列表、分类、标签和筛选参数的数据结构
+
+export type ProductStatus = 'draft' | 'active' | 'disabled'
+
+export interface ProductCategorySummary {
+  id: number
+  name: string
+  code: string | null
+  is_active: boolean
+  sort_order: number
+  is_primary: boolean
+}
+
+export interface ProductImageSummary {
+  id: number
+  url: string
+  original_filename: string
+  image_format: 'jpeg' | 'png' | 'webp'
+  width: number
+  height: number
+  sort_order: number
+  is_primary: boolean
+}
+
+export interface ProductTagSummary {
+  id: number
+  name: string
+  is_active: boolean
+}
+
+export interface ProductListItem {
+  id: number
+  sku: string | null
+  name_zh: string
+  name_en: string
+  status: ProductStatus
+  status_label: string
+  primary_category: ProductCategorySummary | null
+  primary_image: ProductImageSummary | null
+  tags: ProductTagSummary[]
+  created_at: string
+  updated_at: string
+}
+
+export interface ProductListParams {
+  keyword?: string
+  sku?: string
+  status?: ProductStatus
+  category_id?: number
+  tag_id?: number
+  page?: number
+  page_size?: number
+}
+
+export interface ProductListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: ProductListItem[]
+}
+
+export interface ProductTaxonomyListParams {
+  keyword?: string
+  is_active?: boolean
+  page?: number
+  page_size?: number
+}
+
+export interface ProductTaxonomyOptionItem {
+  id: number
+  name: string
+  is_active: boolean
+}
+
+export interface ProductCategoryListItem extends ProductTaxonomyOptionItem {
+  code: string | null
+  description: string
+  sort_order: number
+  is_system: boolean
+  product_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ProductTagListItem extends ProductTaxonomyOptionItem {
+  description: string
+  product_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ProductTaxonomyListData<T extends ProductTaxonomyOptionItem> {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: T[]
+}
+
+export type ProductCategoryListData = ProductTaxonomyListData<ProductCategoryListItem>
+export type ProductTagListData = ProductTaxonomyListData<ProductTagListItem>
