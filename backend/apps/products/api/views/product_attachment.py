@@ -3,7 +3,7 @@
 @File  : product_attachment.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品附件创建、列表、详情和修改接口
+@Desc  : 商品附件创建、列表、详情、修改和删除接口
 """
 
 import logging
@@ -12,7 +12,7 @@ from pathlib import PurePosixPath
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import APIException, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -23,8 +23,12 @@ from apps.products.api.serializers import (
     ProductAttachmentInfoSerializer,
     ProductAttachmentUpdateSerializer,
 )
-from apps.products.exceptions import ProductAttachmentStorageError
+from apps.products.exceptions import (
+    ProductAttachmentManageError,
+    ProductAttachmentStorageError,
+)
 from apps.products.models import Product, ProductAttachment
+from apps.products.services import delete_product_attachment
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -164,12 +168,13 @@ class ProductAttachmentListCreateView(APIView):
 
 
 class ProductAttachmentDetailView(APIView):
-    """查看或修改指定商品下的单个附件安全元数据。"""
+    """查看、修改或删除指定商品下的单个附件。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {
         "GET": "products.view_attachments",
         "PATCH": "products.manage_attachments",
+        "DELETE": "products.manage_attachments",
     }
     audit_target_type = "product_attachment"
     audit_target_kwarg = "attachment_id"
@@ -272,6 +277,24 @@ class ProductAttachmentDetailView(APIView):
         return CustomResponse(
             data=ProductAttachmentInfoSerializer(attachment).data,
             message="商品附件修改成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def delete(self, request, product_id, attachment_id):
+        """删除商品内附件，不在响应中暴露删除前快照。"""
+        try:
+            snapshot = delete_product_attachment(
+                product_id=product_id,
+                attachment_id=attachment_id,
+                operator=request.user,
+                audit_context=build_audit_context(request),
+            )
+        except ProductAttachmentManageError as exc:
+            _raise_attachment_delete_error(exc)
+
+        return CustomResponse(
+            data={"deleted_attachment_id": snapshot["id"]},
+            message="商品附件删除成功。",
             status=status.HTTP_200_OK,
         )
 
@@ -408,6 +431,28 @@ def _build_attachment_update_attempt_snapshot(request):
             submitted_fields - supported_fields
         ),
     }
+
+
+def _raise_attachment_delete_error(exc):
+    """把附件删除业务拒绝转换为稳定且不泄露归属的响应。"""
+    if exc.code in {
+        "product_not_found",
+        "product_attachment_not_found",
+    }:
+        raise NotFound(
+            {
+                "code": "product_attachment_not_found",
+                "message": "商品附件不存在。",
+            }
+        ) from exc
+
+    raise ValidationError(
+        {
+            "code": exc.code,
+            "message": exc.message,
+            **exc.details,
+        }
+    ) from exc
 
 
 def _get_error_detail(value, default):

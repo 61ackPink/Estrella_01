@@ -3,7 +3,7 @@
 @File  : test_23_product_attachment_api.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品附件创建、列表、详情和权限接口测试
+@Desc  : 商品附件创建、查询、访问、修改、删除和权限接口测试
 """
 
 import json
@@ -24,7 +24,7 @@ from apps.products.services import (
 )
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
-from common.storage import PrivateStorageAccess
+from common.storage import PrivateStorageAccess, get_private_media_storage
 
 
 class ProductAttachmentAPITests(TestCase):
@@ -262,6 +262,110 @@ class ProductAttachmentAPITests(TestCase):
         )
         self.assertNotIn("修改后名称", str(failure_log.changes))
         self.assertNotIn("私密备注", str(failure_log.changes))
+
+    def test_delete_file_attachment_returns_safe_id_and_cleans_object(self):
+        """删除接口只返回编号，并在事务提交后清理私有对象。"""
+        create_response = self.client.post(
+            self.list_url,
+            {
+                "source_type": ProductAttachment.SourceType.FILE,
+                "name": "待删除说明书",
+                "notes": "不能进入删除响应",
+                "file": SimpleUploadedFile(
+                    "delete-manual.pdf",
+                    b"%PDF-1.7\ncontent",
+                    content_type="application/pdf",
+                ),
+            },
+            format="multipart",
+        )
+        attachment = ProductAttachment.objects.get(
+            pk=create_response.data["id"],
+        )
+        attachment_id = attachment.pk
+        object_name = attachment.object_name
+        storage = get_private_media_storage()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            response = self.client.delete(
+                f"{self.list_url}{attachment_id}/",
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(
+            response.data,
+            {"deleted_attachment_id": attachment_id},
+        )
+        self.assertNotIn("不能进入删除响应", str(response.data))
+        self.assertNotIn(object_name, str(response.data))
+        self.assertFalse(
+            ProductAttachment.objects.filter(pk=attachment_id).exists()
+        )
+        self.assertFalse(storage.exists(object_name))
+        delete_log = OperationLog.objects.get(
+            action="product_attachments.delete",
+        )
+        self.assertEqual(delete_log.target_id, str(attachment_id))
+        self.assertNotIn(object_name, str(delete_log.changes))
+
+    def test_delete_scopes_product_and_requires_manage_permission(self):
+        """删除按商品隔离，并且只有附件管理权限可以执行。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="待删除外链",
+            external_url="https://example.com/delete.pdf",
+        )
+        other_product = Product.objects.create(sku="SKU-DELETE-OTHER")
+        mismatched_response = self.client.delete(
+            f"/api/products/{other_product.pk}/attachments/"
+            f"{attachment.pk}/",
+        )
+
+        view_permission = Permission.objects.create(
+            name="查看删除测试附件",
+            code="products.view_attachments",
+        )
+        manage_permission = Permission.objects.create(
+            name="管理删除测试附件",
+            code="products.manage_attachments",
+        )
+        viewer = _create_user_with_permission(
+            "AttachmentDeleteViewer",
+            "attachment_delete_viewer",
+            view_permission,
+        )
+        manager = _create_user_with_permission(
+            "AttachmentDeleteManager",
+            "attachment_delete_manager",
+            manage_permission,
+        )
+
+        detail_url = f"{self.list_url}{attachment.pk}/"
+        self.client.force_authenticate(viewer)
+        denied_response = self.client.delete(detail_url)
+        self.client.force_authenticate(manager)
+        allowed_response = self.client.delete(detail_url)
+
+        self.assertEqual(
+            mismatched_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            mismatched_response.data["code"],
+            "product_attachment_not_found",
+        )
+        self.assertEqual(
+            denied_response.status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(allowed_response.status_code, status.HTTP_200_OK)
+        denial_log = OperationLog.objects.get(
+            action="products.manage_attachments",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(denial_log.target_type, "product_attachment")
+        self.assertEqual(denial_log.target_id, str(attachment.pk))
 
     def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
         """参数与文件失败会被拒绝，并只记录安全的尝试元数据。"""
