@@ -122,7 +122,7 @@ urlpatterns = [
         ProductAttachmentListCreateView.as_view(),
         name="product-attachment-list-create",
     ),
-    # 商品附件详情
+    # 商品附件详情和展示信息修改
     path(
         "<int:product_id>/attachments/<int:attachment_id>/",
         ProductAttachmentDetailView.as_view(),

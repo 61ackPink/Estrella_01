@@ -3,7 +3,7 @@
 @File  : product_attachment.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品附件创建参数与安全返回结构
+@Desc  : 商品附件创建修改参数与安全返回结构
 """
 
 from urllib.parse import urlsplit
@@ -16,6 +16,7 @@ from apps.products.models import ProductAttachment
 from apps.products.services import (
     create_product_external_attachment,
     create_product_file_attachment,
+    update_product_attachment_info,
 )
 
 
@@ -171,6 +172,72 @@ class ProductAttachmentCreateSerializer(serializers.Serializer):
             return create_product_external_attachment(
                 external_url=validated_data["external_url"],
                 **common_data,
+            )
+        except ProductAttachmentManageError as exc:
+            raise serializers.ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                    **exc.details,
+                }
+            ) from exc
+        except DjangoValidationError as exc:
+            if hasattr(exc, "message_dict"):
+                raise serializers.ValidationError(
+                    exc.message_dict
+                ) from exc
+
+            raise serializers.ValidationError(
+                {"non_field_errors": exc.messages}
+            ) from exc
+
+
+class ProductAttachmentUpdateSerializer(serializers.Serializer):
+    """检查商品附件展示信息局部修改参数。"""
+
+    attachment_type = serializers.ChoiceField(
+        choices=ProductAttachment.AttachmentType.choices,
+        required=False,
+    )
+    name = serializers.CharField(
+        max_length=255,
+        required=False,
+        trim_whitespace=True,
+    )
+    notes = serializers.CharField(
+        required=False,
+        allow_blank=True,
+        trim_whitespace=True,
+    )
+
+    def validate(self, attrs):
+        """拒绝空修改和来源、文件定位等额外字段。"""
+        supported_fields = set(self.fields)
+        unknown_fields = set(self.initial_data) - supported_fields
+        if unknown_fields:
+            raise serializers.ValidationError(
+                {
+                    field: "商品附件修改接口不支持这个字段。"
+                    for field in sorted(unknown_fields)
+                }
+            )
+
+        if not attrs:
+            raise serializers.ValidationError(
+                "请填写要修改的商品附件信息。"
+            )
+
+        return attrs
+
+    def update(self, instance, validated_data):
+        """调用服务原子修改附件展示信息。"""
+        try:
+            return update_product_attachment_info(
+                product_id=instance.product_id,
+                attachment_id=instance.pk,
+                operator=self.context["request"].user,
+                audit_context=self.context.get("audit_context"),
+                **validated_data,
             )
         except ProductAttachmentManageError as exc:
             raise serializers.ValidationError(

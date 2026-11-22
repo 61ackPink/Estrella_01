@@ -3,7 +3,7 @@
 @File  : product_attachment.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品附件创建、列表和详情接口
+@Desc  : 商品附件创建、列表、详情和修改接口
 """
 
 import logging
@@ -20,6 +20,7 @@ from apps.audit.services import build_audit_context, create_operation_log
 from apps.products.api.serializers import (
     ProductAttachmentCreateSerializer,
     ProductAttachmentInfoSerializer,
+    ProductAttachmentUpdateSerializer,
 )
 from apps.products.exceptions import ProductAttachmentStorageError
 from apps.products.models import Product, ProductAttachment
@@ -151,10 +152,13 @@ class ProductAttachmentListCreateView(APIView):
 
 
 class ProductAttachmentDetailView(APIView):
-    """查看指定商品下的单个附件安全元数据。"""
+    """查看或修改指定商品下的单个附件安全元数据。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
-    permission_map = {"GET": "products.view_attachments"}
+    permission_map = {
+        "GET": "products.view_attachments",
+        "PATCH": "products.manage_attachments",
+    }
     audit_target_type = "product_attachment"
     audit_target_kwarg = "attachment_id"
 
@@ -172,6 +176,31 @@ class ProductAttachmentDetailView(APIView):
         return CustomResponse(
             data=ProductAttachmentInfoSerializer(attachment).data,
             message="获取商品附件成功。",
+            status=status.HTTP_200_OK,
+        )
+
+    def patch(self, request, product_id, attachment_id):
+        """局部修改附件名称、类型或备注，不改变文件定位。"""
+        attachment = get_object_or_404(
+            ProductAttachment,
+            pk=attachment_id,
+            product_id=product_id,
+        )
+        serializer = ProductAttachmentUpdateSerializer(
+            attachment,
+            data=request.data,
+            partial=True,
+            context={
+                "request": request,
+                "audit_context": build_audit_context(request),
+            },
+        )
+        serializer.is_valid(raise_exception=True)
+        attachment = serializer.save()
+
+        return CustomResponse(
+            data=ProductAttachmentInfoSerializer(attachment).data,
+            message="商品附件修改成功。",
             status=status.HTTP_200_OK,
         )
 

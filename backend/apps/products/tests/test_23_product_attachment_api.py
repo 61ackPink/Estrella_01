@@ -123,6 +123,82 @@ class ProductAttachmentAPITests(TestCase):
             status.HTTP_404_NOT_FOUND,
         )
 
+    def test_update_changes_only_display_info_and_returns_safe_metadata(self):
+        """修改接口只更新展示字段并保持来源和地址不可变。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="外部说明书",
+            notes="旧备注",
+            external_url="https://example.com/manual.pdf",
+        )
+        detail_url = f"{self.list_url}{attachment.pk}/"
+
+        response = self.client.patch(
+            detail_url,
+            {
+                "attachment_type": "test_report",
+                "name": " 检测报告 ",
+                "notes": "内部新备注",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["name"], "检测报告")
+        self.assertEqual(response.data["attachment_type"], "test_report")
+        self.assertEqual(response.data["notes"], "内部新备注")
+        _assert_private_location_hidden(self, response.data)
+        attachment.refresh_from_db()
+        self.assertEqual(attachment.source_type, "external_url")
+        self.assertEqual(
+            attachment.external_url,
+            "https://example.com/manual.pdf",
+        )
+        update_log = OperationLog.objects.get(
+            action="product_attachments.update",
+        )
+        self.assertTrue(update_log.changes["notes_changed"])
+        self.assertNotIn("内部新备注", str(update_log.changes))
+        self.assertNotIn(attachment.external_url, str(update_log.changes))
+
+        immutable_response = self.client.patch(
+            detail_url,
+            {"external_url": "https://example.com/changed.pdf"},
+            format="json",
+        )
+        unchanged_response = self.client.patch(
+            detail_url,
+            {"name": "检测报告"},
+            format="json",
+        )
+        other_product = Product.objects.create(sku="SKU-UPDATE-OTHER")
+        mismatched_response = self.client.patch(
+            f"/api/products/{other_product.pk}/attachments/"
+            f"{attachment.pk}/",
+            {"name": "跨商品修改"},
+            format="json",
+        )
+
+        self.assertEqual(
+            immutable_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertIn("external_url", immutable_response.data)
+        self.assertEqual(
+            unchanged_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            unchanged_response.data["code"],
+            "product_attachment_not_changed",
+        )
+        self.assertEqual(
+            mismatched_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
     def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
         """参数与文件失败会被拒绝，并只记录安全的尝试元数据。"""
         cases = [
@@ -566,6 +642,11 @@ class ProductAttachmentAPITests(TestCase):
             format="json",
         )
         denied_access = self.client.post(access_url, {}, format="json")
+        denied_update = self.client.patch(
+            f"{self.list_url}{attachment.pk}/",
+            {"name": "无权限修改"},
+            format="json",
+        )
 
         self.client.force_authenticate(manager)
         create_response = self.client.post(
@@ -575,6 +656,11 @@ class ProductAttachmentAPITests(TestCase):
                 "name": "允许创建",
                 "external_url": "https://example.com/allowed",
             },
+            format="json",
+        )
+        update_response = self.client.patch(
+            f"{self.list_url}{attachment.pk}/",
+            {"name": "允许修改"},
             format="json",
         )
         denied_view = self.client.get(self.list_url)
@@ -587,10 +673,12 @@ class ProductAttachmentAPITests(TestCase):
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(denied_view.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(denied_access.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(denied_update.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(access_response.status_code, status.HTTP_200_OK)
         denial_log = OperationLog.objects.get(
             action="products.manage_attachments",
             result=OperationLog.Result.FAILED,
+            target_type="product",
         )
         self.assertEqual(denial_log.target_type, "product")
         self.assertEqual(denial_log.target_id, str(self.product.pk))
@@ -601,6 +689,13 @@ class ProductAttachmentAPITests(TestCase):
         )
         self.assertEqual(access_denial_log.target_type, "product_attachment")
         self.assertEqual(access_denial_log.target_id, str(attachment.pk))
+        self.assertEqual(update_response.status_code, status.HTTP_200_OK)
+        update_denial_log = OperationLog.objects.get(
+            action="products.manage_attachments",
+            result=OperationLog.Result.FAILED,
+            target_type="product_attachment",
+        )
+        self.assertEqual(update_denial_log.target_id, str(attachment.pk))
 
 
 def _assert_private_location_hidden(test_case, data):
