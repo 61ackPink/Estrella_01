@@ -15,6 +15,8 @@ from apps.products.api.views import (
     ProductBatchDeleteView,
     ProductBatchStatusUpdateView,
     ProductBatchTagUpdateView,
+    ProductAttachmentDetailView,
+    ProductAttachmentListCreateView,
     ProductDetailView,
     ProductExcelCreateImportView,
     ProductExcelExportView,
@@ -112,6 +114,18 @@ urlpatterns = [
         "<int:product_id>/",
         ProductDetailView.as_view(),
         name="product-detail",
+    ),
+    # 商品附件列表和创建
+    path(
+        "<int:product_id>/attachments/",
+        ProductAttachmentListCreateView.as_view(),
+        name="product-attachment-list-create",
+    ),
+    # 商品附件详情
+    path(
+        "<int:product_id>/attachments/<int:attachment_id>/",
+        ProductAttachmentDetailView.as_view(),
+        name="product-attachment-detail",
     ),
     # 商品图片关系整体替换
     path(

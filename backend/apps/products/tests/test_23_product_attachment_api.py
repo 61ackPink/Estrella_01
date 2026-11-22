@@ -1,0 +1,275 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_23_product_attachment_api.py
+@Author: 61ackPink
+@Time  : 2026/11/22
+@Desc  : 商品附件创建、列表、详情和权限接口测试
+"""
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APIClient
+
+from apps.audit.models import OperationLog
+from apps.products.models import Product, ProductAttachment
+from apps.rbac.models import Permission, Role
+from apps.users.models import User
+
+
+class ProductAttachmentAPITests(TestCase):
+    """附件 API 只暴露安全元数据并正确执行独立权限。"""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.root_user = _create_user("AttachmentAPIRoot", is_root=True)
+        self.client.force_authenticate(self.root_user)
+        self.product = Product.objects.create(sku="SKU-ATTACHMENT-API")
+        self.list_url = f"/api/products/{self.product.pk}/attachments/"
+
+    def test_create_file_attachment_returns_safe_metadata(self):
+        """文件上传返回元数据但不泄露私有对象键或访问地址。"""
+        response = self.client.post(
+            self.list_url,
+            {
+                "source_type": ProductAttachment.SourceType.FILE,
+                "attachment_type": (
+                    ProductAttachment.AttachmentType.MANUAL
+                ),
+                "name": "产品说明书",
+                "notes": "中文版",
+                "file": SimpleUploadedFile(
+                    "manual.pdf",
+                    b"%PDF-1.7\ncontent",
+                    content_type="application/pdf",
+                ),
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["source_type"], "file")
+        self.assertEqual(response.data["original_filename"], "manual.pdf")
+        self.assertEqual(response.data["created_by_id"], self.root_user.pk)
+        _assert_private_location_hidden(self, response.data)
+
+    def test_create_external_attachment_returns_no_external_url(self):
+        """外链可以创建，但完整地址不进入普通创建响应。"""
+        response = self.client.post(
+            self.list_url,
+            {
+                "source_type": ProductAttachment.SourceType.EXTERNAL_URL,
+                "attachment_type": (
+                    ProductAttachment.AttachmentType.DESIGN_SOURCE
+                ),
+                "name": "设计源文件",
+                "external_url": "https://example.com/design.ai",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.data["source_type"], "external_url")
+        self.assertEqual(response.data["original_filename"], "")
+        self.assertIsNone(response.data["file_size"])
+        _assert_private_location_hidden(self, response.data)
+
+    def test_list_and_detail_are_scoped_to_product_and_hide_locations(self):
+        """列表详情按商品隔离，并且始终不返回内部或外部地址。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="外部说明书",
+            external_url="https://secret.example.com/manual.pdf",
+        )
+        other_product = Product.objects.create(sku="SKU-OTHER")
+
+        list_response = self.client.get(self.list_url)
+        detail_response = self.client.get(
+            f"{self.list_url}{attachment.pk}/",
+        )
+        mismatched_response = self.client.get(
+            f"/api/products/{other_product.pk}/attachments/"
+            f"{attachment.pk}/",
+        )
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(list_response.data["count"], 1)
+        self.assertEqual(
+            list_response.data["results"][0]["id"],
+            attachment.pk,
+        )
+        _assert_private_location_hidden(
+            self,
+            list_response.data["results"][0],
+        )
+        self.assertEqual(detail_response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(detail_response.data["created_by_id"])
+        self.assertIsNone(detail_response.data["created_by_username"])
+        _assert_private_location_hidden(self, detail_response.data)
+        self.assertEqual(
+            mismatched_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+
+    def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
+        """来源混用、缺少来源内容和额外字段均明确拒绝。"""
+        cases = [
+            (
+                {
+                    "source_type": "file",
+                    "name": "缺少文件",
+                },
+                "file",
+            ),
+            (
+                {
+                    "source_type": "external_url",
+                    "name": "缺少链接",
+                },
+                "external_url",
+            ),
+            (
+                {
+                    "source_type": "external_url",
+                    "name": "FTP 链接",
+                    "external_url": "ftp://example.com/file.pdf",
+                },
+                "external_url",
+            ),
+            (
+                {
+                    "source_type": "external_url",
+                    "name": "额外字段",
+                    "external_url": "https://example.com/file.pdf",
+                    "object_name": "products/attachments/secret.pdf",
+                },
+                "object_name",
+            ),
+        ]
+
+        for payload, expected_field in cases:
+            with self.subTest(expected_field=expected_field):
+                response = self.client.post(
+                    self.list_url,
+                    payload,
+                    format="json",
+                )
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_400_BAD_REQUEST,
+                )
+                self.assertIn(expected_field, response.data)
+
+        invalid_file_response = self.client.post(
+            self.list_url,
+            {
+                "source_type": "file",
+                "name": "伪造 PDF",
+                "file": SimpleUploadedFile("fake.pdf", b"not-pdf"),
+            },
+            format="multipart",
+        )
+        self.assertEqual(
+            invalid_file_response.status_code,
+            status.HTTP_400_BAD_REQUEST,
+        )
+        self.assertEqual(
+            invalid_file_response.data["code"],
+            "product_attachment_file_content_invalid",
+        )
+        self.assertFalse(ProductAttachment.objects.exists())
+
+    def test_view_and_manage_permissions_are_separate_and_denial_is_audited(self):
+        """查看和管理权限分离，管理权限拒绝记录商品目标。"""
+        view_permission = Permission.objects.create(
+            name="查看商品附件",
+            code="products.view_attachments",
+        )
+        manage_permission = Permission.objects.create(
+            name="管理商品附件",
+            code="products.manage_attachments",
+        )
+        viewer = _create_user_with_permission(
+            "AttachmentViewer",
+            "attachment_viewer",
+            view_permission,
+        )
+        manager = _create_user_with_permission(
+            "AttachmentManager",
+            "attachment_manager",
+            manage_permission,
+        )
+
+        self.client.force_authenticate(viewer)
+        view_response = self.client.get(self.list_url)
+        denied_create = self.client.post(
+            self.list_url,
+            {
+                "source_type": "external_url",
+                "name": "无权限创建",
+                "external_url": "https://example.com/denied",
+            },
+            format="json",
+        )
+
+        self.client.force_authenticate(manager)
+        create_response = self.client.post(
+            self.list_url,
+            {
+                "source_type": "external_url",
+                "name": "允许创建",
+                "external_url": "https://example.com/allowed",
+            },
+            format="json",
+        )
+        denied_view = self.client.get(self.list_url)
+
+        self.assertEqual(view_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(denied_create.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(denied_view.status_code, status.HTTP_403_FORBIDDEN)
+        denial_log = OperationLog.objects.get(
+            action="products.manage_attachments",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(denial_log.target_type, "product")
+        self.assertEqual(denial_log.target_id, str(self.product.pk))
+        self.assertEqual(denial_log.failure_code, "rbac_permission_denied")
+
+def _assert_private_location_hidden(test_case, data):
+    """普通附件结构不能包含任何存储或访问定位字段。"""
+    for field in {
+        "object_name",
+        "external_url",
+        "url",
+        "access_url",
+        "download_url",
+    }:
+        test_case.assertNotIn(field, data)
+
+
+def _create_user(username, *, is_root=False, role=None):
+    """创建商品附件接口测试用户。"""
+    user = User(
+        username=username,
+        nickname=username,
+        status=User.Status.ACTIVE,
+        is_root=is_root,
+        role=role,
+    )
+    user.set_password("SecurePassword123!")
+    user.save()
+    return user
+
+
+def _create_user_with_permission(username, role_code, permission):
+    """创建只拥有指定附件权限的普通用户。"""
+    role = Role.objects.create(
+        name=username,
+        code=role_code,
+        is_active=True,
+    )
+    role.permissions.add(permission)
+    return _create_user(username, role=role)

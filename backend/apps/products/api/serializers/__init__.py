@@ -31,6 +31,10 @@ from apps.products.api.serializers.product import (
     ProductQuerySerializer,
     ProductUpdateSerializer,
 )
+from apps.products.api.serializers.product_attachment import (
+    ProductAttachmentCreateSerializer,
+    ProductAttachmentInfoSerializer,
+)
 from apps.products.api.serializers.product_image import (
     ProductImageReplaceSerializer,
 )
@@ -70,6 +74,8 @@ __all__ = [
     "ProductBatchStatusUpdateSerializer",
     "ProductBatchTagUpdateSerializer",
     "ProductCreateSerializer",
+    "ProductAttachmentCreateSerializer",
+    "ProductAttachmentInfoSerializer",
     "ProductDetailInfoSerializer",
     "ProductExcelPreviewUploadSerializer",
     "ProductExcelCreateImportSerializer",

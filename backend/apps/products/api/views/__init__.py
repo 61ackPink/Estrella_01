@@ -26,6 +26,10 @@ from apps.products.api.views.product import (
     ProductDetailView,
     ProductListView,
 )
+from apps.products.api.views.product_attachment import (
+    ProductAttachmentDetailView,
+    ProductAttachmentListCreateView,
+)
 from apps.products.api.views.product_excel import (
     ProductExcelCreateImportView,
     ProductExcelExportView,
@@ -51,6 +55,8 @@ __all__ = [
     "ProductBatchStatusUpdateView",
     "ProductBatchTagUpdateView",
     "ProductDetailView",
+    "ProductAttachmentDetailView",
+    "ProductAttachmentListCreateView",
     "ProductExcelTemplateDownloadView",
     "ProductExcelPreviewView",
     "ProductExcelCreateImportView",
