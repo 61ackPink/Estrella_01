@@ -10,6 +10,7 @@ import json
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.core.files.uploadedfile import SimpleUploadedFile
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from rest_framework import status
@@ -18,17 +19,23 @@ from rest_framework.test import APIClient
 from apps.assets.models import ImageAsset
 from apps.audit.models import OperationLog
 from apps.audit.services import build_operation_log_presentation
+from apps.products.exceptions import ProductManageError
 from apps.products.models import (
     Product,
     ProductCategory,
     ProductCategoryRelation,
     ProductImage,
+    ProductAttachment,
     ProductSensitiveInfo,
     ProductTag,
     ProductTagRelation,
 )
-from apps.products.services import delete_product
+from apps.products.services import (
+    create_product_file_attachment,
+    delete_product,
+)
 from apps.users.models import User
+from common.storage import PendingStorageDeletion, get_private_media_storage
 
 
 class ProductDeleteAPITests(TestCase):
@@ -226,21 +233,124 @@ class ProductDeleteServiceTests(TestCase):
             status=Product.Status.DISABLED,
         )
 
+    def _create_file_attachment(self):
+        """创建一个由私有存储管理的实际文件附件。"""
+        return create_product_file_attachment(
+            product_id=self.product.pk,
+            uploaded_file=SimpleUploadedFile(
+                "delete-product-manual.pdf",
+                b"%PDF-1.7\ncontent",
+                content_type="application/pdf",
+            ),
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="随商品删除的说明书",
+            operator=self.operator,
+        )
+
+    def test_delete_product_cleans_attachment_object_after_commit(self):
+        """商品删除提交后清理文件附件，外链只删除记录。"""
+        attachment = self._create_file_attachment()
+        object_name = attachment.object_name
+        ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="随商品删除的外链",
+            external_url="https://example.com/delete-product.pdf",
+        )
+        storage = get_private_media_storage()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            snapshot = delete_product(
+                product_id=self.product.pk,
+                operator=self.operator,
+            )
+
+        self.assertEqual(snapshot["attachment_count"], 2)
+        self.assertEqual(snapshot["file_attachment_count"], 1)
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+        self.assertFalse(
+            ProductAttachment.objects.filter(
+                product_id=self.product.pk,
+            ).exists()
+        )
+        self.assertFalse(storage.exists(object_name))
+        delete_log = OperationLog.objects.get(action="products.delete")
+        self.assertNotIn(object_name, str(delete_log.changes))
+
+    def test_attachment_cleanup_failure_registers_retry(self):
+        """商品已经删除时，附件文件清理失败登记重试任务。"""
+        attachment = self._create_file_attachment()
+        object_name = attachment.object_name
+        storage = get_private_media_storage()
+
+        with patch.object(
+            storage,
+            "delete",
+            side_effect=OSError("private provider secret"),
+        ):
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                with self.captureOnCommitCallbacks(execute=True):
+                    delete_product(
+                        product_id=self.product.pk,
+                        operator=self.operator,
+                    )
+
+        self.assertFalse(Product.objects.filter(pk=self.product.pk).exists())
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(pending_deletion.storage_alias, "private_media")
+        self.assertEqual(pending_deletion.object_name, object_name)
+        self.assertNotIn("secret", pending_deletion.last_error)
+
+    def test_invalid_attachment_object_keeps_product(self):
+        """附件文件位置异常时拒绝删除商品并保留记录。"""
+        attachment = self._create_file_attachment()
+        ProductAttachment.objects.filter(pk=attachment.pk).update(
+            object_name="products/attachments/../secret.pdf",
+        )
+
+        with self.assertRaises(ProductManageError) as caught:
+            delete_product(
+                product_id=self.product.pk,
+                operator=self.operator,
+            )
+
+        self.assertEqual(
+            caught.exception.code,
+            "product_attachment_object_name_invalid",
+        )
+        self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
+        self.assertTrue(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
+
     @patch(
         "apps.products.services.product_delete_service.create_operation_log",
         side_effect=RuntimeError("audit failed"),
     )
     def test_audit_failure_rolls_back_product_delete(self, _mock_log):
         """日志失败时商品删除整体回滚。"""
-        with self.assertRaisesMessage(RuntimeError, "audit failed"):
-            delete_product(
-                product_id=self.product.pk,
-                operator=self.operator,
-            )
+        attachment = self._create_file_attachment()
+        storage = get_private_media_storage()
+        OperationLog.objects.all().delete()
 
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            with self.assertRaisesMessage(RuntimeError, "audit failed"):
+                delete_product(
+                    product_id=self.product.pk,
+                    operator=self.operator,
+                )
+
+        self.assertEqual(callbacks, [])
         self.assertTrue(
             Product.objects.filter(sku="SKU-DELETE-ROLLBACK").exists()
         )
+        self.assertTrue(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
+        self.assertTrue(storage.exists(attachment.object_name))
         self.assertFalse(OperationLog.objects.exists())
 
 

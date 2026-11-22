@@ -35,7 +35,7 @@ def delete_product_attachment(
     )
     snapshot = _build_attachment_delete_snapshot(attachment)
     target_name = attachment.name
-    object_name = _get_cleanup_object_name(attachment)
+    object_name = get_product_attachment_cleanup_object_name(attachment)
 
     attachment.delete()
 
@@ -104,7 +104,7 @@ def _build_attachment_delete_snapshot(attachment):
     }
 
 
-def _get_cleanup_object_name(attachment):
+def get_product_attachment_cleanup_object_name(attachment):
     """只允许清理商品附件命名空间内的合法私有对象。"""
     if attachment.source_type == ProductAttachment.SourceType.EXTERNAL_URL:
         return ""
