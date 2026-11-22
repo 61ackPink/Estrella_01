@@ -8,8 +8,6 @@
 
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
-from xml.etree.ElementTree import ParseError
-from zipfile import BadZipFile, ZipFile
 
 from django.core.exceptions import (
     ObjectDoesNotExist,
@@ -17,8 +15,6 @@ from django.core.exceptions import (
 )
 from django.core.validators import URLValidator
 from django.db.models.functions import Lower
-from openpyxl import load_workbook
-from openpyxl.utils.exceptions import InvalidFileException
 
 from apps.assets.models import ImageAsset
 from apps.products.exceptions import ProductExcelPreviewError
@@ -34,6 +30,13 @@ from apps.products.services.product_excel_template_service import (
     PRODUCT_EXCEL_TEMPLATE_TYPES,
     PRODUCT_EXCEL_TEMPLATE_VERSION,
 )
+from common.excel import (
+    ExcelFileError,
+    ExcelFileLimits,
+    ExcelWorkbookContract,
+    open_validated_workbook,
+    read_worksheet_rows,
+)
 
 
 PRODUCT_EXCEL_MAX_FILE_SIZE = 5 * 1024 * 1024
@@ -42,6 +45,26 @@ PRODUCT_EXCEL_MAX_ARCHIVE_MEMBERS = 1000
 PRODUCT_EXCEL_MAX_DATA_ROWS = 1000
 PRODUCT_EXCEL_SHEET_NAMES = ["商品数据", "填写说明", "模板信息"]
 PRODUCT_EXCEL_ENTITY = "internal_product"
+PRODUCT_EXCEL_LIMITS = ExcelFileLimits(
+    max_file_size=PRODUCT_EXCEL_MAX_FILE_SIZE,
+    max_uncompressed_size=PRODUCT_EXCEL_MAX_UNCOMPRESSED_SIZE,
+    max_archive_members=PRODUCT_EXCEL_MAX_ARCHIVE_MEMBERS,
+    max_data_rows=PRODUCT_EXCEL_MAX_DATA_ROWS,
+)
+PRODUCT_EXCEL_CONTRACT = ExcelWorkbookContract(
+    sheet_names=tuple(PRODUCT_EXCEL_SHEET_NAMES),
+    data_sheet_name="商品数据",
+    metadata_sheet_name="模板信息",
+    field_codes=tuple(field.code for field in PRODUCT_EXCEL_FIELDS),
+    expected_metadata={
+        "template_version": PRODUCT_EXCEL_TEMPLATE_VERSION,
+        "entity": PRODUCT_EXCEL_ENTITY,
+        "relation_separator": PRODUCT_EXCEL_RELATION_SEPARATOR,
+        "max_data_rows": PRODUCT_EXCEL_MAX_DATA_ROWS,
+        "max_file_size_mb": 5,
+    },
+    allowed_template_types=frozenset(PRODUCT_EXCEL_TEMPLATE_TYPES),
+)
 
 TEXT_FIELD_LIMITS = {
     "sku": 100,
@@ -80,27 +103,33 @@ UPDATE_ORDINARY_FIELD_CODES = {
 
 def preview_product_excel(uploaded_file, *, can_update_sensitive):
     """解析商品模板并返回不产生任何数据写入的逐行预览。"""
-    _validate_archive(uploaded_file)
-    workbook = _load_workbook(uploaded_file)
-
     try:
-        template_type = _validate_workbook_contract(workbook)
-        raw_rows = _read_data_rows(workbook["商品数据"])
-        if not raw_rows:
-            raise ProductExcelPreviewError(
-                "商品数据工作表没有可预览的数据。",
-                code="product_excel_data_empty",
+        with open_validated_workbook(
+            uploaded_file,
+            limits=PRODUCT_EXCEL_LIMITS,
+            contract=PRODUCT_EXCEL_CONTRACT,
+        ) as (workbook, workbook_info):
+            template_type = workbook_info.template_type
+            raw_rows = read_worksheet_rows(
+                workbook[PRODUCT_EXCEL_CONTRACT.data_sheet_name],
+                field_codes=PRODUCT_EXCEL_CONTRACT.field_codes,
+                max_data_rows=PRODUCT_EXCEL_LIMITS.max_data_rows,
             )
+            if not raw_rows:
+                raise ProductExcelPreviewError(
+                    "商品数据工作表没有可预览的数据。",
+                    code="product_excel_data_empty",
+                )
 
-        context = _build_validation_context(raw_rows)
-        rows = _validate_rows(
-            raw_rows,
-            template_type=template_type,
-            context=context,
-            can_update_sensitive=can_update_sensitive,
-        )
-    finally:
-        workbook.close()
+            context = _build_validation_context(raw_rows)
+            rows = _validate_rows(
+                raw_rows,
+                template_type=template_type,
+                context=context,
+                can_update_sensitive=can_update_sensitive,
+            )
+    except ExcelFileError as exc:
+        _raise_product_excel_file_error(exc)
 
     valid_count = sum(row["result"] == "valid" for row in rows)
     invalid_count = len(rows) - valid_count
@@ -115,149 +144,59 @@ def preview_product_excel(uploaded_file, *, can_update_sensitive):
     }
 
 
-def _validate_archive(uploaded_file):
-    """限制压缩包展开规模并拒绝损坏或加密的伪 xlsx。"""
-    if getattr(uploaded_file, "size", 0) > PRODUCT_EXCEL_MAX_FILE_SIZE:
-        raise ProductExcelPreviewError(
+def _raise_product_excel_file_error(exc):
+    """把公共 Excel 错误映射为兼容既有接口的商品错误。"""
+    error_mapping = {
+        "excel_file_too_large": (
+            "product_excel_file_too_large",
             "商品 Excel 文件不能超过 5 MB。",
-            code="product_excel_file_too_large",
-        )
-
-    uploaded_file.seek(0)
-    try:
-        with ZipFile(uploaded_file) as archive:
-            members = archive.infolist()
-            if len(members) > PRODUCT_EXCEL_MAX_ARCHIVE_MEMBERS:
-                raise ProductExcelPreviewError(
-                    "商品 Excel 文件包含过多内部文件。",
-                    code="product_excel_archive_too_large",
-                )
-
-            if any(member.flag_bits & 0x1 for member in members):
-                raise ProductExcelPreviewError(
-                    "不支持加密的商品 Excel 文件。",
-                    code="product_excel_encrypted",
-                )
-
-            total_size = sum(member.file_size for member in members)
-            if total_size > PRODUCT_EXCEL_MAX_UNCOMPRESSED_SIZE:
-                raise ProductExcelPreviewError(
-                    "商品 Excel 文件解压后不能超过 50 MB。",
-                    code="product_excel_archive_too_large",
-                )
-    except BadZipFile as exc:
-        raise ProductExcelPreviewError(
+        ),
+        "excel_archive_member_limit_exceeded": (
+            "product_excel_archive_too_large",
+            "商品 Excel 文件包含过多内部文件。",
+        ),
+        "excel_encrypted": (
+            "product_excel_encrypted",
+            "不支持加密的商品 Excel 文件。",
+        ),
+        "excel_archive_size_limit_exceeded": (
+            "product_excel_archive_too_large",
+            "商品 Excel 文件解压后不能超过 50 MB。",
+        ),
+        "excel_invalid_archive": (
+            "product_excel_invalid_file",
             "商品 Excel 文件已损坏或不是有效的 xlsx 文件。",
-            code="product_excel_invalid_file",
-        ) from exc
-    finally:
-        uploaded_file.seek(0)
-
-
-def _load_workbook(uploaded_file):
-    """以只读方式加载工作簿，禁止读取外部工作簿链接。"""
-    try:
-        workbook = load_workbook(
-            uploaded_file,
-            read_only=True,
-            data_only=False,
-            keep_links=False,
-        )
-    except (
-        BadZipFile,
-        InvalidFileException,
-        KeyError,
-        OSError,
-        ParseError,
-        ValueError,
-    ) as exc:
-        uploaded_file.seek(0)
-        raise ProductExcelPreviewError(
+        ),
+        "excel_workbook_unreadable": (
+            "product_excel_invalid_file",
             "商品 Excel 文件无法解析。",
-            code="product_excel_invalid_file",
-        ) from exc
-
-    return workbook
-
-
-def _validate_workbook_contract(workbook):
-    """校验工作表、模板元数据和字段顺序。"""
-    if workbook.sheetnames != PRODUCT_EXCEL_SHEET_NAMES:
-        raise ProductExcelPreviewError(
+        ),
+        "excel_sheet_mismatch": (
+            "product_excel_sheet_mismatch",
             "商品 Excel 工作表结构与当前模板不一致。",
-            code="product_excel_sheet_mismatch",
-        )
-
-    metadata = {
-        row[0].value: row[1].value
-        for row in workbook["模板信息"].iter_rows()
-        if row[0].value is not None
-    }
-    expected_metadata = {
-        "template_version": PRODUCT_EXCEL_TEMPLATE_VERSION,
-        "entity": PRODUCT_EXCEL_ENTITY,
-        "relation_separator": PRODUCT_EXCEL_RELATION_SEPARATOR,
-        "max_data_rows": PRODUCT_EXCEL_MAX_DATA_ROWS,
-        "max_file_size_mb": 5,
-    }
-    for key, expected_value in expected_metadata.items():
-        if metadata.get(key) != expected_value:
-            raise ProductExcelPreviewError(
-                "商品 Excel 模板版本或元数据与当前接口不一致。",
-                code="product_excel_metadata_mismatch",
-            )
-
-    template_type = metadata.get("template_type")
-    if template_type not in PRODUCT_EXCEL_TEMPLATE_TYPES:
-        raise ProductExcelPreviewError(
+        ),
+        "excel_metadata_mismatch": (
+            "product_excel_metadata_mismatch",
+            "商品 Excel 模板版本或元数据与当前接口不一致。",
+        ),
+        "excel_template_type_invalid": (
+            "product_excel_template_type_invalid",
             "商品 Excel 模板类型无效。",
-            code="product_excel_template_type_invalid",
-        )
-
-    field_codes = [field.code for field in PRODUCT_EXCEL_FIELDS]
-    actual_codes = [
-        cell.value for cell in workbook["商品数据"][1]
-    ]
-    if actual_codes != field_codes:
-        raise ProductExcelPreviewError(
+        ),
+        "excel_header_mismatch": (
+            "product_excel_header_mismatch",
             "商品数据字段编码或顺序与当前模板不一致。",
-            code="product_excel_header_mismatch",
-        )
-
-    return template_type
-
-
-def _read_data_rows(sheet):
-    """读取非空数据行并保留公式字段供逐行拒绝。"""
-    if sheet.max_row - 1 > PRODUCT_EXCEL_MAX_DATA_ROWS:
-        raise ProductExcelPreviewError(
+        ),
+        "excel_row_limit_exceeded": (
+            "product_excel_row_limit_exceeded",
             "商品 Excel 数据不能超过 1000 行。",
-            code="product_excel_row_limit_exceeded",
-        )
-
-    field_codes = [field.code for field in PRODUCT_EXCEL_FIELDS]
-    rows = []
-    for row_number, cells in enumerate(
-        sheet.iter_rows(min_row=2, max_col=len(field_codes)),
-        start=2,
-    ):
-        values = [cell.value for cell in cells]
-        if all(_is_blank(value) for value in values):
-            continue
-
-        rows.append(
-            {
-                "row_number": row_number,
-                "values": dict(zip(field_codes, values)),
-                "formula_fields": {
-                    field_code
-                    for field_code, cell in zip(field_codes, cells)
-                    if cell.data_type == "f"
-                },
-            }
-        )
-
-    return rows
+        ),
+    }
+    code, message = error_mapping.get(
+        exc.code,
+        ("product_excel_invalid_file", "商品 Excel 文件无法解析。"),
+    )
+    raise ProductExcelPreviewError(message, code=code) from exc
 
 
 def _build_validation_context(raw_rows):

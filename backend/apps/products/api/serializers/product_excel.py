@@ -6,13 +6,12 @@
 @Desc  : 商品 Excel 预览与新增导入上传参数校验
 """
 
-from pathlib import Path
-
 from rest_framework import serializers
 
 from apps.products.services.product_excel_preview_service import (
     PRODUCT_EXCEL_MAX_FILE_SIZE,
 )
+from common.excel import ExcelFileError, validate_uploaded_excel_file
 
 
 class ProductExcelPreviewUploadSerializer(serializers.Serializer):
@@ -22,21 +21,24 @@ class ProductExcelPreviewUploadSerializer(serializers.Serializer):
 
     def validate_file(self, value):
         """只接收不超过 5 MB 的非空 xlsx 文件。"""
-        suffix = Path(value.name).suffix.lower()
-        if suffix != ".xlsx":
-            raise serializers.ValidationError(
-                "只支持 .xlsx 格式的商品 Excel 文件。"
+        try:
+            return validate_uploaded_excel_file(
+                value,
+                max_file_size=PRODUCT_EXCEL_MAX_FILE_SIZE,
             )
-
-        if value.size <= 0:
-            raise serializers.ValidationError("商品 Excel 文件不能为空。")
-
-        if value.size > PRODUCT_EXCEL_MAX_FILE_SIZE:
+        except ExcelFileError as exc:
+            messages = {
+                "excel_extension_invalid": (
+                    "只支持 .xlsx 格式的商品 Excel 文件。"
+                ),
+                "excel_empty_file": "商品 Excel 文件不能为空。",
+                "excel_file_too_large": (
+                    "商品 Excel 文件不能超过 5 MB。"
+                ),
+            }
             raise serializers.ValidationError(
-                "商品 Excel 文件不能超过 5 MB。"
-            )
-
-        return value
+                messages.get(exc.code, "商品 Excel 文件校验失败。")
+            ) from exc
 
 
 class ProductExcelCreateImportSerializer(

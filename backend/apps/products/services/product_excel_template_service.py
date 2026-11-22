@@ -7,12 +7,13 @@
 """
 
 from dataclasses import dataclass
-from io import BytesIO
 
 from openpyxl import Workbook
 from openpyxl.comments import Comment
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.utils import get_column_letter
+
+from common.excel import serialize_workbook
 
 
 PRODUCT_EXCEL_TEMPLATE_VERSION = "product-internal-v1"
@@ -208,9 +209,7 @@ def build_product_excel_template(template_type):
     _build_instruction_sheet(workbook, template_type)
     _build_metadata_sheet(workbook, template_type)
 
-    output = BytesIO()
-    workbook.save(output)
-    return output.getvalue()
+    return serialize_workbook(workbook)
 
 
 def get_product_excel_template_filename(template_type):
