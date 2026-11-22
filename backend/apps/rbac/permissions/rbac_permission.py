@@ -49,6 +49,8 @@ HIGH_RISK_PERMISSION_CODES = {
     "products.update_sensitive",
     "products.manage_taxonomy",
     "products.export_excel",
+    "products.access_attachments",
+    "products.manage_attachments",
 }
 # 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
 # 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。

@@ -16,6 +16,7 @@ from django.test import TestCase
 from apps.assets.models import ImageAsset
 from apps.products.models import (
     Product,
+    ProductAttachment,
     ProductCategory,
     ProductCategoryRelation,
     ProductImage,
@@ -227,3 +228,112 @@ class ProductSensitiveInfoModelTests(TestCase):
                     product=product,
                     purchase_cost=Decimal("12.5000"),
                 )
+
+
+class ProductAttachmentModelTests(TestCase):
+    """商品附件来源、元数据和商品归属保持一致。"""
+
+    def setUp(self):
+        self.product = Product.objects.create(name_zh="附件测试商品")
+
+    def test_file_attachment_saves_private_object_metadata(self):
+        """实际文件附件保存私有对象键并清理展示文本。"""
+        attachment = ProductAttachment(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.FILE,
+            attachment_type=(
+                ProductAttachment.AttachmentType.MANUAL
+            ),
+            name="  产品说明书  ",
+            object_name=(
+                "products\\attachments\\2026\\11\\manual.pdf"
+            ),
+            original_filename="..\\upload\\manual.pdf",
+            mime_type="APPLICATION/PDF",
+            file_size=1024,
+            notes="  中文版本  ",
+        )
+
+        attachment.full_clean()
+        attachment.save()
+
+        self.assertEqual(attachment.name, "产品说明书")
+        self.assertEqual(
+            attachment.object_name,
+            "products/attachments/2026/11/manual.pdf",
+        )
+        self.assertEqual(attachment.original_filename, "manual.pdf")
+        self.assertEqual(attachment.mime_type, "application/pdf")
+        self.assertEqual(attachment.notes, "中文版本")
+
+    def test_external_attachment_has_no_file_metadata(self):
+        """外部链接附件不保存私有对象键和伪造文件信息。"""
+        attachment = ProductAttachment(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            attachment_type=(
+                ProductAttachment.AttachmentType.DESIGN_SOURCE
+            ),
+            name="设计源文件",
+            external_url="https://example.com/design-source",
+        )
+
+        attachment.full_clean()
+        attachment.save()
+
+        self.assertEqual(attachment.object_name, "")
+        self.assertEqual(attachment.original_filename, "")
+        self.assertEqual(attachment.mime_type, "")
+        self.assertIsNone(attachment.file_size)
+
+    def test_source_type_rejects_missing_or_mixed_content(self):
+        """附件不能缺少来源，也不能同时保存文件和外部链接。"""
+        invalid_attachments = [
+            ProductAttachment(
+                product=self.product,
+                source_type=ProductAttachment.SourceType.FILE,
+                name="缺少文件",
+            ),
+            ProductAttachment(
+                product=self.product,
+                source_type=ProductAttachment.SourceType.FILE,
+                name="混合来源",
+                object_name="products/attachments/file.pdf",
+                external_url="https://example.com/file.pdf",
+                original_filename="file.pdf",
+                mime_type="application/pdf",
+                file_size=100,
+            ),
+        ]
+
+        for attachment in invalid_attachments:
+            with self.subTest(name=attachment.name):
+                with self.assertRaises(ValidationError):
+                    attachment.full_clean()
+
+    def test_database_constraints_reject_invalid_external_metadata(self):
+        """绕过模型校验也不能给外部链接保存文件元数据。"""
+        with self.assertRaises(IntegrityError):
+            with transaction.atomic():
+                ProductAttachment.objects.create(
+                    product=self.product,
+                    source_type=(
+                        ProductAttachment.SourceType.EXTERNAL_URL
+                    ),
+                    name="非法外部附件",
+                    external_url="https://example.com/file",
+                    original_filename="file.pdf",
+                )
+
+    def test_deleting_product_cascades_attachment_record(self):
+        """商品附件是商品自有记录，商品删除时级联清理记录。"""
+        ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="外部说明书",
+            external_url="https://example.com/manual",
+        )
+
+        self.product.delete()
+
+        self.assertFalse(ProductAttachment.objects.exists())

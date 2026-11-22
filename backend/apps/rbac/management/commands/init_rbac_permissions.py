@@ -290,6 +290,24 @@ SYSTEM_PERMISSIONS = [
         "page_code": "product_management",
         "description": "按授权范围导出商品 Excel。",
     },
+    {
+        "name": "查看商品附件",
+        "code": "products.view_attachments",
+        "page_code": "product_management",
+        "description": "查看商品附件元数据。",
+    },
+    {
+        "name": "访问商品附件",
+        "code": "products.access_attachments",
+        "page_code": "product_management",
+        "description": "下载私有附件或打开外部下载链接。",
+    },
+    {
+        "name": "管理商品附件",
+        "code": "products.manage_attachments",
+        "page_code": "product_management",
+        "description": "上传、修改、替换和删除商品附件。",
+    },
 ]
 
 
