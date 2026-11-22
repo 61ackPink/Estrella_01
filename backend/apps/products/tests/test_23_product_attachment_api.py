@@ -366,6 +366,84 @@ class ProductAttachmentAPITests(TestCase):
         )
         self.assertEqual(denial_log.target_type, "product_attachment")
         self.assertEqual(denial_log.target_id, str(attachment.pk))
+        failure_log = OperationLog.objects.get(
+            action="product_attachments.delete",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            failure_log.failure_code,
+            "product_attachment_not_found",
+        )
+        self.assertEqual(
+            failure_log.changes,
+            {"product_id": other_product.pk},
+        )
+        self.assertNotIn(attachment.name, str(failure_log.changes))
+        self.assertNotIn(attachment.external_url, str(failure_log.changes))
+
+    def test_delete_hides_internal_failures_and_rolls_back(self):
+        """审计及未预期异常返回稳定500，并保留附件记录。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="删除异常附件",
+            notes="删除异常私密备注",
+            external_url="https://example.com/delete-secret.pdf",
+        )
+        detail_url = f"{self.list_url}{attachment.pk}/"
+        audit_secret = "secret-delete-audit-backend"
+        with patch(
+            "apps.products.services.product_attachment_delete_service."
+            "create_operation_log",
+            side_effect=RuntimeError(audit_secret),
+        ):
+            audit_response = self.client.delete(detail_url)
+
+        internal_secret = "secret-delete-internal-backend"
+        with patch(
+            "apps.products.api.views.product_attachment."
+            "delete_product_attachment",
+            side_effect=RuntimeError(internal_secret),
+        ):
+            internal_response = self.client.delete(detail_url)
+
+        for response, secret in (
+            (audit_response, audit_secret),
+            (internal_response, internal_secret),
+        ):
+            with self.subTest(secret=secret):
+                self.assertEqual(
+                    response.status_code,
+                    status.HTTP_500_INTERNAL_SERVER_ERROR,
+                )
+                self.assertEqual(
+                    response.data["code"],
+                    "product_attachment_delete_failed",
+                )
+                self.assertNotIn(secret, str(response.data))
+
+        self.assertTrue(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
+        failure_logs = OperationLog.objects.filter(
+            action="product_attachments.delete",
+            result=OperationLog.Result.FAILED,
+        ).order_by("id")
+        self.assertEqual(failure_logs.count(), 2)
+        self.assertEqual(
+            [item.failure_code for item in failure_logs],
+            [
+                "product_attachment_delete_failed",
+                "product_attachment_delete_failed",
+            ],
+        )
+        serialized_failures = json.dumps(
+            list(failure_logs.values("target_name", "changes")),
+            ensure_ascii=False,
+        )
+        self.assertNotIn(attachment.name, serialized_failures)
+        self.assertNotIn(attachment.notes, serialized_failures)
+        self.assertNotIn(attachment.external_url, serialized_failures)
 
     def test_create_rejects_invalid_source_payload_and_unknown_fields(self):
         """参数与文件失败会被拒绝，并只记录安全的尝试元数据。"""

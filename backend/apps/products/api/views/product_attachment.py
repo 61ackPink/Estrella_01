@@ -70,6 +70,17 @@ class ProductAttachmentUpdateFailed(APIException):
     default_code = "product_attachment_update_failed"
 
 
+class ProductAttachmentDeleteFailed(APIException):
+    """附件删除发生未预期内部异常。"""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    default_detail = {
+        "code": "product_attachment_delete_failed",
+        "message": "商品附件删除失败，请稍后重试。",
+    }
+    default_code = "product_attachment_delete_failed"
+
+
 class ProductAttachmentListCreateView(APIView):
     """分页查看或创建指定商品的附件。"""
 
@@ -282,15 +293,44 @@ class ProductAttachmentDetailView(APIView):
 
     def delete(self, request, product_id, attachment_id):
         """删除商品内附件，不在响应中暴露删除前快照。"""
+        audit_context = build_audit_context(request)
         try:
             snapshot = delete_product_attachment(
                 product_id=product_id,
                 attachment_id=attachment_id,
                 operator=request.user,
-                audit_context=build_audit_context(request),
+                audit_context=audit_context,
             )
         except ProductAttachmentManageError as exc:
+            failure_code, failure_message = (
+                _normalize_attachment_delete_failure(exc)
+            )
+            _record_attachment_delete_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                failure_code=failure_code,
+                failure_message=failure_message,
+                audit_context=audit_context,
+            )
             _raise_attachment_delete_error(exc)
+        except Exception as exc:
+            logger.exception(
+                "商品附件删除发生未预期异常，product_id=%s，"
+                "attachment_id=%s，user_id=%s",
+                product_id,
+                attachment_id,
+                request.user.pk,
+            )
+            _record_attachment_delete_failure(
+                request=request,
+                product_id=product_id,
+                attachment_id=attachment_id,
+                failure_code="product_attachment_delete_failed",
+                failure_message="商品附件删除发生内部异常。",
+                audit_context=audit_context,
+            )
+            raise ProductAttachmentDeleteFailed() from exc
 
         return CustomResponse(
             data={"deleted_attachment_id": snapshot["id"]},
@@ -433,23 +473,67 @@ def _build_attachment_update_attempt_snapshot(request):
     }
 
 
-def _raise_attachment_delete_error(exc):
-    """把附件删除业务拒绝转换为稳定且不泄露归属的响应。"""
+def _record_attachment_delete_failure(
+    *,
+    request,
+    product_id,
+    attachment_id,
+    failure_code,
+    failure_message,
+    audit_context,
+):
+    """尽力记录不含名称、备注、外链、对象键或请求体的删除失败。"""
+    try:
+        create_operation_log(
+            operator=request.user,
+            module="products",
+            action="product_attachments.delete",
+            action_name="删除商品附件",
+            target_type="product_attachment",
+            target_id=attachment_id,
+            target_name="",
+            changes={"product_id": product_id},
+            result=OperationLog.Result.FAILED,
+            failure_code=failure_code,
+            failure_message=failure_message,
+            audit_context=audit_context,
+        )
+    except Exception:
+        logger.exception(
+            "商品附件删除失败日志写入失败，product_id=%s，"
+            "attachment_id=%s，user_id=%s",
+            product_id,
+            attachment_id,
+            request.user.pk,
+        )
+
+
+def _normalize_attachment_delete_failure(exc):
+    """统一嵌套资源不存在错误，避免泄露商品或附件归属。"""
     if exc.code in {
         "product_not_found",
         "product_attachment_not_found",
     }:
+        return "product_attachment_not_found", "商品附件不存在。"
+
+    return exc.code, exc.message
+
+
+def _raise_attachment_delete_error(exc):
+    """把附件删除业务拒绝转换为稳定且不泄露归属的响应。"""
+    failure_code, failure_message = _normalize_attachment_delete_failure(exc)
+    if failure_code == "product_attachment_not_found":
         raise NotFound(
             {
-                "code": "product_attachment_not_found",
-                "message": "商品附件不存在。",
+                "code": failure_code,
+                "message": failure_message,
             }
         ) from exc
 
     raise ValidationError(
         {
-            "code": exc.code,
-            "message": exc.message,
+            "code": failure_code,
+            "message": failure_message,
             **exc.details,
         }
     ) from exc
