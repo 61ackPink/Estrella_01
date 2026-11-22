@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_03_category_tag_api.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品分类和标签 API 测试
 """
 
@@ -19,6 +19,7 @@ from apps.products.models import (
     ProductTagRelation,
 )
 from apps.products.models.category import UNCATEGORIZED_CATEGORY_CODE
+from apps.rbac.models import Page, Permission, Role
 from apps.users.models import User
 
 
@@ -201,14 +202,38 @@ class ProductCategoryTagAPITests(TestCase):
         self.assertEqual(log.target_type, "product_tag")
         self.assertEqual(log.failure_code, "rbac_permission_denied")
 
-    def test_view_without_permission_returns_403(self):
-        """普通用户没有商品查看权限时不能读取列表。"""
+    def test_taxonomy_view_permission_reads_category_and_tag_lists(self):
+        """分类标签专用查看权限可以独立读取两个列表。"""
         ordinary_user = _create_user("NoProductView")
         self.client.force_authenticate(ordinary_user)
 
         response = self.client.get("/api/products/categories/")
 
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        role = Role.objects.create(
+            name="分类标签查看角色",
+            code="taxonomy_view_role",
+        )
+        taxonomy_page = Page.objects.create(
+            name="分类与标签",
+            code="products_taxonomy",
+            component_key="product-taxonomy-management",
+        )
+        permission = Permission.objects.create(
+            name="查看商品分类和标签",
+            code="products_taxonomy.view",
+            page=taxonomy_page,
+        )
+        role.permissions.add(permission)
+        ordinary_user.role = role
+        ordinary_user.save(update_fields=["role"])
+
+        category_response = self.client.get("/api/products/categories/")
+        tag_response = self.client.get("/api/products/tags/")
+
+        self.assertEqual(category_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(tag_response.status_code, status.HTTP_200_OK)
 
 
 def _create_user(username, *, is_root=False):

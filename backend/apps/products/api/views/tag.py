@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : tag.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品标签管理接口
 """
 
@@ -33,7 +33,10 @@ class ProductTagListCreateView(APIView):
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {
-        "GET": "products.view",
+        "GET": (
+            "products.view",
+            "products_taxonomy.view",
+        ),
         "POST": "products.manage_taxonomy",
     }
     audit_target_type = "product_tag"
@@ -89,7 +92,10 @@ class ProductTagDetailView(APIView):
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {
-        "GET": "products.view",
+        "GET": (
+            "products.view",
+            "products_taxonomy.view",
+        ),
         "PATCH": "products.manage_taxonomy",
         "DELETE": "products.manage_taxonomy",
     }

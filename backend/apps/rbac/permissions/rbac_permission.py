@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : rbac_permission.py
 @Author: 61ackPink
-@Time  : 2026/11/04
+@Time  : 2026/11/22
 @Desc  : RBAC接口权限检查
 """
 
@@ -83,11 +83,14 @@ class HasRBACPermission(BasePermission):
             "permission_map",
             {},
         )
-        permission_code = permission_map.get(
+        permission_config = permission_map.get(
             request.method,
         )
+        permission_codes = _normalize_permission_codes(
+            permission_config,
+        )
 
-        if not permission_code:
+        if not permission_codes:
             self.message = "接口没有配置操作权限。"
             return False
 
@@ -98,7 +101,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
             return False
 
@@ -107,12 +110,12 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
             return False
 
         has_permission = role.permissions.filter(
-            code=permission_code,
+            code__in=permission_codes,
             is_active=True,
         ).filter(
             Q(page__isnull=True)
@@ -124,7 +127,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
 
         return has_permission
@@ -183,3 +186,20 @@ class HasRBACPermission(BasePermission):
                 permission_code,
                 request.user.pk,
             )
+
+
+def _normalize_permission_codes(value):
+    """把单个权限或任一满足的权限集合整理为稳定元组。"""
+    if isinstance(value, str):
+        normalized = value.strip()
+        return (normalized,) if normalized else ()
+
+    if not isinstance(value, (list, tuple)):
+        return ()
+
+    normalized_codes = tuple(
+        str(item).strip()
+        for item in value
+        if str(item).strip()
+    )
+    return tuple(dict.fromkeys(normalized_codes))

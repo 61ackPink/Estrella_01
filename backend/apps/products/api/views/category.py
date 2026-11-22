@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : category.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品分类管理接口
 """
 
@@ -34,7 +34,10 @@ class ProductCategoryListCreateView(APIView):
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {
-        "GET": "products.view",
+        "GET": (
+            "products.view",
+            "products_taxonomy.view",
+        ),
         "POST": "products.manage_taxonomy",
     }
     audit_target_type = "product_category"
@@ -95,7 +98,10 @@ class ProductCategoryDetailView(APIView):
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {
-        "GET": "products.view",
+        "GET": (
+            "products.view",
+            "products_taxonomy.view",
+        ),
         "PATCH": "products.manage_taxonomy",
         "DELETE": "products.manage_taxonomy",
     }
