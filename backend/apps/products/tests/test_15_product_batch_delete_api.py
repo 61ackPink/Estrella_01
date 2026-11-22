@@ -49,7 +49,7 @@ class ProductBatchDeleteAPITests(TestCase):
         )
 
     def test_partial_success_cascades_owned_data_and_writes_batch_logs(self):
-        """可删除项成功，受保护和不存在项失败且不影响公共对象。"""
+        """正常项删除，受保护、异常附件和不存在项各自失败。"""
         success_product = self._create_product_with_relations(
             "SKU-BATCH-DELETE-SUCCESS",
             Product.Status.ACTIVE,
@@ -61,6 +61,15 @@ class ProductBatchDeleteAPITests(TestCase):
         success_attachment = self._create_file_attachment(success_product)
         protected_attachment = self._create_file_attachment(
             protected_product,
+        )
+        invalid_product = Product.objects.create(
+            sku="SKU-BATCH-DELETE-INVALID-ATTACHMENT",
+            status=Product.Status.DRAFT,
+        )
+        invalid_attachment = self._create_file_attachment(invalid_product)
+        invalid_object_name = invalid_attachment.object_name
+        ProductAttachment.objects.filter(pk=invalid_attachment.pk).update(
+            object_name="products/attachments/../secret.pdf",
         )
         storage = get_private_media_storage()
         missing_id = 999999
@@ -84,6 +93,7 @@ class ProductBatchDeleteAPITests(TestCase):
                         "product_ids": [
                             success_product.pk,
                             protected_product.pk,
+                            invalid_product.pk,
                             missing_id,
                         ]
                     },
@@ -91,18 +101,24 @@ class ProductBatchDeleteAPITests(TestCase):
                 )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["requested_count"], 3)
+        self.assertEqual(response.data["requested_count"], 4)
         self.assertEqual(response.data["success_count"], 1)
-        self.assertEqual(response.data["failed_count"], 2)
+        self.assertEqual(response.data["failed_count"], 3)
         self.assertEqual(
             [item["product_id"] for item in response.data["results"]],
-            [success_product.pk, protected_product.pk, missing_id],
+            [
+                success_product.pk,
+                protected_product.pk,
+                invalid_product.pk,
+                missing_id,
+            ],
         )
         self.assertEqual(
             [item["code"] for item in response.data["results"]],
             [
                 "",
                 "product_has_business_relations",
+                "product_attachment_object_name_invalid",
                 "product_not_found",
             ],
         )
@@ -112,11 +128,20 @@ class ProductBatchDeleteAPITests(TestCase):
         self.assertTrue(
             Product.objects.filter(pk=protected_product.pk).exists()
         )
+        self.assertTrue(
+            Product.objects.filter(pk=invalid_product.pk).exists()
+        )
         self.assertFalse(storage.exists(success_attachment.object_name))
         self.assertTrue(storage.exists(protected_attachment.object_name))
+        self.assertTrue(storage.exists(invalid_object_name))
         self.assertTrue(
             ProductAttachment.objects.filter(
                 pk=protected_attachment.pk,
+            ).exists()
+        )
+        self.assertTrue(
+            ProductAttachment.objects.filter(
+                pk=invalid_attachment.pk,
             ).exists()
         )
         self.assertFalse(
@@ -147,7 +172,7 @@ class ProductBatchDeleteAPITests(TestCase):
 
         batch_id = UUID(response.data["batch_id"])
         logs = OperationLog.objects.filter(action="products.delete")
-        self.assertEqual(logs.count(), 3)
+        self.assertEqual(logs.count(), 4)
         self.assertSetEqual(
             set(logs.values_list("batch_id", flat=True)),
             {batch_id},
@@ -156,6 +181,12 @@ class ProductBatchDeleteAPITests(TestCase):
             logs.get(target_id=str(protected_product.pk)).failure_code,
             "product_has_business_relations",
         )
+        invalid_log = logs.get(target_id=str(invalid_product.pk))
+        self.assertEqual(
+            invalid_log.failure_code,
+            "product_attachment_object_name_invalid",
+        )
+        self.assertNotIn("secret.pdf", str(invalid_log.changes))
         self.assertEqual(
             logs.get(target_id=str(missing_id)).failure_code,
             "product_not_found",
@@ -289,7 +320,7 @@ class ProductBatchDeleteAPITests(TestCase):
         self.assertEqual(log.target_id, "")
 
     def test_unexpected_audit_failure_rolls_back_whole_batch(self):
-        """系统异常会回滚整个批次，不返回伪造的部分成功。"""
+        """系统异常回滚整批，并返回安全错误和脱敏失败日志。"""
         first_product = Product.objects.create(
             sku="SKU-BATCH-DELETE-ROLLBACK-1",
         )
@@ -315,19 +346,27 @@ class ProductBatchDeleteAPITests(TestCase):
             side_effect=fail_second_delete_log,
         ):
             with self.captureOnCommitCallbacks(execute=True) as callbacks:
-                with self.assertRaisesMessage(RuntimeError, "audit failed"):
-                    self.client.post(
-                        "/api/products/batch/delete/",
-                        {
-                            "product_ids": [
-                                first_product.pk,
-                                second_product.pk,
-                            ]
-                        },
-                        format="json",
-                    )
+                response = self.client.post(
+                    "/api/products/batch/delete/",
+                    {
+                        "product_ids": [
+                            first_product.pk,
+                            second_product.pk,
+                        ]
+                    },
+                    format="json",
+                )
 
         self.assertEqual(callbacks, [])
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            response.data["code"],
+            "product_batch_delete_failed",
+        )
+        self.assertNotIn("audit failed", str(response.data))
         self.assertTrue(Product.objects.filter(pk=first_product.pk).exists())
         self.assertTrue(Product.objects.filter(pk=second_product.pk).exists())
         self.assertTrue(
@@ -338,7 +377,16 @@ class ProductBatchDeleteAPITests(TestCase):
         )
         self.assertTrue(storage.exists(first_attachment.object_name))
         self.assertTrue(storage.exists(second_attachment.object_name))
-        self.assertFalse(OperationLog.objects.exists())
+        failure_log = OperationLog.objects.get(
+            action="products.delete",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            failure_log.failure_code,
+            "product_batch_delete_failed",
+        )
+        self.assertEqual(failure_log.changes, {"requested_count": 2})
+        self.assertEqual(failure_log.target_id, "")
 
     def _create_file_attachment(self, product):
         """创建用于验证批量删除事务边界的实际文件附件。"""

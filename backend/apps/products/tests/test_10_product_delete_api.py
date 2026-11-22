@@ -19,7 +19,6 @@ from rest_framework.test import APIClient
 from apps.assets.models import ImageAsset
 from apps.audit.models import OperationLog
 from apps.audit.services import build_operation_log_presentation
-from apps.products.exceptions import ProductManageError
 from apps.products.models import (
     Product,
     ProductCategory,
@@ -228,6 +227,8 @@ class ProductDeleteServiceTests(TestCase):
 
     def setUp(self):
         self.operator = _create_user("DeleteServiceRoot", is_root=True)
+        self.client = APIClient()
+        self.client.force_authenticate(self.operator)
         self.product = Product.objects.create(
             sku="SKU-DELETE-ROLLBACK",
             status=Product.Status.DISABLED,
@@ -305,45 +306,60 @@ class ProductDeleteServiceTests(TestCase):
         self.assertNotIn("secret", pending_deletion.last_error)
 
     def test_invalid_attachment_object_keeps_product(self):
-        """附件文件位置异常时拒绝删除商品并保留记录。"""
+        """附件位置异常时安全拒绝删除并写入脱敏失败日志。"""
         attachment = self._create_file_attachment()
         ProductAttachment.objects.filter(pk=attachment.pk).update(
             object_name="products/attachments/../secret.pdf",
         )
 
-        with self.assertRaises(ProductManageError) as caught:
-            delete_product(
-                product_id=self.product.pk,
-                operator=self.operator,
-            )
+        response = self.client.delete(f"/api/products/{self.product.pk}/")
 
         self.assertEqual(
-            caught.exception.code,
+            response.data["code"],
             "product_attachment_object_name_invalid",
         )
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
         self.assertTrue(Product.objects.filter(pk=self.product.pk).exists())
         self.assertTrue(
             ProductAttachment.objects.filter(pk=attachment.pk).exists()
         )
+        failure_log = OperationLog.objects.get(
+            action="products.delete",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(
+            failure_log.failure_code,
+            "product_attachment_object_name_invalid",
+        )
+        self.assertEqual(
+            failure_log.changes,
+            {"attempted_status": Product.Status.DISABLED},
+        )
+        self.assertNotIn("secret.pdf", str(failure_log.changes))
 
     @patch(
         "apps.products.services.product_delete_service.create_operation_log",
         side_effect=RuntimeError("audit failed"),
     )
     def test_audit_failure_rolls_back_product_delete(self, _mock_log):
-        """日志失败时商品删除整体回滚。"""
+        """日志失败时回滚删除并向接口返回安全错误。"""
         attachment = self._create_file_attachment()
         storage = get_private_media_storage()
         OperationLog.objects.all().delete()
+        internal_secret = "audit failed"
 
         with self.captureOnCommitCallbacks(execute=True) as callbacks:
-            with self.assertRaisesMessage(RuntimeError, "audit failed"):
-                delete_product(
-                    product_id=self.product.pk,
-                    operator=self.operator,
-                )
+            response = self.client.delete(
+                f"/api/products/{self.product.pk}/"
+            )
 
         self.assertEqual(callbacks, [])
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(response.data["code"], "product_delete_failed")
+        self.assertNotIn(internal_secret, str(response.data))
         self.assertTrue(
             Product.objects.filter(sku="SKU-DELETE-ROLLBACK").exists()
         )
@@ -351,7 +367,15 @@ class ProductDeleteServiceTests(TestCase):
             ProductAttachment.objects.filter(pk=attachment.pk).exists()
         )
         self.assertTrue(storage.exists(attachment.object_name))
-        self.assertFalse(OperationLog.objects.exists())
+        failure_log = OperationLog.objects.get(
+            action="products.delete",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(failure_log.failure_code, "product_delete_failed")
+        self.assertEqual(
+            failure_log.changes,
+            {"attempted_status": Product.Status.DISABLED},
+        )
 
 
 def _create_image_asset(filename, uploaded_by):

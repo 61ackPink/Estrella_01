@@ -2,13 +2,15 @@
 -*- coding: utf-8 -*-
 @File  : product.py
 @Author: 61ackPink
-@Time  : 2026/11/21
+@Time  : 2026/11/22
 @Desc  : 商品创建修改、列表和详情查询接口
 """
 
+import logging
+
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -27,6 +29,20 @@ from apps.products.services import delete_product, get_product_queryset
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
+
+
+logger = logging.getLogger(__name__)
+
+
+class ProductDeleteFailed(APIException):
+    """商品删除发生未预期内部异常。"""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    default_detail = {
+        "code": "product_delete_failed",
+        "message": "商品删除失败，请稍后重试。",
+    }
+    default_code = "product_delete_failed"
 
 
 class ProductListView(APIView):
@@ -161,10 +177,25 @@ class ProductDetailView(APIView):
             _record_product_delete_failure(
                 request=request,
                 product=product,
-                failure=exc,
+                failure_code=exc.code,
+                failure_message=exc.message,
                 audit_context=audit_context,
             )
             _raise_product_error(exc)
+        except Exception as exc:
+            logger.exception(
+                "商品删除发生未预期异常，product_id=%s，user_id=%s",
+                product.pk,
+                request.user.pk,
+            )
+            _record_product_delete_failure(
+                request=request,
+                product=product,
+                failure_code="product_delete_failed",
+                failure_message="商品删除发生内部异常。",
+                audit_context=audit_context,
+            )
+            raise ProductDeleteFailed() from exc
 
         return CustomResponse(
             data={"deleted_product_id": snapshot["id"]},
@@ -229,26 +260,33 @@ def _record_product_delete_failure(
     *,
     request,
     product,
-    failure,
+    failure_code,
+    failure_message,
     audit_context,
 ):
-    """记录受保护业务关联导致的商品删除拒绝。"""
-    if failure.code != "product_has_business_relations":
-        return
-
-    create_operation_log(
-        operator=request.user,
-        module="products",
-        action="products.delete",
-        action_name="删除商品",
-        target_type="product",
-        target_id=product.pk,
-        target_name=product.sku or product.name_zh or f"商品 {product.pk}",
-        changes={
-            "attempted_status": product.status,
-        },
-        result=OperationLog.Result.FAILED,
-        failure_code=failure.code,
-        failure_message=failure.message,
-        audit_context=audit_context,
-    )
+    """尽力记录不含附件位置和请求内容的商品删除失败。"""
+    try:
+        create_operation_log(
+            operator=request.user,
+            module="products",
+            action="products.delete",
+            action_name="删除商品",
+            target_type="product",
+            target_id=product.pk,
+            target_name=(
+                product.sku
+                or product.name_zh
+                or f"商品 {product.pk}"
+            ),
+            changes={"attempted_status": product.status},
+            result=OperationLog.Result.FAILED,
+            failure_code=failure_code,
+            failure_message=failure_message,
+            audit_context=audit_context,
+        )
+    except Exception:
+        logger.exception(
+            "商品删除失败日志写入失败，product_id=%s，user_id=%s",
+            product.pk,
+            request.user.pk,
+        )
