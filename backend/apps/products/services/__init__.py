@@ -34,6 +34,9 @@ from apps.products.services.product_attachment_access_service import (
     ProductAttachmentAccessType,
     resolve_product_attachment_access,
 )
+from apps.products.services.product_attachment_delete_service import (
+    delete_product_attachment,
+)
 from apps.products.services.product_attachment_service import (
     create_product_external_attachment,
     create_product_file_attachment,
@@ -95,6 +98,7 @@ __all__ = [
     "change_product_status_batch",
     "delete_product_category",
     "delete_product",
+    "delete_product_attachment",
     "delete_products_batch",
     "delete_product_tag",
     "build_product_excel_template",

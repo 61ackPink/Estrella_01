@@ -3,7 +3,7 @@
 @File  : test_22_product_attachment_service.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品附件文件校验与创建服务测试
+@Desc  : 商品附件创建、访问、修改和删除服务测试
 """
 
 from io import BytesIO
@@ -28,11 +28,13 @@ from apps.products.services import (
     ProductAttachmentAccessType,
     create_product_external_attachment,
     create_product_file_attachment,
+    delete_product_attachment,
     resolve_product_attachment_access,
     update_product_attachment_info,
 )
 from apps.users.models import User
 from common.storage import (
+    PendingStorageDeletion,
     PrivateStorageAccess,
     PrivateStorageAccessError,
     get_private_media_storage,
@@ -496,6 +498,168 @@ class ProductAttachmentServiceTests(TestCase):
         self.assertEqual(attachment.name, "manual.pdf")
         self.assertEqual(attachment.updated_by, self.operator)
         self.assertEqual(self.product.updated_by, self.operator)
+
+    def test_delete_file_attachment_cleans_object_after_commit(self):
+        """文件附件提交删除后清理对象，并保留脱敏审计快照。"""
+        attachment = self._create_file_attachment()
+        attachment_id = attachment.pk
+        object_name = attachment.object_name
+        storage = get_private_media_storage()
+        deleter = User.objects.create(
+            username="AttachmentDeleter",
+            status=User.Status.ACTIVE,
+        )
+        OperationLog.objects.all().delete()
+
+        with self.captureOnCommitCallbacks(execute=True):
+            snapshot = delete_product_attachment(
+                product_id=self.product.pk,
+                attachment_id=attachment_id,
+                operator=deleter,
+            )
+
+        self.assertFalse(
+            ProductAttachment.objects.filter(pk=attachment_id).exists()
+        )
+        self.assertFalse(storage.exists(object_name))
+        self.assertEqual(snapshot["id"], attachment_id)
+        self.assertNotIn("object_name", snapshot)
+        self.assertNotIn("external_url", snapshot)
+        self.assertNotIn("notes", snapshot)
+        self.product.refresh_from_db()
+        self.assertEqual(self.product.updated_by, deleter)
+        operation_log = OperationLog.objects.get(
+            action="product_attachments.delete",
+        )
+        self.assertEqual(operation_log.target_id, str(attachment_id))
+        self.assertNotIn(object_name, str(operation_log.changes))
+
+    def test_delete_external_attachment_skips_storage_cleanup(self):
+        """外链附件只删除数据库记录，不执行私有对象清理。"""
+        attachment = create_product_external_attachment(
+            product_id=self.product.pk,
+            external_url="https://example.com/delete-manual.pdf",
+            attachment_type=ProductAttachment.AttachmentType.MANUAL,
+            name="待删除外链",
+            operator=self.operator,
+        )
+        OperationLog.objects.all().delete()
+
+        with patch(
+            "apps.products.services.product_attachment_delete_service."
+            "delete_storage_object_safely",
+        ) as mocked_delete:
+            with self.captureOnCommitCallbacks(execute=True):
+                snapshot = delete_product_attachment(
+                    product_id=self.product.pk,
+                    attachment_id=attachment.pk,
+                    operator=self.operator,
+                )
+
+        self.assertFalse(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
+        self.assertTrue(snapshot["has_external_url"])
+        self.assertNotIn(
+            "https://example.com/delete-manual.pdf",
+            str(snapshot),
+        )
+        mocked_delete.assert_not_called()
+
+    def test_delete_storage_failure_registers_cleanup_task(self):
+        """记录删除已提交后，存储失败登记稳定对象定位供重试。"""
+        attachment = self._create_file_attachment()
+        attachment_id = attachment.pk
+        object_name = attachment.object_name
+        storage = get_private_media_storage()
+
+        with patch.object(
+            storage,
+            "delete",
+            side_effect=OSError("private provider secret"),
+        ):
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                with self.captureOnCommitCallbacks(execute=True):
+                    delete_product_attachment(
+                        product_id=self.product.pk,
+                        attachment_id=attachment_id,
+                        operator=self.operator,
+                    )
+
+        self.assertFalse(
+            ProductAttachment.objects.filter(pk=attachment_id).exists()
+        )
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(
+            pending_deletion.storage_alias,
+            "private_media",
+        )
+        self.assertEqual(pending_deletion.object_name, object_name)
+        self.assertNotIn("secret", pending_deletion.last_error)
+
+    @patch(
+        "apps.products.services.product_attachment_delete_service."
+        "create_operation_log",
+        side_effect=RuntimeError("delete audit failed"),
+    )
+    def test_delete_audit_failure_keeps_record_and_object(self, _mock_log):
+        """删除日志失败时数据库回滚，也不调度实际文件清理。"""
+        attachment = self._create_file_attachment()
+        object_name = attachment.object_name
+        storage = get_private_media_storage()
+
+        with self.captureOnCommitCallbacks(execute=True) as callbacks:
+            with self.assertRaisesMessage(
+                RuntimeError,
+                "delete audit failed",
+            ):
+                delete_product_attachment(
+                    product_id=self.product.pk,
+                    attachment_id=attachment.pk,
+                    operator=self.operator,
+                )
+
+        self.assertEqual(callbacks, [])
+        self.assertTrue(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
+        self.assertTrue(storage.exists(object_name))
+
+    def test_delete_rejects_cross_product_and_invalid_object_name(self):
+        """跨商品删除和异常历史对象键均稳定拒绝且保留记录。"""
+        attachment = self._create_file_attachment()
+        other_product = Product.objects.create(sku="SKU-DELETE-OTHER")
+
+        with self.assertRaises(ProductAttachmentManageError) as caught:
+            delete_product_attachment(
+                product_id=other_product.pk,
+                attachment_id=attachment.pk,
+                operator=self.operator,
+            )
+        self.assertEqual(
+            caught.exception.code,
+            "product_attachment_not_found",
+        )
+
+        ProductAttachment.objects.filter(pk=attachment.pk).update(
+            object_name="products/attachments/../secret.pdf",
+        )
+        with self.assertRaises(ProductAttachmentManageError) as caught:
+            delete_product_attachment(
+                product_id=self.product.pk,
+                attachment_id=attachment.pk,
+                operator=self.operator,
+            )
+        self.assertEqual(
+            caught.exception.code,
+            "product_attachment_object_name_invalid",
+        )
+        self.assertTrue(
+            ProductAttachment.objects.filter(pk=attachment.pk).exists()
+        )
 
     def test_access_resolves_external_url_and_protected_local_file(self):
         """外链直接返回，测试私有存储通过受保护文件流交付。"""

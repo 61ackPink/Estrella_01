@@ -36,6 +36,10 @@ ACTION_SUMMARY_RULES = {
     "product_attachments.update": {
         "failed_template": "修改商品附件{target}",
     },
+    "product_attachments.delete": {
+        "template": "删除了商品附件{target}",
+        "failed_template": "删除商品附件{target}",
+    },
     "products.export_excel": {
         "template": "导出了商品 Excel",
         "failed_template": "导出商品 Excel",
@@ -150,6 +154,7 @@ FIELD_NAMES = {
     "category": "商品分类",
     "tag": "商品标签",
     "product": "商品",
+    "product_attachment": "商品附件",
     "categories": "商品分类",
     "tags": "商品标签",
     "sku": "内部 SKU",

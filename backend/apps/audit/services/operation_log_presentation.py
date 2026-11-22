@@ -39,6 +39,7 @@ FIELD_NAMES = {
     "category": "商品分类",
     "tag": "商品标签",
     "product": "商品",
+    "product_attachment": "商品附件",
     "categories": "商品分类",
     "tags": "商品标签",
     "sku": "内部 SKU",
