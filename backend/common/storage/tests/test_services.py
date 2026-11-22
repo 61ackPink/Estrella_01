@@ -16,6 +16,7 @@ from django.db import transaction
 from django.test import TestCase, TransactionTestCase
 
 from common.storage import (
+    PRIVATE_MEDIA_STORAGE_ALIAS,
     PUBLIC_MEDIA_STORAGE_ALIAS,
     PendingStorageDeletion,
     delete_storage_object_safely,
@@ -71,6 +72,33 @@ class StorageServiceTests(TestCase):
             "RuntimeError: 文件删除失败。",
         )
         self.assertNotIn("secret", pending_deletion.last_error)
+
+    def test_private_object_delete_reuses_pending_cleanup_service(self):
+        """私有附件对象删除失败时复用同一持久补偿机制。"""
+        private_storage = storages[PRIVATE_MEDIA_STORAGE_ALIAS]
+        object_name = "products/attachments/private.pdf"
+
+        with patch.object(
+            private_storage,
+            "delete",
+            side_effect=OSError("private provider unavailable"),
+        ):
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                result = delete_storage_object_safely(
+                    PRIVATE_MEDIA_STORAGE_ALIAS,
+                    object_name,
+                )
+
+        self.assertFalse(result)
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(
+            pending_deletion.storage_alias,
+            PRIVATE_MEDIA_STORAGE_ALIAS,
+        )
+        self.assertEqual(pending_deletion.object_name, object_name)
 
     def test_repeated_failure_reuses_pending_record(self):
         """同一对象重复失败时只增加尝试次数，不创建重复任务。"""

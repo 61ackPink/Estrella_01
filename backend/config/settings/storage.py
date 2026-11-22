@@ -12,15 +12,29 @@ from urllib.parse import urlparse
 from django.core.exceptions import ImproperlyConfigured
 
 
-def build_local_storages():
+def build_local_storages(*, private_root):
     """返回本地文件系统存储配置。"""
-    storage = {
+    if not str(private_root).strip():
+        raise ImproperlyConfigured(
+            "本地私有文件存储目录不能为空。"
+        )
+
+    public_storage = {
         "BACKEND": "django.core.files.storage.FileSystemStorage",
+    }
+    private_storage = {
+        "BACKEND": (
+            "common.storage.backends.PrivateFileSystemStorage"
+        ),
+        "OPTIONS": {
+            "location": str(private_root),
+        },
     }
 
     return {
-        "default": deepcopy(storage),
-        "public_media": deepcopy(storage),
+        "default": deepcopy(public_storage),
+        "public_media": deepcopy(public_storage),
+        "private_media": private_storage,
     }
 
 
@@ -33,6 +47,11 @@ def build_memory_storages():
     return {
         "default": deepcopy(storage),
         "public_media": deepcopy(storage),
+        "private_media": {
+            "BACKEND": (
+                "common.storage.backends.PrivateInMemoryStorage"
+            ),
+        },
     }
 
 
@@ -43,6 +62,8 @@ def build_r2_storages(
     endpoint_url,
     bucket_name,
     public_base_url,
+    private_bucket_name="",
+    private_url_expire=300,
 ):
     """返回通过 S3 兼容接口连接 Cloudflare R2 的配置。"""
     values = {
@@ -91,12 +112,42 @@ def build_r2_storages(
         "file_overwrite": False,
         "default_acl": None,
     }
-    storage = {
+    public_storage = {
         "BACKEND": "storages.backends.s3.S3Storage",
         "OPTIONS": options,
     }
-
-    return {
-        "default": deepcopy(storage),
-        "public_media": deepcopy(storage),
+    storages = {
+        "default": deepcopy(public_storage),
+        "public_media": deepcopy(public_storage),
     }
+
+    normalized_private_bucket = str(private_bucket_name).strip()
+    if normalized_private_bucket:
+        if (
+            isinstance(private_url_expire, bool)
+            or not isinstance(private_url_expire, int)
+            or not 60 <= private_url_expire <= 3600
+        ):
+            raise ImproperlyConfigured(
+                "PRIVATE_STORAGE_URL_EXPIRE_SECONDS 必须在 "
+                "60 到 3600 之间。"
+            )
+
+        private_options = {
+            "access_key": access_key.strip(),
+            "secret_key": secret_key.strip(),
+            "bucket_name": normalized_private_bucket,
+            "endpoint_url": endpoint_url.strip().rstrip("/"),
+            "region_name": "auto",
+            "signature_version": "s3v4",
+            "querystring_auth": True,
+            "querystring_expire": private_url_expire,
+            "file_overwrite": False,
+            "default_acl": None,
+        }
+        storages["private_media"] = {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": private_options,
+        }
+
+    return storages

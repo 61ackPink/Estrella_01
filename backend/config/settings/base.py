@@ -182,10 +182,14 @@ LOGGING = {
 # 用户上传的文件
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+PRIVATE_STORAGE_URL_EXPIRE_SECONDS = 300
 
 # 业务代码通过逻辑存储名称访问文件，不直接依赖具体供应商。
 STORAGE_PROVIDER = "local"
-STORAGES = build_local_storages()
+STORAGES = build_local_storages(
+    private_root=PRIVATE_MEDIA_ROOT,
+)
 
 # 用户注册次数限制
 REGISTRATION_LIMIT = {

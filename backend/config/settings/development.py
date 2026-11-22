@@ -88,8 +88,14 @@ STORAGE_PROVIDER = env(
 ).strip().lower()
 
 if STORAGE_PROVIDER == "local":
-    STORAGES = build_local_storages()
+    STORAGES = build_local_storages(
+        private_root=PRIVATE_MEDIA_ROOT,  # noqa: F405
+    )
 elif STORAGE_PROVIDER == "r2":
+    PRIVATE_STORAGE_URL_EXPIRE_SECONDS = env.int(
+        "PRIVATE_STORAGE_URL_EXPIRE_SECONDS",
+        default=300,
+    )
     STORAGES = build_r2_storages(
         access_key=env(
             "R2_ACCESS_KEY_ID",
@@ -110,6 +116,13 @@ elif STORAGE_PROVIDER == "r2":
         public_base_url=env(
             "PUBLIC_STORAGE_BASE_URL",
             default="",
+        ),
+        private_bucket_name=env(
+            "PRIVATE_STORAGE_BUCKET",
+            default="",
+        ),
+        private_url_expire=(
+            PRIVATE_STORAGE_URL_EXPIRE_SECONDS
         ),
     )
 else:

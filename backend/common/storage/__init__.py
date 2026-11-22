@@ -7,10 +7,17 @@
 """
 
 from common.storage.accessors import (
+    PRIVATE_MEDIA_STORAGE_ALIAS,
     PUBLIC_MEDIA_STORAGE_ALIAS,
+    get_private_media_storage,
     get_public_media_storage,
 )
 from common.storage.paths import build_uuid_storage_path
+from common.storage.private_access import (
+    PrivateStorageAccess,
+    PrivateStorageAccessError,
+    create_private_storage_access,
+)
 from common.storage.validators import (
     UploadedImageValidationError,
     validate_uploaded_image,
@@ -19,10 +26,15 @@ from common.storage.validators import (
 
 __all__ = [
     "UploadedImageValidationError",
+    "PrivateStorageAccess",
+    "PrivateStorageAccessError",
+    "PRIVATE_MEDIA_STORAGE_ALIAS",
     "PUBLIC_MEDIA_STORAGE_ALIAS",
     "PendingStorageDeletion",
     "build_uuid_storage_path",
+    "create_private_storage_access",
     "delete_storage_object_safely",
+    "get_private_media_storage",
     "get_public_media_storage",
     "register_pending_storage_deletion",
     "retry_pending_storage_deletion",
