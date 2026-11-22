@@ -306,7 +306,7 @@ SYSTEM_PERMISSIONS = [
         "name": "管理商品附件",
         "code": "products.manage_attachments",
         "page_code": "product_management",
-        "description": "上传、修改、替换和删除商品附件。",
+        "description": "上传、修改和删除商品附件。",
     },
 ]
 

@@ -541,7 +541,7 @@ class ProductAttachmentAPITests(TestCase):
         self.assertNotIn("伪造 PDF", serialized_logs)
 
     def test_create_hides_storage_and_internal_failure_details(self):
-        """存储与内部异常使用稳定状态码，且不回传底层错误。"""
+        """存储与内部异常安全返回并留下脱敏失败日志。"""
         storage_secret = "secret-private-storage-bucket"
         with patch(
             "apps.products.services.product_attachment_service."
@@ -598,6 +598,27 @@ class ProductAttachmentAPITests(TestCase):
         )
         self.assertNotIn(audit_secret, str(internal_response.data))
         self.assertFalse(ProductAttachment.objects.exists())
+        failure_logs = OperationLog.objects.filter(
+            action="product_attachments.create",
+            result=OperationLog.Result.FAILED,
+        ).order_by("id")
+        self.assertEqual(failure_logs.count(), 2)
+        self.assertEqual(
+            [item.failure_code for item in failure_logs],
+            [
+                "product_attachment_storage_unavailable",
+                "product_attachment_create_failed",
+            ],
+        )
+        serialized_failures = json.dumps(
+            list(failure_logs.values("target_name", "changes")),
+            ensure_ascii=False,
+        )
+        self.assertNotIn("审计失败外链", serialized_failures)
+        self.assertNotIn(
+            "https://example.com/internal-failure",
+            serialized_failures,
+        )
 
     def test_access_returns_external_signed_and_local_delivery(self):
         """独立访问接口按存储能力返回外链、签名地址或文件流。"""

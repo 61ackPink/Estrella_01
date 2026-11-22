@@ -1,8 +1,9 @@
 """
-Estrella 后端项目的公共配置。
-
-开发环境和生产环境都从这里继承配置。
-与具体运行环境有关的密钥、数据库和调试选项，不应放在本文件中。
+-*- coding: utf-8 -*-
+@File  : base.py
+@Author: 61ackPink
+@Time  : 2026/11/22
+@Desc  : Estrella 后端公共配置
 """
 
 from pathlib import Path

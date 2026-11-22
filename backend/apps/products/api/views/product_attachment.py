@@ -169,6 +169,13 @@ class ProductAttachmentListCreateView(APIView):
                 product.pk,
                 request.user.pk,
             )
+            _record_attachment_create_failure(
+                request=request,
+                product=product,
+                failure_code="product_attachment_create_failed",
+                failure_message="商品附件创建发生内部异常。",
+                audit_context=audit_context,
+            )
             raise ProductAttachmentCreateFailed() from exc
 
         return CustomResponse(
