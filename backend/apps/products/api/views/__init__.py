@@ -30,6 +30,9 @@ from apps.products.api.views.product_attachment import (
     ProductAttachmentDetailView,
     ProductAttachmentListCreateView,
 )
+from apps.products.api.views.product_attachment_access import (
+    ProductAttachmentAccessView,
+)
 from apps.products.api.views.product_excel import (
     ProductExcelCreateImportView,
     ProductExcelExportView,
@@ -57,6 +60,7 @@ __all__ = [
     "ProductDetailView",
     "ProductAttachmentDetailView",
     "ProductAttachmentListCreateView",
+    "ProductAttachmentAccessView",
     "ProductExcelTemplateDownloadView",
     "ProductExcelPreviewView",
     "ProductExcelCreateImportView",

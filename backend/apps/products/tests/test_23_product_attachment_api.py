@@ -12,6 +12,7 @@ from unittest.mock import patch
 from django.core.exceptions import ImproperlyConfigured
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -19,6 +20,7 @@ from apps.audit.models import OperationLog
 from apps.products.models import Product, ProductAttachment
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
+from common.storage import PrivateStorageAccess
 
 
 class ProductAttachmentAPITests(TestCase):
@@ -271,8 +273,127 @@ class ProductAttachmentAPITests(TestCase):
         self.assertNotIn(audit_secret, str(internal_response.data))
         self.assertFalse(ProductAttachment.objects.exists())
 
+    def test_access_returns_external_signed_and_local_delivery(self):
+        """独立访问接口按存储能力返回外链、签名地址或文件流。"""
+        external_attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="外部说明书",
+            external_url="https://example.com/manual.pdf",
+        )
+        external_response = self.client.post(
+            f"{self.list_url}{external_attachment.pk}/access/",
+            {},
+            format="json",
+        )
+
+        create_response = self.client.post(
+            self.list_url,
+            {
+                "source_type": "file",
+                "name": "本地说明书",
+                "file": SimpleUploadedFile(
+                    "manual.pdf",
+                    b"%PDF-1.7\nprotected-content",
+                    content_type="application/pdf",
+                ),
+            },
+            format="multipart",
+        )
+        file_attachment = ProductAttachment.objects.get(
+            pk=create_response.data["id"],
+        )
+        access_url = f"{self.list_url}{file_attachment.pk}/access/"
+        local_response = self.client.post(access_url, {}, format="json")
+        local_content = b"".join(local_response.streaming_content)
+
+        expires_at = timezone.now()
+        with patch(
+            "apps.products.services.product_attachment_access_service."
+            "create_private_storage_access",
+            return_value=PrivateStorageAccess(
+                url="https://private.example/file?signature=short-lived",
+                expires_at=expires_at,
+            ),
+        ):
+            signed_response = self.client.post(
+                access_url,
+                {},
+                format="json",
+            )
+
+        self.assertEqual(external_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(external_response.data["access_type"], "external_url")
+        self.assertEqual(
+            external_response.data["url"],
+            "https://example.com/manual.pdf",
+        )
+        self.assertIsNone(external_response.data["expires_at"])
+        self.assertEqual(local_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(local_response["Content-Type"], "application/pdf")
+        self.assertIn("manual.pdf", local_response["Content-Disposition"])
+        self.assertEqual(local_content, b"%PDF-1.7\nprotected-content")
+        self.assertEqual(signed_response.status_code, status.HTTP_200_OK)
+        self.assertEqual(signed_response.data["access_type"], "signed_url")
+        self.assertEqual(signed_response.data["expires_at"], expires_at)
+
+    def test_access_rejects_body_and_maps_scoped_or_invalid_records(self):
+        """访问请求拒绝额外参数，并稳定映射归属和异常历史数据。"""
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="外部说明书",
+            external_url="https://example.com/manual.pdf",
+        )
+        other_product = Product.objects.create(sku="SKU-ACCESS-OTHER")
+        access_url = f"{self.list_url}{attachment.pk}/access/"
+
+        body_response = self.client.post(
+            access_url,
+            {"expires_in": 3600},
+            format="json",
+        )
+        mismatched_response = self.client.post(
+            f"/api/products/{other_product.pk}/attachments/"
+            f"{attachment.pk}/access/",
+            {},
+            format="json",
+        )
+        invalid_file = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.FILE,
+            name="异常文件",
+            object_name="products/attachments/../secret.pdf",
+            original_filename="secret.pdf",
+            mime_type="application/pdf",
+            file_size=100,
+        )
+        invalid_response = self.client.post(
+            f"{self.list_url}{invalid_file.pk}/access/",
+            {},
+            format="json",
+        )
+
+        self.assertEqual(body_response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            mismatched_response.status_code,
+            status.HTTP_404_NOT_FOUND,
+        )
+        self.assertEqual(
+            mismatched_response.data["code"],
+            "product_attachment_not_found",
+        )
+        self.assertEqual(
+            invalid_response.status_code,
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+        self.assertEqual(
+            invalid_response.data["code"],
+            "product_attachment_object_name_invalid",
+        )
+
     def test_view_and_manage_permissions_are_separate_and_denial_is_audited(self):
-        """查看和管理权限分离，管理权限拒绝记录商品目标。"""
+        """查看、管理和访问权限分离，权限拒绝定位准确目标。"""
         view_permission = Permission.objects.create(
             name="查看商品附件",
             code="products.view_attachments",
@@ -280,6 +401,10 @@ class ProductAttachmentAPITests(TestCase):
         manage_permission = Permission.objects.create(
             name="管理商品附件",
             code="products.manage_attachments",
+        )
+        access_permission = Permission.objects.create(
+            name="访问商品附件",
+            code="products.access_attachments",
         )
         viewer = _create_user_with_permission(
             "AttachmentViewer",
@@ -291,6 +416,18 @@ class ProductAttachmentAPITests(TestCase):
             "attachment_manager",
             manage_permission,
         )
+        accessor = _create_user_with_permission(
+            "AttachmentAccessor",
+            "attachment_accessor",
+            access_permission,
+        )
+        attachment = ProductAttachment.objects.create(
+            product=self.product,
+            source_type=ProductAttachment.SourceType.EXTERNAL_URL,
+            name="权限测试附件",
+            external_url="https://example.com/access",
+        )
+        access_url = f"{self.list_url}{attachment.pk}/access/"
 
         self.client.force_authenticate(viewer)
         view_response = self.client.get(self.list_url)
@@ -303,6 +440,7 @@ class ProductAttachmentAPITests(TestCase):
             },
             format="json",
         )
+        denied_access = self.client.post(access_url, {}, format="json")
 
         self.client.force_authenticate(manager)
         create_response = self.client.post(
@@ -316,10 +454,15 @@ class ProductAttachmentAPITests(TestCase):
         )
         denied_view = self.client.get(self.list_url)
 
+        self.client.force_authenticate(accessor)
+        access_response = self.client.post(access_url, {}, format="json")
+
         self.assertEqual(view_response.status_code, status.HTTP_200_OK)
         self.assertEqual(denied_create.status_code, status.HTTP_403_FORBIDDEN)
         self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(denied_view.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(denied_access.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(access_response.status_code, status.HTTP_200_OK)
         denial_log = OperationLog.objects.get(
             action="products.manage_attachments",
             result=OperationLog.Result.FAILED,
@@ -327,6 +470,12 @@ class ProductAttachmentAPITests(TestCase):
         self.assertEqual(denial_log.target_type, "product")
         self.assertEqual(denial_log.target_id, str(self.product.pk))
         self.assertEqual(denial_log.failure_code, "rbac_permission_denied")
+        access_denial_log = OperationLog.objects.get(
+            action="products.access_attachments",
+            result=OperationLog.Result.FAILED,
+        )
+        self.assertEqual(access_denial_log.target_type, "product_attachment")
+        self.assertEqual(access_denial_log.target_id, str(attachment.pk))
 
 
 def _assert_private_location_hidden(test_case, data):

@@ -17,6 +17,7 @@ from apps.products.api.views import (
     ProductBatchTagUpdateView,
     ProductAttachmentDetailView,
     ProductAttachmentListCreateView,
+    ProductAttachmentAccessView,
     ProductDetailView,
     ProductExcelCreateImportView,
     ProductExcelExportView,
@@ -126,6 +127,12 @@ urlpatterns = [
         "<int:product_id>/attachments/<int:attachment_id>/",
         ProductAttachmentDetailView.as_view(),
         name="product-attachment-detail",
+    ),
+    # 独立授权访问附件，不向普通详情暴露地址
+    path(
+        "<int:product_id>/attachments/<int:attachment_id>/access/",
+        ProductAttachmentAccessView.as_view(),
+        name="product-attachment-access",
     ),
     # 商品图片关系整体替换
     path(
