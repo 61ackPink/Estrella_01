@@ -25,6 +25,10 @@ ACTION_SUMMARY_RULES = {
     "products.create": {
         "template": "新增了商品{target}",
     },
+    "products.export_excel": {
+        "template": "导出了商品 Excel",
+        "failed_template": "导出商品 Excel",
+    },
     "product_categories.create": {
         "template": "新增了商品分类{target}",
     },
@@ -153,6 +157,12 @@ FIELD_NAMES = {
     "missing_fields": "缺少的必填资料",
     "changed_sensitive_fields": "已修改的敏感字段",
     "affected_product_count": "受影响商品数量",
+    "export_scope": "导出范围",
+    "exported_count": "导出商品数量",
+    "exported_fields": "导出字段",
+    "includes_sensitive_fields": "是否包含敏感字段",
+    "requested_product_count": "请求商品数量",
+    "filter_fields": "筛选字段",
 }
 
 VALUE_NAMES = {
@@ -163,6 +173,8 @@ VALUE_NAMES = {
     "pending_review": "待审核",
     "rejected": "审核拒绝",
     "approved": "审核通过",
+    "selected": "选中商品",
+    "filtered": "筛选结果",
     "directory": "目录",
     "page": "普通页面",
 }

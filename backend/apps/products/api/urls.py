@@ -17,6 +17,7 @@ from apps.products.api.views import (
     ProductBatchTagUpdateView,
     ProductDetailView,
     ProductExcelCreateImportView,
+    ProductExcelExportView,
     ProductExcelPreviewView,
     ProductExcelTemplateDownloadView,
     ProductExcelUpdateImportView,
@@ -33,6 +34,12 @@ from apps.products.api.views import (
 app_name = "products"
 
 urlpatterns = [
+    # 按选中商品或当前筛选结果导出商品 Excel
+    path(
+        "excel/export/",
+        ProductExcelExportView.as_view(),
+        name="product-excel-export",
+    ),
     # 商品 Excel 新增模板确认并原子导入
     path(
         "excel/import/create/",

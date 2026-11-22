@@ -6,28 +6,33 @@
 @Desc  : 商品 Excel 模板、上传预览和新增更新导入接口
 """
 
+import logging
 from uuid import uuid4
 
 from django.db.models import Q
 from django.http import HttpResponse
 from rest_framework import status
-from rest_framework.exceptions import ValidationError
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import build_audit_context, create_operation_log
 from apps.products.api.serializers import (
     ProductExcelCreateImportSerializer,
+    ProductExcelExportSerializer,
     ProductExcelPreviewUploadSerializer,
     ProductExcelUpdateImportSerializer,
 )
 from apps.products.exceptions import (
+    ProductExcelExportError,
     ProductExcelImportError,
     ProductExcelPreviewError,
 )
 from apps.products.services import (
     build_product_excel_template,
+    export_products_to_excel,
     get_product_excel_template_filename,
     import_products_from_create_excel,
     import_products_from_update_excel,
@@ -36,6 +41,9 @@ from apps.products.services import (
 from apps.products.services.product_excel_template_service import (
     PRODUCT_EXCEL_TEMPLATE_VERSION,
 )
+from apps.products.services.product_excel_export_file_service import (
+    PRODUCT_EXCEL_EXPORT_VERSION,
+)
 from apps.rbac.permissions import HasRBACPermission
 from common.api.responses import CustomResponse
 
@@ -43,6 +51,7 @@ from common.api.responses import CustomResponse
 EXCEL_CONTENT_TYPE = (
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 )
+logger = logging.getLogger(__name__)
 
 
 class ProductExcelTemplateDownloadView(APIView):
@@ -61,6 +70,69 @@ class ProductExcelTemplateDownloadView(APIView):
             f'attachment; filename="{filename}"'
         )
         response["X-Template-Version"] = PRODUCT_EXCEL_TEMPLATE_VERSION
+        return response
+
+
+class ProductExcelExportView(APIView):
+    """按选中商品或当前筛选结果导出商品数据。"""
+
+    permission_classes = [IsAuthenticated, HasRBACPermission]
+    permission_map = {"POST": "products.export_excel"}
+    audit_target_type = "product_export"
+
+    def post(self, request):
+        """返回原始 xlsx；敏感字段额外要求查看权限。"""
+        serializer = ProductExcelExportSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        validated_data = serializer.validated_data
+        audit_context = build_audit_context(request)
+
+        try:
+            result = export_products_to_excel(
+                scope=validated_data["scope"],
+                product_ids=validated_data.get("product_ids"),
+                filters=validated_data.get("filters"),
+                field_codes=validated_data.get("fields"),
+                can_view_sensitive=_has_product_permission(
+                    request.user,
+                    "products.view_sensitive",
+                ),
+                operator=request.user,
+                audit_context=audit_context,
+            )
+        except ProductExcelExportError as exc:
+            if (
+                exc.code
+                == "product_excel_export_sensitive_permission_required"
+            ):
+                _record_export_permission_failure(
+                    request,
+                    validated_data=validated_data,
+                    failure=exc,
+                    audit_context=audit_context,
+                )
+                raise PermissionDenied(exc.message) from exc
+
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                    **exc.details,
+                }
+            ) from exc
+
+        response = HttpResponse(
+            result.content,
+            content_type=EXCEL_CONTENT_TYPE,
+        )
+        response["Content-Disposition"] = (
+            f'attachment; filename="{result.filename}"'
+        )
+        response["X-Export-Version"] = PRODUCT_EXCEL_EXPORT_VERSION
+        response["X-Exported-Count"] = str(result.total_count)
+        response["X-Includes-Sensitive"] = (
+            "true" if result.includes_sensitive else "false"
+        )
         return response
 
 
@@ -209,6 +281,14 @@ class ProductExcelUpdateImportView(APIView):
 
 def _has_sensitive_permission(user):
     """按现有 RBAC 口径判断是否可预览敏感字段。"""
+    return _has_product_permission(
+        user,
+        "products.update_sensitive",
+    )
+
+
+def _has_product_permission(user, permission_code):
+    """按 RBAC 有效角色、权限和页面状态判断商品权限。"""
     if user.is_root:
         return True
 
@@ -217,9 +297,46 @@ def _has_sensitive_permission(user):
         return False
 
     return role.permissions.filter(
-        code="products.update_sensitive",
+        code=permission_code,
         is_active=True,
     ).filter(
         Q(page__isnull=True)
         | Q(page__is_active=True)
     ).exists()
+
+
+def _record_export_permission_failure(
+    request,
+    *,
+    validated_data,
+    failure,
+    audit_context,
+):
+    """尽力记录缺少敏感资料权限的导出失败，不保存业务值。"""
+    try:
+        create_operation_log(
+            operator=request.user,
+            module="products",
+            action="products.export_excel",
+            action_name="导出商品 Excel",
+            target_type="product_export",
+            changes={
+                "export_scope": validated_data["scope"],
+                "exported_fields": validated_data.get("fields", []),
+                "requested_product_count": len(
+                    validated_data.get("product_ids", [])
+                ),
+                "filter_fields": sorted(
+                    validated_data.get("filters", {}).keys()
+                ),
+            },
+            result=OperationLog.Result.FAILED,
+            failure_code=failure.code,
+            failure_message=failure.message,
+            audit_context=audit_context,
+        )
+    except Exception:
+        logger.exception(
+            "商品 Excel 敏感字段导出权限失败日志写入失败，user_id=%s",
+            request.user.pk,
+        )
