@@ -3,7 +3,7 @@
 @File  : product_excel.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品 Excel 预览上传参数校验
+@Desc  : 商品 Excel 预览与新增导入上传参数校验
 """
 
 from pathlib import Path
@@ -37,3 +37,33 @@ class ProductExcelPreviewUploadSerializer(serializers.Serializer):
             )
 
         return value
+
+
+class ProductExcelCreateImportSerializer(
+    ProductExcelPreviewUploadSerializer,
+):
+    """检查商品 Excel 新增导入文件和显式确认参数。"""
+
+    confirm = serializers.BooleanField(required=True)
+
+    def validate_confirm(self, value):
+        """导入执行必须由调用方明确确认。"""
+        if not value:
+            raise serializers.ValidationError(
+                "执行商品新增导入前必须明确确认。"
+            )
+
+        return value
+
+    def validate(self, attrs):
+        """拒绝本阶段未定义的额外导入控制参数。"""
+        unknown_fields = set(self.initial_data) - set(self.fields)
+        if unknown_fields:
+            raise serializers.ValidationError(
+                {
+                    field: "商品 Excel 新增导入不支持这个参数。"
+                    for field in sorted(unknown_fields)
+                }
+            )
+
+        return attrs

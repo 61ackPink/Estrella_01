@@ -55,3 +55,18 @@ class ProductExcelPreviewError(Exception):
         self.message = message
         self.code = code
         super().__init__(message)
+
+
+class ProductExcelImportError(Exception):
+    """商品 Excel 导入确认或执行错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_excel_import_error",
+        details=None,
+    ):
+        self.message = message
+        self.code = code
+        self.details = details or {}
+        super().__init__(message)

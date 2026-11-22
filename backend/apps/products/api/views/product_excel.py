@@ -3,24 +3,32 @@
 @File  : product_excel.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品 Excel 模板下载和上传预览接口
+@Desc  : 商品 Excel 模板、上传预览和新增导入接口
 """
 
-from django.http import HttpResponse
+from uuid import uuid4
+
 from django.db.models import Q
+from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
+from apps.audit.services import build_audit_context
 from apps.products.api.serializers import (
+    ProductExcelCreateImportSerializer,
     ProductExcelPreviewUploadSerializer,
 )
-from apps.products.exceptions import ProductExcelPreviewError
+from apps.products.exceptions import (
+    ProductExcelImportError,
+    ProductExcelPreviewError,
+)
 from apps.products.services import (
     build_product_excel_template,
     get_product_excel_template_filename,
+    import_products_from_create_excel,
     preview_product_excel,
 )
 from apps.products.services.product_excel_template_service import (
@@ -88,6 +96,59 @@ class ProductExcelPreviewView(APIView):
             data=result,
             message="商品 Excel 校验预览完成。",
             status=status.HTTP_200_OK,
+        )
+
+
+class ProductExcelCreateImportView(APIView):
+    """明确确认后重新校验并原子导入商品新增模板。"""
+
+    permission_classes = [IsAuthenticated, HasRBACPermission]
+    permission_map = {"POST": "products.import_excel"}
+    parser_classes = [MultiPartParser, FormParser]
+    audit_target_type = "product"
+
+    def post(self, request):
+        """只接受新增模板，整批成功或整批回滚。"""
+        serializer = ProductExcelCreateImportSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+        audit_context = build_audit_context(request)
+        if not audit_context.get("batch_id"):
+            audit_context["batch_id"] = str(uuid4())
+
+        try:
+            result = import_products_from_create_excel(
+                serializer.validated_data["file"],
+                operator=request.user,
+                can_update_sensitive=_has_sensitive_permission(
+                    request.user,
+                ),
+                audit_context=audit_context,
+            )
+        except ProductExcelPreviewError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+        except ProductExcelImportError as exc:
+            return CustomResponse(
+                data={
+                    "code": exc.code,
+                    "message": exc.message,
+                    **exc.details,
+                },
+                message="请求数据校验失败。",
+                status=status.HTTP_400_BAD_REQUEST,
+                exception=True,
+            )
+
+        return CustomResponse(
+            data=result,
+            message="商品 Excel 新增导入成功。",
+            status=status.HTTP_201_CREATED,
         )
 
 
