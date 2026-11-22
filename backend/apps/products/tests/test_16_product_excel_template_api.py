@@ -6,16 +6,17 @@
 @Desc  : 商品 Excel 新增更新模板、字段契约和权限测试
 """
 
-from io import BytesIO
-
 from django.test import TestCase
-from openpyxl import load_workbook
 from rest_framework import status
 from rest_framework.test import APIClient
 
 from apps.products.services import build_product_excel_template
-from apps.rbac.models import Permission, Role
-from apps.users.models import User
+from apps.products.tests.excel_helpers import (
+    create_product_test_user as _create_user,
+    create_product_test_user_with_permissions,
+    load_excel_workbook as _load_workbook,
+)
+from apps.rbac.models import Permission
 
 
 class ProductExcelTemplateAPITests(TestCase):
@@ -47,7 +48,7 @@ class ProductExcelTemplateAPITests(TestCase):
             "product-internal-v1",
         )
 
-        workbook = _load_workbook(response.content)
+        workbook = _load_workbook(response.content, data_only=True)
         self.assertEqual(
             workbook.sheetnames,
             ["商品数据", "填写说明", "模板信息"],
@@ -65,7 +66,7 @@ class ProductExcelTemplateAPITests(TestCase):
         response = self.client.get(
             "/api/products/excel/templates/create/",
         )
-        workbook = _load_workbook(response.content)
+        workbook = _load_workbook(response.content, data_only=True)
         instructions = _get_instructions(workbook)
 
         self.assertEqual(
@@ -86,7 +87,7 @@ class ProductExcelTemplateAPITests(TestCase):
         )
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        workbook = _load_workbook(response.content)
+        workbook = _load_workbook(response.content, data_only=True)
         metadata = _get_metadata(workbook)
         instructions = _get_instructions(workbook)
 
@@ -109,7 +110,9 @@ class ProductExcelTemplateAPITests(TestCase):
         response = self.client.get(
             "/api/products/excel/templates/create/",
         )
-        instructions = _get_instructions(_load_workbook(response.content))
+        instructions = _get_instructions(
+            _load_workbook(response.content, data_only=True)
+        )
 
         self.assertIn("| 分隔", instructions["category_names"]["format"])
         self.assertIn("精确", instructions["category_names"]["format"])
@@ -141,15 +144,15 @@ class ProductExcelTemplateAPITests(TestCase):
             name="导出商品 Excel",
             code="products.export_excel",
         )
-        importer = _create_user_with_permission(
+        importer = create_product_test_user_with_permissions(
             "ProductExcelImporter",
             "product_excel_importer",
-            import_permission,
+            [import_permission],
         )
-        exporter = _create_user_with_permission(
+        exporter = create_product_test_user_with_permissions(
             "ProductExcelExporter",
             "product_excel_exporter",
-            export_permission,
+            [export_permission],
         )
 
         self.client.force_authenticate(importer)
@@ -188,11 +191,6 @@ class ProductExcelTemplateAPITests(TestCase):
             build_product_excel_template("unknown")
 
 
-def _load_workbook(content):
-    """从接口响应二进制读取工作簿。"""
-    return load_workbook(BytesIO(content), data_only=True)
-
-
 def _get_field_codes(workbook):
     """读取商品数据表第一行稳定字段编码。"""
     return [cell.value for cell in workbook["商品数据"][1]]
@@ -218,28 +216,3 @@ def _get_instructions(workbook):
         }
         for row in workbook["填写说明"].iter_rows(min_row=2)
     }
-
-
-def _create_user(username, *, is_root=False, role=None):
-    """创建商品 Excel 接口测试用户。"""
-    user = User(
-        username=username,
-        nickname=username,
-        status=User.Status.ACTIVE,
-        is_root=is_root,
-        role=role,
-    )
-    user.set_password("SecurePassword123!")
-    user.save()
-    return user
-
-
-def _create_user_with_permission(username, role_code, permission):
-    """创建只拥有指定商品 Excel 权限的用户。"""
-    role = Role.objects.create(
-        name=username,
-        code=role_code,
-        is_active=True,
-    )
-    role.permissions.add(permission)
-    return _create_user(username, role=role)

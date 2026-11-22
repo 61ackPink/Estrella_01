@@ -7,11 +7,9 @@
 """
 
 from decimal import Decimal
-from io import BytesIO
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
-from openpyxl import load_workbook
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -23,9 +21,12 @@ from apps.products.models import (
     ProductSensitiveInfo,
     ProductTag,
 )
-from apps.products.services import build_product_excel_template
-from apps.rbac.models import Permission, Role
-from apps.users.models import User
+from apps.products.tests.excel_helpers import (
+    build_product_excel_upload as _build_upload,
+    create_product_test_user as _create_user,
+    create_product_test_user_with_permissions as _create_user_with_permissions,
+)
+from apps.rbac.models import Permission
 
 
 class ProductExcelPreviewAPITests(TestCase):
@@ -396,85 +397,6 @@ class ProductExcelPreviewAPITests(TestCase):
         )
 
 
-def _build_upload(
-    template_type,
-    rows,
-    *,
-    formula_fields=None,
-    metadata_updates=None,
-    first_header=None,
-):
-    """基于正式模板生成接口上传测试文件。"""
-    content = build_product_excel_template(template_type)
-    workbook = load_workbook(BytesIO(content))
-    data_sheet = workbook["商品数据"]
-    field_codes = [cell.value for cell in data_sheet[1]]
-
-    if first_header is not None:
-        data_sheet.cell(row=1, column=1, value=first_header)
-
-    for row_index, row_data in enumerate(rows, start=2):
-        for column_index, field_code in enumerate(field_codes, start=1):
-            value = row_data.get(field_code)
-            if field_code in (formula_fields or set()):
-                value = value or "=1+1"
-            data_sheet.cell(
-                row=row_index,
-                column=column_index,
-                value=value,
-            )
-
-    if metadata_updates:
-        metadata_sheet = workbook["模板信息"]
-        metadata_rows = {
-            row[0].value: row[0].row
-            for row in metadata_sheet.iter_rows()
-        }
-        for key, value in metadata_updates.items():
-            metadata_sheet.cell(
-                row=metadata_rows[key],
-                column=2,
-                value=value,
-            )
-
-    output = BytesIO()
-    workbook.save(output)
-    workbook.close()
-    return SimpleUploadedFile(
-        f"product-{template_type}.xlsx",
-        output.getvalue(),
-        content_type=(
-            "application/vnd.openxmlformats-officedocument."
-            "spreadsheetml.sheet"
-        ),
-    )
-
-
 def _error_codes(row):
     """读取单行稳定错误编码集合。"""
     return {error["code"] for error in row["errors"]}
-
-
-def _create_user(username, *, is_root=False, role=None):
-    """创建商品 Excel 预览测试用户。"""
-    user = User(
-        username=username,
-        nickname=username,
-        status=User.Status.ACTIVE,
-        is_root=is_root,
-        role=role,
-    )
-    user.set_password("SecurePassword123!")
-    user.save()
-    return user
-
-
-def _create_user_with_permissions(username, role_code, permissions):
-    """创建只拥有指定商品权限的普通用户。"""
-    role = Role.objects.create(
-        name=username,
-        code=role_code,
-        is_active=True,
-    )
-    role.permissions.add(*permissions)
-    return _create_user(username, role=role)

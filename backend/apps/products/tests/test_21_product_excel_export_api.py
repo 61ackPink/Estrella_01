@@ -6,11 +6,9 @@
 @Desc  : 商品 Excel 数据导出、权限和审计接口测试
 """
 
-from io import BytesIO
 from unittest.mock import patch
 
 from django.test import TestCase
-from openpyxl import load_workbook
 from rest_framework import status
 from rest_framework.test import APIClient
 
@@ -23,8 +21,12 @@ from apps.products.models import (
     ProductTag,
     ProductTagRelation,
 )
-from apps.rbac.models import Permission, Role
-from apps.users.models import User
+from apps.products.tests.excel_helpers import (
+    create_product_test_user as _create_user,
+    create_product_test_user_with_permissions as _create_user_with_permissions,
+    load_excel_workbook as _load_workbook,
+)
+from apps.rbac.models import Permission
 
 
 class ProductExcelExportAPITests(TestCase):
@@ -300,39 +302,9 @@ class ProductExcelExportAPITests(TestCase):
         )
 
 
-def _load_workbook(content):
-    """从导出响应读取工作簿。"""
-    return load_workbook(BytesIO(content), data_only=False)
-
-
 def _get_metadata(workbook):
     """读取隐藏导出元数据。"""
     return {
         row[0].value: row[1].value
         for row in workbook["导出信息"].iter_rows()
     }
-
-
-def _create_user(username, *, is_root=False, role=None):
-    """创建商品导出接口测试用户。"""
-    user = User(
-        username=username,
-        nickname=username,
-        status=User.Status.ACTIVE,
-        is_root=is_root,
-        role=role,
-    )
-    user.set_password("SecurePassword123!")
-    user.save()
-    return user
-
-
-def _create_user_with_permissions(username, role_code, permissions):
-    """创建拥有指定商品权限的测试用户。"""
-    role = Role.objects.create(
-        name=username,
-        code=role_code,
-        is_active=True,
-    )
-    role.permissions.add(*permissions)
-    return _create_user(username, role=role)
