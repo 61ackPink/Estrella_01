@@ -27,6 +27,7 @@ from apps.products.api.views.product import (
     ProductListView,
 )
 from apps.products.api.views.product_excel import (
+    ProductExcelPreviewView,
     ProductExcelTemplateDownloadView,
 )
 from apps.products.api.views.product_image import ProductImageUpdateView
@@ -48,6 +49,7 @@ __all__ = [
     "ProductBatchTagUpdateView",
     "ProductDetailView",
     "ProductExcelTemplateDownloadView",
+    "ProductExcelPreviewView",
     "ProductImageUpdateView",
     "ProductListView",
     "ProductSensitiveInfoView",

@@ -46,3 +46,12 @@ class ProductManageError(Exception):
         self.code = code
         self.details = details or {}
         super().__init__(message)
+
+
+class ProductExcelPreviewError(Exception):
+    """商品 Excel 文件级校验错误。"""
+
+    def __init__(self, message, code="product_excel_preview_error"):
+        self.message = message
+        self.code = code
+        super().__init__(message)
