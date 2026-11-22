@@ -3,16 +3,19 @@
 @File  : product_update_service.py
 @Author: 61ackPink
 @Time  : 2026/11/21
-@Desc  : 商品普通字段和分类标签修改服务
+@Desc  : 商品普通字段、关系和敏感资料修改服务
 """
 
 from django.db import IntegrityError, transaction
 
+from apps.assets.models import ImageAsset
 from apps.audit.services import create_operation_log
 from apps.products.exceptions import ProductManageError
 from apps.products.models import (
     Product,
     ProductCategoryRelation,
+    ProductImage,
+    ProductSensitiveInfo,
     ProductTagRelation,
 )
 from apps.products.services.product_query_service import get_product_queryset
@@ -27,6 +30,8 @@ from common.database import is_unique_constraint_violation
 
 
 _RELATION_NOT_SUBMITTED = object()
+_IMAGE_NOT_SUBMITTED = object()
+_SENSITIVE_NOT_SUBMITTED = object()
 _PRODUCT_FIELDS = (
     "sku",
     "name_zh",
@@ -44,6 +49,24 @@ _TEXT_FIELDS = {
     "description_zh",
     "description_en",
 }
+_SENSITIVE_FIELDS = (
+    "purchase_cost",
+    "purchase_currency",
+    "reference_price",
+    "reference_currency",
+    "purchase_url",
+    "contact_phone",
+    "purchase_notes",
+)
+_SENSITIVE_TEXT_FIELDS = {
+    "purchase_url",
+    "contact_phone",
+    "purchase_notes",
+}
+_SENSITIVE_CURRENCY_FIELDS = {
+    "purchase_currency",
+    "reference_currency",
+}
 
 
 @transaction.atomic
@@ -54,11 +77,17 @@ def update_product(
     audit_context=None,
     **data,
 ):
-    """修改商品普通字段、分类和标签，正常商品保持资料完整。"""
+    """修改商品普通字段、关系和敏感资料，正常商品保持完整。"""
     product = _get_locked_product(product_id)
 
     category_ids = data.pop("category_ids", _RELATION_NOT_SUBMITTED)
     tag_ids = data.pop("tag_ids", _RELATION_NOT_SUBMITTED)
+    image_ids = data.pop("image_ids", _IMAGE_NOT_SUBMITTED)
+    sensitive_data = data.pop(
+        "sensitive_data",
+        _SENSITIVE_NOT_SUBMITTED,
+    )
+    audit_changes = data.pop("audit_changes", None)
     old_category_relations = list(
         ProductCategoryRelation.objects.select_for_update()
         .select_related("category")
@@ -71,6 +100,16 @@ def update_product(
         .filter(product=product)
         .order_by("tag__name", "id")
     )
+    old_image_relations = (
+        list(
+            ProductImage.objects.select_for_update()
+            .select_related("image_asset")
+            .filter(product=product)
+            .order_by("sort_order", "id")
+        )
+        if image_ids is not _IMAGE_NOT_SUBMITTED
+        else []
+    )
 
     categories = (
         get_locked_product_categories(category_ids)
@@ -80,6 +119,16 @@ def update_product(
     tags = (
         get_locked_product_tags(tag_ids)
         if tag_ids is not _RELATION_NOT_SUBMITTED
+        else None
+    )
+    image_assets = (
+        _get_locked_image_assets(image_ids)
+        if image_ids is not _IMAGE_NOT_SUBMITTED
+        else None
+    )
+    sensitive_info = (
+        _get_locked_sensitive_info(product)
+        if sensitive_data is not _SENSITIVE_NOT_SUBMITTED
         else None
     )
     category_changed = (
@@ -92,9 +141,18 @@ def update_product(
         and {relation.tag_id for relation in old_tag_relations}
         != {tag.pk for tag in tags}
     )
+    image_changed = (
+        image_assets is not None
+        and [
+            relation.image_asset_id
+            for relation in old_image_relations
+        ]
+        != [image_asset.pk for image_asset in image_assets]
+    )
 
     old_product_snapshot = _build_product_snapshot(product)
     changed_fields = []
+    changed_sensitive_fields = []
 
     for field in _PRODUCT_FIELDS:
         if field not in data:
@@ -107,7 +165,30 @@ def update_product(
         setattr(product, field, value)
         changed_fields.append(field)
 
-    if not changed_fields and not category_changed and not tag_changed:
+    if sensitive_info is not None:
+        for field in _SENSITIVE_FIELDS:
+            if field not in sensitive_data:
+                continue
+
+            value = _normalize_sensitive_value(
+                field,
+                sensitive_data[field],
+            )
+            if getattr(sensitive_info, field) == value:
+                continue
+
+            setattr(sensitive_info, field, value)
+            changed_sensitive_fields.append(field)
+
+    if not any(
+        (
+            changed_fields,
+            category_changed,
+            tag_changed,
+            image_changed,
+            changed_sensitive_fields,
+        )
+    ):
         raise ProductManageError(
             "商品信息没有变化。",
             code="product_not_changed",
@@ -143,6 +224,31 @@ def update_product(
             ]
         )
 
+    if image_changed:
+        ProductImage.objects.filter(product=product).delete()
+        ProductImage.objects.bulk_create(
+            [
+                ProductImage(
+                    product=product,
+                    image_asset=image_asset,
+                    sort_order=sort_order,
+                )
+                for sort_order, image_asset in enumerate(image_assets)
+            ]
+        )
+
+    if changed_sensitive_fields:
+        sensitive_info.full_clean()
+        if sensitive_info.pk:
+            sensitive_info.save(
+                update_fields=[
+                    *changed_sensitive_fields,
+                    "updated_at",
+                ],
+            )
+        else:
+            sensitive_info.save()
+
     if product.status == Product.Status.ACTIVE:
         validate_product_active_requirements(product)
 
@@ -171,6 +277,23 @@ def update_product(
             "before": _build_tag_snapshot(old_tag_relations),
             "after": _build_tag_snapshot_from_tags(tags),
         }
+    if image_changed:
+        changes["images"] = {
+            "before": _build_image_snapshot(old_image_relations),
+            "after": [
+                {
+                    "id": image_asset.pk,
+                    "original_filename": image_asset.original_filename,
+                    "sort_order": sort_order,
+                }
+                for sort_order, image_asset in enumerate(image_assets)
+            ],
+        }
+    if changed_sensitive_fields:
+        # 敏感值不能进入日志，只保存发生变化的稳定字段编码。
+        changes["changed_sensitive_fields"] = changed_sensitive_fields
+    if audit_changes:
+        changes.update(audit_changes)
 
     create_operation_log(
         operator=operator,
@@ -207,6 +330,53 @@ def _normalize_product_value(field, value):
         return (value or "").strip()
 
     return value
+
+
+def _normalize_sensitive_value(field, value):
+    """统一敏感资料币种和普通文本，金额保留 Decimal。"""
+    if field in _SENSITIVE_CURRENCY_FIELDS:
+        return (value or "").strip().upper()
+
+    if field in _SENSITIVE_TEXT_FIELDS:
+        return (value or "").strip()
+
+    return value
+
+
+def _get_locked_image_assets(image_ids):
+    """按提交顺序锁定已有且不重复的公共图片资源。"""
+    if len(image_ids) != len(set(image_ids)):
+        raise ProductManageError(
+            "商品图片不能重复选择。",
+            code="product_image_duplicated",
+        )
+
+    image_assets = {
+        image_asset.pk: image_asset
+        for image_asset in ImageAsset.objects.select_for_update().filter(
+            pk__in=image_ids,
+        )
+    }
+    missing_ids = [
+        image_id for image_id in image_ids if image_id not in image_assets
+    ]
+    if missing_ids:
+        raise ProductManageError(
+            "图片资源不存在。",
+            code="product_image_unavailable",
+        )
+
+    return [image_assets[image_id] for image_id in image_ids]
+
+
+def _get_locked_sensitive_info(product):
+    """锁定已有敏感资料；尚未创建时返回空模型实例。"""
+    try:
+        return ProductSensitiveInfo.objects.select_for_update().get(
+            product=product,
+        )
+    except ProductSensitiveInfo.DoesNotExist:
+        return ProductSensitiveInfo(product=product)
 
 
 def _validate_product_sku(product):
@@ -297,4 +467,16 @@ def _build_tag_snapshot_from_tags(tags):
             tags,
             key=lambda item: (item.name, item.pk),
         )
+    ]
+
+
+def _build_image_snapshot(relations):
+    """按商品内顺序整理图片关系日志快照。"""
+    return [
+        {
+            "id": relation.image_asset_id,
+            "original_filename": relation.image_asset.original_filename,
+            "sort_order": relation.sort_order,
+        }
+        for relation in relations
     ]

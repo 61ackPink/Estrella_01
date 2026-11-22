@@ -146,12 +146,43 @@ class ProductExcelPreviewAPITests(TestCase):
         self.assertEqual(row["product_id"], product.pk)
         self.assertEqual(row["data"]["purchase_cost"], "11.0000")
         self.assertNotIn("purchase_currency", row["data"])
+        self.assertEqual(
+            row["changed_fields"],
+            ["name_en", "purchase_cost"],
+        )
         product.refresh_from_db()
         self.assertEqual(product.name_en, "")
         self.assertEqual(
             product.sensitive_info.purchase_cost,
             Decimal("10.0000"),
         )
+
+    def test_update_preview_rejects_values_equal_to_current_product(self):
+        """更新内容与当前数据一致时不允许执行无效导入。"""
+        Product.objects.create(
+            sku="SKU-EXCEL-NO-CHANGE",
+            name_zh="相同名称",
+        )
+        upload = _build_upload(
+            "update",
+            [
+                {
+                    "sku": "SKU-EXCEL-NO-CHANGE",
+                    "name_zh": "相同名称",
+                }
+            ],
+        )
+
+        response = self.client.post(
+            "/api/products/excel/preview/",
+            {"file": upload},
+            format="multipart",
+        )
+
+        row = response.data["rows"][0]
+        self.assertEqual(row["result"], "invalid")
+        self.assertEqual(row["changed_fields"], [])
+        self.assertSetEqual(_error_codes(row), {"no_changes"})
 
     def test_mixed_rows_return_stable_errors_and_keep_original_order(self):
         """文件内重复、现存冲突和关系错误按原行号汇总。"""

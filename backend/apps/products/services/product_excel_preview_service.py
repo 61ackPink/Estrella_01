@@ -66,6 +66,16 @@ DECIMAL_FIELD_RULES = {
 SENSITIVE_FIELD_CODES = {
     field.code for field in PRODUCT_EXCEL_FIELDS if field.sensitive
 }
+UPDATE_ORDINARY_FIELD_CODES = {
+    "name_zh",
+    "name_en",
+    "description_zh",
+    "description_en",
+    "length_cm",
+    "width_cm",
+    "height_cm",
+    "weight_g",
+}
 
 
 def preview_product_excel(uploaded_file, *, can_update_sensitive):
@@ -263,6 +273,10 @@ def _build_validation_context(raw_rows):
         sku_lower__in=sku_values,
     ).select_related(
         "sensitive_info",
+    ).prefetch_related(
+        "category_relations",
+        "tag_relations",
+        "image_relations",
     )
     product_map = {
         product.sku.lower(): product
@@ -461,21 +475,107 @@ def _validate_row(
         template_type=template_type,
         can_update_sensitive=can_update_sensitive,
     )
-    if template_type == "update" and set(normalized) <= {"sku"}:
-        _add_error(
-            errors,
-            "row",
-            "no_changes",
-            "更新模板每行除 SKU 外至少填写一个要修改的字段。",
-        )
+    changed_fields = []
+    if template_type == "update":
+        if product is not None and not errors:
+            changed_fields = _get_update_changed_fields(
+                product,
+                normalized,
+            )
+            if not changed_fields:
+                _add_error(
+                    errors,
+                    "row",
+                    "no_changes",
+                    "更新内容与商品现有数据一致，没有实际变化。",
+                )
+        elif set(normalized) <= {"sku"}:
+            _add_error(
+                errors,
+                "row",
+                "no_changes",
+                "更新模板每行除 SKU 外至少填写一个要修改的字段。",
+            )
 
-    return {
+    result = {
         "row_number": raw_row["row_number"],
         "result": "invalid" if errors else "valid",
         "product_id": product.pk if product else None,
         "data": normalized,
         "errors": errors,
     }
+    if template_type == "update":
+        result["changed_fields"] = changed_fields
+
+    return result
+
+
+def _get_update_changed_fields(product, normalized):
+    """按模板字段顺序返回与当前商品相比真正变化的字段。"""
+    changed_fields = set()
+    for field_code in UPDATE_ORDINARY_FIELD_CODES:
+        if field_code not in normalized:
+            continue
+
+        value = normalized[field_code]
+        if field_code in DECIMAL_FIELD_RULES:
+            value = Decimal(value)
+        if getattr(product, field_code) != value:
+            changed_fields.add(field_code)
+
+    if "category_ids" in normalized:
+        current_ids = [
+            relation.category_id
+            for relation in sorted(
+                product.category_relations.all(),
+                key=lambda relation: (relation.sort_order, relation.pk),
+            )
+        ]
+        if current_ids != normalized["category_ids"]:
+            changed_fields.add("category_names")
+
+    if "tag_ids" in normalized:
+        current_ids = {
+            relation.tag_id for relation in product.tag_relations.all()
+        }
+        if current_ids != set(normalized["tag_ids"]):
+            changed_fields.add("tag_names")
+
+    if "image_asset_ids" in normalized:
+        current_ids = [
+            relation.image_asset_id
+            for relation in sorted(
+                product.image_relations.all(),
+                key=lambda relation: (relation.sort_order, relation.pk),
+            )
+        ]
+        if current_ids != normalized["image_asset_ids"]:
+            changed_fields.add("image_asset_ids")
+
+    try:
+        sensitive_info = product.sensitive_info
+    except ObjectDoesNotExist:
+        sensitive_info = None
+    for field_code in SENSITIVE_FIELD_CODES:
+        if field_code not in normalized:
+            continue
+
+        value = normalized[field_code]
+        if field_code in DECIMAL_FIELD_RULES:
+            value = Decimal(value)
+        current_value = (
+            getattr(sensitive_info, field_code)
+            if sensitive_info is not None
+            else None if field_code in DECIMAL_FIELD_RULES else ""
+        )
+        if current_value != value:
+            changed_fields.add(field_code)
+
+    return [
+        field.code
+        for field in PRODUCT_EXCEL_FIELDS
+        if field.code in changed_fields
+    ]
 
 
 def _validate_named_relations(

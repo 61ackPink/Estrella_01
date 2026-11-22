@@ -37,6 +37,9 @@ from apps.products.services.product_excel_template_service import (
     build_product_excel_template,
     get_product_excel_template_filename,
 )
+from apps.products.services.product_excel_update_service import (
+    import_products_from_update_excel,
+)
 from apps.products.services.product_image_service import replace_product_images
 from apps.products.services.product_query_service import get_product_queryset
 from apps.products.services.product_sensitive_service import (
@@ -69,6 +72,7 @@ __all__ = [
     "get_product_excel_template_filename",
     "preview_product_excel",
     "import_products_from_create_excel",
+    "import_products_from_update_excel",
     "get_product_queryset",
     "replace_product_images",
     "ProductCategoryBatchOperation",

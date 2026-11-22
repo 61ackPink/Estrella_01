@@ -3,7 +3,7 @@
 @File  : product_excel.py
 @Author: 61ackPink
 @Time  : 2026/11/22
-@Desc  : 商品 Excel 模板、上传预览和新增导入接口
+@Desc  : 商品 Excel 模板、上传预览和新增更新导入接口
 """
 
 from uuid import uuid4
@@ -20,6 +20,7 @@ from apps.audit.services import build_audit_context
 from apps.products.api.serializers import (
     ProductExcelCreateImportSerializer,
     ProductExcelPreviewUploadSerializer,
+    ProductExcelUpdateImportSerializer,
 )
 from apps.products.exceptions import (
     ProductExcelImportError,
@@ -29,6 +30,7 @@ from apps.products.services import (
     build_product_excel_template,
     get_product_excel_template_filename,
     import_products_from_create_excel,
+    import_products_from_update_excel,
     preview_product_excel,
 )
 from apps.products.services.product_excel_template_service import (
@@ -149,6 +151,59 @@ class ProductExcelCreateImportView(APIView):
             data=result,
             message="商品 Excel 新增导入成功。",
             status=status.HTTP_201_CREATED,
+        )
+
+
+class ProductExcelUpdateImportView(APIView):
+    """明确确认后重新校验并原子执行商品更新模板。"""
+
+    permission_classes = [IsAuthenticated, HasRBACPermission]
+    permission_map = {"POST": "products.import_excel"}
+    parser_classes = [MultiPartParser, FormParser]
+    audit_target_type = "product"
+
+    def post(self, request):
+        """只接受更新模板，整批成功或整批回滚。"""
+        serializer = ProductExcelUpdateImportSerializer(
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+        audit_context = build_audit_context(request)
+        if not audit_context.get("batch_id"):
+            audit_context["batch_id"] = str(uuid4())
+
+        try:
+            result = import_products_from_update_excel(
+                serializer.validated_data["file"],
+                operator=request.user,
+                can_update_sensitive=_has_sensitive_permission(
+                    request.user,
+                ),
+                audit_context=audit_context,
+            )
+        except ProductExcelPreviewError as exc:
+            raise ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
+        except ProductExcelImportError as exc:
+            return CustomResponse(
+                data={
+                    "code": exc.code,
+                    "message": exc.message,
+                    **exc.details,
+                },
+                message="请求数据校验失败。",
+                status=status.HTTP_400_BAD_REQUEST,
+                exception=True,
+            )
+
+        return CustomResponse(
+            data=result,
+            message="商品 Excel 更新导入成功。",
+            status=status.HTTP_200_OK,
         )
 
 

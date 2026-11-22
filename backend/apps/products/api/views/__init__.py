@@ -30,6 +30,7 @@ from apps.products.api.views.product_excel import (
     ProductExcelCreateImportView,
     ProductExcelPreviewView,
     ProductExcelTemplateDownloadView,
+    ProductExcelUpdateImportView,
 )
 from apps.products.api.views.product_image import ProductImageUpdateView
 from apps.products.api.views.product_sensitive import ProductSensitiveInfoView
@@ -52,6 +53,7 @@ __all__ = [
     "ProductExcelTemplateDownloadView",
     "ProductExcelPreviewView",
     "ProductExcelCreateImportView",
+    "ProductExcelUpdateImportView",
     "ProductImageUpdateView",
     "ProductListView",
     "ProductSensitiveInfoView",
