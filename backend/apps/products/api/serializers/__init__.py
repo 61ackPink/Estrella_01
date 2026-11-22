@@ -39,6 +39,9 @@ from apps.products.api.serializers.product_excel import (
     ProductExcelPreviewUploadSerializer,
     ProductExcelUpdateImportSerializer,
 )
+from apps.products.api.serializers.product_excel_export import (
+    ProductExcelExportSerializer,
+)
 from apps.products.api.serializers.product_sensitive import (
     ProductSensitiveInfoSerializer,
     ProductSensitiveInfoUpdateSerializer,
@@ -70,6 +73,7 @@ __all__ = [
     "ProductDetailInfoSerializer",
     "ProductExcelPreviewUploadSerializer",
     "ProductExcelCreateImportSerializer",
+    "ProductExcelExportSerializer",
     "ProductExcelUpdateImportSerializer",
     "ProductImageReplaceSerializer",
     "ProductListInfoSerializer",

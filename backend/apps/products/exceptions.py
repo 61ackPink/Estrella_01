@@ -70,3 +70,18 @@ class ProductExcelImportError(Exception):
         self.code = code
         self.details = details or {}
         super().__init__(message)
+
+
+class ProductExcelExportError(Exception):
+    """商品 Excel 导出契约或查询范围错误。"""
+
+    def __init__(
+        self,
+        message,
+        code="product_excel_export_error",
+        details=None,
+    ):
+        self.message = message
+        self.code = code
+        self.details = details or {}
+        super().__init__(message)

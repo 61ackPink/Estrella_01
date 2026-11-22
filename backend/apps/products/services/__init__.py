@@ -30,6 +30,13 @@ from apps.products.services.product_delete_service import delete_product
 from apps.products.services.product_excel_import_service import (
     import_products_from_create_excel,
 )
+from apps.products.services.product_excel_export_service import (
+    ProductExcelExportField,
+    ProductExcelExportPlan,
+    get_product_excel_export_queryset,
+    prepare_product_excel_export,
+    resolve_product_excel_export_fields,
+)
 from apps.products.services.product_excel_preview_service import (
     preview_product_excel,
 )
@@ -73,10 +80,15 @@ __all__ = [
     "preview_product_excel",
     "import_products_from_create_excel",
     "import_products_from_update_excel",
+    "get_product_excel_export_queryset",
     "get_product_queryset",
+    "prepare_product_excel_export",
     "replace_product_images",
     "ProductCategoryBatchOperation",
+    "ProductExcelExportField",
+    "ProductExcelExportPlan",
     "ProductTagBatchOperation",
+    "resolve_product_excel_export_fields",
     "suggest_product_sku",
     "update_product",
     "update_product_category",
