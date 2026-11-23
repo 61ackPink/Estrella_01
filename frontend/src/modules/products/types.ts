@@ -102,11 +102,32 @@ export interface ProductCategoryListItem extends ProductTaxonomyOptionItem {
   updated_at: string
 }
 
+export interface ProductCategoryPayload {
+  name: string
+  description: string
+  sort_order: number
+  is_active: boolean
+}
+
+export type ProductCategoryUpdatePayload = Partial<ProductCategoryPayload>
+
 export interface ProductTagListItem extends ProductTaxonomyOptionItem {
   description: string
   product_count: number
   created_at: string
   updated_at: string
+}
+
+export interface ProductTagPayload {
+  name: string
+  description: string
+  is_active: boolean
+}
+
+export type ProductTagUpdatePayload = Partial<ProductTagPayload>
+
+export interface ProductTaxonomyDeleteResult {
+  affected_product_count: number
 }
 
 export interface ProductTaxonomyListData<T extends ProductTaxonomyOptionItem> {

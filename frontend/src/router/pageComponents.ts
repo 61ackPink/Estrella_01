@@ -44,6 +44,11 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/products/ProductManagementView.vue'),
     permissionCode: 'products.view',
   },
+  'product-taxonomy-management': {
+    label: '商品分类与标签',
+    component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
+    permissionCode: 'products_taxonomy.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(

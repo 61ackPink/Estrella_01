@@ -3,10 +3,17 @@
 import request from '@/api/request'
 import type {
   ProductCategoryListData,
+  ProductCategoryListItem,
+  ProductCategoryPayload,
+  ProductCategoryUpdatePayload,
   ProductDetail,
   ProductListData,
   ProductListParams,
   ProductTagListData,
+  ProductTagListItem,
+  ProductTagPayload,
+  ProductTagUpdatePayload,
+  ProductTaxonomyDeleteResult,
   ProductTaxonomyListParams,
 } from '@/modules/products/types'
 import type { ApiResponse } from '@/types/api'
@@ -32,9 +39,82 @@ export async function getProductCategoryList(params: ProductTaxonomyListParams =
   return response.data
 }
 
+// ============ 管理商品分类 ============
+export async function getProductCategoryDetail(categoryId: number) {
+  const response = await request.get<ApiResponse<ProductCategoryListItem>>(
+    `/products/categories/${categoryId}/`,
+  )
+
+  return response.data
+}
+
+export async function createProductCategory(payload: ProductCategoryPayload) {
+  const response = await request.post<ApiResponse<ProductCategoryListItem>>(
+    '/products/categories/',
+    payload,
+  )
+
+  return response.data
+}
+
+export async function updateProductCategory(
+  categoryId: number,
+  payload: ProductCategoryUpdatePayload,
+) {
+  const response = await request.patch<ApiResponse<ProductCategoryListItem>>(
+    `/products/categories/${categoryId}/`,
+    payload,
+  )
+
+  return response.data
+}
+
+export async function deleteProductCategory(categoryId: number) {
+  const response = await request.delete<ApiResponse<ProductTaxonomyDeleteResult>>(
+    `/products/categories/${categoryId}/`,
+  )
+
+  return response.data
+}
+
 // ============ 查询商品标签筛选选项 ============
 export async function getProductTagList(params: ProductTaxonomyListParams = {}) {
   const response = await request.get<ApiResponse<ProductTagListData>>('/products/tags/', { params })
+
+  return response.data
+}
+
+// ============ 管理商品标签 ============
+export async function getProductTagDetail(tagId: number) {
+  const response = await request.get<ApiResponse<ProductTagListItem>>(
+    `/products/tags/${tagId}/`,
+  )
+
+  return response.data
+}
+
+export async function createProductTag(payload: ProductTagPayload) {
+  const response = await request.post<ApiResponse<ProductTagListItem>>(
+    '/products/tags/',
+    payload,
+  )
+
+  return response.data
+}
+
+export async function updateProductTag(tagId: number, payload: ProductTagUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductTagListItem>>(
+    `/products/tags/${tagId}/`,
+    payload,
+  )
+
+  return response.data
+}
+
+export async function deleteProductTag(tagId: number) {
+  const response = await request.delete<ApiResponse<ProductTaxonomyDeleteResult>>(
+    `/products/tags/${tagId}/`,
+  )
 
   return response.data
 }
