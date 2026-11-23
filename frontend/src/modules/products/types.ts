@@ -14,6 +14,7 @@ export interface ProductCategorySummary {
 export interface ProductImageSummary {
   id: number
   url: string
+  thumbnail_url: string | null
   original_filename: string
   image_format: 'jpeg' | 'png' | 'webp'
   width: number

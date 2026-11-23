@@ -5,6 +5,7 @@ export type ImageAssetFormat = 'jpeg' | 'png' | 'webp'
 export interface ImageAsset {
   id: number
   url: string
+  thumbnail_url: string | null
   original_filename: string
   image_format: ImageAssetFormat
   image_format_label: string

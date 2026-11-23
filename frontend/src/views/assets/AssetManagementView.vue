@@ -21,6 +21,7 @@ import {
   getImageAssetList,
   getImageAssetUploaderList,
 } from '@/modules/assets/api'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
 import { usePermissionStore } from '@/stores/permission'
 import ImageAssetDetailDialog from '@/views/assets/components/ImageAssetDetailDialog.vue'
 import ImageAssetUploadDialog from '@/views/assets/components/ImageAssetUploadDialog.vue'
@@ -722,8 +723,8 @@ onUnmounted(() => {
                 <span v-if="
                   !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
                 " class="image-skeleton" aria-hidden="true"></span>
-                <img v-if="!failedImageIds.has(imageAsset.id)" :src="imageAsset.url" :alt="imageAsset.original_filename"
-                  :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }" loading="lazy"
+                <img v-if="!failedImageIds.has(imageAsset.id)" :src="getImageThumbnailUrl(imageAsset)" :alt="imageAsset.original_filename"
+                  :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }" loading="lazy" decoding="async" fetchpriority="low"
                   @load="markImageLoaded(imageAsset.id)" @error="markImageFailed(imageAsset.id)" />
                 <div v-else class="image-fallback" role="img" :aria-label="`${imageAsset.original_filename} 加载失败`">
                   <i class="bi bi-image" aria-hidden="true"></i>

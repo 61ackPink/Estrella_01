@@ -12,6 +12,7 @@ import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
 import type { ImageAsset } from '@/modules/assets/types'
 import { updateProductImages } from '@/modules/products/api'
 import type { ProductDetail, ProductImageSummary } from '@/modules/products/types'
@@ -21,6 +22,7 @@ import ImageAssetPicker from '@/views/assets/components/ImageAssetPicker.vue'
 interface ProductImageCandidate {
   id: number
   url: string
+  thumbnail_url: string | null
   original_filename: string
 }
 
@@ -66,6 +68,7 @@ function toCandidate(image: ProductImageSummary | ImageAsset): ProductImageCandi
   return {
     id: image.id,
     url: image.url,
+    thumbnail_url: image.thumbnail_url,
     original_filename: image.original_filename,
   }
 }
@@ -186,8 +189,8 @@ async function submitImages() {
         <div v-if="selectedImages.length" class="selected-image-grid">
           <article v-for="(image, index) in selectedImages" :key="image.id" class="selected-image-card">
             <div class="selected-image-preview">
-              <img :src="image.url" :alt="image.original_filename || `商品图片 ${index + 1}`" loading="lazy"
-                decoding="async" />
+              <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename || `商品图片 ${index + 1}`"
+                loading="lazy" decoding="async" fetchpriority="low" />
               <span class="image-order">{{ index + 1 }}</span>
               <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
             </div>

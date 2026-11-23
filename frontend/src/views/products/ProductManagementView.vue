@@ -24,6 +24,7 @@ import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
 import {
   getProductCategoryList,
   getProductList,
@@ -587,9 +588,11 @@ onUnmounted(() => {
               <div class="product-image">
                 <img
                   v-if="product.primary_image && !failedImageIds.has(product.id)"
-                  :src="product.primary_image.url"
+                  :src="getImageThumbnailUrl(product.primary_image)"
                   :alt="product.primary_image.original_filename || product.name_zh || product.sku || '商品主图'"
                   loading="lazy"
+                  decoding="async"
+                  fetchpriority="low"
                   @error="markImageFailed(product.id)"
                 />
                 <span v-else aria-hidden="true"><i class="bi bi-image"></i></span>

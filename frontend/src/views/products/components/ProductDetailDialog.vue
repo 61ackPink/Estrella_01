@@ -11,6 +11,7 @@ import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
 import { getProductDetail } from '@/modules/products/api'
 import type {
   ProductDetail,
@@ -198,7 +199,7 @@ onUnmounted(() => {
         <div class="detail-image">
           <img
             v-if="product.primary_image"
-            :src="product.primary_image.url"
+            :src="getImageThumbnailUrl(product.primary_image)"
             :alt="product.primary_image.original_filename || product.name_zh || '商品主图'"
           />
           <i v-else class="bi bi-image" aria-hidden="true"></i>
@@ -322,7 +323,8 @@ onUnmounted(() => {
                 :aria-label="`预览图片：${image.original_filename || product.name_zh}`"
                 @click="openImage(image)"
               >
-                <img :src="image.url" :alt="image.original_filename || product.name_zh" loading="lazy" />
+                <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename || product.name_zh" loading="lazy"
+                  decoding="async" fetchpriority="low" />
                 <em v-if="image.is_primary">主图</em>
               </button>
             </div>

@@ -9,6 +9,7 @@ import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import { getImageAssetList } from '@/modules/assets/api'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
 import type { ImageAsset, ImageAssetFormat } from '@/modules/assets/types'
 
 const props = withDefaults(defineProps<{
@@ -234,7 +235,8 @@ onUnmounted(() => {
           :class="{ 'is-selected': selectedIdSet.has(image.id) }" :aria-pressed="selectedIdSet.has(image.id)"
           :aria-label="`${selectedIdSet.has(image.id) ? '取消选择' : '选择'}图片：${image.original_filename}`"
           :disabled="disabled" @click="emit('toggle', image)">
-          <img :src="image.url" :alt="image.original_filename" loading="lazy" decoding="async" fetchpriority="low" />
+          <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename" loading="lazy" decoding="async"
+            fetchpriority="low" />
           <span class="selection-indicator" aria-hidden="true">
             <i :class="selectedIdSet.has(image.id) ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
           </span>
