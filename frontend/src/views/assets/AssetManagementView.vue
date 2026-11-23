@@ -6,9 +6,9 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
 import AppButton from '@/components/actions/AppButton.vue'
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -36,9 +36,14 @@ type UploaderFilter = '' | 'missing' | `${number}`
 const imageAssets = ref<ImageAsset[]>([])
 const isLoading = ref(false)
 const isUpdating = ref(false)
+const isLoadingMore = ref(false)
 const hasLoaded = ref(false)
 const errorMessage = ref('')
+const reloadError = ref('')
+const loadMoreError = ref('')
 const contentVersion = ref(0)
+const loadedPage = ref(0)
+const loadMoreTrigger = ref<HTMLElement | null>(null)
 const loadedImageIds = ref(new Set<number>())
 const failedImageIds = ref(new Set<number>())
 const isSelectionMode = ref(false)
@@ -56,7 +61,7 @@ const permissionStore = usePermissionStore()
 
 const canUpload = computed(() => permissionStore.hasPermission('assets.upload'))
 const canDelete = computed(() => permissionStore.hasPermission('assets.delete'))
-const isCurrentPageFullySelected = computed(() => {
+const areAllLoadedImagesSelected = computed(() => {
   return (
     imageAssets.value.length > 0 &&
     imageAssets.value.every((item) => selectedImageIds.value.has(item.id))
@@ -67,8 +72,6 @@ const filters = reactive({
   keyword: '',
   imageFormat: '' as ImageAssetFormat | '',
   uploader: '' as UploaderFilter,
-  page: 1,
-  pageSize: 12,
 })
 
 const pagination = reactive({
@@ -90,11 +93,12 @@ const formatOptions = [
   { label: 'WebP', value: 'webp' },
 ]
 
-const pageSizeOptions = [8, 12, 20].map((value) => ({
-  label: `每页 ${value} 张`,
-  value: String(value),
-}))
+const imageBatchSize = 24
 const maxConcurrentDeletes = 2
+
+const hasMoreImages = computed(() => {
+  return loadedPage.value < pagination.totalPages && imageAssets.value.length < pagination.count
+})
 
 const hasActiveFilters = computed(() => {
   return Boolean(
@@ -126,8 +130,8 @@ let latestListRequestId = 0
 let latestStatsRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
-// ============ 获取图片资源列表 ============
-function getListParams(): ImageAssetListParams {
+// ============ 获取图片资源列表并增量追加 ============
+function getListParams(page: number): ImageAssetListParams {
   const uploaderId = Number(filters.uploader)
 
   return {
@@ -135,49 +139,76 @@ function getListParams(): ImageAssetListParams {
     image_format: filters.imageFormat || undefined,
     uploaded_by_id: Number.isInteger(uploaderId) && uploaderId > 0 ? uploaderId : undefined,
     has_uploader: filters.uploader === 'missing' ? false : undefined,
-    page: filters.page,
-    page_size: filters.pageSize,
+    page,
+    page_size: imageBatchSize,
   }
 }
 
-async function loadImageAssets() {
+async function loadImageAssets(options: { append?: boolean } = {}) {
+  const append = options.append === true
+  if (append && (isLoading.value || isUpdating.value || isLoadingMore.value || reloadError.value || !hasMoreImages.value)) return
+
   const requestId = ++latestListRequestId
   const firstLoad = !hasLoaded.value
+  const targetPage = append ? loadedPage.value + 1 : 1
 
-  if (firstLoad) isLoading.value = true
-  else isUpdating.value = true
+  if (append) isLoadingMore.value = true
+  else {
+    isLoadingMore.value = false
+    if (firstLoad) isLoading.value = true
+    else isUpdating.value = true
+  }
 
-  errorMessage.value = ''
+  if (append) loadMoreError.value = ''
+  else {
+    errorMessage.value = ''
+    reloadError.value = ''
+  }
 
   try {
-    const result = await getImageAssetList(getListParams())
+    const result = await getImageAssetList(getListParams(targetPage))
     if (requestId !== latestListRequestId) return
 
-    imageAssets.value = result.data.results
-    filters.page = result.data.page
+    if (append) {
+      const existingIds = new Set(imageAssets.value.map((item) => item.id))
+      imageAssets.value = [
+        ...imageAssets.value,
+        ...result.data.results.filter((item) => !existingIds.has(item.id)),
+      ]
+    } else {
+      imageAssets.value = result.data.results
+      loadedImageIds.value = new Set()
+      failedImageIds.value = new Set()
+      selectedImageIds.value = new Set()
+      loadMoreError.value = ''
+
+      if (!firstLoad) contentVersion.value += 1
+    }
+
+    loadedPage.value = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
-    loadedImageIds.value = new Set()
-    failedImageIds.value = new Set()
-    selectedImageIds.value = new Set()
-
-    if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestListRequestId) return
 
     const currentError = getApiErrorMessage(error)
 
-    if (firstLoad || !imageAssets.value.length) {
+    if (append) {
+      loadMoreError.value = currentError
+    } else if (firstLoad || !imageAssets.value.length) {
       imageAssets.value = []
+      loadedPage.value = 0
       errorMessage.value = currentError
     } else {
       // 后台刷新失败时保留现有图片，避免页面突然变成空白。
+      reloadError.value = currentError
       message.error(currentError)
     }
   } finally {
     if (requestId === latestListRequestId) {
       isLoading.value = false
       isUpdating.value = false
+      isLoadingMore.value = false
       hasLoaded.value = true
     }
   }
@@ -204,7 +235,6 @@ async function loadStats() {
 }
 
 function resetAndLoad() {
-  filters.page = 1
   void loadImageAssets()
 }
 
@@ -213,30 +243,21 @@ function submitSearch() {
   resetAndLoad()
 }
 
-function changePageSize(value: string) {
-  filters.pageSize = Number(value)
-  resetAndLoad()
-}
-
-function changePage(page: number) {
-  if (
-    page < 1 ||
-    page > pagination.totalPages ||
-    page === filters.page ||
-    isLoading.value ||
-    isUpdating.value
-  ) {
-    return
-  }
-
-  filters.page = page
-  void loadImageAssets()
+function loadMoreImages() {
+  void loadImageAssets({ append: true })
 }
 
 async function refreshData() {
-  if (isLoading.value || isUpdating.value) return
+  if (isLoading.value || isUpdating.value || isLoadingMore.value) return
   await Promise.all([loadImageAssets(), loadStats()])
 }
+
+let loadMoreObserver: IntersectionObserver | null = null
+
+watch(loadMoreTrigger, (currentTrigger, previousTrigger) => {
+  if (previousTrigger) loadMoreObserver?.unobserve(previousTrigger)
+  if (currentTrigger) loadMoreObserver?.observe(currentTrigger)
+})
 
 watch(
   () => filters.keyword,
@@ -386,8 +407,8 @@ function clearSelection() {
   selectedImageIds.value = new Set()
 }
 
-function toggleCurrentPageSelection() {
-  if (isCurrentPageFullySelected.value) {
+function toggleLoadedSelection() {
+  if (areAllLoadedImagesSelected.value) {
     clearSelection()
     return
   }
@@ -418,8 +439,6 @@ async function handleImageDetailNotFound(imageAssetId: number) {
 
   isDetailOpen.value = false
   selectedImageAssetId.value = null
-
-  if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
 
   message.warning('图片资源已不存在，列表已重新刷新')
   await Promise.all([loadImageAssets(), loadStats()])
@@ -454,15 +473,11 @@ async function submitDeleteImage() {
   isDeleteSubmitting.value = true
 
   try {
-    const shouldGoToPreviousPage = imageAssets.value.length === 1 && filters.page > 1
     const result = await deleteImageAsset(target.id)
 
     closeDeleteConfirm()
     isDetailOpen.value = false
     selectedImageAssetId.value = null
-
-    // 当前页最后一张被删除后退回上一页，避免停留在已经不存在的空页。
-    if (shouldGoToPreviousPage) filters.page -= 1
 
     message.success(result.message)
     await Promise.all([loadImageAssets(), loadStats()])
@@ -478,8 +493,6 @@ async function submitDeleteImage() {
       isDetailOpen.value = false
       selectedImageAssetId.value = null
 
-      if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
-
       message.warning('图片资源已不存在，列表已重新刷新')
       await Promise.all([loadImageAssets(), loadStats()])
     } else if (responseStatus === 403) {
@@ -493,7 +506,7 @@ async function submitDeleteImage() {
   }
 }
 
-// ============ 批量删除当前页已选图片 ============
+// ============ 批量删除当前已加载的选中图片 ============
 function requestBatchDelete() {
   if (!canDelete.value) {
     message.warning('当前账号没有删除图片权限')
@@ -568,9 +581,6 @@ async function submitBatchDelete() {
     .map((item) => item.id)
 
   if (removedIds.size) {
-    const removedCurrentPage = imageAssets.value.every((item) => removedIds.has(item.id))
-    if (removedCurrentPage && filters.page > 1) filters.page -= 1
-
     await Promise.all([loadImageAssets(), loadStats()])
 
     if (failedIds.length) {
@@ -595,19 +605,27 @@ async function submitBatchDelete() {
   isBatchDeleteSubmitting.value = false
 }
 
-// ============ 上传完成后重新获取第一页 ============
+// ============ 上传完成后重新获取首批图片 ============
 function handleImageUploaded() {
-  filters.page = 1
   void Promise.all([loadImageAssets(), loadStats()])
 }
 
 onMounted(() => {
+  loadMoreObserver = new IntersectionObserver(
+    (entries) => {
+      if (entries.some((entry) => entry.isIntersecting)) loadMoreImages()
+    },
+    { rootMargin: '320px 0px' },
+  )
+  if (loadMoreTrigger.value) loadMoreObserver.observe(loadMoreTrigger.value)
+
   void Promise.all([loadImageAssets(), loadStats()])
 })
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
   if (uploaderSearchTimer) clearTimeout(uploaderSearchTimer)
+  loadMoreObserver?.disconnect()
 
   // 让尚未返回的旧请求失效，避免离开页面后继续更新本地状态。
   latestListRequestId += 1
@@ -664,9 +682,8 @@ onUnmounted(() => {
       </template>
 
       <template #tools>
-        <AppSelect :model-value="String(filters.pageSize)" class="page-size-filter" :options="pageSizeOptions"
-          aria-label="选择每页图片数量" @update:model-value="changePageSize" />
-        <AppRefreshButton label="刷新图片资源" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
+        <AppRefreshButton label="刷新图片资源" :disabled="isLoading || isLoadingMore" :loading="isUpdating"
+          @refresh="refreshData" />
       </template>
     </AppResponsiveFilterBar>
 
@@ -679,65 +696,103 @@ onUnmounted(() => {
 
           <AppDataState v-else-if="errorMessage && !imageAssets.length" key="error" title="图片资源加载失败"
             :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
-            @action="loadImageAssets" />
+            @action="resetAndLoad" />
 
           <AppDataState v-else-if="!imageAssets.length" :key="`empty-${contentVersion}`"
             :title="hasActiveFilters ? '没有符合条件的图片' : '还没有图片资源'" :description="hasActiveFilters
-              ? '可以调整文件名、格式、上传人或上传时间筛选。'
+              ? '可以调整文件名、格式或上传人筛选。'
               : '上传图片后会在这里展示。'
               " icon="bi bi-images" />
 
-          <div v-else :key="`grid-${contentVersion}`" class="asset-grid">
-            <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card" :class="{
-              'is-selecting': isSelectionMode,
-              'is-selected': selectedImageIds.has(imageAsset.id),
-            }" type="button" :disabled="isBatchDeleteSubmitting" :title="imageAsset.original_filename" :aria-label="isSelectionMode
-              ? `${selectedImageIds.has(imageAsset.id) ? '取消选择' : '选择'}图片：${imageAsset.original_filename}`
-              : `查看图片详情：${imageAsset.original_filename}`
-              " :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
-              :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
-              <Transition name="app-fade-slide">
-                <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
-                  <i v-if="selectedImageIds.has(imageAsset.id)" class="bi bi-check-lg"></i>
-                </span>
-              </Transition>
-              <span v-if="
-                !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
-              " class="image-skeleton" aria-hidden="true"></span>
-              <img v-if="!failedImageIds.has(imageAsset.id)" :src="imageAsset.url" :alt="imageAsset.original_filename"
-                :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }" loading="lazy"
-                @load="markImageLoaded(imageAsset.id)" @error="markImageFailed(imageAsset.id)" />
-              <div v-else class="image-fallback" role="img" :aria-label="`${imageAsset.original_filename} 加载失败`">
-                <i class="bi bi-image" aria-hidden="true"></i>
-                <span>图片暂时无法加载</span>
-              </div>
-            </button>
+          <div v-else :key="`grid-${contentVersion}`" class="asset-gallery">
+            <div class="asset-grid">
+              <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card" :class="{
+                'is-selecting': isSelectionMode,
+                'is-selected': selectedImageIds.has(imageAsset.id),
+              }" type="button" :disabled="isBatchDeleteSubmitting" :title="imageAsset.original_filename" :aria-label="isSelectionMode
+                ? `${selectedImageIds.has(imageAsset.id) ? '取消选择' : '选择'}图片：${imageAsset.original_filename}`
+                : `查看图片详情：${imageAsset.original_filename}`
+                " :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
+                :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
+                <Transition name="app-fade-slide">
+                  <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
+                    <i v-if="selectedImageIds.has(imageAsset.id)" class="bi bi-check-lg"></i>
+                  </span>
+                </Transition>
+                <span v-if="
+                  !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
+                " class="image-skeleton" aria-hidden="true"></span>
+                <img v-if="!failedImageIds.has(imageAsset.id)" :src="imageAsset.url" :alt="imageAsset.original_filename"
+                  :class="{ 'is-loaded': loadedImageIds.has(imageAsset.id) }" loading="lazy"
+                  @load="markImageLoaded(imageAsset.id)" @error="markImageFailed(imageAsset.id)" />
+                <div v-else class="image-fallback" role="img" :aria-label="`${imageAsset.original_filename} 加载失败`">
+                  <i class="bi bi-image" aria-hidden="true"></i>
+                  <span>图片暂时无法加载</span>
+                </div>
+              </button>
+            </div>
+
+            <div ref="loadMoreTrigger" class="asset-load-more" aria-live="polite">
+              <span v-if="isLoadingMore" class="load-more-status">
+                <i class="bi bi-arrow-repeat load-more-spinner" aria-hidden="true"></i>
+                正在加载更多图片
+              </span>
+              <AppButton v-else-if="reloadError" variant="secondary" @click="resetAndLoad">
+                <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+                列表更新失败，重新加载
+              </AppButton>
+              <AppButton v-else-if="loadMoreError" variant="secondary" @click="loadMoreImages">
+                <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+                加载失败，重新加载
+              </AppButton>
+              <span v-else-if="hasMoreImages" class="load-more-status">
+                <i class="bi bi-arrow-down" aria-hidden="true"></i>
+                继续向下滚动加载更多，已加载 {{ imageAssets.length }} / {{ pagination.count }} 张
+              </span>
+              <span v-else class="load-more-status is-complete">
+                <i class="bi bi-check-circle" aria-hidden="true"></i>
+                已加载全部 {{ pagination.count }} 张图片
+              </span>
+            </div>
           </div>
         </Transition>
       </div>
-
-      <!-- 分页属于图库本身，放进面板底部后，少量图片时也能保持稳定的页面骨架。 -->
-      <AppPagination variant="integrated" :current-page="filters.page" :total-pages="pagination.totalPages"
-        :total-items="pagination.count" :page-size="filters.pageSize" item-label="张图片"
-        :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" aria-label="图片资源分页" @change="changePage" />
     </section>
 
     <Transition name="app-fade">
       <AppBatchActionBar v-if="isSelectionMode" :selected-count="selectedImageIds.size" item-label="张图片"
         aria-label="图片批量操作">
-        <AppButton variant="secondary" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
-          @click="toggleCurrentPageSelection">
-          {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
-        </AppButton>
-        <AppButton variant="secondary" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-          @click="clearSelection">
-          清空选择
-        </AppButton>
-        <AppButton variant="danger" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-          @click="requestBatchDelete">
-          <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
-          删除所选
-        </AppButton>
+        <div class="desktop-batch-actions">
+          <AppButton variant="secondary" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
+            @click="toggleLoadedSelection">
+            {{ areAllLoadedImagesSelected ? '取消全选' : '全选已加载' }}
+          </AppButton>
+          <AppButton variant="secondary" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+            @click="clearSelection">
+            清空选择
+          </AppButton>
+          <AppButton variant="danger" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+            @click="requestBatchDelete">
+            <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
+            删除所选
+          </AppButton>
+        </div>
+
+        <div class="mobile-batch-actions">
+          <AppIconButton :label="areAllLoadedImagesSelected ? '取消全选已加载图片' : '全选已加载图片'"
+            :active="areAllLoadedImagesSelected" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
+            @click="toggleLoadedSelection">
+            <i :class="areAllLoadedImagesSelected ? 'bi bi-x-square' : 'bi bi-check2-all'" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="清空图片选择" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+            @click="clearSelection">
+            <i class="bi bi-eraser" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="删除所选图片" variant="danger"
+            :disabled="!selectedImageIds.size || isBatchDeleteSubmitting" @click="requestBatchDelete">
+            <i class="bi bi-trash3" aria-hidden="true"></i>
+          </AppIconButton>
+        </div>
       </AppBatchActionBar>
     </Transition>
 
@@ -798,8 +853,7 @@ onUnmounted(() => {
   width: 140px;
 }
 
-.format-filter,
-.page-size-filter {
+.format-filter {
   width: 150px;
 }
 
@@ -823,6 +877,11 @@ onUnmounted(() => {
   min-width: 0;
   padding: var(--space-3);
   flex: 1 1 auto;
+}
+
+.asset-gallery {
+  display: grid;
+  gap: var(--space-3);
 }
 
 .asset-grid {
@@ -938,6 +997,51 @@ onUnmounted(() => {
   font-size: var(--font-size-metric);
 }
 
+.asset-load-more,
+.load-more-status,
+.desktop-batch-actions,
+.mobile-batch-actions {
+  display: flex;
+  align-items: center;
+}
+
+.asset-load-more {
+  min-height: 52px;
+  justify-content: center;
+  padding: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.load-more-status {
+  justify-content: center;
+  gap: var(--space-2);
+  text-align: center;
+}
+
+.load-more-status.is-complete {
+  color: var(--color-text-secondary);
+}
+
+.load-more-spinner {
+  animation: load-more-spin 800ms linear infinite;
+}
+
+@keyframes load-more-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.desktop-batch-actions,
+.mobile-batch-actions {
+  gap: var(--space-2);
+}
+
+.mobile-batch-actions {
+  display: none;
+}
+
 @media (max-width: 1480px) {
   .page-header {
     align-items: stretch;
@@ -979,10 +1083,6 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .page-size-filter {
-    display: none;
-  }
-
   .asset-grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   }
@@ -1001,6 +1101,14 @@ onUnmounted(() => {
     gap: var(--space-2);
   }
 
+  .desktop-batch-actions {
+    display: none;
+  }
+
+  .mobile-batch-actions {
+    display: flex;
+    gap: var(--space-1);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1014,6 +1122,10 @@ onUnmounted(() => {
 
   .image-skeleton {
     animation: none;
+  }
+
+  .load-more-spinner {
+    animation-duration: 0.01ms;
   }
 }
 </style>

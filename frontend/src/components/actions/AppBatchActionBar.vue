@@ -17,7 +17,8 @@ withDefaults(defineProps<{
       <span class="batch-selection-icon" aria-hidden="true">
         <i class="bi bi-check2-square"></i>
       </span>
-      <span>已选择 <strong>{{ selectedCount }}</strong> {{ itemLabel }}</span>
+      <span class="batch-selection-full">已选择 <strong>{{ selectedCount }}</strong> {{ itemLabel }}</span>
+      <span class="batch-selection-compact">已选 <strong>{{ selectedCount }}</strong></span>
     </div>
 
     <div class="batch-actions">
@@ -67,6 +68,10 @@ withDefaults(defineProps<{
   font-size: var(--font-size-card-title);
 }
 
+.batch-selection-compact {
+  display: none;
+}
+
 .batch-selection-icon {
   display: grid;
   width: var(--control-height-small);
@@ -85,33 +90,29 @@ withDefaults(defineProps<{
 
 @media (max-width: 640px) {
   .app-batch-action-bar {
-    right: var(--space-3);
-    left: var(--space-3);
+    right: auto;
+    left: 50%;
     bottom: calc(var(--space-3) + env(safe-area-inset-bottom));
-    width: auto;
-    max-width: none;
-    align-items: stretch;
+    width: max-content;
+    max-width: calc(100vw - var(--space-6));
+    align-items: center;
     gap: var(--space-2);
-    flex-direction: column;
-    transform: none;
+    flex-direction: row;
+    transform: translateX(-50%);
   }
 
   .batch-selection-summary {
     min-height: var(--control-height-small);
-    justify-content: center;
-    padding-inline: 0;
+    padding-inline: var(--space-1);
   }
 
-  .batch-actions {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+  .batch-selection-icon,
+  .batch-selection-full {
+    display: none;
   }
 
-  .batch-actions :slotted(*) {
-    width: 100%;
-    min-width: 0;
-    padding-inline: var(--space-2);
+  .batch-selection-compact {
+    display: inline;
   }
 }
-
 </style>
