@@ -30,6 +30,7 @@ interface Props {
   bodyScroll?: boolean
   closeDisabled?: boolean
   initialFocus?: string
+  keepMounted?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -40,6 +41,7 @@ const props = withDefaults(defineProps<Props>(), {
   bodyScroll: true,
   closeDisabled: false,
   initialFocus: '',
+  keepMounted: false,
 })
 
 const emit = defineEmits<{
@@ -197,7 +199,8 @@ onUnmounted(() => {
 <template>
   <Teleport to="body">
     <Transition name="modal-fade">
-      <div v-if="modelValue" class="modal-overlay" :class="[`is-${placement}`, { 'is-nested': isNested }]"
+      <div v-if="modelValue || keepMounted" v-show="modelValue" class="modal-overlay"
+        :class="[`is-${placement}`, { 'is-nested': isNested }]"
         @mousedown.self="handleOverlayClick">
         <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true" tabindex="-1"
           :aria-label="title || '弹出层'">

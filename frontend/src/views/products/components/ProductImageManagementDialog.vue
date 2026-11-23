@@ -44,6 +44,7 @@ const isOpen = computed({
 const selectedImages = ref<ProductImageCandidate[]>([])
 const selectionError = ref('')
 const isSubmitting = ref(false)
+const hasOpenedPicker = ref(false)
 const selectedImageIds = computed(() => selectedImages.value.map((image) => image.id))
 const canBrowseAssets = computed(() => permissionStore.hasPermission('assets.view'))
 
@@ -81,6 +82,7 @@ watch(
   [() => props.modelValue, () => props.product.id],
   ([isVisible]) => {
     if (!isVisible) return
+    hasOpenedPicker.value = true
     initializeSelection()
   },
   { immediate: true },
@@ -169,7 +171,7 @@ async function submitImages() {
 </script>
 
 <template>
-  <AppModal :model-value="modelValue" title="管理商品图片" size="wide" :close-disabled="isSubmitting"
+  <AppModal :model-value="modelValue" title="管理商品图片" size="wide" :close-disabled="isSubmitting" keep-mounted
     initial-focus=".image-picker-search input" @update:model-value="handleModelUpdate">
     <form class="product-image-form" @submit.prevent="submitImages">
       <section class="selected-section" aria-labelledby="selected-product-images">
@@ -184,7 +186,8 @@ async function submitImages() {
         <div v-if="selectedImages.length" class="selected-image-grid">
           <article v-for="(image, index) in selectedImages" :key="image.id" class="selected-image-card">
             <div class="selected-image-preview">
-              <img :src="image.url" :alt="image.original_filename || `商品图片 ${index + 1}`" loading="lazy" />
+              <img :src="image.url" :alt="image.original_filename || `商品图片 ${index + 1}`" loading="lazy"
+                decoding="async" />
               <span class="image-order">{{ index + 1 }}</span>
               <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
             </div>
@@ -214,9 +217,10 @@ async function submitImages() {
         <p v-if="selectionError" class="selection-error" role="alert">{{ selectionError }}</p>
       </section>
 
-      <ImageAssetPicker v-if="modelValue && canBrowseAssets" :selected-ids="selectedImageIds" :disabled="isSubmitting"
+      <ImageAssetPicker v-if="hasOpenedPicker && canBrowseAssets" :selected-ids="selectedImageIds"
+        :disabled="isSubmitting"
         @toggle="toggleAssetSelection" />
-      <AppDataState v-else-if="modelValue" title="没有图片资源查看权限"
+      <AppDataState v-else-if="hasOpenedPicker" title="没有图片资源查看权限"
         description="仍可调整或移除当前商品图片；添加公共图片需要 assets.view 权限。" icon="bi bi-shield-lock"
         compact embedded />
     </form>

@@ -29,14 +29,20 @@ const imageFormat = ref<ImageAssetFormat | ''>('')
 const loadedPage = ref(0)
 const totalPages = ref(1)
 const totalCount = ref(0)
-const isLoading = ref(false)
+const isLoading = ref(true)
 const isLoadingMore = ref(false)
 const loadError = ref('')
 const loadMoreError = ref('')
 const loadMoreTrigger = ref<HTMLElement | null>(null)
+const renderedImageCount = ref(0)
 const batchSize = 24
+const renderBatchSize = 8
+const initialLoadDelay = 180
+const renderBatchDelay = 70
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let initialLoadTimer: ReturnType<typeof setTimeout> | null = null
+let renderTimer: ReturnType<typeof setTimeout> | null = null
 let loadMoreObserver: IntersectionObserver | null = null
 
 const formatOptions = [
@@ -47,16 +53,52 @@ const formatOptions = [
 ]
 
 const selectedIdSet = computed(() => new Set(props.selectedIds))
+const visibleImages = computed(() => images.value.slice(0, renderedImageCount.value))
+const isRenderingImages = computed(() => renderedImageCount.value < images.value.length)
 const hasMore = computed(() => (
   loadedPage.value < totalPages.value && images.value.length < totalCount.value
 ))
 
+function clearRenderTimer() {
+  if (!renderTimer) return
+  clearTimeout(renderTimer)
+  renderTimer = null
+}
+
+function scheduleNextRenderBatch() {
+  clearRenderTimer()
+  if (!isRenderingImages.value) return
+
+  renderTimer = setTimeout(() => {
+    renderedImageCount.value = Math.min(
+      renderedImageCount.value + renderBatchSize,
+      images.value.length,
+    )
+    scheduleNextRenderBatch()
+  }, renderBatchDelay)
+}
+
+function startStagedRender(previousImageCount = 0) {
+  clearRenderTimer()
+  renderedImageCount.value = Math.min(
+    Math.max(renderedImageCount.value, previousImageCount) + renderBatchSize,
+    images.value.length,
+  )
+  scheduleNextRenderBatch()
+}
+
 async function loadImages(options: { append?: boolean } = {}) {
   const append = options.append === true
-  if (append && (isLoading.value || isLoadingMore.value || !hasMore.value)) return
+  if (append && (
+    isLoading.value
+    || isLoadingMore.value
+    || isRenderingImages.value
+    || !hasMore.value
+  )) return
 
   const requestId = ++latestRequestId
   const targetPage = append ? loadedPage.value + 1 : 1
+  const previousImageCount = append ? images.value.length : 0
 
   if (append) {
     isLoadingMore.value = true
@@ -67,6 +109,8 @@ async function loadImages(options: { append?: boolean } = {}) {
     loadError.value = ''
     loadMoreError.value = ''
     images.value = []
+    renderedImageCount.value = 0
+    clearRenderTimer()
     loadedPage.value = 0
   }
 
@@ -92,6 +136,7 @@ async function loadImages(options: { append?: boolean } = {}) {
     loadedPage.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
     totalCount.value = result.data.count
+    startStagedRender(previousImageCount)
   } catch (error) {
     if (requestId !== latestRequestId) return
     if (append) loadMoreError.value = getApiErrorMessage(error)
@@ -105,10 +150,18 @@ async function loadImages(options: { append?: boolean } = {}) {
 }
 
 function resetAndLoad() {
+  if (initialLoadTimer) {
+    clearTimeout(initialLoadTimer)
+    initialLoadTimer = null
+  }
   void loadImages()
 }
 
 function scheduleSearch() {
+  if (initialLoadTimer) {
+    clearTimeout(initialLoadTimer)
+    initialLoadTimer = null
+  }
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(resetAndLoad, 220)
 }
@@ -136,11 +189,16 @@ onMounted(() => {
     { rootMargin: '240px 0px' },
   )
   if (loadMoreTrigger.value) loadMoreObserver.observe(loadMoreTrigger.value)
-  void loadImages()
+  initialLoadTimer = setTimeout(() => {
+    initialLoadTimer = null
+    void loadImages()
+  }, initialLoadDelay)
 })
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  if (initialLoadTimer) clearTimeout(initialLoadTimer)
+  clearRenderTimer()
   loadMoreObserver?.disconnect()
   latestRequestId += 1
 })
@@ -172,11 +230,11 @@ onUnmounted(() => {
       icon="bi bi-images" compact embedded />
     <div v-else class="picker-results">
       <div class="asset-grid">
-        <button v-for="image in images" :key="image.id" type="button" class="asset-card"
+        <button v-for="image in visibleImages" :key="image.id" type="button" class="asset-card"
           :class="{ 'is-selected': selectedIdSet.has(image.id) }" :aria-pressed="selectedIdSet.has(image.id)"
           :aria-label="`${selectedIdSet.has(image.id) ? '取消选择' : '选择'}图片：${image.original_filename}`"
           :disabled="disabled" @click="emit('toggle', image)">
-          <img :src="image.url" :alt="image.original_filename" loading="lazy" />
+          <img :src="image.url" :alt="image.original_filename" loading="lazy" decoding="async" fetchpriority="low" />
           <span class="selection-indicator" aria-hidden="true">
             <i :class="selectedIdSet.has(image.id) ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
           </span>
@@ -184,7 +242,8 @@ onUnmounted(() => {
       </div>
 
       <div ref="loadMoreTrigger" class="load-more-state" aria-live="polite">
-        <span v-if="isLoadingMore"><i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>正在加载更多图片</span>
+        <span v-if="isRenderingImages"><i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>正在展示图片</span>
+        <span v-else-if="isLoadingMore"><i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>正在加载更多图片</span>
         <AppButton v-else-if="loadMoreError" variant="secondary" @click="loadMore">加载失败，重新加载</AppButton>
         <span v-else-if="hasMore"><i class="bi bi-arrow-down" aria-hidden="true"></i>继续向下滚动加载更多</span>
         <span v-else><i class="bi bi-check-circle" aria-hidden="true"></i>已加载全部 {{ totalCount }} 张图片</span>
@@ -268,6 +327,9 @@ onUnmounted(() => {
   cursor: pointer;
   font: inherit;
   text-align: left;
+  contain: layout paint style;
+  content-visibility: auto;
+  contain-intrinsic-size: 112px 112px;
   transition: var(--transition-hover);
 }
 
