@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : product.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品主档和敏感资料模型
 """
 
@@ -250,6 +250,7 @@ class ProductSensitiveInfo(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_sensitive_info"
         verbose_name = "商品敏感资料"
         verbose_name_plural = "商品敏感资料"
         constraints = [

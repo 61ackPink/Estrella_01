@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : image_asset.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/22
 @Desc  : 公共图片资源模型
 """
 
@@ -95,6 +95,7 @@ class ImageAsset(models.Model):
     )
 
     class Meta:
+        db_table = "assets_image_asset"
         verbose_name = "图片资源"
         verbose_name_plural = "图片资源"
         ordering = ["-created_at", "-id"]

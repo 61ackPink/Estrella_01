@@ -105,6 +105,7 @@ class ProductAttachment(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_attachment"
         verbose_name = "商品附件"
         verbose_name_plural = "商品附件"
         ordering = ["-created_at", "-id"]

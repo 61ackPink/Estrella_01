@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : models.py
 @Author: 61ackPink
-@Time  : 2026/11/18
+@Time  : 2026/11/22
 @Desc  : 待重试的文件删除记录
 """
 
@@ -47,6 +47,7 @@ class PendingStorageDeletion(models.Model):
     )
 
     class Meta:
+        db_table = "storage_pending_storage_deletion"
         verbose_name = "待清理存储对象"
         verbose_name_plural = "待清理存储对象"
         ordering = ["created_at", "id"]

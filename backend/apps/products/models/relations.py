@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : relations.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品与分类、标签和图片的显式关系模型
 """
 
@@ -36,6 +36,7 @@ class ProductCategoryRelation(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_category_relation"
         verbose_name = "商品分类关系"
         verbose_name_plural = "商品分类关系"
         ordering = ["sort_order", "id"]
@@ -79,6 +80,7 @@ class ProductTagRelation(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_tag_relation"
         verbose_name = "商品标签关系"
         verbose_name_plural = "商品标签关系"
         constraints = [
@@ -122,6 +124,7 @@ class ProductImage(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_image"
         verbose_name = "商品图片关系"
         verbose_name_plural = "商品图片关系"
         ordering = ["sort_order", "id"]

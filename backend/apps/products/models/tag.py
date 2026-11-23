@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : tag.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品标签模型
 """
 
@@ -36,6 +36,7 @@ class ProductTag(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_tag"
         verbose_name = "商品标签"
         verbose_name_plural = "商品标签"
         ordering = ["name", "id"]

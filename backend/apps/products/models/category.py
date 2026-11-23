@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : category.py
 @Author: 61ackPink
-@Time  : 2026/11/20
+@Time  : 2026/11/22
 @Desc  : 商品分类模型
 """
 
@@ -55,6 +55,7 @@ class ProductCategory(models.Model):
     )
 
     class Meta:
+        db_table = "products_product_category"
         verbose_name = "商品分类"
         verbose_name_plural = "商品分类"
         ordering = ["sort_order", "id"]
