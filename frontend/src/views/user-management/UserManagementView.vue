@@ -24,7 +24,8 @@ import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
@@ -135,6 +136,11 @@ const filters = reactive({
 
 const pagination = reactive({ count: 0, totalPages: 1 })
 const stats = reactive({ total: 0, active: 0, pending: 0 })
+const statItems = computed(() => [
+  { label: '总用户数', value: stats.total, icon: 'bi bi-people' },
+  { label: '正常账号', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '待审核', value: stats.pending, icon: 'bi bi-clock', variant: 'warning' as const },
+])
 
 const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
   { label: '全部用户', value: '' },
@@ -633,39 +639,39 @@ onUnmounted(() => {
   <section class="user-page">
     <!-- ============ 统计和搜索 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="总用户数" :value="stats.total" icon="bi bi-people" />
-        <AppStatCard label="正常账号" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="待审核" :value="stats.pending" icon="bi bi-clock" variant="warning" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="用户统计" :mobile-columns="3" />
 
       <AppSearchInput v-model="filters.keyword" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户" @search="handleSearch" />
     </header>
 
     <!-- ============ 状态 Tab 和视图切换 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="filters.status" :options="statusTabs" aria-label="用户状态"
-        @update:model-value="selectStatus($event as UserStatus | '')" />
-
-      <div class="view-actions">
-        <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
-          <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-          更新中
-        </span>
-
+    <AppResponsiveFilterBar class="management-toolbar" :mobile-filters="false">
+      <template #primary>
+        <AppTabs :model-value="filters.status" :options="statusTabs" aria-label="用户状态"
+          @update:model-value="selectStatus($event as UserStatus | '')" />
+      </template>
+      <template #filters>
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
-          @update:model-value="changePageSize" />
-        <div class="view-controls">
-          <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
-          <div class="view-switch" aria-label="列表显示方式">
-            <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-              @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
-            <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-              @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
+        <div class="view-actions">
+          <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
+            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
+            更新中
+          </span>
+          <div class="view-controls">
+            <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
+            <div class="view-switch" aria-label="列表显示方式">
+              <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
+                @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
+              <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
+                @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
+            </div>
           </div>
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
     <!-- ============ 用户卡片和切换过渡 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
@@ -960,10 +966,8 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .stat-card {
@@ -1901,11 +1905,6 @@ onUnmounted(() => {
   .view-switch button {
     width: var(--control-height-large);
     height: var(--control-height-large);
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
   .stat-card {

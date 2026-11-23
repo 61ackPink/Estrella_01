@@ -9,10 +9,13 @@ import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
@@ -54,6 +57,7 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const count = ref(0)
 const totalPages = ref(1)
+const stats = reactive({ total: 0, active: 0, disabled: 0 })
 const isLoading = ref(false)
 const isUpdating = ref(false)
 const hasLoaded = ref(false)
@@ -81,9 +85,19 @@ const pageSizeOptions = [12, 20, 40].map((value) => ({
 }))
 
 const entityName = computed(() => taxonomyMode.value === 'category' ? '分类' : '标签')
-const pageSummary = computed(() => `共 ${count.value} 个商品${entityName.value}`)
+const activeFilterCount = computed(() => statusFilter.value === 'all' ? 0 : 1)
+const statItems = computed(() => [
+  {
+    label: `${entityName.value}总数`,
+    value: stats.total,
+    icon: taxonomyMode.value === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags',
+  },
+  { label: `正常${entityName.value}`, value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: `停用${entityName.value}`, value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
 
 let latestListRequestId = 0
+let latestStatsRequestId = 0
 let latestDetailRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let suppressSearchWatch = false
@@ -137,6 +151,31 @@ async function loadItems() {
   }
 }
 
+async function loadStats(mode: TaxonomyMode = taxonomyMode.value) {
+  const requestId = ++latestStatsRequestId
+  const loader = mode === 'category' ? getProductCategoryList : getProductTagList
+
+  try {
+    const [all, active, disabled] = await Promise.all([
+      loader({ page: 1, page_size: 1 }),
+      loader({ is_active: true, page: 1, page_size: 1 }),
+      loader({ is_active: false, page: 1, page_size: 1 }),
+    ])
+    if (requestId !== latestStatsRequestId || mode !== taxonomyMode.value) return
+
+    stats.total = all.data.count
+    stats.active = active.data.count
+    stats.disabled = disabled.data.count
+  } catch {
+    // 统计失败不阻塞分类标签列表。
+  }
+}
+
+async function refreshData() {
+  if (isLoading.value || isUpdating.value) return
+  await Promise.all([loadItems(), loadStats()])
+}
+
 function resetAndLoad() {
   currentPage.value = 1
   void loadItems()
@@ -151,7 +190,7 @@ function changeTaxonomyMode(value: string) {
   items.value = []
   hasLoaded.value = false
   if (searchTimer) clearTimeout(searchTimer)
-  void loadItems()
+  void Promise.all([loadItems(), loadStats(taxonomyMode.value)])
   void nextTick(() => { suppressSearchWatch = false })
 }
 
@@ -216,7 +255,7 @@ async function openDetail(item: TaxonomyItem) {
       isDetailOpen.value = false
       detailTarget.value = null
       message.error(`商品${entityName.value}不存在或已被删除`)
-      void loadItems()
+      void Promise.all([loadItems(), loadStats()])
       return
     }
     detailError.value = getApiErrorMessage(error)
@@ -379,7 +418,7 @@ async function submitForm() {
     message.success(result.message)
     statusFilter.value = 'all'
     currentPage.value = 1
-    await loadItems()
+    await Promise.all([loadItems(), loadStats()])
   } catch (error) {
     const fieldErrors = getApiFieldErrors(error)
     Object.assign(formErrors, fieldErrors)
@@ -441,7 +480,7 @@ async function submitStatusChange() {
       : await updateProductTag(item.id, { is_active: !item.is_active })
     isStatusOpen.value = false
     message.success(result.message)
-    await loadItems()
+    await Promise.all([loadItems(), loadStats()])
   } catch (error) {
     message.error(getApiErrorMessage(error))
   } finally {
@@ -466,7 +505,7 @@ async function submitDelete() {
     const successMessage = result.message.replace(/。$/, '')
     message.success(`${successMessage}，影响 ${result.data.affected_product_count} 件商品`)
     if (items.value.length === 1 && currentPage.value > 1) currentPage.value -= 1
-    await loadItems()
+    await Promise.all([loadItems(), loadStats()])
   } catch (error) {
     message.error(getApiErrorMessage(error))
   } finally {
@@ -487,9 +526,10 @@ function formatDateTime(value: string) {
   }).format(date)
 }
 
-onMounted(loadItems)
+onMounted(() => Promise.all([loadItems(), loadStats()]))
 onUnmounted(() => {
   latestListRequestId += 1
+  latestStatsRequestId += 1
   latestDetailRequestId += 1
   if (searchTimer) clearTimeout(searchTimer)
 })
@@ -498,6 +538,7 @@ onUnmounted(() => {
 <template>
   <section class="taxonomy-page">
     <header class="page-header">
+      <AppStatGroup :items="statItems" :aria-label="`商品${entityName}统计`" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput
           v-model="keyword"
@@ -517,51 +558,52 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <div class="taxonomy-switch">
-      <AppTabs
-        :model-value="taxonomyMode"
-        :options="taxonomyTabs"
-        aria-label="切换商品分类或标签"
-        @update:model-value="changeTaxonomyMode"
-      />
-      <div class="toolbar-right">
+    <AppResponsiveFilterBar
+      :active-filter-count="activeFilterCount"
+      :mobile-filter-label="`${entityName}筛选`"
+      :can-reset="activeFilterCount > 0"
+      @reset="changeStatus('all')"
+    >
+      <template #primary>
         <AppTabs
-          :model-value="statusFilter"
-          :options="statusTabs"
-          variant="segmented"
-          :aria-label="`筛选${entityName}状态`"
-          @update:model-value="changeStatus"
+          :model-value="taxonomyMode"
+          :options="taxonomyTabs"
+          aria-label="切换商品分类或标签"
+          @update:model-value="changeTaxonomyMode"
         />
-      </div>
-    </div>
+      </template>
 
-    <section class="taxonomy-panel" :aria-label="`商品${entityName}列表`" :aria-busy="isLoading || isUpdating">
-      <header class="panel-header">
-        <div class="panel-title">
-          <span><i :class="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags'" aria-hidden="true"></i></span>
-          <div>
-            <strong>商品{{ entityName }}</strong>
-            <small>{{ pageSummary }}</small>
-          </div>
-        </div>
-        <div class="panel-tools">
-          <AppSelect
-            :model-value="String(pageSize)"
-            class="page-size-select"
-            :options="pageSizeOptions"
-            aria-label="选择每页数量"
-            @update:model-value="changePageSize"
+      <template #filters>
+        <AppFilterField :label="`${entityName}状态`">
+          <AppTabs
+            :model-value="statusFilter"
+            :options="statusTabs"
+            variant="segmented"
+            :aria-label="`筛选${entityName}状态`"
+            @update:model-value="changeStatus"
           />
-          <AppRefreshButton
-            :label="`刷新商品${entityName}`"
-            :disabled="isLoading"
-            :loading="isUpdating"
-            @refresh="loadItems"
-          />
-        </div>
-      </header>
+        </AppFilterField>
+        <AppSelect
+          data-desktop-filter-only
+          :model-value="String(pageSize)"
+          class="page-size-select"
+          :options="pageSizeOptions"
+          aria-label="选择每页数量"
+          @update:model-value="changePageSize"
+        />
+      </template>
 
-      <div class="panel-body">
+      <template #tools>
+        <AppRefreshButton
+          :label="`刷新商品${entityName}`"
+          :disabled="isLoading"
+          :loading="isUpdating"
+          @refresh="refreshData"
+        />
+      </template>
+    </AppResponsiveFilterBar>
+
+    <section class="taxonomy-content" :aria-label="`商品${entityName}列表`" :aria-busy="isLoading || isUpdating">
         <Transition name="app-fade-slide" mode="out-in">
           <AppDataState
             v-if="isLoading"
@@ -570,7 +612,6 @@ onUnmounted(() => {
             description="正在获取最新主数据。"
             icon="bi bi-arrow-repeat"
             variant="loading"
-            embedded
           />
           <AppDataState
             v-else-if="errorMessage && !items.length"
@@ -580,7 +621,6 @@ onUnmounted(() => {
             icon="bi bi-exclamation-circle"
             variant="error"
             action-text="重新加载"
-            embedded
             @action="loadItems"
           />
           <AppDataState
@@ -589,7 +629,6 @@ onUnmounted(() => {
             :title="`没有符合条件的商品${entityName}`"
             description="可以调整搜索词或状态筛选。"
             :icon="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags'"
-            embedded
           />
           <div v-else :key="`list-${contentVersion}`" class="taxonomy-list">
             <article
@@ -643,20 +682,18 @@ onUnmounted(() => {
             </article>
           </div>
         </Transition>
-      </div>
-
-      <AppPagination
-        variant="integrated"
-        :current-page="currentPage"
-        :total-pages="totalPages"
-        :total-items="count"
-        :page-size="pageSize"
-        :item-label="`个商品${entityName}`"
-        :disabled="isLoading || isUpdating"
-        :aria-label="`商品${entityName}分页`"
-        @change="changePage"
-      />
     </section>
+
+    <AppPagination
+      :current-page="currentPage"
+      :total-pages="totalPages"
+      :total-items="count"
+      :page-size="pageSize"
+      :item-label="`个商品${entityName}`"
+      :disabled="isLoading || isUpdating"
+      :aria-label="`商品${entityName}分页`"
+      @change="changePage"
+    />
 
     <!-- ============ 分类或标签详情 ============ -->
     <AppModal :model-value="isDetailOpen" :title="`商品${entityName}详情`" size="medium" @update:model-value="$event ? (isDetailOpen = true) : closeDetail()">
@@ -768,31 +805,18 @@ onUnmounted(() => {
 
 .page-header,
 .header-actions,
-.taxonomy-switch,
-.toolbar-right,
-.panel-header,
-.panel-title,
-.panel-tools,
 .item-heading,
 .detail-content > header {
   display: flex;
   align-items: center;
 }
 
-.page-header,
-.taxonomy-switch,
-.panel-header {
+.page-header {
   justify-content: space-between;
   gap: var(--space-4);
 }
 
-.page-header {
-  justify-content: flex-end;
-}
-
-.header-actions,
-.toolbar-right,
-.panel-tools {
+.header-actions {
   gap: var(--space-2);
 }
 
@@ -805,35 +829,14 @@ onUnmounted(() => {
   width: min(340px, 100%);
 }
 
-.toolbar-right {
+.taxonomy-content {
+  display: block;
+  width: 100%;
   min-width: 0;
-  justify-content: flex-end;
-}
-
-.taxonomy-panel {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
+  min-height: 260px;
   flex: 1 1 auto;
-  flex-direction: column;
 }
 
-.panel-header {
-  min-height: 68px;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.panel-title {
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.panel-title > span,
 .detail-content > header > span {
   display: grid;
   width: var(--control-height-default);
@@ -845,35 +848,8 @@ onUnmounted(() => {
   place-items: center;
 }
 
-.panel-title > div {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.panel-title strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.panel-title small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.panel-tools {
-  flex: 0 0 auto;
-}
-
 .page-size-select {
   width: 145px;
-}
-
-.panel-body {
-  display: flex;
-  min-height: 260px;
-  padding: var(--space-3);
-  flex: 1 1 auto;
 }
 
 .taxonomy-list {
@@ -1021,22 +997,13 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1080px) {
-  .taxonomy-switch {
+  .page-header {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .toolbar-right {
+  .header-actions {
     justify-content: flex-start;
-  }
-
-  .panel-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .panel-tools {
-    justify-content: flex-end;
   }
 
   .card-main {
@@ -1049,19 +1016,18 @@ onUnmounted(() => {
 }
 
 @media (max-width: 760px) {
-  .page-header,
-  .header-actions,
-  .toolbar-right {
+  .header-actions {
     align-items: stretch;
-    flex-direction: column;
+    flex-direction: row;
   }
 
-  .header-actions > :deep(.app-search-input),
-  .header-actions > :deep(.app-button),
-  .toolbar-right > :deep(.app-tabs),
-  .toolbar-right > :deep(.app-select),
-  .page-size-select {
-    width: 100%;
+  .header-actions > :deep(.app-search-input) {
+    flex: 1 1 auto;
+  }
+
+  .header-actions > :deep(.app-button) {
+    width: auto;
+    flex: 0 0 auto;
   }
 
   .card-main {
@@ -1083,15 +1049,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 520px) {
-  .panel-header,
-  .panel-body {
-    padding: var(--space-2);
-  }
-
-  .toolbar-right > :deep(.app-tabs) {
-    width: 100%;
-  }
-
   .card-main {
     min-height: 76px;
     padding: var(--space-2) 54px var(--space-2) var(--space-2);

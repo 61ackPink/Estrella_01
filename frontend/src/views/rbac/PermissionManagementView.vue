@@ -12,9 +12,11 @@ import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -45,6 +47,7 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const statusFilter = ref<StatusFilter>('all')
 const pageFilter = ref('')
+const activeSecondaryFilterCount = computed(() => pageFilter.value ? 1 : 0)
 const currentPage = ref(1)
 const pageSize = ref(12)
 const count = ref(0)
@@ -52,6 +55,11 @@ const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.permission-management.view-mode')
 const stats = reactive({ total: 0, active: 0, disabled: 0 })
+const statItems = computed(() => [
+  { label: '权限总数', value: stats.total, icon: 'bi bi-shield-check' },
+  { label: '正常权限', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -152,6 +160,11 @@ async function refreshData() {
 function resetAndLoad() {
   currentPage.value = 1
   loadPermissions()
+}
+
+function clearSecondaryFilters() {
+  pageFilter.value = ''
+  resetAndLoad()
 }
 
 function changePage(nextPage: number) {
@@ -383,11 +396,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   <section class="permission-page">
     <!-- ============ 顶部统计和搜索 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="权限总数" :value="stats.total" icon="bi bi-shield-check" />
-        <AppStatCard label="正常权限" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="权限统计" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
@@ -398,14 +407,21 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     </header>
 
     <!-- ============ 筛选和显示方式 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态"
-        @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
-      <div class="toolbar-right">
-        <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
-          @update:model-value="pageFilter = String($event); resetAndLoad()" />
+    <AppResponsiveFilterBar class="management-toolbar" :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="权限筛选" :can-reset="activeSecondaryFilterCount > 0" @reset="clearSecondaryFilters">
+      <template #primary>
+        <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态"
+          @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
+      </template>
+      <template #filters>
+        <AppFilterField label="所属页面">
+          <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
+            @update:model-value="pageFilter = String($event); resetAndLoad()" />
+        </AppFilterField>
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
-          @update:model-value="pageSize = Number($event); resetAndLoad()" />
+          data-desktop-filter-only @update:model-value="pageSize = Number($event); resetAndLoad()" />
+      </template>
+      <template #tools>
         <div class="toolbar-actions">
           <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
             @refresh="refreshData" />
@@ -414,8 +430,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
               :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
                 class="bi bi-list-ul"></i></button></div>
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
     <!-- ============ 权限卡片和列表 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
@@ -595,8 +611,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .header-actions,
 .toolbar-right,
 .toolbar-actions,
-.view-switch,
-.stats {
+.view-switch {
   display: flex;
   align-items: center
 }
@@ -606,11 +621,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: 24px;
   margin-bottom: 22px;
   padding-top: 6px
-}
-
-.stats {
-  flex-wrap: wrap;
-  gap: 12px
 }
 
 .header-actions {
@@ -627,6 +637,10 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 18px
+}
+
+.management-toolbar {
+  margin-bottom: 18px;
 }
 
 .toolbar-right,
@@ -1012,11 +1026,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media(max-width:620px) {
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
@@ -1167,10 +1176,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   gap: var(--space-6);
   margin-bottom: var(--space-5);
   padding-top: 0;
-}
-
-.stats {
-  gap: var(--space-3);
 }
 
 .header-actions {

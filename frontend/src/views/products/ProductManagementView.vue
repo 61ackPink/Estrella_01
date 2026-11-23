@@ -3,7 +3,6 @@
 
 import {
   computed,
-  nextTick,
   onMounted,
   onUnmounted,
   reactive,
@@ -17,9 +16,12 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
@@ -63,7 +65,6 @@ const formProduct = ref<ProductDetail | null>(null)
 
 const filters = reactive({
   keyword: '',
-  sku: '',
   status: '' as ProductStatus | '',
   categoryId: '',
   tagId: '',
@@ -74,6 +75,13 @@ const filters = reactive({
 const pagination = reactive({
   count: 0,
   totalPages: 1,
+})
+
+const stats = reactive({
+  total: 0,
+  draft: 0,
+  active: 0,
+  disabled: 0,
 })
 
 const statusTabs: Array<{ label: string; value: ProductStatus | '' }> = [
@@ -90,15 +98,28 @@ const pageSizeOptions = [12, 20, 40].map((value) => ({
 
 const hasActiveFilters = computed(() => Boolean(
   filters.keyword.trim()
-  || filters.sku.trim()
   || filters.status
   || filters.categoryId
   || filters.tagId,
 ))
 
+const activeSecondaryFilterCount = computed(() => [
+  filters.categoryId,
+  filters.tagId,
+].filter(Boolean).length)
+
+const hasSecondaryFilters = computed(() => activeSecondaryFilterCount.value > 0)
+
+const statItems = computed(() => [
+  { label: '商品总数', value: stats.total, icon: 'bi bi-box-seam' },
+  { label: '草稿', value: stats.draft, icon: 'bi bi-pencil-square', variant: 'warning' as const },
+  { label: '正常商品', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
+
 let latestListRequestId = 0
+let latestStatsRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
-let suppressSearchWatch = false
 
 // ============ 商品列表查询 ============
 function getPositiveInteger(value: string) {
@@ -111,7 +132,6 @@ function getPositiveInteger(value: string) {
 function getListParams(): ProductListParams {
   return {
     keyword: filters.keyword.trim() || undefined,
-    sku: filters.sku.trim() || undefined,
     status: filters.status || undefined,
     category_id: getPositiveInteger(filters.categoryId),
     tag_id: getPositiveInteger(filters.tagId),
@@ -160,6 +180,26 @@ async function loadProducts() {
   }
 }
 
+async function loadStats() {
+  const requestId = ++latestStatsRequestId
+  try {
+    const [all, draft, active, disabled] = await Promise.all([
+      getProductList({ page: 1, page_size: 1 }),
+      getProductList({ status: 'draft', page: 1, page_size: 1 }),
+      getProductList({ status: 'active', page: 1, page_size: 1 }),
+      getProductList({ status: 'disabled', page: 1, page_size: 1 }),
+    ])
+    if (requestId !== latestStatsRequestId) return
+
+    stats.total = all.data.count
+    stats.draft = draft.data.count
+    stats.active = active.data.count
+    stats.disabled = disabled.data.count
+  } catch {
+    // 统计失败不阻塞商品列表。
+  }
+}
+
 function resetAndLoad() {
   filters.page = 1
   void loadProducts()
@@ -171,7 +211,6 @@ function submitSearch() {
 }
 
 function scheduleSearch() {
-  if (suppressSearchWatch) return
   if (searchTimer) clearTimeout(searchTimer)
   searchTimer = setTimeout(resetAndLoad, 220)
 }
@@ -203,25 +242,19 @@ function changePage(page: number) {
 
 async function refreshData() {
   if (isLoading.value || isUpdating.value) return
-  await loadProducts()
+  await Promise.all([loadProducts(), loadStats()])
 }
 
-function clearFilters() {
-  suppressSearchWatch = true
-  filters.keyword = ''
-  filters.sku = ''
-  filters.status = ''
+function clearSecondaryFilters() {
   filters.categoryId = ''
   filters.tagId = ''
   filters.page = 1
 
   if (searchTimer) clearTimeout(searchTimer)
   void loadProducts()
-  void nextTick(() => { suppressSearchWatch = false })
 }
 
 watch(() => filters.keyword, scheduleSearch)
-watch(() => filters.sku, scheduleSearch)
 
 // ============ 分类和标签远程筛选选项 ============
 function createTaxonomyFilter(
@@ -366,7 +399,7 @@ function openProductDetail(product: ProductListItem) {
 function handleProductNotFound() {
   message.error('商品不存在或已被删除')
   selectedProductId.value = null
-  void loadProducts()
+  void Promise.all([loadProducts(), loadStats()])
 }
 
 function openCreateForm() {
@@ -386,22 +419,23 @@ function handleProductSaved(product: ProductDetail) {
   formProduct.value = null
   selectedProductId.value = product.id
   isDetailOpen.value = true
-  void loadProducts()
+  void Promise.all([loadProducts(), loadStats()])
 }
 
 function handleFormProductNotFound() {
   formProduct.value = null
   message.error('商品不存在或已被删除')
-  void loadProducts()
+  void Promise.all([loadProducts(), loadStats()])
 }
 
 onMounted(() => {
-  void loadProducts()
+  void Promise.all([loadProducts(), loadStats()])
 })
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
   latestListRequestId += 1
+  latestStatsRequestId += 1
   categoryFilter.dispose()
   tagFilter.dispose()
 })
@@ -410,22 +444,14 @@ onUnmounted(() => {
 <template>
   <section class="product-page">
     <header class="page-header">
+      <AppStatGroup :items="statItems" aria-label="商品统计" />
       <div class="header-actions">
-        <div class="search-group">
-          <AppSearchInput
-            v-model="filters.keyword"
-            placeholder="搜索 SKU 或商品名称"
-            aria-label="搜索商品 SKU 或名称"
-            @search="submitSearch"
-          />
-          <AppSearchInput
-            v-model="filters.sku"
-            class="sku-search"
-            placeholder="精确 SKU"
-            aria-label="按完整 SKU 精确筛选"
-            @search="submitSearch"
-          />
-        </div>
+        <AppSearchInput
+          v-model="filters.keyword"
+          placeholder="搜索 SKU 或商品名称"
+          aria-label="搜索商品 SKU 或名称"
+          @search="submitSearch"
+        />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateForm">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建商品
@@ -433,16 +459,23 @@ onUnmounted(() => {
       </div>
     </header>
 
-    <section class="filter-toolbar" aria-label="商品筛选条件">
-      <AppTabs
-        :model-value="filters.status"
-        :options="statusTabs"
-        aria-label="筛选商品状态"
-        @update:model-value="changeStatus"
-      />
+    <AppResponsiveFilterBar
+      :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="商品筛选"
+      :can-reset="hasSecondaryFilters"
+      @reset="clearSecondaryFilters"
+    >
+      <template #primary>
+        <AppTabs
+          :model-value="filters.status"
+          :options="statusTabs"
+          aria-label="筛选商品状态"
+          @update:model-value="changeStatus"
+        />
+      </template>
 
-      <div class="toolbar-right">
-        <div class="taxonomy-filters">
+      <template #filters>
+        <AppFilterField label="商品分类">
           <AppSelect
             v-model="filters.categoryId"
             class="taxonomy-filter"
@@ -459,6 +492,8 @@ onUnmounted(() => {
             @load-more="categoryFilter.loadMore"
             @change="resetAndLoad"
           />
+        </AppFilterField>
+        <AppFilterField label="商品标签">
           <AppSelect
             v-model="filters.tagId"
             class="taxonomy-filter"
@@ -475,47 +510,39 @@ onUnmounted(() => {
             @load-more="tagFilter.loadMore"
             @change="resetAndLoad"
           />
-        </div>
+        </AppFilterField>
 
         <AppButton
-          v-if="hasActiveFilters"
+          v-if="hasSecondaryFilters"
+          data-desktop-filter-only
           variant="secondary"
           :disabled="isLoading || isUpdating"
-          @click="clearFilters"
+          @click="clearSecondaryFilters"
         >
           <template #icon><i class="bi bi-x-circle" aria-hidden="true"></i></template>
           清除筛选
         </AppButton>
-      </div>
-    </section>
+        <AppSelect
+          data-desktop-filter-only
+          :model-value="String(filters.pageSize)"
+          class="page-size-filter"
+          :options="pageSizeOptions"
+          aria-label="选择每页商品数量"
+          @update:model-value="changePageSize"
+        />
+      </template>
 
-    <section class="product-data-panel" aria-label="商品列表" :aria-busy="isLoading || isUpdating">
-      <header class="product-data-header">
-        <div class="panel-summary">
-          <span class="panel-icon" aria-hidden="true"><i class="bi bi-box-seam"></i></span>
-          <span>
-            <strong>商品主档</strong>
-            <small>共 {{ pagination.count }} 件商品</small>
-          </span>
-        </div>
-        <div class="panel-actions">
-          <AppSelect
-            :model-value="String(filters.pageSize)"
-            class="page-size-filter"
-            :options="pageSizeOptions"
-            aria-label="选择每页商品数量"
-            @update:model-value="changePageSize"
-          />
-          <AppRefreshButton
-            label="刷新商品列表"
-            :disabled="isLoading"
-            :loading="isUpdating"
-            @refresh="refreshData"
-          />
-        </div>
-      </header>
+      <template #tools>
+        <AppRefreshButton
+          label="刷新商品列表"
+          :disabled="isLoading"
+          :loading="isUpdating"
+          @refresh="refreshData"
+        />
+      </template>
+    </AppResponsiveFilterBar>
 
-      <div class="product-data-body">
+    <section class="product-content" aria-label="商品列表" :aria-busy="isLoading || isUpdating">
         <Transition name="app-fade-slide" mode="out-in">
           <AppDataState
             v-if="isLoading"
@@ -524,7 +551,6 @@ onUnmounted(() => {
             description="正在获取最新商品主档和关系摘要。"
             icon="bi bi-arrow-repeat"
             variant="loading"
-            embedded
           />
           <AppDataState
             v-else-if="errorMessage && !products.length"
@@ -534,7 +560,6 @@ onUnmounted(() => {
             icon="bi bi-exclamation-circle"
             variant="error"
             action-text="重新加载"
-            embedded
             @action="loadProducts"
           />
           <AppDataState
@@ -542,10 +567,9 @@ onUnmounted(() => {
             :key="`empty-${contentVersion}`"
             :title="hasActiveFilters ? '没有符合条件的商品' : '还没有商品'"
             :description="hasActiveFilters
-              ? '可以调整关键词、SKU、状态、分类或标签筛选。'
+              ? '可以调整关键词、状态、分类或标签筛选。'
               : '创建商品后会在这里显示。'"
             icon="bi bi-box-seam"
-            embedded
           />
           <div v-else :key="`list-${contentVersion}`" class="product-list">
             <button
@@ -597,20 +621,18 @@ onUnmounted(() => {
             </button>
           </div>
         </Transition>
-      </div>
-
-      <AppPagination
-        variant="integrated"
-        :current-page="filters.page"
-        :total-pages="pagination.totalPages"
-        :total-items="pagination.count"
-        :page-size="filters.pageSize"
-        item-label="件商品"
-        :disabled="isLoading || isUpdating"
-        aria-label="商品列表分页"
-        @change="changePage"
-      />
     </section>
+
+    <AppPagination
+      :current-page="filters.page"
+      :total-pages="pagination.totalPages"
+      :total-items="pagination.count"
+      :page-size="filters.pageSize"
+      item-label="件商品"
+      :disabled="isLoading || isUpdating"
+      aria-label="商品列表分页"
+      @change="changePage"
+    />
 
     <ProductDetailDialog
       v-model="isDetailOpen"
@@ -641,37 +663,20 @@ onUnmounted(() => {
 
 .page-header,
 .header-actions,
-.search-group,
-.filter-toolbar,
-.toolbar-right,
-.taxonomy-filters,
-.product-data-header,
-.panel-summary,
-.panel-actions,
 .product-title-line,
 .product-tags {
   display: flex;
   align-items: center;
 }
 
-.page-header,
-.filter-toolbar,
-.product-data-header {
+.page-header {
   justify-content: space-between;
   gap: var(--space-3);
 }
 
-.search-group,
 .header-actions,
-.toolbar-right,
-.taxonomy-filters,
-.panel-actions,
 .product-tags {
   gap: var(--space-2);
-}
-
-.page-header {
-  justify-content: flex-end;
 }
 
 .header-actions {
@@ -679,107 +684,28 @@ onUnmounted(() => {
   justify-content: flex-end;
 }
 
+.header-actions > :deep(.app-search-input) {
+  width: min(320px, 100%);
+}
+
 .header-actions > .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
 
-.search-group {
-  min-width: 0;
-  justify-content: flex-end;
-}
-
-.search-group > :deep(.app-search-input) {
-  width: min(290px, 100%);
-}
-
-.search-group > .sku-search {
-  width: min(210px, 100%);
-}
-
-.filter-toolbar {
-  min-height: var(--control-height-default);
-}
-
-.toolbar-right {
-  min-width: 0;
-  justify-content: flex-end;
-}
-
-.taxonomy-filters {
-  min-width: 0;
-}
-
 .taxonomy-filter {
-  width: 220px;
-}
-
-.product-data-panel {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  flex: 1 1 auto;
-  flex-direction: column;
-}
-
-.product-data-header {
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.panel-summary {
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.panel-summary > span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.panel-summary strong,
-.panel-summary small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.panel-summary strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.panel-summary small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.panel-icon {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  flex: 0 0 auto;
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  place-items: center;
+  width: 200px;
 }
 
 .page-size-filter {
   width: 150px;
 }
 
-.product-data-body {
-  display: flex;
+.product-content {
+  display: block;
+  width: 100%;
   min-width: 0;
   min-height: 260px;
-  padding: var(--space-3);
   flex: 1 1 auto;
 }
 
@@ -920,28 +846,20 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
-@media (max-width: 1180px) {
+@media (max-width: 1380px) {
   .page-header {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .search-group {
-    flex: 1 1 auto;
+  .header-actions {
     justify-content: flex-start;
   }
+}
 
+@media (max-width: 1180px) {
   .header-actions {
     width: 100%;
-  }
-
-  .filter-toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .toolbar-right {
-    justify-content: flex-start;
   }
 
   .product-card {
@@ -954,36 +872,26 @@ onUnmounted(() => {
 }
 
 @media (max-width: 820px) {
-  .search-group,
-  .header-actions,
-  .filter-toolbar,
-  .toolbar-right,
-  .taxonomy-filters {
+  .header-actions {
     align-items: stretch;
   }
 
-  .search-group,
-  .taxonomy-filters {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .search-group > :deep(.app-search-input),
-  .search-group > .sku-search,
+  .header-actions > :deep(.app-search-input),
   .taxonomy-filter {
     width: 100%;
   }
 
-  .header-actions,
-  .toolbar-right {
-    flex-direction: column;
+  .header-actions {
+    flex-direction: row;
   }
 
-  .header-actions > :deep(.app-button),
-  .toolbar-right > :deep(.app-button),
-  .toolbar-right > :deep(.app-select) {
-    width: 100%;
+  .header-actions > :deep(.app-search-input) {
+    flex: 1 1 auto;
+  }
+
+  .header-actions > :deep(.app-button) {
+    width: auto;
+    flex: 0 0 auto;
   }
 
   .product-card {
@@ -1002,34 +910,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
-  .search-group,
-  .taxonomy-filters {
-    grid-template-columns: 1fr;
-  }
-
-  .product-data-header,
-  .product-data-body {
-    padding: var(--space-2);
-  }
-
-  .product-data-header {
-    gap: var(--space-2);
-  }
-
-  .panel-summary {
-    gap: var(--space-2);
-  }
-
-  .panel-actions {
-    min-width: 0;
-    gap: var(--space-1);
-  }
-
-  .page-size-filter {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
   .product-card {
     gap: var(--space-3);
     padding: var(--space-3);
@@ -1037,18 +917,6 @@ onUnmounted(() => {
 
   .product-facts {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 380px) {
-  .product-data-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .panel-actions,
-  .page-size-filter {
-    width: 100%;
   }
 }
 

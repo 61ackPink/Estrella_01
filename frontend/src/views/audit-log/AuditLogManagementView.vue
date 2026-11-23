@@ -9,11 +9,13 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -59,10 +61,20 @@ const startTime = ref('')
 const endTime = ref('')
 const currentPage = ref(1)
 const pageSize = ref(12)
+const activeSecondaryFilterCount = computed(() => [
+  moduleFilter.value,
+  targetTypeFilter.value,
+  startTime.value || endTime.value,
+].filter(Boolean).length)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const stats = reactive({ total: 0, success: 0, failed: 0 })
+const statItems = computed(() => [
+  { label: '日志总数', value: stats.total, icon: 'bi bi-clock-history' },
+  { label: '操作成功', value: stats.success, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '操作失败', value: stats.failed, icon: 'bi bi-x-circle', variant: 'danger' as const },
+])
 const message = useMessage()
 const isMobileViewport = ref(false)
 
@@ -247,6 +259,18 @@ function clearObjectScope() {
   loadLogs()
 }
 
+function clearSecondaryFilters() {
+  moduleFilter.value = ''
+  targetTypeFilter.value = ''
+  targetIdFilter.value = undefined
+  targetNameFilter.value = ''
+  startTime.value = ''
+  endTime.value = ''
+  currentPage.value = 1
+  void removeObjectScopeQuery()
+  loadLogs()
+}
+
 function changePage(nextPage: number) {
   if (nextPage < 1 || nextPage > totalPages.value || nextPage === currentPage.value) return
   currentPage.value = nextPage
@@ -397,29 +421,35 @@ onUnmounted(() => {
   <section class="audit-page">
     <!-- ============ 顶部统计和搜索 ============ -->
     <div class="page-topbar">
-      <div class="stats">
-        <AppStatCard label="日志总数" :value="stats.total" icon="bi bi-clock-history" />
-        <AppStatCard label="操作成功" :value="stats.success" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="操作失败" :value="stats.failed" icon="bi bi-x-circle" variant="danger" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="操作日志统计" :mobile-columns="3" />
       <AppSearchInput v-model="searchKeyword" class="audit-search" placeholder="搜索操作人、对象或操作摘要" aria-label="搜索操作日志" />
     </div>
 
     <!-- ============ 日志筛选 ============ -->
-    <div class="filter-topbar">
-      <AppTabs v-model="resultFilter" :options="resultTabs" aria-label="操作结果筛选" @update:model-value="resetAndLoad" />
-      <div class="filter-actions">
-        <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
-        <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象"
-          @change="changeTargetTypeFilter" />
+    <AppResponsiveFilterBar class="management-toolbar" :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="日志筛选" :can-reset="activeSecondaryFilterCount > 0" @reset="clearSecondaryFilters">
+      <template #primary>
+        <AppTabs v-model="resultFilter" :options="resultTabs" aria-label="操作结果筛选"
+          @update:model-value="resetAndLoad" />
+      </template>
+      <template #filters>
+        <AppFilterField label="所属模块">
+          <AppSelect v-model="moduleFilter" :options="moduleOptions" aria-label="筛选所属模块" @change="resetAndLoad" />
+        </AppFilterField>
+        <AppFilterField label="操作对象">
+          <AppSelect v-model="targetTypeFilter" :options="targetTypeOptions" aria-label="筛选操作对象"
+            @change="changeTargetTypeFilter" />
+        </AppFilterField>
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="选择每页数量"
-          @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
-        <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
-        <div class="filter-refresh">
-          <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
-        </div>
-      </div>
-    </div>
+          data-desktop-filter-only @update:model-value="pageSize = Number($event)" @change="resetAndLoad" />
+        <AppFilterField label="操作时间">
+          <AppDateTimeRange v-model:start="startTime" v-model:end="endTime" compact @change="resetAndLoad" />
+        </AppFilterField>
+      </template>
+      <template #tools>
+        <AppRefreshButton :loading="isUpdating" @refresh="refreshData" />
+      </template>
+    </AppResponsiveFilterBar>
 
     <div v-if="activeObjectScope" class="object-scope" role="status">
       <div><i class="bi bi-funnel" aria-hidden="true"></i><span>当前日志范围：</span><strong>{{ activeObjectScope.type }}【{{ activeObjectScope.name }}】</strong></div>
@@ -553,7 +583,6 @@ onUnmounted(() => {
 
 .page-topbar,
 .filter-topbar,
-.stats,
 .filter-actions,
 .view-switch {
   display: flex;
@@ -564,10 +593,6 @@ onUnmounted(() => {
 .filter-topbar {
   justify-content: space-between;
   gap: var(--space-4);
-}
-
-.stats {
-  gap: var(--space-3);
 }
 
 .audit-search {
@@ -1267,16 +1292,6 @@ onUnmounted(() => {
   .page-topbar {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .stats :deep(.app-stat-card) {
-    width: 100%;
-    min-width: 0;
   }
 
   .audit-search {

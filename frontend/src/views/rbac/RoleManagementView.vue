@@ -24,7 +24,8 @@ import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -68,6 +69,11 @@ const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.role-management.view-mode')
 const stats = reactive({ total: 0, active: 0, disabled: 0 })
+const statItems = computed(() => [
+  { label: '角色总数', value: stats.total, icon: 'bi bi-person-badge' },
+  { label: '正常角色', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -848,11 +854,7 @@ onUnmounted(() => {
   <section class="role-page">
     <!-- ============ 统计、搜索和新建角色 ============ -->
     <header class="role-page-header">
-      <div class="role-stats">
-        <AppStatCard label="角色总数" :value="stats.total" icon="bi bi-person-badge" />
-        <AppStatCard label="正常角色" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="角色统计" :mobile-columns="3" />
       <div class="role-header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
@@ -863,22 +865,28 @@ onUnmounted(() => {
     </header>
 
     <!-- ============ 状态和视图切换 ============ -->
-    <div class="role-toolbar">
-      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="角色状态"
-        @update:model-value="selectStatus($event as RoleStatusFilter)" />
-      <div class="toolbar-right">
+    <AppResponsiveFilterBar class="management-toolbar" :mobile-filters="false">
+      <template #primary>
+        <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="角色状态"
+          @update:model-value="selectStatus($event as RoleStatusFilter)" />
+      </template>
+      <template #filters>
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
-          @update:model-value="changePageSize" />
-        <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
-          @refresh="refreshData" />
-        <div class="view-switch" aria-label="角色显示方式">
-          <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
-          <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-            @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button>
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
+        <div class="toolbar-right">
+          <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
+          <div class="view-switch" aria-label="角色显示方式">
+            <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
+              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
+            <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
+              @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button>
+          </div>
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
     <!-- ============ 角色卡片 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
@@ -1181,10 +1189,8 @@ onUnmounted(() => {
   padding-top: 6px
 }
 
-.role-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .stat-icon {
@@ -2176,11 +2182,6 @@ onUnmounted(() => {
     margin-bottom: 18px
   }
 
-  .role-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .role-header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
@@ -2463,21 +2464,17 @@ onUnmounted(() => {
 
 @media(max-width:700px) {
   .toolbar-right {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 40px auto;
+    display: flex;
+    justify-content: flex-end;
     gap: 7px
   }
 
-  .toolbar-right>.app-select {
-    justify-self: start
-  }
-
   .toolbar-right :deep(.app-refresh-button) {
-    grid-column: 2
+    flex: 0 0 auto
   }
 
   .view-switch {
-    grid-column: 3
+    margin-left: 0
   }
 
   .is-list .role-card {
@@ -4493,10 +4490,6 @@ onUnmounted(() => {
   gap: var(--space-6);
   margin-bottom: var(--space-5);
   padding-top: 0;
-}
-
-.role-stats {
-  gap: var(--space-3);
 }
 
 .role-header-actions {

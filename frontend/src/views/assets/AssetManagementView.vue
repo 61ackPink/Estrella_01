@@ -8,9 +8,11 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
@@ -64,8 +66,6 @@ const filters = reactive({
   keyword: '',
   imageFormat: '' as ImageAssetFormat | '',
   uploader: '' as UploaderFilter,
-  createdAfter: '',
-  createdBefore: '',
   page: 1,
   pageSize: 12,
 })
@@ -73,6 +73,13 @@ const filters = reactive({
 const pagination = reactive({
   count: 0,
   totalPages: 1,
+})
+
+const stats = reactive({
+  total: 0,
+  jpeg: 0,
+  png: 0,
+  webp: 0,
 })
 
 const formatOptions = [
@@ -92,23 +99,33 @@ const hasActiveFilters = computed(() => {
   return Boolean(
     filters.keyword.trim() ||
     filters.imageFormat ||
-    filters.uploader ||
-    filters.createdAfter ||
-    filters.createdBefore,
+    filters.uploader,
   )
 })
 
+const activeSecondaryFilterCount = computed(() => [
+  filters.imageFormat,
+  filters.uploader,
+].filter(Boolean).length)
+
+const statItems = computed(() => [
+  { label: '图片总数', value: stats.total, icon: 'bi bi-images' },
+  { label: 'JPEG', value: stats.jpeg, icon: 'bi bi-file-earmark-image', variant: 'warning' as const },
+  { label: 'PNG', value: stats.png, icon: 'bi bi-filetype-png', variant: 'success' as const },
+  { label: 'WebP', value: stats.webp, icon: 'bi bi-file-earmark-code', variant: 'neutral' as const },
+])
+
+function clearSecondaryFilters() {
+  filters.imageFormat = ''
+  filters.uploader = ''
+  resetAndLoad()
+}
+
 let latestListRequestId = 0
+let latestStatsRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 // ============ 获取图片资源列表 ============
-function toApiTime(value: string) {
-  if (!value) return undefined
-
-  const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString()
-}
-
 function getListParams(): ImageAssetListParams {
   const uploaderId = Number(filters.uploader)
 
@@ -117,8 +134,6 @@ function getListParams(): ImageAssetListParams {
     image_format: filters.imageFormat || undefined,
     uploaded_by_id: Number.isInteger(uploaderId) && uploaderId > 0 ? uploaderId : undefined,
     has_uploader: filters.uploader === 'missing' ? false : undefined,
-    created_after: toApiTime(filters.createdAfter),
-    created_before: toApiTime(filters.createdBefore),
     page: filters.page,
     page_size: filters.pageSize,
   }
@@ -167,6 +182,26 @@ async function loadImageAssets() {
   }
 }
 
+async function loadStats() {
+  const requestId = ++latestStatsRequestId
+  try {
+    const [all, jpeg, png, webp] = await Promise.all([
+      getImageAssetList({ page: 1, page_size: 1 }),
+      getImageAssetList({ image_format: 'jpeg', page: 1, page_size: 1 }),
+      getImageAssetList({ image_format: 'png', page: 1, page_size: 1 }),
+      getImageAssetList({ image_format: 'webp', page: 1, page_size: 1 }),
+    ])
+    if (requestId !== latestStatsRequestId) return
+
+    stats.total = all.data.count
+    stats.jpeg = jpeg.data.count
+    stats.png = png.data.count
+    stats.webp = webp.data.count
+  } catch {
+    // 统计失败不阻塞图片列表。
+  }
+}
+
 function resetAndLoad() {
   filters.page = 1
   void loadImageAssets()
@@ -199,7 +234,7 @@ function changePage(page: number) {
 
 async function refreshData() {
   if (isLoading.value || isUpdating.value) return
-  await loadImageAssets()
+  await Promise.all([loadImageAssets(), loadStats()])
 }
 
 watch(
@@ -386,7 +421,7 @@ async function handleImageDetailNotFound(imageAssetId: number) {
   if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
 
   message.warning('图片资源已不存在，列表已重新刷新')
-  await loadImageAssets()
+  await Promise.all([loadImageAssets(), loadStats()])
 }
 
 // ============ 删除当前图片 ============
@@ -429,7 +464,7 @@ async function submitDeleteImage() {
     if (shouldGoToPreviousPage) filters.page -= 1
 
     message.success(result.message)
-    await loadImageAssets()
+    await Promise.all([loadImageAssets(), loadStats()])
   } catch (error) {
     const responseStatus = getApiErrorStatus(error)
     const responseCode = getApiErrorCode(error)
@@ -445,7 +480,7 @@ async function submitDeleteImage() {
       if (imageAssets.value.length === 1 && filters.page > 1) filters.page -= 1
 
       message.warning('图片资源已不存在，列表已重新刷新')
-      await loadImageAssets()
+      await Promise.all([loadImageAssets(), loadStats()])
     } else if (responseStatus === 403) {
       closeDeleteConfirm()
       message.error('当前账号没有删除图片权限')
@@ -535,7 +570,7 @@ async function submitBatchDelete() {
     const removedCurrentPage = imageAssets.value.every((item) => removedIds.has(item.id))
     if (removedCurrentPage && filters.page > 1) filters.page -= 1
 
-    await loadImageAssets()
+    await Promise.all([loadImageAssets(), loadStats()])
 
     if (failedIds.length) {
       const visibleIds = new Set(imageAssets.value.map((item) => item.id))
@@ -562,11 +597,11 @@ async function submitBatchDelete() {
 // ============ 上传完成后重新获取第一页 ============
 function handleImageUploaded() {
   filters.page = 1
-  void loadImageAssets()
+  void Promise.all([loadImageAssets(), loadStats()])
 }
 
 onMounted(() => {
-  void loadImageAssets()
+  void Promise.all([loadImageAssets(), loadStats()])
 })
 
 onUnmounted(() => {
@@ -575,26 +610,16 @@ onUnmounted(() => {
 
   // 让尚未返回的旧请求失效，避免离开页面后继续更新本地状态。
   latestListRequestId += 1
+  latestStatsRequestId += 1
   latestUploaderRequestId += 1
 })
 </script>
 
 <template>
   <section class="asset-page">
-    <!-- ============ 筛选、搜索和主要操作 ============ -->
+    <!-- ============ 统计、搜索和主要操作 ============ -->
     <header class="page-header">
-      <div class="filter-group">
-        <AppSelect v-model="filters.imageFormat" class="format-filter" :options="formatOptions" aria-label="筛选图片格式"
-          @change="resetAndLoad" />
-
-        <AppSelect class="uploader-filter" :model-value="filters.uploader" :options="uploaderOptions" remote
-          v-model:search-value="uploaderSearch" search-placeholder="搜索上传人用户名或昵称" :loading="uploaderLoading"
-          :has-more="hasMoreUploaders" empty-text="没有匹配的上传人" aria-label="筛选图片上传人" @open="openUploaderSelect"
-          @search="searchUploaders" @load-more="loadMoreUploaders" @update:model-value="changeUploader" />
-
-        <AppDateTimeRange v-model:start="filters.createdAfter" v-model:end="filters.createdBefore" class="time-filter"
-          start-label="上传开始时间" end-label="上传结束时间" compact @change="resetAndLoad" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="图片资源统计" />
 
       <div class="page-actions">
         <AppSearchInput v-model="filters.keyword" class="asset-search" placeholder="搜索原始文件名" aria-label="搜索图片原始文件名"
@@ -616,6 +641,27 @@ onUnmounted(() => {
         </AppButton>
       </div>
     </header>
+
+    <AppResponsiveFilterBar
+      :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="图片筛选"
+      :can-reset="activeSecondaryFilterCount > 0"
+      @reset="clearSecondaryFilters"
+    >
+      <template #filters>
+        <AppFilterField label="图片格式">
+          <AppSelect v-model="filters.imageFormat" class="format-filter" :options="formatOptions" aria-label="筛选图片格式"
+            @change="resetAndLoad" />
+        </AppFilterField>
+
+        <AppFilterField label="上传人">
+          <AppSelect class="uploader-filter" :model-value="filters.uploader" :options="uploaderOptions" remote
+            v-model:search-value="uploaderSearch" search-placeholder="搜索上传人用户名或昵称" :loading="uploaderLoading"
+            :has-more="hasMoreUploaders" empty-text="没有匹配的上传人" aria-label="筛选图片上传人" @open="openUploaderSelect"
+            @search="searchUploaders" @load-more="loadMoreUploaders" @update:model-value="changeUploader" />
+        </AppFilterField>
+      </template>
+    </AppResponsiveFilterBar>
 
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
@@ -657,7 +703,6 @@ onUnmounted(() => {
               </span>
               <span>
                 <strong>图片资源</strong>
-                <small>共 {{ pagination.count }} 张图片</small>
               </span>
             </div>
 
@@ -746,7 +791,6 @@ onUnmounted(() => {
 }
 
 .page-header,
-.filter-group,
 .page-actions,
 .asset-panel-toolbar,
 .asset-panel-summary,
@@ -765,12 +809,6 @@ onUnmounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--space-2);
-}
-
-.filter-group {
-  min-width: 0;
-  gap: var(--space-2);
-  flex: 1 1 auto;
 }
 
 .page-actions {
@@ -801,10 +839,6 @@ onUnmounted(() => {
 
 .uploader-filter {
   width: 250px;
-}
-
-.time-filter {
-  flex: 0 1 auto;
 }
 
 .asset-data-panel {
@@ -998,7 +1032,7 @@ onUnmounted(() => {
 @media (max-width: 1480px) {
   .page-header {
     align-items: stretch;
-    flex-direction: column-reverse;
+    flex-direction: column;
   }
 
   .page-actions {
@@ -1031,20 +1065,8 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .filter-group {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .format-filter,
   .uploader-filter,
-  .time-filter {
-    width: 100%;
-  }
-
-  .time-filter {
-    grid-column: 1 / -1;
-  }
 
   .asset-grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1052,15 +1074,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
-  .filter-group {
-    grid-template-columns: 1fr;
-  }
-
-  .uploader-filter,
-  .time-filter {
-    grid-column: auto;
-  }
-
   .page-size-filter {
     min-width: 0;
     flex: 1 1 auto;

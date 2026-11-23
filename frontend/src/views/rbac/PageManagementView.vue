@@ -13,9 +13,11 @@ import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppIconPicker from '@/components/forms/AppIconPicker.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -41,6 +43,7 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const typeFilter = ref<TypeFilter>('all')
 const statusFilter = ref<StatusFilter>('all')
+const activeSecondaryFilterCount = computed(() => statusFilter.value === 'all' ? 0 : 1)
 const viewMode = useStoredViewMode('estrella.page-management.view-mode')
 const currentPage = ref(1)
 const pageSize = ref(12)
@@ -48,6 +51,11 @@ const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const stats = reactive({ total: 0, directories: 0, pages: 0 })
+const statItems = computed(() => [
+  { label: '页面总数', value: stats.total, icon: 'bi bi-window-stack' },
+  { label: '目录', value: stats.directories, icon: 'bi bi-folder', variant: 'warning' as const },
+  { label: '普通页面', value: stats.pages, icon: 'bi bi-file-earmark', variant: 'success' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -216,6 +224,10 @@ function changePageSize(value: string | number) {
 }
 function changeStatus(value: string | number) {
   statusFilter.value = String(value) as StatusFilter
+  currentPage.value = 1
+}
+function clearSecondaryFilters() {
+  statusFilter.value = 'all'
   currentPage.value = 1
 }
 function changePage(value: number) {
@@ -456,11 +468,7 @@ onUnmounted(() => {
   <section class="page-management">
     <!-- ============ 页面统计、搜索和新建 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="页面总数" :value="stats.total" icon="bi bi-window-stack" />
-        <AppStatCard label="目录" :value="stats.directories" icon="bi bi-folder" variant="warning" />
-        <AppStatCard label="普通页面" :value="stats.pages" icon="bi bi-file-earmark" variant="success" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="页面统计" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
@@ -471,14 +479,21 @@ onUnmounted(() => {
     </header>
 
     <!-- ============ 类型、状态和视图切换 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="typeFilter" :options="typeTabs" aria-label="页面类型"
-        @update:model-value="changeType($event as TypeFilter)" />
-      <div class="toolbar-right">
-        <AppSelect :model-value="statusFilter" :options="statusOptions" aria-label="页面状态"
-          @update:model-value="changeStatus" />
+    <AppResponsiveFilterBar class="management-toolbar" :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="页面筛选" :can-reset="activeSecondaryFilterCount > 0" @reset="clearSecondaryFilters">
+      <template #primary>
+        <AppTabs :model-value="typeFilter" :options="typeTabs" aria-label="页面类型"
+          @update:model-value="changeType($event as TypeFilter)" />
+      </template>
+      <template #filters>
+        <AppFilterField label="页面状态">
+          <AppSelect :model-value="statusFilter" :options="statusOptions" aria-label="页面状态"
+            @update:model-value="changeStatus" />
+        </AppFilterField>
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
-          @update:model-value="changePageSize" />
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
         <div class="toolbar-actions">
           <AppRefreshButton label="刷新页面数据" :disabled="isLoading" :loading="isUpdating"
             @refresh="refreshData" />
@@ -489,8 +504,8 @@ onUnmounted(() => {
               :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
                 class="bi bi-list-ul"></i></button></div>
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
     <!-- ============ 页面卡片和列表 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
@@ -768,10 +783,8 @@ onUnmounted(() => {
   padding-top: 6px
 }
 
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .header-actions {
@@ -1184,11 +1197,6 @@ onUnmounted(() => {
 }
 
 @media(max-width:620px) {
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
@@ -1568,11 +1576,6 @@ onUnmounted(() => {
   .page-header {
     gap: 14px;
     margin-bottom: 18px
-  }
-
-  .stats {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
   }
 
   .header-actions {
@@ -2638,10 +2641,6 @@ onUnmounted(() => {
   gap: var(--space-6);
   margin-bottom: var(--space-5);
   padding-top: 0;
-}
-
-.stats {
-  gap: var(--space-3);
 }
 
 .header-actions {
