@@ -28,6 +28,7 @@ import {
   getProductTagList,
 } from '@/modules/products/api'
 import type {
+  ProductDetail,
   ProductListItem,
   ProductListParams,
   ProductStatus,
@@ -35,8 +36,10 @@ import type {
   ProductTaxonomyListParams,
   ProductTaxonomyOptionItem,
 } from '@/modules/products/types'
+import { usePermissionStore } from '@/stores/permission'
 import type { ApiResponse } from '@/types/api'
 import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
+import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 
 type TaxonomyLoader = (
   params: ProductTaxonomyListParams,
@@ -50,8 +53,13 @@ const errorMessage = ref('')
 const contentVersion = ref(0)
 const failedImageIds = ref(new Set<number>())
 const message = useMessage()
+const permissionStore = usePermissionStore()
+const canCreate = computed(() => permissionStore.hasPermission('products.create'))
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
+const isFormOpen = ref(false)
+const formMode = ref<'create' | 'edit'>('create')
+const formProduct = ref<ProductDetail | null>(null)
 
 const filters = reactive({
   keyword: '',
@@ -361,6 +369,32 @@ function handleProductNotFound() {
   void loadProducts()
 }
 
+function openCreateForm() {
+  formMode.value = 'create'
+  formProduct.value = null
+  isFormOpen.value = true
+}
+
+function openEditForm(product: ProductDetail) {
+  isDetailOpen.value = false
+  formMode.value = 'edit'
+  formProduct.value = product
+  isFormOpen.value = true
+}
+
+function handleProductSaved(product: ProductDetail) {
+  formProduct.value = null
+  selectedProductId.value = product.id
+  isDetailOpen.value = true
+  void loadProducts()
+}
+
+function handleFormProductNotFound() {
+  formProduct.value = null
+  message.error('商品不存在或已被删除')
+  void loadProducts()
+}
+
 onMounted(() => {
   void loadProducts()
 })
@@ -376,6 +410,30 @@ onUnmounted(() => {
 <template>
   <section class="product-page">
     <header class="page-header">
+      <div class="header-actions">
+        <div class="search-group">
+          <AppSearchInput
+            v-model="filters.keyword"
+            placeholder="搜索 SKU 或商品名称"
+            aria-label="搜索商品 SKU 或名称"
+            @search="submitSearch"
+          />
+          <AppSearchInput
+            v-model="filters.sku"
+            class="sku-search"
+            placeholder="精确 SKU"
+            aria-label="按完整 SKU 精确筛选"
+            @search="submitSearch"
+          />
+        </div>
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateForm">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建商品
+        </AppButton>
+      </div>
+    </header>
+
+    <section class="filter-toolbar" aria-label="商品筛选条件">
       <AppTabs
         :model-value="filters.status"
         :options="statusTabs"
@@ -383,68 +441,52 @@ onUnmounted(() => {
         @update:model-value="changeStatus"
       />
 
-      <div class="search-group">
-        <AppSearchInput
-          v-model="filters.keyword"
-          placeholder="搜索 SKU 或商品名称"
-          aria-label="搜索商品 SKU 或名称"
-          @search="submitSearch"
-        />
-        <AppSearchInput
-          v-model="filters.sku"
-          class="sku-search"
-          placeholder="精确 SKU"
-          aria-label="按完整 SKU 精确筛选"
-          @search="submitSearch"
-        />
-      </div>
-    </header>
+      <div class="toolbar-right">
+        <div class="taxonomy-filters">
+          <AppSelect
+            v-model="filters.categoryId"
+            class="taxonomy-filter"
+            :options="categoryFilter.options.value"
+            remote
+            v-model:search-value="categoryFilter.searchValue.value"
+            search-placeholder="搜索商品分类"
+            :loading="categoryFilter.loading.value"
+            :has-more="categoryFilter.hasMore.value"
+            empty-text="没有匹配的分类"
+            aria-label="筛选商品分类"
+            @open="categoryFilter.open"
+            @search="categoryFilter.search"
+            @load-more="categoryFilter.loadMore"
+            @change="resetAndLoad"
+          />
+          <AppSelect
+            v-model="filters.tagId"
+            class="taxonomy-filter"
+            :options="tagFilter.options.value"
+            remote
+            v-model:search-value="tagFilter.searchValue.value"
+            search-placeholder="搜索商品标签"
+            :loading="tagFilter.loading.value"
+            :has-more="tagFilter.hasMore.value"
+            empty-text="没有匹配的标签"
+            aria-label="筛选商品标签"
+            @open="tagFilter.open"
+            @search="tagFilter.search"
+            @load-more="tagFilter.loadMore"
+            @change="resetAndLoad"
+          />
+        </div>
 
-    <section class="filter-toolbar" aria-label="商品筛选条件">
-      <div class="taxonomy-filters">
-        <AppSelect
-          v-model="filters.categoryId"
-          class="taxonomy-filter"
-          :options="categoryFilter.options.value"
-          remote
-          v-model:search-value="categoryFilter.searchValue.value"
-          search-placeholder="搜索商品分类"
-          :loading="categoryFilter.loading.value"
-          :has-more="categoryFilter.hasMore.value"
-          empty-text="没有匹配的分类"
-          aria-label="筛选商品分类"
-          @open="categoryFilter.open"
-          @search="categoryFilter.search"
-          @load-more="categoryFilter.loadMore"
-          @change="resetAndLoad"
-        />
-        <AppSelect
-          v-model="filters.tagId"
-          class="taxonomy-filter"
-          :options="tagFilter.options.value"
-          remote
-          v-model:search-value="tagFilter.searchValue.value"
-          search-placeholder="搜索商品标签"
-          :loading="tagFilter.loading.value"
-          :has-more="tagFilter.hasMore.value"
-          empty-text="没有匹配的标签"
-          aria-label="筛选商品标签"
-          @open="tagFilter.open"
-          @search="tagFilter.search"
-          @load-more="tagFilter.loadMore"
-          @change="resetAndLoad"
-        />
+        <AppButton
+          v-if="hasActiveFilters"
+          variant="secondary"
+          :disabled="isLoading || isUpdating"
+          @click="clearFilters"
+        >
+          <template #icon><i class="bi bi-x-circle" aria-hidden="true"></i></template>
+          清除筛选
+        </AppButton>
       </div>
-
-      <AppButton
-        v-if="hasActiveFilters"
-        variant="secondary"
-        :disabled="isLoading || isUpdating"
-        @click="clearFilters"
-      >
-        <template #icon><i class="bi bi-x-circle" aria-hidden="true"></i></template>
-        清除筛选
-      </AppButton>
     </section>
 
     <section class="product-data-panel" aria-label="商品列表" :aria-busy="isLoading || isUpdating">
@@ -456,7 +498,6 @@ onUnmounted(() => {
             <small>共 {{ pagination.count }} 件商品</small>
           </span>
         </div>
-
         <div class="panel-actions">
           <AppSelect
             :model-value="String(filters.pageSize)"
@@ -575,6 +616,15 @@ onUnmounted(() => {
       v-model="isDetailOpen"
       :product-id="selectedProductId"
       @not-found="handleProductNotFound"
+      @request-edit="openEditForm"
+    />
+
+    <ProductFormDialog
+      v-model="isFormOpen"
+      :mode="formMode"
+      :product="formProduct"
+      @saved="handleProductSaved"
+      @not-found="handleFormProductNotFound"
     />
   </section>
 </template>
@@ -590,8 +640,10 @@ onUnmounted(() => {
 }
 
 .page-header,
+.header-actions,
 .search-group,
 .filter-toolbar,
+.toolbar-right,
 .taxonomy-filters,
 .product-data-header,
 .panel-summary,
@@ -610,10 +662,26 @@ onUnmounted(() => {
 }
 
 .search-group,
+.header-actions,
+.toolbar-right,
 .taxonomy-filters,
 .panel-actions,
 .product-tags {
   gap: var(--space-2);
+}
+
+.page-header {
+  justify-content: flex-end;
+}
+
+.header-actions {
+  min-width: 0;
+  justify-content: flex-end;
+}
+
+.header-actions > .create-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .search-group {
@@ -631,6 +699,11 @@ onUnmounted(() => {
 
 .filter-toolbar {
   min-height: var(--control-height-default);
+}
+
+.toolbar-right {
+  min-width: 0;
+  justify-content: flex-end;
 }
 
 .taxonomy-filters {
@@ -854,6 +927,20 @@ onUnmounted(() => {
   }
 
   .search-group {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+
+  .header-actions {
+    width: 100%;
+  }
+
+  .filter-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .toolbar-right {
     justify-content: flex-start;
   }
 
@@ -868,7 +955,9 @@ onUnmounted(() => {
 
 @media (max-width: 820px) {
   .search-group,
+  .header-actions,
   .filter-toolbar,
+  .toolbar-right,
   .taxonomy-filters {
     align-items: stretch;
   }
@@ -886,11 +975,14 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .filter-toolbar {
+  .header-actions,
+  .toolbar-right {
     flex-direction: column;
   }
 
-  .filter-toolbar > :deep(.app-button) {
+  .header-actions > :deep(.app-button),
+  .toolbar-right > :deep(.app-button),
+  .toolbar-right > :deep(.app-select) {
     width: 100%;
   }
 

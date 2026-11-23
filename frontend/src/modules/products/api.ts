@@ -9,12 +9,15 @@ import type {
   ProductDetail,
   ProductListData,
   ProductListParams,
+  ProductSkuSuggestion,
   ProductTagListData,
   ProductTagListItem,
   ProductTagPayload,
   ProductTagUpdatePayload,
   ProductTaxonomyDeleteResult,
   ProductTaxonomyListParams,
+  ProductUpdatePayload,
+  ProductWritePayload,
 } from '@/modules/products/types'
 import type { ApiResponse } from '@/types/api'
 
@@ -28,6 +31,32 @@ export async function getProductList(params: ProductListParams = {}) {
 // ============ 查询商品主档详情 ============
 export async function getProductDetail(productId: number) {
   const response = await request.get<ApiResponse<ProductDetail>>(`/products/${productId}/`)
+
+  return response.data
+}
+
+// ============ 创建和修改商品普通资料 ============
+export async function createProduct(payload: ProductWritePayload) {
+  const response = await request.post<ApiResponse<ProductDetail>>('/products/', payload)
+
+  return response.data
+}
+
+export async function updateProduct(productId: number, payload: ProductUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductDetail>>(
+    `/products/${productId}/`,
+    payload,
+  )
+
+  return response.data
+}
+
+// ============ 获取不占号的 SKU 建议 ============
+export async function getProductSkuSuggestion(prefix: string) {
+  const response = await request.get<ApiResponse<ProductSkuSuggestion>>(
+    '/products/sku-suggestion/',
+    { params: { prefix } },
+  )
 
   return response.data
 }

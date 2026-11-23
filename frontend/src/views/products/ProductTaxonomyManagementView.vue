@@ -498,14 +498,23 @@ onUnmounted(() => {
 <template>
   <section class="taxonomy-page">
     <header class="page-header">
-      <div>
-        <h1>商品分类与标签</h1>
-        <p>维护商品归类与检索标记，修改会影响商品主档中的可选关系。</p>
+      <div class="header-actions">
+        <AppSearchInput
+          v-model="keyword"
+          :placeholder="`搜索${entityName}名称或说明`"
+          :aria-label="`搜索商品${entityName}`"
+          @search="submitSearch"
+        />
+        <AppButton
+          v-if="canManage"
+          class="create-button"
+          :aria-label="taxonomyMode === 'category' ? '新建商品分类' : '新建商品标签'"
+          @click="openCreateForm"
+        >
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          {{ taxonomyMode === 'category' ? '新建分类' : '新建标签' }}
+        </AppButton>
       </div>
-      <AppButton v-if="canManage" @click="openCreateForm">
-        <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
-        新建{{ entityName }}
-      </AppButton>
     </header>
 
     <div class="taxonomy-switch">
@@ -515,12 +524,15 @@ onUnmounted(() => {
         aria-label="切换商品分类或标签"
         @update:model-value="changeTaxonomyMode"
       />
-      <AppSearchInput
-        v-model="keyword"
-        :placeholder="`搜索${entityName}名称或说明`"
-        :aria-label="`搜索商品${entityName}`"
-        @search="submitSearch"
-      />
+      <div class="toolbar-right">
+        <AppTabs
+          :model-value="statusFilter"
+          :options="statusTabs"
+          variant="segmented"
+          :aria-label="`筛选${entityName}状态`"
+          @update:model-value="changeStatus"
+        />
+      </div>
     </div>
 
     <section class="taxonomy-panel" :aria-label="`商品${entityName}列表`" :aria-busy="isLoading || isUpdating">
@@ -533,13 +545,6 @@ onUnmounted(() => {
           </div>
         </div>
         <div class="panel-tools">
-          <AppTabs
-            :model-value="statusFilter"
-            :options="statusTabs"
-            variant="segmented"
-            :aria-label="`筛选${entityName}状态`"
-            @update:model-value="changeStatus"
-          />
           <AppSelect
             :model-value="String(pageSize)"
             class="page-size-select"
@@ -762,7 +767,9 @@ onUnmounted(() => {
 }
 
 .page-header,
+.header-actions,
 .taxonomy-switch,
+.toolbar-right,
 .panel-header,
 .panel-title,
 .panel-tools,
@@ -779,20 +786,28 @@ onUnmounted(() => {
   gap: var(--space-4);
 }
 
-.page-header h1 {
-  margin: 0;
-  color: var(--color-heading);
-  font-size: var(--font-size-page-title);
+.page-header {
+  justify-content: flex-end;
 }
 
-.page-header p {
-  margin: var(--space-1) 0 0;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
+.header-actions,
+.toolbar-right,
+.panel-tools {
+  gap: var(--space-2);
 }
 
-.taxonomy-switch > :deep(.app-search-input) {
+.header-actions > .create-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.header-actions > :deep(.app-search-input) {
   width: min(340px, 100%);
+}
+
+.toolbar-right {
+  min-width: 0;
+  justify-content: flex-end;
 }
 
 .taxonomy-panel {
@@ -847,7 +862,7 @@ onUnmounted(() => {
 }
 
 .panel-tools {
-  gap: var(--space-2);
+  flex: 0 0 auto;
 }
 
 .page-size-select {
@@ -1006,13 +1021,22 @@ onUnmounted(() => {
 }
 
 @media (max-width: 1080px) {
+  .taxonomy-switch {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .toolbar-right {
+    justify-content: flex-start;
+  }
+
   .panel-header {
     align-items: stretch;
     flex-direction: column;
   }
 
   .panel-tools {
-    justify-content: space-between;
+    justify-content: flex-end;
   }
 
   .card-main {
@@ -1026,14 +1050,16 @@ onUnmounted(() => {
 
 @media (max-width: 760px) {
   .page-header,
-  .taxonomy-switch,
-  .panel-tools {
+  .header-actions,
+  .toolbar-right {
     align-items: stretch;
     flex-direction: column;
   }
 
-  .page-header > :deep(.app-button),
-  .taxonomy-switch > :deep(.app-search-input),
+  .header-actions > :deep(.app-search-input),
+  .header-actions > :deep(.app-button),
+  .toolbar-right > :deep(.app-tabs),
+  .toolbar-right > :deep(.app-select),
   .page-size-select {
     width: 100%;
   }
@@ -1062,7 +1088,7 @@ onUnmounted(() => {
     padding: var(--space-2);
   }
 
-  .panel-tools > :deep(.app-tabs) {
+  .toolbar-right > :deep(.app-tabs) {
     width: 100%;
   }
 

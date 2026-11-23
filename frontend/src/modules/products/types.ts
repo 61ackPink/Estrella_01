@@ -61,6 +61,34 @@ export interface ProductDetail extends ProductListItem {
   updated_by: ProductUserSummary | null
 }
 
+export interface ProductRelationOption {
+  id: number
+  name: string
+  is_active: boolean
+  is_system?: boolean
+}
+
+export interface ProductWritePayload {
+  sku: string | null
+  name_zh: string
+  name_en: string
+  description_zh: string
+  description_en: string
+  length_cm: string | null
+  width_cm: string | null
+  height_cm: string | null
+  weight_g: string | null
+  category_ids: number[]
+  tag_ids: number[]
+}
+
+export type ProductUpdatePayload = Partial<ProductWritePayload>
+
+export interface ProductSkuSuggestion {
+  prefix: string
+  suggested_sku: string
+}
+
 export interface ProductListParams {
   keyword?: string
   sku?: string

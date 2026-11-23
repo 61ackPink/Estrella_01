@@ -4,6 +4,7 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
@@ -30,6 +31,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'not-found': [productId: number]
+  'request-edit': [product: ProductDetail]
 }>()
 
 const permissionStore = usePermissionStore()
@@ -47,6 +49,7 @@ const detailTabOptions = computed(() => [
     ? [{ label: '操作记录', value: 'audit' }]
     : []),
 ])
+const canEdit = computed(() => permissionStore.hasPermission('products.update'))
 
 const viewerImages = computed(() => (product.value?.images ?? []).map((image) => ({
   key: image.id,
@@ -185,9 +188,15 @@ onUnmounted(() => {
           <h3>{{ product.name_zh || '未填写中文名称' }}</h3>
           <p v-if="product.name_en">{{ product.name_en }}</p>
         </div>
-        <AppStatusBadge :variant="getStatusVariant(product.status)">
-          {{ product.status_label }}
-        </AppStatusBadge>
+        <div class="detail-heading-actions">
+          <AppStatusBadge :variant="getStatusVariant(product.status)">
+            {{ product.status_label }}
+          </AppStatusBadge>
+          <AppButton v-if="canEdit" variant="secondary" @click="emit('request-edit', product)">
+            <template #icon><i class="bi bi-pencil" aria-hidden="true"></i></template>
+            编辑资料
+          </AppButton>
+        </div>
       </header>
 
       <AppTabs
@@ -366,6 +375,13 @@ onUnmounted(() => {
   min-width: 0;
   align-items: center;
   gap: var(--space-4);
+}
+
+.detail-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .detail-image {
@@ -582,6 +598,11 @@ onUnmounted(() => {
     align-items: flex-start;
     flex-wrap: wrap;
     gap: var(--space-3);
+  }
+
+  .detail-heading-actions {
+    width: 100%;
+    justify-content: space-between;
   }
 
   .detail-image {
