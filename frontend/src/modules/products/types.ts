@@ -84,6 +84,10 @@ export interface ProductWritePayload {
 
 export type ProductUpdatePayload = Partial<ProductWritePayload>
 
+export interface ProductImageUpdatePayload {
+  image_ids: number[]
+}
+
 export interface ProductSkuSuggestion {
   prefix: string
   suggested_sku: string

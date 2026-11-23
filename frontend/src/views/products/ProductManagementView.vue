@@ -422,6 +422,10 @@ function handleProductSaved(product: ProductDetail) {
   void Promise.all([loadProducts(), loadStats()])
 }
 
+function handleProductImagesSaved() {
+  void loadProducts()
+}
+
 function handleFormProductNotFound() {
   formProduct.value = null
   message.error('商品不存在或已被删除')
@@ -639,6 +643,7 @@ onUnmounted(() => {
       :product-id="selectedProductId"
       @not-found="handleProductNotFound"
       @request-edit="openEditForm"
+      @images-saved="handleProductImagesSaved"
     />
 
     <ProductFormDialog

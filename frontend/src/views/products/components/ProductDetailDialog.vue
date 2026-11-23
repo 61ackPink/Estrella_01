@@ -20,6 +20,7 @@ import type {
 } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
+import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 
 type DetailTab = 'profile' | 'audit'
 
@@ -32,6 +33,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'not-found': [productId: number]
   'request-edit': [product: ProductDetail]
+  'images-saved': [product: ProductDetail]
 }>()
 
 const permissionStore = usePermissionStore()
@@ -40,6 +42,7 @@ const isLoading = ref(false)
 const errorMessage = ref('')
 const detailTab = ref<DetailTab>('profile')
 const isImageViewerOpen = ref(false)
+const isImageManagerOpen = ref(false)
 const activeImageIndex = ref(0)
 let latestRequestId = 0
 
@@ -50,6 +53,7 @@ const detailTabOptions = computed(() => [
     : []),
 ])
 const canEdit = computed(() => permissionStore.hasPermission('products.update'))
+const canManageImages = computed(() => permissionStore.hasPermission('products.update'))
 
 const viewerImages = computed(() => (product.value?.images ?? []).map((image) => ({
   key: image.id,
@@ -92,6 +96,7 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   if (isOpen && productId !== null) {
     detailTab.value = 'profile'
     isImageViewerOpen.value = false
+    isImageManagerOpen.value = false
     activeImageIndex.value = 0
     void loadDetail()
     return
@@ -102,6 +107,7 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   errorMessage.value = ''
   isLoading.value = false
   isImageViewerOpen.value = false
+  isImageManagerOpen.value = false
 })
 
 // ============ 展示辅助 ============
@@ -141,6 +147,20 @@ function openImage(image: ProductImageSummary) {
 
   activeImageIndex.value = index
   isImageViewerOpen.value = true
+}
+
+function handleImagesSaved(updatedProduct: ProductDetail) {
+  product.value = updatedProduct
+  isImageManagerOpen.value = false
+  isImageViewerOpen.value = false
+  activeImageIndex.value = 0
+  emit('images-saved', updatedProduct)
+}
+
+function handleImageProductNotFound(productId: number) {
+  isImageManagerOpen.value = false
+  emit('update:modelValue', false)
+  emit('not-found', productId)
 }
 
 onUnmounted(() => {
@@ -286,7 +306,13 @@ onUnmounted(() => {
           </section>
 
           <section class="detail-section">
-            <h4>商品图片</h4>
+            <div class="section-title-row">
+              <h4>商品图片</h4>
+              <AppButton v-if="canManageImages" variant="secondary" @click="isImageManagerOpen = true">
+                <template #icon><i class="bi bi-images" aria-hidden="true"></i></template>
+                管理图片
+              </AppButton>
+            </div>
             <div v-if="product.images.length" class="image-list">
               <button
                 v-for="image in product.images"
@@ -356,6 +382,9 @@ onUnmounted(() => {
     title="商品图片预览"
     @change="activeImageIndex = $event"
   />
+
+  <ProductImageManagementDialog v-if="product" v-model="isImageManagerOpen" :product="product"
+    @saved="handleImagesSaved" @not-found="handleImageProductNotFound" />
 </template>
 
 <style scoped>
@@ -448,6 +477,13 @@ onUnmounted(() => {
   margin: 0;
   color: var(--color-heading);
   font-size: var(--font-size-body);
+}
+
+.section-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
 }
 
 .multiline-value {

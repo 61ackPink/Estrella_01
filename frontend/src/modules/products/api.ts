@@ -7,6 +7,7 @@ import type {
   ProductCategoryPayload,
   ProductCategoryUpdatePayload,
   ProductDetail,
+  ProductImageUpdatePayload,
   ProductListData,
   ProductListParams,
   ProductSkuSuggestion,
@@ -45,6 +46,16 @@ export async function createProduct(payload: ProductWritePayload) {
 export async function updateProduct(productId: number, payload: ProductUpdatePayload) {
   const response = await request.patch<ApiResponse<ProductDetail>>(
     `/products/${productId}/`,
+    payload,
+  )
+
+  return response.data
+}
+
+// ============ 整体替换商品图片关系和主图顺序 ============
+export async function updateProductImages(productId: number, payload: ProductImageUpdatePayload) {
+  const response = await request.put<ApiResponse<ProductDetail>>(
+    `/products/${productId}/images/`,
     payload,
   )
 
