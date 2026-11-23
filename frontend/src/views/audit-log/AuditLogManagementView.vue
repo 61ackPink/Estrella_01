@@ -583,8 +583,7 @@ onUnmounted(() => {
 
 .page-topbar,
 .filter-topbar,
-.filter-actions,
-.view-switch {
+.filter-actions {
   display: flex;
   align-items: center;
 }
@@ -656,11 +655,6 @@ onUnmounted(() => {
   min-width: 150px;
 }
 
-.view-switch {
-  gap: var(--space-2);
-}
-
-.view-switch button,
 .card-footer button {
   display: grid;
   width: var(--control-height-default);
@@ -674,8 +668,6 @@ onUnmounted(() => {
   transition: var(--transition-hover);
 }
 
-.view-switch button:hover,
-.view-switch button.is-active,
 .card-footer button:hover {
   border-color: var(--color-hover-border);
   color: var(--color-primary);

@@ -20,6 +20,7 @@ import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.v
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -497,12 +498,7 @@ onUnmounted(() => {
         <div class="toolbar-actions">
           <AppRefreshButton label="刷新页面数据" :disabled="isLoading" :loading="isUpdating"
             @refresh="refreshData" />
-          <div class="view-switch" aria-label="页面显示方式"><button type="button" aria-label="卡片视图"
-              :aria-pressed="viewMode === 'grid'" :class="{ 'is-active': viewMode === 'grid' }"
-              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
-              aria-label="列表视图" :aria-pressed="viewMode === 'list'"
-              :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
-                class="bi bi-list-ul"></i></button></div>
+          <AppViewSwitch v-model="viewMode" aria-label="页面显示方式" />
         </div>
       </template>
     </AppResponsiveFilterBar>
@@ -840,28 +836,10 @@ onUnmounted(() => {
 }
 
 .toolbar-right,
-.toolbar-actions,
-.view-switch {
+.toolbar-actions {
   display: flex;
   align-items: center;
   gap: 7px
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: transparent;
-  place-items: center
-}
-
-.view-switch button.is-active {
-  color: #6366f1;
-  background: #fff;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
 .loading-icon {
@@ -2674,18 +2652,8 @@ onUnmounted(() => {
   font-size: var(--font-size-secondary);
 }
 
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   gap: var(--space-2);
-}
-
-.view-switch button {
-  border-radius: var(--radius-control);
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  box-shadow: var(--shadow-card);
 }
 
 .page-collection.is-grid,
@@ -2874,11 +2842,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 620px) {
-  .view-switch button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .is-list .page-card {
     gap: var(--space-1) var(--space-3);
     padding: var(--space-3);

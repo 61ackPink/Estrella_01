@@ -28,6 +28,7 @@ import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.v
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -662,12 +663,7 @@ onUnmounted(() => {
           </span>
           <div class="view-controls">
             <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
-            <div class="view-switch" aria-label="列表显示方式">
-              <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-                @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
-              <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-                @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
-            </div>
+            <AppViewSwitch :model-value="viewMode" @update:model-value="changeView" />
           </div>
         </div>
       </template>
@@ -1078,8 +1074,7 @@ onUnmounted(() => {
 }
 
 .view-actions,
-.view-controls,
-.view-switch {
+.view-controls {
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -1106,25 +1101,6 @@ onUnmounted(() => {
 .update-status i {
   color: var(--color-primary);
   animation: loading-rotate 800ms linear infinite;
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: #8a94a6;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  color: var(--color-primary);
-  background: white;
-  box-shadow: var(--shadow-card);
 }
 
 /* ============ 用户卡片 ============ */
@@ -1902,11 +1878,6 @@ onUnmounted(() => {
 }
 
 @media (max-width:620px) {
-  .view-switch button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .stat-card {
     min-width: 0;
   }

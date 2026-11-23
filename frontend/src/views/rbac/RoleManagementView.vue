@@ -28,6 +28,7 @@ import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.v
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -878,12 +879,7 @@ onUnmounted(() => {
         <div class="toolbar-right">
           <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
             @refresh="refreshData" />
-          <div class="view-switch" aria-label="角色显示方式">
-            <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
-            <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-              @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button>
-          </div>
+          <AppViewSwitch v-model="viewMode" aria-label="角色显示方式" />
         </div>
       </template>
     </AppResponsiveFilterBar>
@@ -1283,29 +1279,10 @@ onUnmounted(() => {
   color: var(--color-primary)
 }
 
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   display: flex;
   align-items: center;
   gap: 7px
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: transparent;
-  place-items: center
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  color: var(--color-primary);
-  background: #fff;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
 .loading-icon {
@@ -2471,10 +2448,6 @@ onUnmounted(() => {
 
   .toolbar-right :deep(.app-refresh-button) {
     flex: 0 0 auto
-  }
-
-  .view-switch {
-    margin-left: 0
   }
 
   .is-list .role-card {
@@ -4523,18 +4496,8 @@ onUnmounted(() => {
   font-size: var(--font-size-secondary);
 }
 
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   gap: var(--space-2);
-}
-
-.view-switch button {
-  border-radius: var(--radius-control);
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  box-shadow: var(--shadow-card);
 }
 
 .role-collection.is-grid {
@@ -4744,11 +4707,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 700px) {
-  .view-switch button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .role-actions {
     top: var(--space-4);
     right: var(--space-4);
