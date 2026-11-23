@@ -661,14 +661,20 @@ onUnmounted(() => {
             @search="searchUploaders" @load-more="loadMoreUploaders" @update:model-value="changeUploader" />
         </AppFilterField>
       </template>
+
+      <template #tools>
+        <AppSelect :model-value="String(filters.pageSize)" class="page-size-filter" :options="pageSizeOptions"
+          aria-label="选择每页图片数量" @update:model-value="changePageSize" />
+        <AppRefreshButton label="刷新图片资源" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
+      </template>
     </AppResponsiveFilterBar>
 
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
-      <!-- 批量模式只替换图库头部，避免额外插入一行导致整个图片区域上下跳动。 -->
-      <header class="asset-data-header">
-        <Transition name="app-fade-slide" mode="out-in">
-          <div v-if="isSelectionMode" key="selection" class="asset-panel-toolbar is-selection" aria-live="polite">
+      <!-- 普通浏览直接展示图片；只有批量模式需要用图库头部承载选择摘要和批量操作。 -->
+      <Transition name="app-fade-slide">
+        <header v-if="isSelectionMode" class="asset-data-header">
+          <div class="asset-panel-toolbar is-selection" aria-live="polite">
             <div class="asset-panel-summary">
               <span class="asset-panel-icon" aria-hidden="true">
                 <i class="bi bi-check2-square"></i>
@@ -695,25 +701,8 @@ onUnmounted(() => {
               </AppButton>
             </div>
           </div>
-
-          <div v-else key="default" class="asset-panel-toolbar">
-            <div class="asset-panel-summary">
-              <span class="asset-panel-icon" aria-hidden="true">
-                <i class="bi bi-images"></i>
-              </span>
-              <span>
-                <strong>图片资源</strong>
-              </span>
-            </div>
-
-            <div class="asset-panel-actions">
-              <AppSelect :model-value="String(filters.pageSize)" class="page-size-filter" :options="pageSizeOptions"
-                aria-label="选择每页图片数量" @update:model-value="changePageSize" />
-              <AppRefreshButton label="刷新图片资源" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
-            </div>
-          </div>
-        </Transition>
-      </header>
+        </header>
+      </Transition>
 
       <div class="asset-data-body">
         <Transition name="app-fade-slide" mode="out-in">
@@ -793,8 +782,7 @@ onUnmounted(() => {
 .page-header,
 .page-actions,
 .asset-panel-toolbar,
-.asset-panel-summary,
-.asset-panel-actions {
+.asset-panel-summary {
   display: flex;
   align-items: center;
 }
@@ -903,11 +891,6 @@ onUnmounted(() => {
   color: var(--color-primary);
   background: var(--color-primary-soft);
   place-items: center;
-}
-
-.asset-panel-actions {
-  flex: 0 0 auto;
-  gap: var(--space-2);
 }
 
 .asset-data-body {
@@ -1066,7 +1049,13 @@ onUnmounted(() => {
   }
 
   .format-filter,
-  .uploader-filter,
+  .uploader-filter {
+    width: 100%;
+  }
+
+  .page-size-filter {
+    display: none;
+  }
 
   .asset-grid {
     grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
@@ -1074,11 +1063,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
-  .page-size-filter {
-    min-width: 0;
-    flex: 1 1 auto;
-  }
-
   .asset-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1096,11 +1080,6 @@ onUnmounted(() => {
     gap: var(--space-2);
   }
 
-  .asset-panel-actions {
-    min-width: 0;
-    gap: var(--space-1);
-  }
-
   .asset-grid {
     gap: var(--space-2);
   }
@@ -1116,18 +1095,6 @@ onUnmounted(() => {
 
   .selection-actions> :deep(.app-button:last-child) {
     flex-basis: 100%;
-  }
-}
-
-@media (max-width: 380px) {
-  .asset-panel-toolbar:not(.is-selection) {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .asset-panel-actions,
-  .page-size-filter {
-    width: 100%;
   }
 }
 
