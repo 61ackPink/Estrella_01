@@ -1,4 +1,4 @@
-// 这个文件负责：定义商品列表、分类、标签和筛选参数的数据结构
+// 这个文件负责：定义商品列表、详情、分类、标签和筛选参数的数据结构
 
 export type ProductStatus = 'draft' | 'active' | 'disabled'
 
@@ -40,6 +40,25 @@ export interface ProductListItem {
   tags: ProductTagSummary[]
   created_at: string
   updated_at: string
+}
+
+export interface ProductUserSummary {
+  id: number
+  username: string
+  nickname: string
+}
+
+export interface ProductDetail extends ProductListItem {
+  description_zh: string
+  description_en: string
+  length_cm: string | null
+  width_cm: string | null
+  height_cm: string | null
+  weight_g: string | null
+  categories: ProductCategorySummary[]
+  images: ProductImageSummary[]
+  created_by: ProductUserSummary | null
+  updated_by: ProductUserSummary | null
 }
 
 export interface ProductListParams {

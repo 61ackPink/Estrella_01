@@ -36,6 +36,7 @@ import type {
   ProductTaxonomyOptionItem,
 } from '@/modules/products/types'
 import type { ApiResponse } from '@/types/api'
+import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
 
 type TaxonomyLoader = (
   params: ProductTaxonomyListParams,
@@ -49,6 +50,8 @@ const errorMessage = ref('')
 const contentVersion = ref(0)
 const failedImageIds = ref(new Set<number>())
 const message = useMessage()
+const isDetailOpen = ref(false)
+const selectedProductId = ref<number | null>(null)
 
 const filters = reactive({
   keyword: '',
@@ -347,6 +350,17 @@ function markImageFailed(productId: number) {
   failedImageIds.value = new Set(failedImageIds.value).add(productId)
 }
 
+function openProductDetail(product: ProductListItem) {
+  selectedProductId.value = product.id
+  isDetailOpen.value = true
+}
+
+function handleProductNotFound() {
+  message.error('商品不存在或已被删除')
+  selectedProductId.value = null
+  void loadProducts()
+}
+
 onMounted(() => {
   void loadProducts()
 })
@@ -493,7 +507,14 @@ onUnmounted(() => {
             embedded
           />
           <div v-else :key="`list-${contentVersion}`" class="product-list">
-            <article v-for="product in products" :key="product.id" class="product-card">
+            <button
+              v-for="product in products"
+              :key="product.id"
+              type="button"
+              class="product-card"
+              :aria-label="`查看商品详情：${product.name_zh || product.sku || product.id}`"
+              @click="openProductDetail(product)"
+            >
               <div class="product-image">
                 <img
                   v-if="product.primary_image && !failedImageIds.has(product.id)"
@@ -532,7 +553,7 @@ onUnmounted(() => {
                 <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
                 <small v-if="!product.tags.length">暂无标签</small>
               </div>
-            </article>
+            </button>
           </div>
         </Transition>
       </div>
@@ -549,6 +570,12 @@ onUnmounted(() => {
         @change="changePage"
       />
     </section>
+
+    <ProductDetailDialog
+      v-model="isDetailOpen"
+      :product-id="selectedProductId"
+      @not-found="handleProductNotFound"
+    />
   </section>
 </template>
 
@@ -698,15 +725,21 @@ onUnmounted(() => {
   padding: var(--space-3);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-card);
+  color: var(--color-text);
   background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
   grid-template-columns: 72px minmax(190px, 1.2fr) minmax(210px, .9fr) minmax(150px, .8fr);
+  text-align: left;
   transition: var(--transition-hover);
 }
 
-.product-card:hover {
+.product-card:hover,
+.product-card:focus-visible {
   border-color: var(--color-hover-border);
   background: var(--color-hover-background);
   box-shadow: inset 3px 0 0 var(--color-primary);
+  outline: none;
 }
 
 .product-image {
