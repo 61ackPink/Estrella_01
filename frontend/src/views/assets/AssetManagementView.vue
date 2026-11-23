@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
@@ -671,39 +672,6 @@ onUnmounted(() => {
 
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
-      <!-- 普通浏览直接展示图片；只有批量模式需要用图库头部承载选择摘要和批量操作。 -->
-      <Transition name="app-fade-slide">
-        <header v-if="isSelectionMode" class="asset-data-header">
-          <div class="asset-panel-toolbar is-selection" aria-live="polite">
-            <div class="asset-panel-summary">
-              <span class="asset-panel-icon" aria-hidden="true">
-                <i class="bi bi-check2-square"></i>
-              </span>
-              <span>
-                <strong>批量管理</strong>
-                <small>已选择 {{ selectedImageIds.size }} 张图片</small>
-              </span>
-            </div>
-
-            <div class="selection-actions">
-              <AppButton variant="secondary" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
-                @click="toggleCurrentPageSelection">
-                {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
-              </AppButton>
-              <AppButton variant="secondary" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-                @click="clearSelection">
-                清空选择
-              </AppButton>
-              <AppButton variant="danger" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
-                @click="requestBatchDelete">
-                <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
-                删除所选
-              </AppButton>
-            </div>
-          </div>
-        </header>
-      </Transition>
-
       <div class="asset-data-body">
         <Transition name="app-fade-slide" mode="out-in">
           <AppDataState v-if="isLoading" key="loading" title="正在加载图片资源" description="正在获取最新图片和元数据。"
@@ -754,6 +722,25 @@ onUnmounted(() => {
         :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" aria-label="图片资源分页" @change="changePage" />
     </section>
 
+    <Transition name="app-fade">
+      <AppBatchActionBar v-if="isSelectionMode" :selected-count="selectedImageIds.size" item-label="张图片"
+        aria-label="图片批量操作">
+        <AppButton variant="secondary" :disabled="!imageAssets.length || isBatchDeleteSubmitting"
+          @click="toggleCurrentPageSelection">
+          {{ isCurrentPageFullySelected ? '取消全选' : '全选当前页' }}
+        </AppButton>
+        <AppButton variant="secondary" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+          @click="clearSelection">
+          清空选择
+        </AppButton>
+        <AppButton variant="danger" :disabled="!selectedImageIds.size || isBatchDeleteSubmitting"
+          @click="requestBatchDelete">
+          <template #icon><i class="bi bi-trash3" aria-hidden="true"></i></template>
+          删除所选
+        </AppButton>
+      </AppBatchActionBar>
+    </Transition>
+
     <ImageAssetDetailDialog v-model="isDetailOpen" v-model:image-asset-id="selectedImageAssetId"
       :image-assets="imageAssets" :can-delete="canDelete" @not-found="handleImageDetailNotFound"
       @request-delete="requestDeleteImage" />
@@ -780,9 +767,7 @@ onUnmounted(() => {
 }
 
 .page-header,
-.page-actions,
-.asset-panel-toolbar,
-.asset-panel-summary {
+.page-actions {
   display: flex;
   align-items: center;
 }
@@ -790,13 +775,6 @@ onUnmounted(() => {
 .page-header {
   justify-content: space-between;
   gap: var(--space-3);
-}
-
-.selection-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
 }
 
 .page-actions {
@@ -839,58 +817,6 @@ onUnmounted(() => {
   background: var(--color-surface);
   flex: 1 1 auto;
   flex-direction: column;
-}
-
-.asset-data-header {
-  min-height: 64px;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.asset-panel-toolbar {
-  width: 100%;
-  min-height: var(--control-height-default);
-  justify-content: space-between;
-  gap: var(--space-4);
-}
-
-.asset-panel-summary {
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.asset-panel-summary>span:last-child {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.asset-panel-summary strong,
-.asset-panel-summary small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.asset-panel-summary strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.asset-panel-summary small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.asset-panel-icon {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  flex: 0 0 auto;
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  place-items: center;
 }
 
 .asset-data-body {
@@ -1067,35 +993,14 @@ onUnmounted(() => {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .asset-data-header,
   .asset-data-body {
     padding: var(--space-2);
-  }
-
-  .asset-panel-toolbar {
-    gap: var(--space-2);
-  }
-
-  .asset-panel-summary {
-    gap: var(--space-2);
   }
 
   .asset-grid {
     gap: var(--space-2);
   }
 
-  .asset-panel-toolbar.is-selection {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .selection-actions> :deep(.app-button) {
-    flex: 1 1 calc(50% - var(--space-2));
-  }
-
-  .selection-actions> :deep(.app-button:last-child) {
-    flex-basis: 100%;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {

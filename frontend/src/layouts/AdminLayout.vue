@@ -386,6 +386,7 @@ onUnmounted(() => {
 /* ============ 后台整体布局 ============ */
 .admin-layout {
   --admin-page-min-height: calc(100dvh - 114px);
+  --admin-sidebar-width: 208px;
 
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
@@ -402,6 +403,8 @@ onUnmounted(() => {
 }
 
 .admin-layout.is-sidebar-collapsed {
+  --admin-sidebar-width: 76px;
+
   grid-template-columns: 76px minmax(0, 1fr);
 }
 
@@ -853,6 +856,7 @@ button:focus-visible {
   .admin-layout,
   .admin-layout.is-sidebar-collapsed {
     --admin-page-min-height: calc(100dvh - 100px);
+    --admin-sidebar-width: 0px;
 
     display: block;
   }
