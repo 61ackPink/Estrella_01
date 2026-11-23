@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_07_product_image_api.py
 @Author: 61ackPink
-@Time  : 2026/11/21
+@Time  : 2026/11/23
 @Desc  : 商品图片关系和主图排序接口测试
 """
 
@@ -88,6 +88,10 @@ class ProductImageAPITests(TestCase):
             response.data["primary_image"]["id"],
             self.second_image.pk,
         )
+        self.assertTrue(
+            response.data["primary_image"]["thumbnail_url"]
+        )
+        self.assertTrue(response.data["images"][0]["thumbnail_url"])
         self.assertTrue(response.data["images"][0]["is_primary"])
         log = OperationLog.objects.get(action="product_images.update")
         self.assertEqual(log.target_type, "product")
@@ -297,6 +301,10 @@ def _create_image_asset(filename, uploaded_by):
     """创建不访问真实对象存储的图片资源记录。"""
     return ImageAsset.objects.create(
         file=f"assets/images/2026/11/{filename}",
+        thumbnail=(
+            "assets/thumbnails/2026/11/"
+            f"{filename.rsplit('.', 1)[0]}.webp"
+        ),
         original_filename=filename,
         image_format=ImageAsset.Format.JPEG,
         mime_type="image/jpeg",

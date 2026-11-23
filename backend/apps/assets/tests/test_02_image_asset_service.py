@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_02_image_asset_service.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源上传和删除服务测试
 """
 
@@ -22,13 +22,22 @@ from apps.assets.services import (
 )
 from apps.audit.models import OperationLog
 from apps.users.models import User
-from common.storage import PendingStorageDeletion
+from common.storage import (
+    PendingStorageDeletion,
+    delete_storage_object_safely,
+)
 
 
-def build_test_image(name="product.png"):
+def build_test_image(
+    name="product.png",
+    *,
+    size=(40, 30),
+    mode="RGB",
+    color="white",
+):
     """生成一张不依赖磁盘的 PNG 测试图片。"""
     content = BytesIO()
-    Image.new("RGB", (40, 30), color="white").save(
+    Image.new(mode, size, color=color).save(
         content,
         format="PNG",
     )
@@ -52,9 +61,9 @@ class ImageAssetServiceTests(TestCase):
             is_root=True,
         )
 
-    def create_asset(self):
+    def create_asset(self, **image_kwargs):
         """通过正式服务创建测试资源。"""
-        uploaded_file = build_test_image()
+        uploaded_file = build_test_image(**image_kwargs)
 
         return create_image_asset(
             uploaded_file=uploaded_file,
@@ -62,8 +71,8 @@ class ImageAssetServiceTests(TestCase):
             image_format=ImageAsset.Format.PNG,
             mime_type="image/png",
             file_size=uploaded_file.size,
-            width=40,
-            height=30,
+            width=image_kwargs.get("size", (40, 30))[0],
+            height=image_kwargs.get("size", (40, 30))[1],
             operator=self.operator,
             audit_context={},
         )
@@ -75,6 +84,11 @@ class ImageAssetServiceTests(TestCase):
         self.assertTrue(
             image_asset.file.storage.exists(
                 image_asset.file.name,
+            )
+        )
+        self.assertTrue(
+            image_asset.thumbnail.storage.exists(
+                image_asset.thumbnail.name,
             )
         )
         self.assertTrue(
@@ -93,6 +107,34 @@ class ImageAssetServiceTests(TestCase):
             ImageAsset.Format.PNG,
         )
 
+    def test_thumbnail_resizes_large_image_without_upscaling_small_image(self):
+        """缩略图最长边不超过 320，小图保持原尺寸。"""
+        cases = [
+            ((640, 320), (320, 160)),
+            ((120, 80), (120, 80)),
+        ]
+
+        for source_size, expected_size in cases:
+            with self.subTest(source_size=source_size):
+                image_asset = self.create_asset(size=source_size)
+                with image_asset.thumbnail.open("rb") as thumbnail_file:
+                    with Image.open(thumbnail_file) as thumbnail:
+                        self.assertEqual(thumbnail.format, "WEBP")
+                        self.assertEqual(thumbnail.size, expected_size)
+
+    def test_thumbnail_preserves_transparent_channel(self):
+        """透明 PNG 转为 WebP 后继续保留透明像素。"""
+        image_asset = self.create_asset(
+            size=(32, 24),
+            mode="RGBA",
+            color=(255, 0, 0, 0),
+        )
+
+        with image_asset.thumbnail.open("rb") as thumbnail_file:
+            with Image.open(thumbnail_file) as thumbnail:
+                self.assertIn("A", thumbnail.getbands())
+                self.assertEqual(thumbnail.getpixel((0, 0))[3], 0)
+
     @patch(
         "apps.assets.services.image_asset_service."
         "create_operation_log",
@@ -105,26 +147,38 @@ class ImageAssetServiceTests(TestCase):
         """数据库事务失败时不能把新文件遗留在存储中。"""
         uploaded_file = build_test_image()
 
-        with self.assertRaises(RuntimeError):
-            create_image_asset(
-                uploaded_file=uploaded_file,
-                original_filename=uploaded_file.name,
-                image_format=ImageAsset.Format.PNG,
-                mime_type="image/png",
-                file_size=uploaded_file.size,
-                width=40,
-                height=30,
-                operator=self.operator,
-                audit_context={},
-            )
+        with patch(
+            "apps.assets.services.image_asset_service."
+            "delete_storage_object_safely",
+            wraps=delete_storage_object_safely,
+        ) as mocked_safe_delete:
+            with self.assertRaises(RuntimeError):
+                create_image_asset(
+                    uploaded_file=uploaded_file,
+                    original_filename=uploaded_file.name,
+                    image_format=ImageAsset.Format.PNG,
+                    mime_type="image/png",
+                    file_size=uploaded_file.size,
+                    width=40,
+                    height=30,
+                    operator=self.operator,
+                    audit_context={},
+                )
 
         self.assertFalse(ImageAsset.objects.exists())
+        self.assertEqual(mocked_safe_delete.call_count, 2)
+        deleted_names = {
+            call.args[1]
+            for call in mocked_safe_delete.call_args_list
+        }
+        self.assertEqual(len(deleted_names), 2)
         mocked_create_log.assert_called_once()
 
     def test_delete_asset_removes_record_then_storage_object(self):
         """事务提交后才清理实际图片文件。"""
         image_asset = self.create_asset()
         object_name = image_asset.file.name
+        thumbnail_name = image_asset.thumbnail.name
         storage = image_asset.file.storage
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -138,6 +192,7 @@ class ImageAssetServiceTests(TestCase):
             ImageAsset.objects.filter(pk=image_asset.pk).exists()
         )
         self.assertFalse(storage.exists(object_name))
+        self.assertFalse(storage.exists(thumbnail_name))
         self.assertTrue(
             OperationLog.objects.filter(
                 action="assets.delete",
@@ -150,6 +205,7 @@ class ImageAssetServiceTests(TestCase):
         image_asset = self.create_asset()
         image_asset_id = image_asset.pk
         object_name = image_asset.file.name
+        thumbnail_name = image_asset.thumbnail.name
         storage = image_asset.file.storage
 
         with patch.object(
@@ -171,9 +227,20 @@ class ImageAssetServiceTests(TestCase):
         self.assertFalse(
             ImageAsset.objects.filter(pk=image_asset_id).exists()
         )
-        pending_deletion = PendingStorageDeletion.objects.get()
-        self.assertEqual(pending_deletion.storage_alias, "public_media")
-        self.assertEqual(pending_deletion.object_name, object_name)
+        pending_deletions = PendingStorageDeletion.objects.order_by(
+            "object_name"
+        )
+        self.assertEqual(pending_deletions.count(), 2)
+        self.assertEqual(
+            {item.object_name for item in pending_deletions},
+            {object_name, thumbnail_name},
+        )
+        self.assertTrue(
+            all(
+                item.storage_alias == "public_media"
+                for item in pending_deletions
+            )
+        )
 
     @patch(
         "apps.assets.models.ImageAsset.delete",

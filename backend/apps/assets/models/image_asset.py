@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : image_asset.py
 @Author: 61ackPink
-@Time  : 2026/11/22
+@Time  : 2026/11/23
 @Desc  : 公共图片资源模型
 """
 
@@ -33,6 +33,19 @@ def image_asset_upload_path(instance, filename):
     )
 
 
+def image_asset_thumbnail_upload_path(instance, filename):
+    """为 WebP 缩略图生成独立公共存储对象键。"""
+    current_time = timezone.now()
+    directory = current_time.strftime(
+        "assets/thumbnails/%Y/%m"
+    )
+
+    return build_uuid_storage_path(
+        directory,
+        "thumbnail.webp",
+    )
+
+
 class ImageAsset(models.Model):
     """需要在后台统一管理的公共图片。"""
 
@@ -50,6 +63,15 @@ class ImageAsset(models.Model):
         max_length=255,
         unique=True,
         help_text="数据库只保存对象键，完整地址由存储后端生成。",
+    )
+    thumbnail = models.ImageField(
+        "WebP 缩略图",
+        upload_to=image_asset_thumbnail_upload_path,
+        storage=get_public_media_storage,
+        max_length=255,
+        null=True,
+        blank=True,
+        help_text="最大 320×320 的等比例 WebP 缩略图对象键。",
     )
     # 原始文件名只帮助用户识别图片，不能拿它当对象键，否则容易重名或带入路径。
     original_filename = models.CharField(

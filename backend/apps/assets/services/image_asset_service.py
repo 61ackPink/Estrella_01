@@ -2,15 +2,20 @@
 -*- coding: utf-8 -*-
 @File  : image_asset_service.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源上传和删除服务
 """
+
+from functools import partial
 
 from django.db import transaction
 from django.db.models.deletion import ProtectedError
 
 from apps.assets.exceptions import ImageAssetManageError
 from apps.assets.models import ImageAsset
+from apps.assets.services.image_thumbnail_service import (
+    generate_image_asset_thumbnail,
+)
 from apps.audit.services import create_operation_log
 from common.storage import (
     PUBLIC_MEDIA_STORAGE_ALIAS,
@@ -31,8 +36,10 @@ def create_image_asset(
     audit_context=None,
 ):
     """上传图片并创建可以长期管理的资源记录。"""
+    thumbnail_file = generate_image_asset_thumbnail(uploaded_file)
     image_asset = ImageAsset(
         file=uploaded_file,
+        thumbnail=thumbnail_file,
         original_filename=original_filename,
         image_format=image_format,
         mime_type=mime_type,
@@ -42,6 +49,7 @@ def create_image_asset(
         uploaded_by=operator,
     )
     pending_file = image_asset.file
+    pending_thumbnail = image_asset.thumbnail
 
     try:
         with transaction.atomic():
@@ -67,16 +75,12 @@ def create_image_asset(
                 audit_context=audit_context,
             )
     except Exception:
-        # 对象存储不参与数据库事务。数据库回滚时，需要主动删除已经上传的文件。
-        if (
-            pending_file
-            and pending_file._committed
-            and pending_file.name
-        ):
-            delete_storage_object_safely(
-                PUBLIC_MEDIA_STORAGE_ALIAS,
-                pending_file.name,
-            )
+        # 对象存储不参与数据库事务。数据库回滚时，需要主动删除本次写入的
+        # 原图和缩略图；任一清理失败都继续进入统一待清理补偿。
+        _cleanup_committed_files(
+            pending_file,
+            pending_thumbnail,
+        )
 
         raise
 
@@ -110,9 +114,17 @@ def delete_image_asset(
         "file_size": image_asset.file_size,
         "width": image_asset.width,
         "height": image_asset.height,
+        "has_thumbnail": bool(image_asset.thumbnail.name),
     }
     # 在删除模型前保存对象键，事务提交后仍可定位并清理实际文件。
-    object_name = image_asset.file.name
+    object_names = tuple(
+        object_name
+        for object_name in (
+            image_asset.file.name,
+            image_asset.thumbnail.name,
+        )
+        if object_name
+    )
 
     try:
         # 未来商品图片使用 PROTECT 关联资源。即使上层漏查引用，数据库也会兜底。
@@ -142,8 +154,28 @@ def delete_image_asset(
     # 先提交数据库删除和审计日志，再清理对象存储。
     # 这样数据库事务如果失败，图片仍然存在，不会留下失效引用。
     transaction.on_commit(
-        lambda: delete_storage_object_safely(
+        partial(_cleanup_public_objects, object_names)
+    )
+
+
+def _cleanup_committed_files(*field_files):
+    """清理已经实际写入公共存储的本轮文件。"""
+    object_names = {
+        field_file.name
+        for field_file in field_files
+        if (
+            field_file
+            and field_file._committed
+            and field_file.name
+        )
+    }
+    _cleanup_public_objects(object_names)
+
+
+def _cleanup_public_objects(object_names):
+    """逐个安全删除公共存储对象，失败时由公共层登记补偿。"""
+    for object_name in object_names:
+        delete_storage_object_safely(
             PUBLIC_MEDIA_STORAGE_ALIAS,
             object_name,
         )
-    )

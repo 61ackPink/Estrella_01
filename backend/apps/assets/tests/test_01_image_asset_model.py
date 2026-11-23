@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_01_image_asset_model.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源模型测试
 """
 
@@ -10,6 +10,7 @@ from django.test import SimpleTestCase
 
 from apps.assets.models import (
     ImageAsset,
+    image_asset_thumbnail_upload_path,
     image_asset_upload_path,
 )
 from common.storage import get_public_media_storage
@@ -21,9 +22,14 @@ class ImageAssetModelTests(SimpleTestCase):
     def test_file_field_uses_public_media_storage(self):
         """模型不能直接绑定 R2 或其他具体供应商。"""
         file_field = ImageAsset._meta.get_field("file")
+        thumbnail_field = ImageAsset._meta.get_field("thumbnail")
 
         self.assertIs(
             file_field._storage_callable,
+            get_public_media_storage,
+        )
+        self.assertIs(
+            thumbnail_field._storage_callable,
             get_public_media_storage,
         )
 
@@ -39,3 +45,12 @@ class ImageAssetModelTests(SimpleTestCase):
             r"^assets/images/\d{4}/\d{2}/[0-9a-f]{32}\.jpg$",
         )
         self.assertNotIn("用户上传的商品图", object_name)
+
+        thumbnail_name = image_asset_thumbnail_upload_path(
+            None,
+            "ignored.png",
+        )
+        self.assertRegex(
+            thumbnail_name,
+            r"^assets/thumbnails/\d{4}/\d{2}/[0-9a-f]{32}\.webp$",
+        )

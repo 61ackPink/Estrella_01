@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_03_image_asset_api.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源接口和权限测试
 """
 
@@ -86,9 +86,16 @@ class ImageAssetApiTests(TestCase):
             ImageAsset.Format.PNG,
         )
         self.assertTrue(image_asset.file.name.endswith(".png"))
+        self.assertTrue(image_asset.thumbnail.name.endswith(".webp"))
         self.assertNotIn("商品主图", image_asset.file.name)
         self.assertEqual(response.data["width"], 64)
         self.assertEqual(response.data["height"], 48)
+        self.assertTrue(response.data["url"])
+        self.assertTrue(response.data["thumbnail_url"])
+        self.assertNotEqual(
+            response.data["url"],
+            response.data["thumbnail_url"],
+        )
 
     def test_list_supports_keyword_format_and_uploader_filters(self):
         """资源列表可以通过一个接口完成常用查询。"""
@@ -157,6 +164,11 @@ class ImageAssetApiTests(TestCase):
             without_uploader_response.data["results"][0]["id"],
             detached_asset.pk,
         )
+        self.assertIsNone(
+            without_uploader_response.data["results"][0][
+                "thumbnail_url"
+            ]
+        )
 
     def test_uploader_id_conflicts_with_missing_uploader_filter(self):
         """不能同时指定上传人 ID 并要求上传人为空。"""
@@ -191,12 +203,60 @@ class ImageAssetApiTests(TestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["url"])
+        self.assertTrue(response.data["thumbnail_url"])
         self.assertEqual(
             response.data["file_size"],
             image_asset.file_size,
         )
         self.assertNotIn("access_key", response.data)
         self.assertNotIn("secret", response.data)
+
+    @patch(
+        "apps.assets.services.image_asset_service."
+        "generate_image_asset_thumbnail",
+        side_effect=ImageAssetManageError(
+            "图片缩略图生成失败。",
+            code="image_thumbnail_generation_failed",
+        ),
+    )
+    def test_thumbnail_failure_returns_stable_error_without_record(
+        self,
+        _mocked_thumbnail,
+    ):
+        """缩略图失败时不保存图片记录并返回稳定错误码。"""
+        response = self.upload_image()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            response.data["code"],
+            "image_thumbnail_generation_failed",
+        )
+        self.assertFalse(ImageAsset.objects.exists())
+
+    @patch(
+        "apps.assets.services.image_asset_service.create_operation_log",
+        side_effect=RuntimeError("audit unavailable"),
+    )
+    def test_internal_upload_failure_returns_safe_error(
+        self,
+        _mocked_log,
+    ):
+        """存储后续内部失败不泄露异常并使用统一上传错误码。"""
+        response = self.upload_image()
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+        )
+        self.assertEqual(
+            response.data["code"],
+            "image_asset_upload_failed",
+        )
+        self.assertNotIn("audit unavailable", str(response.data))
+        self.assertFalse(ImageAsset.objects.exists())
 
     def test_delete_removes_database_record_and_object(self):
         """删除成功后数据库记录和存储对象都不存在。"""
@@ -205,6 +265,7 @@ class ImageAssetApiTests(TestCase):
             pk=upload_response.data["id"],
         )
         object_name = image_asset.file.name
+        thumbnail_name = image_asset.thumbnail.name
         storage = image_asset.file.storage
 
         with self.captureOnCommitCallbacks(execute=True):
@@ -217,6 +278,7 @@ class ImageAssetApiTests(TestCase):
             ImageAsset.objects.filter(pk=image_asset.pk).exists()
         )
         self.assertFalse(storage.exists(object_name))
+        self.assertFalse(storage.exists(thumbnail_name))
 
     @patch(
         "apps.assets.api.views.image_asset.delete_image_asset",

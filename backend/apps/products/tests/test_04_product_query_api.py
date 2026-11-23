@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_04_product_query_api.py
 @Author: 61ackPink
-@Time  : 2026/11/21
+@Time  : 2026/11/23
 @Desc  : 商品主档列表和详情查询接口测试
 """
 
@@ -46,6 +46,9 @@ class ProductQueryAPITests(TestCase):
         self.second_tag = ProductTag.objects.create(name="新品")
         self.image = ImageAsset.objects.create(
             file="assets/images/2026/11/product-query.jpg",
+            thumbnail=(
+                "assets/thumbnails/2026/11/product-query.webp"
+            ),
             original_filename="商品主图.jpg",
             image_format=ImageAsset.Format.JPEG,
             mime_type="image/jpeg",
@@ -119,6 +122,7 @@ class ProductQueryAPITests(TestCase):
         self.assertEqual(result["primary_category"]["name"], "家居")
         self.assertTrue(result["primary_category"]["is_primary"])
         self.assertEqual(result["primary_image"]["id"], self.image.pk)
+        self.assertTrue(result["primary_image"]["thumbnail_url"])
         self.assertTrue(result["primary_image"]["is_primary"])
         self.assertEqual(result["tags"][0]["name"], "热销")
         self.assertNotIn("description_zh", result)
@@ -163,6 +167,10 @@ class ProductQueryAPITests(TestCase):
             ["家居", "礼品"],
         )
         self.assertEqual(response.data["images"][0]["id"], self.image.pk)
+        self.assertEqual(
+            response.data["primary_image"]["thumbnail_url"],
+            response.data["images"][0]["thumbnail_url"],
+        )
         self.assertEqual(
             response.data["created_by"]["username"],
             self.root_user.username,

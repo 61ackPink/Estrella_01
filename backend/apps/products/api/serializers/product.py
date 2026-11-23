@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : product.py
 @Author: 61ackPink
-@Time  : 2026/11/21
+@Time  : 2026/11/23
 @Desc  : 商品主档创建、查询参数和普通信息返回结构
 """
 
@@ -11,6 +11,7 @@ from decimal import Decimal
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.assets.api.fields import PublicImageUrlField
 from apps.products.exceptions import ProductManageError
 from apps.products.models import Product, ProductCategory, ProductTag
 from apps.products.services import create_product, update_product
@@ -302,9 +303,14 @@ class ProductImageRelationInfoSerializer(serializers.Serializer):
     """返回商品图片关系摘要，不暴露存储对象键。"""
 
     id = serializers.IntegerField(source="image_asset_id", read_only=True)
-    url = serializers.ImageField(
+    url = PublicImageUrlField(
         source="image_asset.file",
         read_only=True,
+    )
+    thumbnail_url = PublicImageUrlField(
+        source="image_asset.thumbnail",
+        read_only=True,
+        allow_null=True,
     )
     original_filename = serializers.CharField(
         source="image_asset.original_filename",

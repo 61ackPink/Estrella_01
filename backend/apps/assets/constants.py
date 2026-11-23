@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : constants.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源业务限制
 """
 
@@ -17,6 +17,10 @@ IMAGE_ASSET_ALLOWED_FORMATS = (
     "PNG",
     "WEBP",
 )
+
+IMAGE_ASSET_THUMBNAIL_MAX_WIDTH = 320
+IMAGE_ASSET_THUMBNAIL_MAX_HEIGHT = 320
+IMAGE_ASSET_THUMBNAIL_QUALITY = 82
 
 IMAGE_FORMAT_NAMES = {
     "JPEG": "jpeg",

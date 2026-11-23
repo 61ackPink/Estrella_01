@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : image_asset.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源上传、查询和返回结构
 """
 
@@ -10,6 +10,7 @@ from pathlib import Path
 
 from rest_framework import serializers
 
+from apps.assets.api.fields import PublicImageUrlField
 from apps.assets.constants import (
     IMAGE_ASSET_ALLOWED_FORMATS,
     IMAGE_ASSET_MAX_HEIGHT,
@@ -120,9 +121,14 @@ class ImageAssetInfoSerializer(serializers.Serializer):
 
     id = serializers.IntegerField(read_only=True)
     # 对外只返回可访问 URL，不把数据库中的对象键和供应商配置暴露给前端。
-    url = serializers.ImageField(
+    url = PublicImageUrlField(
         source="file",
         read_only=True,
+    )
+    thumbnail_url = PublicImageUrlField(
+        source="thumbnail",
+        read_only=True,
+        allow_null=True,
     )
     original_filename = serializers.CharField(
         read_only=True,

@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : image_asset.py
 @Author: 61ackPink
-@Time  : 2026/11/17
+@Time  : 2026/11/23
 @Desc  : 图片资源上传、列表、上传人选项、详情和删除接口
 """
 
@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from django.db.models import Exists, OuterRef, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import status
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import APIException, NotFound, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
@@ -37,6 +37,17 @@ from common.api.responses import CustomResponse
 
 
 User = get_user_model()
+
+
+class ImageAssetUploadFailed(APIException):
+    """把上传链路内部失败转换为稳定且不泄露底层信息的响应。"""
+
+    status_code = status.HTTP_500_INTERNAL_SERVER_ERROR
+    default_detail = {
+        "code": "image_asset_upload_failed",
+        "message": "图片上传失败，请稍后重试。",
+    }
+    default_code = "image_asset_upload_failed"
 
 
 def _create_batch_failure_log(
@@ -203,7 +214,36 @@ class ImageAssetListCreateView(APIView):
             )
             raise ValidationError(serializer.errors)
 
-        image_asset = serializer.save()
+        try:
+            image_asset = serializer.save()
+        except ImageAssetManageError as exc:
+            _create_batch_failure_log(
+                operator=request.user,
+                action="assets.upload",
+                action_name="上传图片资源",
+                target_name=serializer.original_filename,
+                failure_code=exc.code,
+                failure_message=exc.message,
+                audit_context=audit_context,
+            )
+            raise ImageAssetUploadFailed(
+                detail={
+                    "code": exc.code,
+                    "message": exc.message,
+                },
+                code=exc.code,
+            ) from exc
+        except Exception as exc:
+            _create_batch_failure_log(
+                operator=request.user,
+                action="assets.upload",
+                action_name="上传图片资源",
+                target_name=serializer.original_filename,
+                failure_code="image_asset_upload_failed",
+                failure_message="图片上传失败，请稍后重试。",
+                audit_context=audit_context,
+            )
+            raise ImageAssetUploadFailed() from exc
 
         return CustomResponse(
             data=ImageAssetInfoSerializer(
