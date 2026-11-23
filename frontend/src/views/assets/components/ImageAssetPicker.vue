@@ -180,10 +180,6 @@ onUnmounted(() => {
           <span class="selection-indicator" aria-hidden="true">
             <i :class="selectedIdSet.has(image.id) ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
           </span>
-          <span class="asset-meta">
-            <strong :title="image.original_filename">{{ image.original_filename }}</strong>
-            <small>{{ image.width }} × {{ image.height }}</small>
-          </span>
         </button>
       </div>
 
@@ -256,7 +252,7 @@ onUnmounted(() => {
 .asset-grid {
   display: grid;
   gap: var(--space-2);
-  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
 }
 
 .asset-card {
@@ -316,29 +312,6 @@ onUnmounted(() => {
   border-color: var(--color-primary);
   color: #fff;
   background: var(--color-primary);
-}
-
-.asset-meta {
-  display: grid;
-  gap: 2px;
-  padding: var(--space-2);
-}
-
-.asset-meta strong,
-.asset-meta small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.asset-meta strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-caption);
-}
-
-.asset-meta small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .load-more-state {

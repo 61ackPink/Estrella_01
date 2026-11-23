@@ -323,10 +323,6 @@ onUnmounted(() => {
                 @click="openImage(image)"
               >
                 <img :src="image.url" :alt="image.original_filename || product.name_zh" loading="lazy" />
-                <span>
-                  <strong>{{ image.original_filename || '商品图片' }}</strong>
-                  <small>{{ image.width }} × {{ image.height }}</small>
-                </span>
                 <em v-if="image.is_primary">主图</em>
               </button>
             </div>
@@ -548,7 +544,7 @@ onUnmounted(() => {
 .image-list {
   display: grid;
   gap: var(--space-2);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
 }
 
 .image-card {
@@ -580,29 +576,6 @@ onUnmounted(() => {
   aspect-ratio: 1;
   object-fit: contain;
   background: var(--color-surface-muted);
-}
-
-.image-card > span {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-  padding: var(--space-2);
-}
-
-.image-card strong,
-.image-card small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.image-card strong {
-  font-size: var(--font-size-caption);
-}
-
-.image-card small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .image-card em {

@@ -12,7 +12,7 @@ import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
-import type { ImageAsset, ImageAssetFormat } from '@/modules/assets/types'
+import type { ImageAsset } from '@/modules/assets/types'
 import { updateProductImages } from '@/modules/products/api'
 import type { ProductDetail, ProductImageSummary } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
@@ -22,9 +22,6 @@ interface ProductImageCandidate {
   id: number
   url: string
   original_filename: string
-  image_format: ImageAssetFormat
-  width: number
-  height: number
 }
 
 const props = defineProps<{
@@ -69,9 +66,6 @@ function toCandidate(image: ProductImageSummary | ImageAsset): ProductImageCandi
     id: image.id,
     url: image.url,
     original_filename: image.original_filename,
-    image_format: image.image_format,
-    width: image.width,
-    height: image.height,
   }
 }
 
@@ -194,8 +188,6 @@ async function submitImages() {
               <span class="image-order">{{ index + 1 }}</span>
               <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
             </div>
-            <strong :title="image.original_filename">{{ image.original_filename || '未命名图片' }}</strong>
-            <small>{{ image.width }} × {{ image.height }} · {{ image.image_format.toUpperCase() }}</small>
             <div class="selected-image-actions" role="group" :aria-label="`${image.original_filename || `图片 ${index + 1}`} 排序操作`">
               <AppIconButton label="向前移动" size="small" :disabled="isSubmitting || index === 0"
                 @click="moveSelectedImage(index, -1)">
@@ -285,13 +277,13 @@ async function submitImages() {
 
 .selected-image-grid {
   display: grid;
-  gap: var(--space-3);
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
 }
 
 .selected-image-card {
   min-width: 0;
-  gap: var(--space-1);
+  gap: var(--space-2);
   padding: var(--space-2);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-card);
@@ -339,23 +331,6 @@ async function submitImages() {
 .primary-badge {
   top: var(--space-2);
   right: var(--space-2);
-}
-
-.selected-image-card > strong,
-.selected-image-card > small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.selected-image-card > strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-caption);
-}
-
-.selected-image-card > small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .selected-image-actions {
