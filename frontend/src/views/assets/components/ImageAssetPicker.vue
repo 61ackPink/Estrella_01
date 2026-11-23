@@ -330,7 +330,6 @@ onUnmounted(() => {
   contain: layout paint style;
   content-visibility: auto;
   contain-intrinsic-size: 112px 112px;
-  transition: var(--transition-hover);
 }
 
 .asset-card:hover:not(:disabled),
@@ -415,10 +414,6 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .asset-card {
-    transition-duration: 0.01ms !important;
-  }
-
   .is-spinning {
     animation-duration: 0.01ms;
   }

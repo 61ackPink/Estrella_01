@@ -907,7 +907,6 @@ onUnmounted(() => {
   cursor: pointer;
   font: inherit;
   place-items: center;
-  transition: border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
 }
 
 .asset-card:hover {
@@ -1112,10 +1111,6 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .asset-card {
-    transition-duration: 0.01ms !important;
-  }
-
   .asset-card img {
     transition-duration: 0.01ms !important;
   }
