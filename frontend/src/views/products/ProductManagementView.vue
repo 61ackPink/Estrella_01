@@ -23,17 +23,16 @@ import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { useMessage } from '@/composables/useMessage'
-import { getImageThumbnailUrl } from '@/modules/assets/image'
 import {
   deleteProduct,
   getProductCategoryList,
@@ -59,6 +58,7 @@ import ProductDetailDialog from '@/views/products/components/ProductDetailDialog
 import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
+import ProductListItemCard from '@/views/products/components/ProductListItemCard.vue'
 
 type TaxonomyLoader = (
   params: ProductTaxonomyListParams,
@@ -78,7 +78,6 @@ const isUpdating = ref(false)
 const hasLoaded = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
-const failedImageIds = ref(new Set<number>())
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const canCreate = computed(() => permissionStore.hasPermission('products.create'))
@@ -112,6 +111,7 @@ const batchResult = ref<ProductBatchStatusResult | null>(null)
 const batchResultLabels = ref<Record<number, string>>({})
 const batchResultTitle = ref('商品批量操作结果')
 const isBatchResultOpen = ref(false)
+const viewMode = useStoredViewMode('estrella.product-management.view-mode', 'list')
 
 const filters = reactive({
   keyword: '',
@@ -257,8 +257,6 @@ async function loadProducts() {
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
-    failedImageIds.value = new Set()
-
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestListRequestId) return
@@ -465,31 +463,6 @@ const tagFilter = createTaxonomyFilter(
   tagValue,
   '全部标签',
 )
-
-// ============ 展示辅助 ============
-function getStatusVariant(status: ProductStatus) {
-  if (status === 'active') return 'success'
-  if (status === 'draft') return 'warning'
-  return 'neutral'
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
-function markImageFailed(productId: number) {
-  failedImageIds.value = new Set(failedImageIds.value).add(productId)
-}
 
 function openProductDetail(product: ProductListItem) {
   selectedProductId.value = product.id
@@ -929,6 +902,7 @@ onUnmounted(() => {
           :loading="isUpdating"
           @refresh="refreshData"
         />
+        <AppViewSwitch v-model="viewMode" aria-label="商品显示方式" :disabled="isLoading || isUpdating" />
       </template>
     </AppResponsiveFilterBar>
 
@@ -961,70 +935,19 @@ onUnmounted(() => {
               : '创建商品后会在这里显示。'"
             icon="bi bi-box-seam"
           />
-          <div v-else :key="`list-${contentVersion}`" class="product-list">
+          <div v-else :key="`${viewMode}-${contentVersion}`" class="product-list" :class="`is-${viewMode}`">
             <article
               v-for="product in products"
               :key="product.id"
               class="product-row"
               :class="{
                 'has-actions': !isSelectionMode && getProductActionOptions(product).length > 0,
-                'is-selecting': isSelectionMode,
-                'is-selected': selectedProductIds.has(product.id),
               }"
             >
-              <AppSelectionIndicator v-if="isSelectionMode" class="product-selection-indicator"
-                :selected="selectedProductIds.has(product.id)" />
-              <button
-                type="button"
-                class="product-card"
-                :disabled="isBatchStatusSubmitting"
-                :aria-label="isSelectionMode
-                  ? `${selectedProductIds.has(product.id) ? '取消选择' : '选择'}商品：${product.name_zh || product.sku || product.id}`
-                  : `查看商品详情：${product.name_zh || product.sku || product.id}`"
-                :aria-pressed="isSelectionMode ? selectedProductIds.has(product.id) : undefined"
-                @click="handleProductCardClick(product)"
-              >
-                <div class="product-image">
-                  <img
-                    v-if="product.primary_image && !failedImageIds.has(product.id)"
-                    :src="getImageThumbnailUrl(product.primary_image)"
-                    :alt="product.primary_image.original_filename || product.name_zh || product.sku || '商品主图'"
-                    loading="lazy"
-                    decoding="async"
-                    fetchpriority="low"
-                    @error="markImageFailed(product.id)"
-                  />
-                  <span v-else aria-hidden="true"><i class="bi bi-image"></i></span>
-                </div>
-
-                <div class="product-identity">
-                  <div class="product-title-line">
-                    <h2>{{ product.name_zh || '未填写中文名称' }}</h2>
-                    <AppStatusBadge :variant="getStatusVariant(product.status)" compact>
-                      {{ product.status_label }}
-                    </AppStatusBadge>
-                  </div>
-                  <p v-if="product.name_en">{{ product.name_en }}</p>
-                  <code>{{ product.sku || '暂无 SKU' }}</code>
-                </div>
-
-                <dl class="product-facts">
-                  <div>
-                    <dt>主分类</dt>
-                    <dd>{{ product.primary_category?.name || '暂无分类' }}</dd>
-                  </div>
-                  <div>
-                    <dt>更新时间</dt>
-                    <dd>{{ formatDateTime(product.updated_at) }}</dd>
-                  </div>
-                </dl>
-
-                <div class="product-tags" aria-label="商品标签">
-                  <span v-for="tag in product.tags.slice(0, 3)" :key="tag.id">{{ tag.name }}</span>
-                  <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
-                  <small v-if="!product.tags.length">暂无标签</small>
-                </div>
-              </button>
+              <ProductListItemCard :product="product" :view-mode="viewMode" :selection-mode="isSelectionMode"
+                :selected="selectedProductIds.has(product.id)" :disabled="isBatchStatusSubmitting"
+                :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
+                @activate="handleProductCardClick(product)" />
 
               <AppSelect
                 v-if="!isSelectionMode && getProductActionOptions(product).length"
@@ -1189,9 +1112,7 @@ onUnmounted(() => {
 }
 
 .page-header,
-.header-actions,
-.product-title-line,
-.product-tags {
+.header-actions {
   display: flex;
   align-items: center;
 }
@@ -1201,8 +1122,7 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.header-actions,
-.product-tags {
+.header-actions {
   gap: var(--space-2);
 }
 
@@ -1252,47 +1172,14 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
+.product-list.is-grid {
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+}
+
 .product-row {
   position: relative;
   min-width: 0;
-}
-
-.product-card {
-  display: grid;
-  width: 100%;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  color: var(--color-text);
-  background: var(--color-surface);
-  cursor: pointer;
-  font: inherit;
-  grid-template-columns: 72px minmax(190px, 1.2fr) minmax(210px, .9fr) minmax(150px, .8fr);
-  text-align: left;
-  transition: var(--transition-hover);
-}
-
-.product-row.has-actions .product-card {
-  padding-right: calc(var(--control-height-default) + var(--space-5));
-}
-
-.product-row.is-selecting .product-card {
-  padding-right: calc(24px + var(--space-5));
-  transition: none;
-}
-
-.product-row.is-selected .product-card {
-  border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
-.product-selection-indicator {
-  top: var(--space-3);
-  right: var(--space-3);
 }
 
 .product-actions {
@@ -1303,122 +1190,9 @@ onUnmounted(() => {
   transform: translateY(-50%);
 }
 
-.product-card:hover,
-.product-card:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary);
-  outline: none;
-}
-
-.product-card:disabled {
-  cursor: progress;
-  opacity: .72;
-}
-
-.product-image {
-  display: grid;
-  width: 72px;
-  height: 72px;
-  overflow: hidden;
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface-muted);
-  place-items: center;
-}
-
-.product-image img {
-  display: block;
-  width: 100%;
-  height: 100%;
-  object-fit: contain;
-}
-
-.product-image i {
-  font-size: var(--font-size-section-title);
-}
-
-.product-identity,
-.product-facts {
-  min-width: 0;
-}
-
-.product-title-line {
-  min-width: 0;
-  align-items: flex-start;
-  gap: var(--space-2);
-}
-
-.product-title-line h2 {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-  font-weight: 600;
-  line-height: 1.5;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-identity p,
-.product-identity code {
-  display: block;
-  margin-top: var(--space-1);
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-family: var(--font-family-base);
-  font-size: var(--font-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-facts {
-  display: grid;
-  margin: 0;
-  gap: var(--space-2);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.product-facts div {
-  min-width: 0;
-}
-
-.product-facts dt {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.product-facts dd {
-  margin: var(--space-1) 0 0;
-  overflow: hidden;
-  color: var(--color-text);
-  font-size: var(--font-size-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-tags {
-  min-width: 0;
-  flex-wrap: wrap;
-}
-
-.product-tags span {
-  max-width: 100%;
-  padding: 3px var(--space-2);
-  overflow: hidden;
-  border-radius: var(--radius-round);
-  color: var(--color-info);
-  background: var(--color-info-soft);
-  font-size: var(--font-size-caption);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.product-tags small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
+.product-list.is-grid .product-actions {
+  top: var(--space-3);
+  transform: none;
 }
 
 .desktop-batch-actions,
@@ -1469,14 +1243,6 @@ onUnmounted(() => {
   .header-actions {
     width: 100%;
   }
-
-  .product-card {
-    grid-template-columns: 72px minmax(190px, 1fr) minmax(200px, .9fr);
-  }
-
-  .product-tags {
-    grid-column: 2 / -1;
-  }
 }
 
 @media (max-width: 820px) {
@@ -1505,34 +1271,15 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .product-card {
-    grid-template-columns: 64px minmax(0, 1fr);
-  }
-
   .product-actions {
     top: var(--space-3);
     transform: none;
   }
-
-  .product-image {
-    width: 64px;
-    height: 64px;
-  }
-
-  .product-facts,
-  .product-tags {
-    grid-column: 1 / -1;
-  }
 }
 
 @media (max-width: 640px) {
-  .product-card {
-    gap: var(--space-3);
-    padding: var(--space-3);
-  }
-
-  .product-facts {
-    grid-template-columns: 1fr;
+  .product-list.is-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .desktop-batch-actions {
@@ -1545,9 +1292,4 @@ onUnmounted(() => {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .product-card {
-    transition-duration: .01ms !important;
-  }
-}
 </style>
