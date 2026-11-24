@@ -93,6 +93,30 @@ export interface ProductStatusUpdatePayload {
   status: Exclude<ProductStatus, 'draft'>
 }
 
+export interface ProductBatchStatusUpdatePayload extends ProductStatusUpdatePayload {
+  product_ids: number[]
+}
+
+export interface ProductBatchItemResult {
+  product_id: number
+  result: 'success' | 'failed'
+  code: string
+  message: string
+  details: Record<string, unknown>
+}
+
+export interface ProductBatchOperationResult {
+  batch_id: string
+  requested_count: number
+  success_count: number
+  failed_count: number
+  results: ProductBatchItemResult[]
+}
+
+export interface ProductBatchStatusResult extends ProductBatchOperationResult {
+  target_status: Exclude<ProductStatus, 'draft'>
+}
+
 export interface ProductDeleteResult {
   deleted_product_id: number
 }

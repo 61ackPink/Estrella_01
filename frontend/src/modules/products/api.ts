@@ -6,6 +6,8 @@ import type {
   ProductCategoryListItem,
   ProductCategoryPayload,
   ProductCategoryUpdatePayload,
+  ProductBatchStatusResult,
+  ProductBatchStatusUpdatePayload,
   ProductDeleteResult,
   ProductDetail,
   ProductImageUpdatePayload,
@@ -76,6 +78,15 @@ export async function updateProductImages(productId: number, payload: ProductIma
 export async function updateProductStatus(productId: number, payload: ProductStatusUpdatePayload) {
   const response = await request.patch<ApiResponse<ProductDetail>>(
     `/products/${productId}/status/`,
+    payload,
+  )
+
+  return response.data
+}
+
+export async function updateProductStatusBatch(payload: ProductBatchStatusUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductBatchStatusResult>>(
+    '/products/batch/status/',
     payload,
   )
 

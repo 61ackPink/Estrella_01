@@ -17,10 +17,13 @@ import {
   getApiErrorStatus,
   getApiErrorStringList,
 } from '@/api/error'
+import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
 import AppButton from '@/components/actions/AppButton.vue'
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
+import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -38,8 +41,10 @@ import {
   getProductList,
   getProductTagList,
   updateProductStatus,
+  updateProductStatusBatch,
 } from '@/modules/products/api'
 import type {
+  ProductBatchStatusResult,
   ProductDetail,
   ProductListItem,
   ProductListParams,
@@ -51,6 +56,7 @@ import type {
 import { usePermissionStore } from '@/stores/permission'
 import type { ApiResponse } from '@/types/api'
 import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
+import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 
@@ -96,6 +102,16 @@ const deleteTarget = ref<ProductListItem | null>(null)
 const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 const deleteErrorMessage = ref('')
+const isSelectionMode = ref(false)
+const selectedProductIds = ref(new Set<number>())
+const batchTargetStatus = ref<ProductStatusTarget | null>(null)
+const isBatchStatusOpen = ref(false)
+const isBatchStatusSubmitting = ref(false)
+const batchStatusErrorMessage = ref('')
+const batchResult = ref<ProductBatchStatusResult | null>(null)
+const batchResultLabels = ref<Record<number, string>>({})
+const batchResultTitle = ref('商品批量操作结果')
+const isBatchResultOpen = ref(false)
 
 const filters = reactive({
   keyword: '',
@@ -150,6 +166,26 @@ const statItems = computed(() => [
   { label: '正常商品', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
   { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
 ])
+
+const areAllPageProductsSelected = computed(() => (
+  products.value.length > 0
+  && products.value.every((product) => selectedProductIds.value.has(product.id))
+))
+
+const batchStatusAction = computed(() => {
+  const isDisable = batchTargetStatus.value === 'disabled'
+
+  return {
+    title: isDisable ? '批量停用商品' : '批量启用商品',
+    heading: isDisable ? '确认停用所选商品？' : '确认启用所选商品？',
+    description: isDisable
+      ? '系统会逐项停用所选商品；草稿或已经停用的商品会保留，并在结果中说明原因。'
+      : '系统会逐项检查中文名称、SKU、商品分类和商品图片；资料不完整或已经启用的商品会保留，并在结果中说明原因。',
+    confirmText: isDisable ? '确认批量停用' : '确认批量启用',
+    variant: isDisable ? 'warning' as const : 'success' as const,
+    icon: isDisable ? 'bi bi-pause-circle' : 'bi bi-check-circle',
+  }
+})
 
 const targetStatus = computed<ProductStatusTarget | null>(() => {
   if (!statusTarget.value) return null
@@ -217,6 +253,7 @@ async function loadProducts() {
     if (requestId !== latestListRequestId) return
 
     products.value = result.data.results
+    selectedProductIds.value = new Set()
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
@@ -459,6 +496,109 @@ function openProductDetail(product: ProductListItem) {
   isDetailOpen.value = true
 }
 
+function getProductDisplayLabel(product: ProductListItem) {
+  const name = product.name_zh || product.name_en || `商品 #${product.id}`
+  return product.sku ? `${name} · SKU ${product.sku}` : name
+}
+
+function clearProductSelection() {
+  selectedProductIds.value = new Set()
+}
+
+function toggleSelectionMode() {
+  if (!canChangeStatus.value || isBatchStatusSubmitting.value) return
+  isSelectionMode.value = !isSelectionMode.value
+  clearProductSelection()
+}
+
+function toggleProductSelection(productId: number) {
+  const nextSelection = new Set(selectedProductIds.value)
+  if (nextSelection.has(productId)) nextSelection.delete(productId)
+  else nextSelection.add(productId)
+  selectedProductIds.value = nextSelection
+}
+
+function togglePageSelection() {
+  if (areAllPageProductsSelected.value) {
+    clearProductSelection()
+    return
+  }
+
+  selectedProductIds.value = new Set(products.value.map((product) => product.id))
+}
+
+function handleProductCardClick(product: ProductListItem) {
+  if (isSelectionMode.value) {
+    toggleProductSelection(product.id)
+    return
+  }
+
+  openProductDetail(product)
+}
+
+function openBatchStatusConfirm(status: ProductStatusTarget) {
+  if (!canChangeStatus.value || !selectedProductIds.value.size) return
+  batchTargetStatus.value = status
+  batchStatusErrorMessage.value = ''
+  isBatchStatusOpen.value = true
+}
+
+async function submitBatchStatusChange() {
+  const targetStatusValue = batchTargetStatus.value
+  const productIds = [...selectedProductIds.value]
+  if (!targetStatusValue || !productIds.length || isBatchStatusSubmitting.value) return
+
+  if (!canChangeStatus.value) {
+    message.warning('当前账号没有修改商品状态的权限')
+    return
+  }
+
+  batchStatusErrorMessage.value = ''
+  isBatchStatusSubmitting.value = true
+  const productLabels = Object.fromEntries(
+    products.value
+      .filter((product) => selectedProductIds.value.has(product.id))
+      .map((product) => [product.id, getProductDisplayLabel(product)]),
+  )
+
+  try {
+    const response = await updateProductStatusBatch({
+      product_ids: productIds,
+      status: targetStatusValue,
+    })
+    const result = response.data
+    const failedIds = new Set(
+      result.results
+        .filter((item) => item.result === 'failed')
+        .map((item) => item.product_id),
+    )
+
+    isBatchStatusOpen.value = false
+    batchTargetStatus.value = null
+    batchResult.value = result
+    batchResultLabels.value = productLabels
+    batchResultTitle.value = targetStatusValue === 'disabled' ? '批量停用结果' : '批量启用结果'
+    isBatchResultOpen.value = true
+
+    if (result.failed_count) {
+      message.warning(`批量操作完成：成功 ${result.success_count} 件，失败 ${result.failed_count} 件`)
+    } else {
+      message.success(`已成功处理 ${result.success_count} 件商品`)
+    }
+
+    await Promise.all([loadProducts(), loadStats()])
+    selectedProductIds.value = new Set(
+      products.value
+        .filter((product) => failedIds.has(product.id))
+        .map((product) => product.id),
+    )
+  } catch (error) {
+    batchStatusErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isBatchStatusSubmitting.value = false
+  }
+}
+
 function getProductActionOptions(product: ProductListItem) {
   return [
     ...(canEdit.value ? [{ label: '编辑资料', value: 'edit' }] : []),
@@ -693,6 +833,15 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
+        <AppButton v-if="canChangeStatus" class="batch-mode-button"
+          :class="{ 'is-selection-mode': isSelectionMode }" variant="secondary"
+          :disabled="isLoading || isUpdating || isBatchStatusSubmitting" :aria-pressed="isSelectionMode"
+          @click="toggleSelectionMode">
+          <template #icon>
+            <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
+          </template>
+          {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
+        </AppButton>
         <AppButton v-if="canCreate" class="create-button" @click="openCreateForm">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建商品
@@ -817,13 +966,23 @@ onUnmounted(() => {
               v-for="product in products"
               :key="product.id"
               class="product-row"
-              :class="{ 'has-actions': getProductActionOptions(product).length > 0 }"
+              :class="{
+                'has-actions': !isSelectionMode && getProductActionOptions(product).length > 0,
+                'is-selecting': isSelectionMode,
+                'is-selected': selectedProductIds.has(product.id),
+              }"
             >
+              <AppSelectionIndicator v-if="isSelectionMode" class="product-selection-indicator"
+                :selected="selectedProductIds.has(product.id)" />
               <button
                 type="button"
                 class="product-card"
-                :aria-label="`查看商品详情：${product.name_zh || product.sku || product.id}`"
-                @click="openProductDetail(product)"
+                :disabled="isBatchStatusSubmitting"
+                :aria-label="isSelectionMode
+                  ? `${selectedProductIds.has(product.id) ? '取消选择' : '选择'}商品：${product.name_zh || product.sku || product.id}`
+                  : `查看商品详情：${product.name_zh || product.sku || product.id}`"
+                :aria-pressed="isSelectionMode ? selectedProductIds.has(product.id) : undefined"
+                @click="handleProductCardClick(product)"
               >
                 <div class="product-image">
                   <img
@@ -868,7 +1027,7 @@ onUnmounted(() => {
               </button>
 
               <AppSelect
-                v-if="getProductActionOptions(product).length"
+                v-if="!isSelectionMode && getProductActionOptions(product).length"
                 class="product-actions"
                 model-value=""
                 variant="icon"
@@ -896,6 +1055,52 @@ onUnmounted(() => {
       aria-label="商品列表分页"
       @change="changePage"
     />
+
+    <Transition name="app-fade">
+      <AppBatchActionBar v-if="isSelectionMode" :selected-count="selectedProductIds.size" item-label="件商品"
+        aria-label="商品批量操作">
+        <div class="desktop-batch-actions">
+          <AppButton variant="secondary" :disabled="!products.length || isBatchStatusSubmitting"
+            @click="togglePageSelection">
+            {{ areAllPageProductsSelected ? '取消全选' : '全选本页' }}
+          </AppButton>
+          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="clearProductSelection">
+            清空选择
+          </AppButton>
+          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="openBatchStatusConfirm('active')">
+            <template #icon><i class="bi bi-check-circle" aria-hidden="true"></i></template>
+            启用商品
+          </AppButton>
+          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="openBatchStatusConfirm('disabled')">
+            <template #icon><i class="bi bi-pause-circle" aria-hidden="true"></i></template>
+            停用商品
+          </AppButton>
+        </div>
+
+        <div class="mobile-batch-actions">
+          <AppIconButton :label="areAllPageProductsSelected ? '取消全选本页商品' : '全选本页商品'"
+            :active="areAllPageProductsSelected" :disabled="!products.length || isBatchStatusSubmitting"
+            @click="togglePageSelection">
+            <i :class="areAllPageProductsSelected ? 'bi bi-x-square' : 'bi bi-check2-all'" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="清空商品选择" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="clearProductSelection">
+            <i class="bi bi-eraser" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="批量启用商品" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="openBatchStatusConfirm('active')">
+            <i class="bi bi-check-circle" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="批量停用商品" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+            @click="openBatchStatusConfirm('disabled')">
+            <i class="bi bi-pause-circle" aria-hidden="true"></i>
+          </AppIconButton>
+        </div>
+      </AppBatchActionBar>
+    </Transition>
 
     <ProductDetailDialog
       v-model="isDetailOpen"
@@ -938,6 +1143,19 @@ onUnmounted(() => {
         <p v-if="statusMissingFields.length">请先补充：{{ statusMissingFields.join('、') }}</p>
       </div>
     </AppConfirmModal>
+
+    <AppConfirmModal v-if="batchTargetStatus" v-model="isBatchStatusOpen" :title="batchStatusAction.title"
+      :heading="batchStatusAction.heading" :subject="`${selectedProductIds.size} 件商品`"
+      :description="batchStatusAction.description" :variant="batchStatusAction.variant" :icon="batchStatusAction.icon"
+      :confirm-text="batchStatusAction.confirmText" :loading="isBatchStatusSubmitting" loading-text="正在逐项处理"
+      @confirm="submitBatchStatusChange">
+      <div v-if="batchStatusErrorMessage" class="confirm-error" role="alert">
+        <p>{{ batchStatusErrorMessage }}</p>
+      </div>
+    </AppConfirmModal>
+
+    <ProductBatchResultDialog v-model="isBatchResultOpen" :title="batchResultTitle" :result="batchResult"
+      :product-labels="batchResultLabels" :detail-labels="activeRequirementLabels" />
 
     <AppConfirmModal
       v-if="deleteTarget"
@@ -997,9 +1215,18 @@ onUnmounted(() => {
   width: min(320px, 100%);
 }
 
-.header-actions > .create-button {
+.header-actions > .create-button,
+.header-actions > .batch-mode-button {
   flex: 0 0 auto;
   white-space: nowrap;
+}
+
+.batch-mode-button {
+  width: 112px;
+}
+
+.batch-mode-button.is-selection-mode {
+  width: 140px;
 }
 
 .taxonomy-filter {
@@ -1052,6 +1279,22 @@ onUnmounted(() => {
   padding-right: calc(var(--control-height-default) + var(--space-5));
 }
 
+.product-row.is-selecting .product-card {
+  padding-right: calc(24px + var(--space-5));
+  transition: none;
+}
+
+.product-row.is-selected .product-card {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.product-selection-indicator {
+  top: var(--space-3);
+  right: var(--space-3);
+}
+
 .product-actions {
   position: absolute;
   z-index: 2;
@@ -1066,6 +1309,11 @@ onUnmounted(() => {
   background: var(--color-hover-background);
   box-shadow: inset 3px 0 0 var(--color-primary);
   outline: none;
+}
+
+.product-card:disabled {
+  cursor: progress;
+  opacity: .72;
 }
 
 .product-image {
@@ -1173,6 +1421,17 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
+.desktop-batch-actions,
+.mobile-batch-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.mobile-batch-actions {
+  display: none;
+}
+
 .confirm-error {
   width: 100%;
   margin-top: var(--space-3);
@@ -1222,7 +1481,10 @@ onUnmounted(() => {
 
 @media (max-width: 820px) {
   .header-actions {
+    display: grid;
+    width: 100%;
     align-items: stretch;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .header-actions > :deep(.app-search-input),
@@ -1230,17 +1492,17 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .header-actions {
-    flex-direction: row;
-  }
-
   .header-actions > :deep(.app-search-input) {
-    flex: 1 1 auto;
+    grid-column: 1 / -1;
   }
 
   .header-actions > :deep(.app-button) {
-    width: auto;
-    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  .batch-mode-button,
+  .batch-mode-button.is-selection-mode {
+    width: 100%;
   }
 
   .product-card {
@@ -1271,6 +1533,15 @@ onUnmounted(() => {
 
   .product-facts {
     grid-template-columns: 1fr;
+  }
+
+  .desktop-batch-actions {
+    display: none;
+  }
+
+  .mobile-batch-actions {
+    display: flex;
+    gap: var(--space-1);
   }
 }
 
