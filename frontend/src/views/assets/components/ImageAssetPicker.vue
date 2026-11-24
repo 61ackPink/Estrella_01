@@ -6,6 +6,7 @@ import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import { getImageAssetList } from '@/modules/assets/api'
@@ -91,6 +92,15 @@ function scheduleNextRenderBatch() {
 
 function startStagedRender(previousImageCount = 0) {
   clearRenderTimer()
+
+  // 首批骨架已经预留完整一页，响应后直接挂载这一页，避免桌面弹窗
+  // 在“24 个骨架 → 8 张 → 16 张 → 完整结果”之间反复改变高度。
+  if (previousImageCount === 0) {
+    renderedImageCount.value = Math.min(batchSize, images.value.length)
+    return
+  }
+
+  // 后续滚动追加仍分段挂载，避免一次插入过多新节点阻塞交互。
   renderedImageCount.value = Math.min(
     Math.max(renderedImageCount.value, previousImageCount) + renderBatchSize,
     images.value.length,
@@ -235,7 +245,7 @@ onUnmounted(() => {
     </div>
 
     <div v-if="isLoading" class="asset-grid is-loading" role="status" aria-label="正在加载图片资源">
-      <span v-for="index in 16" :key="index" class="asset-skeleton-card" aria-hidden="true"></span>
+      <span v-for="index in 24" :key="index" class="asset-skeleton-card" aria-hidden="true"></span>
     </div>
     <AppDataState v-else-if="loadError" title="图片资源加载失败" :description="loadError"
       icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" compact embedded @action="resetAndLoad" />
@@ -256,9 +266,7 @@ onUnmounted(() => {
           <span v-else class="image-fallback" role="img" :aria-label="`${image.original_filename} 加载失败`">
             <i class="bi bi-image" aria-hidden="true"></i>
           </span>
-          <span class="selection-indicator" aria-hidden="true">
-            <i :class="selectedIdSet.has(image.id) ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
-          </span>
+          <AppSelectionIndicator :selected="selectedIdSet.has(image.id)" show-unselected-icon />
         </button>
       </div>
 
@@ -377,7 +385,7 @@ onUnmounted(() => {
 }
 
 .asset-card.is-selected {
-  box-shadow: inset 0 0 0 2px var(--color-primary);
+  box-shadow: var(--shadow-card);
 }
 
 .asset-card img {
@@ -415,28 +423,6 @@ onUnmounted(() => {
   color: var(--color-text-muted);
   background: var(--color-surface-muted);
   place-items: center;
-}
-
-.selection-indicator {
-  position: absolute;
-  z-index: 2;
-  top: var(--space-2);
-  right: var(--space-2);
-  display: grid;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  place-items: center;
-}
-
-.asset-card.is-selected .selection-indicator {
-  border-color: var(--color-primary);
-  color: #fff;
-  background: var(--color-primary);
 }
 
 .load-more-state {
@@ -479,7 +465,7 @@ onUnmounted(() => {
   }
 
   .asset-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 

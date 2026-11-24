@@ -9,6 +9,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -716,9 +717,7 @@ onUnmounted(() => {
                 " :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
                 :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
                 <Transition name="app-fade-slide">
-                  <span v-if="isSelectionMode" class="selection-indicator" aria-hidden="true">
-                    <i v-if="selectedImageIds.has(imageAsset.id)" class="bi bi-check-lg"></i>
-                  </span>
+                  <AppSelectionIndicator v-if="isSelectionMode" :selected="selectedImageIds.has(imageAsset.id)" />
                 </Transition>
                 <span v-if="
                   !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)
@@ -924,30 +923,7 @@ onUnmounted(() => {
 
 .asset-card.is-selected {
   border-color: var(--color-primary);
-  box-shadow: inset 0 0 0 2px var(--color-primary);
-}
-
-.selection-indicator {
-  position: absolute;
-  z-index: 2;
-  top: var(--space-2);
-  right: var(--space-2);
-  display: grid;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-round);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
-  box-shadow: 0 3px 9px color-mix(in srgb, var(--color-heading) 7%, transparent);
-  font-size: 12px;
-  place-items: center;
-}
-
-.asset-card.is-selected .selection-indicator {
-  border-color: var(--color-primary);
-  color: #fff;
-  background: var(--color-primary);
+  box-shadow: var(--shadow-card);
 }
 
 .asset-card img {

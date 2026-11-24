@@ -3,8 +3,8 @@
 
 import { ref } from 'vue'
 
-type IconButtonVariant = 'neutral' | 'danger' | 'surface'
-type IconButtonSize = 'small' | 'default'
+type IconButtonVariant = 'neutral' | 'danger' | 'surface' | 'floating'
+type IconButtonSize = 'compact' | 'small' | 'default'
 type ButtonType = 'button' | 'submit' | 'reset'
 
 withDefaults(defineProps<{
@@ -72,6 +72,11 @@ defineExpose({ focus })
   height: var(--control-height-small);
 }
 
+.app-icon-button.is-compact {
+  width: calc(var(--control-height-small) - var(--space-2));
+  height: calc(var(--control-height-small) - var(--space-2));
+}
+
 .app-icon-button.is-neutral:hover:not(:disabled) {
   color: var(--color-primary);
   background: var(--color-icon-button-hover-background);
@@ -96,6 +101,19 @@ defineExpose({ focus })
   background: color-mix(in srgb, var(--color-surface) 88%, transparent);
 }
 
+.app-icon-button.is-floating {
+  border: 1px solid var(--color-border);
+  color: var(--color-heading);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.app-icon-button.is-floating:hover:not(:disabled) {
+  border-color: var(--color-hover-border);
+  color: var(--color-primary);
+  background: var(--color-surface);
+}
+
 .app-icon-button:focus-visible {
   outline: none;
   color: var(--color-primary);
@@ -111,6 +129,12 @@ defineExpose({ focus })
 .app-icon-button.is-surface:focus-visible {
   color: var(--color-heading);
   background: color-mix(in srgb, var(--color-surface) 88%, transparent);
+}
+
+.app-icon-button.is-floating:focus-visible {
+  border-color: var(--color-hover-border);
+  color: var(--color-primary);
+  background: var(--color-surface);
 }
 
 .app-icon-button:disabled {

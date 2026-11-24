@@ -8,6 +8,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppSortableStrip from '@/components/forms/AppSortableStrip.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
@@ -76,20 +77,38 @@ function toCandidate(image: ProductImageSummary | ImageAsset): ProductImageCandi
 }
 
 function initializeSelection() {
-  selectedImages.value = [...props.product.images]
+  const nextSelectedImages = [...props.product.images]
     .sort((first, second) => first.sort_order - second.sort_order)
     .map(toCandidate)
+  const nextSelectedIds = new Set(nextSelectedImages.map((image) => image.id))
+
+  selectedImages.value = nextSelectedImages
   selectionError.value = ''
-  loadedSelectedImageIds.value = new Set()
+  // 弹窗 keep-mounted 时浏览器可能直接复用已完成的图片，不会再次触发 load。
+  // 保留仍在当前商品中的成功状态，避免图片已缓存但因透明度为 0 而显示为空白。
+  loadedSelectedImageIds.value = new Set(
+    [...loadedSelectedImageIds.value].filter((imageId) => nextSelectedIds.has(imageId)),
+  )
+  // 失败状态在每次打开时清空，让网络恢复后的资源可以重新尝试加载。
   failedSelectedImageIds.value = new Set()
   captureInitialState()
 }
 
 function markSelectedImageLoaded(imageId: number) {
   loadedSelectedImageIds.value = new Set(loadedSelectedImageIds.value).add(imageId)
+  if (failedSelectedImageIds.value.has(imageId)) {
+    const nextFailedIds = new Set(failedSelectedImageIds.value)
+    nextFailedIds.delete(imageId)
+    failedSelectedImageIds.value = nextFailedIds
+  }
 }
 
 function markSelectedImageFailed(imageId: number) {
+  if (loadedSelectedImageIds.value.has(imageId)) {
+    const nextLoadedIds = new Set(loadedSelectedImageIds.value)
+    nextLoadedIds.delete(imageId)
+    loadedSelectedImageIds.value = nextLoadedIds
+  }
   failedSelectedImageIds.value = new Set(failedSelectedImageIds.value).add(imageId)
 }
 
@@ -126,30 +145,23 @@ function toggleAssetSelection(image: ImageAsset) {
   selectionError.value = ''
 }
 
-function moveSelectedImage(index: number, direction: -1 | 1) {
-  const targetIndex = index + direction
-  if (targetIndex < 0 || targetIndex >= selectedImages.value.length) return
-
+function reorderSelectedImage(index: number, targetIndex: number) {
+  if (index === targetIndex) return
   const nextImages = [...selectedImages.value]
-  const currentImage = nextImages[index]
-  const targetImage = nextImages[targetIndex]
-  if (!currentImage || !targetImage) return
-
-  nextImages[index] = targetImage
-  nextImages[targetIndex] = currentImage
+  const [currentImage] = nextImages.splice(index, 1)
+  if (!currentImage) return
+  nextImages.splice(targetIndex, 0, currentImage)
   selectedImages.value = nextImages
   selectionError.value = ''
 }
 
-function setPrimaryImage(index: number) {
-  if (index <= 0) return
-  const nextImages = [...selectedImages.value]
-  const [targetImage] = nextImages.splice(index, 1)
-  if (!targetImage) return
+function getSelectedImage(index: number) {
+  return selectedImages.value[index] as ProductImageCandidate
+}
 
-  nextImages.unshift(targetImage)
-  selectedImages.value = nextImages
-  selectionError.value = ''
+function getSelectedImageLabel(_imageId: string | number, index: number) {
+  const image = selectedImages.value[index]
+  return image?.original_filename || `商品图片 ${index + 1}`
 }
 
 // ============ 保存商品图片关系 ============
@@ -193,51 +205,43 @@ async function submitImages() {
         <div class="section-heading">
           <div>
             <h3 id="selected-product-images">已选图片（{{ selectedImages.length }}）</h3>
-            <p>图片顺序就是商品展示顺序，第一张自动作为主图。</p>
+            <p>直接拖动图片调整展示顺序，第一张自动作为主图。</p>
           </div>
           <AppStatusBadge v-if="product.status === 'active'" variant="success">正常商品至少保留一张</AppStatusBadge>
         </div>
 
-        <div v-if="selectedImages.length" class="selected-image-grid">
-          <article v-for="(image, index) in selectedImages" :key="image.id" class="selected-image-card">
-            <div class="selected-image-preview">
-              <span v-if="!loadedSelectedImageIds.has(image.id) && !failedSelectedImageIds.has(image.id)"
-                class="image-skeleton" aria-hidden="true"></span>
-              <img v-if="!failedSelectedImageIds.has(image.id)" :src="getImageThumbnailUrl(image)"
-                :alt="image.original_filename || `商品图片 ${index + 1}`"
-                :class="{ 'is-loaded': loadedSelectedImageIds.has(image.id) }" loading="lazy" decoding="async"
-                fetchpriority="low" @load="markSelectedImageLoaded(image.id)"
-                @error="markSelectedImageFailed(image.id)" />
-              <span v-else class="image-fallback" role="img"
-                :aria-label="`${image.original_filename || `商品图片 ${index + 1}`} 加载失败`">
-                <i class="bi bi-image" aria-hidden="true"></i>
-              </span>
-              <span class="image-order">{{ index + 1 }}</span>
-              <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
-            </div>
-            <div class="selected-image-actions" role="group" :aria-label="`${image.original_filename || `图片 ${index + 1}`} 排序操作`">
-              <AppIconButton label="向前移动" size="small" :disabled="isSubmitting || index === 0"
-                @click="moveSelectedImage(index, -1)">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i>
-              </AppIconButton>
-              <AppIconButton label="向后移动" size="small"
-                :disabled="isSubmitting || index === selectedImages.length - 1" @click="moveSelectedImage(index, 1)">
-                <i class="bi bi-arrow-right" aria-hidden="true"></i>
-              </AppIconButton>
-              <AppIconButton label="设为主图" size="small" :active="index === 0"
-                :disabled="isSubmitting || index === 0" @click="setPrimaryImage(index)">
-                <i class="bi bi-star" aria-hidden="true"></i>
-              </AppIconButton>
-              <AppIconButton label="移除商品图片" size="small" variant="danger"
-                :disabled="isSubmitting || (product.status === 'active' && selectedImages.length === 1)"
-                @click="removeSelectedImage(index)">
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
-              </AppIconButton>
-            </div>
-          </article>
+        <div class="selected-images-stage">
+          <AppSortableStrip v-if="selectedImages.length" class="selected-sortable-strip"
+            :item-keys="selectedImageIds" label="已选商品图片顺序" item-width="120px"
+            :item-label="getSelectedImageLabel" :disabled="isSubmitting" @reorder="reorderSelectedImage">
+            <template #item="{ index }">
+              <div class="selected-image-preview">
+                <span v-if="!loadedSelectedImageIds.has(getSelectedImage(index).id)
+                  && !failedSelectedImageIds.has(getSelectedImage(index).id)"
+                  class="image-skeleton" aria-hidden="true"></span>
+                <img v-if="!failedSelectedImageIds.has(getSelectedImage(index).id)"
+                  :src="getImageThumbnailUrl(getSelectedImage(index))"
+                  :alt="getSelectedImage(index).original_filename || `商品图片 ${index + 1}`"
+                  :class="{ 'is-loaded': loadedSelectedImageIds.has(getSelectedImage(index).id) }" loading="eager"
+                  decoding="async" draggable="false" @load="markSelectedImageLoaded(getSelectedImage(index).id)"
+                  @error="markSelectedImageFailed(getSelectedImage(index).id)" />
+                <span v-else class="image-fallback" role="img"
+                  :aria-label="`${getSelectedImage(index).original_filename || `商品图片 ${index + 1}`} 加载失败`">
+                  <i class="bi bi-image" aria-hidden="true"></i>
+                </span>
+                <span class="image-order">{{ index + 1 }}</span>
+                <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
+                <AppIconButton class="remove-image-button" label="移除商品图片" size="compact" variant="floating"
+                  :disabled="isSubmitting || (product.status === 'active' && selectedImages.length === 1)"
+                  data-sortable-ignore @pointerdown.stop @click="removeSelectedImage(index)">
+                  <i class="bi bi-x-lg" aria-hidden="true"></i>
+                </AppIconButton>
+              </div>
+            </template>
+          </AppSortableStrip>
+          <AppDataState v-else class="selected-empty-state" title="尚未选择商品图片"
+            description="从下方公共图片资源中选择；草稿和停用商品允许保存为空。" icon="bi bi-images" compact embedded />
         </div>
-        <AppDataState v-else title="尚未选择商品图片" description="从下方公共图片资源中选择；草稿和停用商品允许保存为空。"
-          icon="bi bi-images" compact embedded />
         <p v-if="selectionError" class="selection-error" role="alert">{{ selectionError }}</p>
       </section>
 
@@ -262,8 +266,7 @@ async function submitImages() {
 
 <style scoped>
 .product-image-form,
-.selected-section,
-.selected-image-card {
+.selected-section {
   display: grid;
 }
 
@@ -272,11 +275,37 @@ async function submitImages() {
 }
 
 .selected-section {
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-.section-heading,
-.selected-image-actions {
+.selected-images-stage {
+  width: 100%;
+  height: 126px;
+  min-width: 0;
+}
+
+.selected-sortable-strip,
+.selected-empty-state {
+  height: 100%;
+}
+
+.selected-empty-state {
+  gap: var(--space-1);
+  padding: var(--space-2);
+}
+
+.selected-empty-state :deep(.state-icon) {
+  width: 36px;
+  height: 36px;
+  margin-bottom: 0;
+  font-size: var(--font-size-body);
+}
+
+.selected-empty-state :deep(p) {
+  line-height: 1.4;
+}
+
+.section-heading {
   display: flex;
   align-items: center;
 }
@@ -285,6 +314,13 @@ async function submitImages() {
   min-width: 0;
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.section-heading > div {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: var(--space-2);
 }
 
 .section-heading h3,
@@ -303,26 +339,12 @@ async function submitImages() {
   font-size: var(--font-size-secondary);
 }
 
-.selected-image-grid {
-  display: grid;
-  gap: var(--space-2);
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-}
-
-.selected-image-card {
-  min-width: 0;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-}
-
 .selected-image-preview {
   position: relative;
   display: grid;
-  overflow: hidden;
   aspect-ratio: 1;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
   background: var(--color-surface-muted);
   place-items: center;
@@ -391,16 +413,15 @@ async function submitImages() {
 }
 
 .primary-badge {
-  top: var(--space-2);
-  right: var(--space-2);
+  bottom: var(--space-1);
+  left: var(--space-1);
 }
 
-.selected-image-actions {
-  justify-content: space-between;
-  gap: var(--space-1);
-  margin-top: var(--space-1);
-  padding-top: var(--space-1);
-  border-top: 1px solid var(--color-divider);
+.remove-image-button {
+  position: absolute;
+  z-index: 2;
+  right: var(--space-1);
+  top: var(--space-1);
 }
 
 .selection-error {
@@ -408,16 +429,16 @@ async function submitImages() {
   font-size: var(--font-size-secondary);
 }
 
-@media (max-width: 760px) {
-  .selected-image-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 640px) {
   .section-heading {
     align-items: stretch;
     flex-direction: column;
+  }
+
+  .section-heading > div {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 0;
   }
 }
 
