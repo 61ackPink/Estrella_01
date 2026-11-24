@@ -5,6 +5,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
+import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -645,15 +646,8 @@ onUnmounted(() => {
       <div class="page-actions">
         <AppSearchInput v-model="filters.keyword" class="asset-search" placeholder="搜索原始文件名" aria-label="搜索图片原始文件名"
           @search="submitSearch" />
-        <AppButton v-if="canDelete" class="batch-mode-button" :class="{ 'is-selection-mode': isSelectionMode }"
-          variant="secondary"
-          :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" :aria-pressed="isSelectionMode"
-          @click="toggleSelectionMode">
-          <template #icon>
-            <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
-          </template>
-          {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
-        </AppButton>
+        <AppBatchModeButton v-if="canDelete" :active="isSelectionMode"
+          :disabled="isLoading || isUpdating || isBatchDeleteSubmitting" @click="toggleSelectionMode" />
         <AppButton v-if="canUpload" @click="isUploadOpen = true">
           <template #icon>
             <i class="bi bi-cloud-arrow-up" aria-hidden="true"></i>
@@ -841,16 +835,6 @@ onUnmounted(() => {
 .page-actions> :deep(.app-button) {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.batch-mode-button {
-  width: 112px;
-  transition: width 180ms ease, color 180ms ease, border-color 180ms ease, background-color 180ms ease,
-    box-shadow 180ms ease, transform 180ms ease;
-}
-
-.batch-mode-button.is-selection-mode {
-  width: 140px;
 }
 
 .format-filter {
@@ -1046,11 +1030,6 @@ onUnmounted(() => {
   }
 
   .page-actions > :deep(.app-button) {
-    width: 100%;
-  }
-
-  .batch-mode-button,
-  .batch-mode-button.is-selection-mode {
     width: 100%;
   }
 

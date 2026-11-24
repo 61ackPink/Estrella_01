@@ -71,7 +71,9 @@ function formatDateTime(value: string) {
     ? `${selected ? '取消选择' : '选择'}商品：${product.name_zh || product.sku || product.id}`
     : `查看商品详情：${product.name_zh || product.sku || product.id}`"
     :aria-pressed="selectionMode ? selected : undefined" @click="emit('activate')">
-    <AppSelectionIndicator v-if="selectionMode" class="product-selection-indicator" :selected="selected" />
+    <Transition name="app-fade-slide">
+      <AppSelectionIndicator v-if="selectionMode" class="product-selection-indicator" :selected="selected" />
+    </Transition>
 
     <div class="product-image">
       <img v-if="imageUrl && !imageFailed" :src="imageUrl"
@@ -135,7 +137,7 @@ function formatDateTime(value: string) {
 }
 
 .product-entry.is-list.has-actions,
-.product-entry.is-selecting {
+.product-entry.is-list.is-selecting {
   padding-right: calc(var(--control-height-default) + var(--space-5));
 }
 
@@ -144,19 +146,21 @@ function formatDateTime(value: string) {
   grid-template-columns: minmax(0, 1fr);
 }
 
-.product-entry.is-selecting {
-  transition: none;
-}
-
 .product-entry.is-selected {
   border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  box-shadow: inset 3px 0 0 var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .product-selection-indicator {
-  top: var(--space-3);
-  right: var(--space-3);
+  top: 50%;
+  right: var(--space-5);
+  transform: translateY(-50%);
+}
+
+.product-entry.is-grid .product-selection-indicator {
+  top: var(--space-5);
+  transform: none;
 }
 
 .product-entry.is-grid:hover,
@@ -178,8 +182,8 @@ function formatDateTime(value: string) {
 .product-entry.is-selected:hover,
 .product-entry.is-selected:focus-visible {
   border-color: var(--color-primary);
-  background: var(--color-primary-soft);
-  box-shadow: inset 3px 0 0 var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
 }
 
 .product-entry:disabled {

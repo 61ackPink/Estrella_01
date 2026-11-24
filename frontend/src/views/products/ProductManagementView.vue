@@ -18,6 +18,7 @@ import {
   getApiErrorStringList,
 } from '@/api/error'
 import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
+import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -885,15 +886,8 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
-        <AppButton v-if="canBatchManage" class="batch-mode-button"
-          :class="{ 'is-selection-mode': isSelectionMode }" variant="secondary"
-          :disabled="isLoading || isUpdating || isBatchSubmitting" :aria-pressed="isSelectionMode"
-          @click="toggleSelectionMode">
-          <template #icon>
-            <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
-          </template>
-          {{ isSelectionMode ? '退出批量管理' : '批量管理' }}
-        </AppButton>
+        <AppBatchModeButton v-if="canBatchManage" :active="isSelectionMode"
+          :disabled="isLoading || isUpdating || isBatchSubmitting" @click="toggleSelectionMode" />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateForm">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建商品
@@ -1028,20 +1022,22 @@ onUnmounted(() => {
                 :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
                 @activate="handleProductCardClick(product)" />
 
-              <AppSelect
-                v-if="!isSelectionMode && getProductActionOptions(product).length"
-                class="product-actions"
-                model-value=""
-                variant="icon"
-                :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
-                :options="getProductActionOptions(product)"
-                :disabled="actionLoadingProductId === product.id"
-                @update:model-value="handleProductAction($event, product)"
-              >
-                <template #trigger>
-                  <i class="bi bi-three-dots" aria-hidden="true"></i>
-                </template>
-              </AppSelect>
+              <Transition name="app-fade-slide">
+                <AppSelect
+                  v-if="!isSelectionMode && getProductActionOptions(product).length"
+                  class="product-actions"
+                  model-value=""
+                  variant="icon"
+                  :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
+                  :options="getProductActionOptions(product)"
+                  :disabled="actionLoadingProductId === product.id"
+                  @update:model-value="handleProductAction($event, product)"
+                >
+                  <template #trigger>
+                    <i class="bi bi-three-dots" aria-hidden="true"></i>
+                  </template>
+                </AppSelect>
+              </Transition>
             </article>
           </div>
         </Transition>
@@ -1229,18 +1225,9 @@ onUnmounted(() => {
   width: min(320px, 100%);
 }
 
-.header-actions > .create-button,
-.header-actions > .batch-mode-button {
+.header-actions > .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.batch-mode-button {
-  width: 112px;
-}
-
-.batch-mode-button.is-selection-mode {
-  width: 140px;
 }
 
 .taxonomy-filter {
@@ -1357,11 +1344,6 @@ onUnmounted(() => {
   }
 
   .header-actions > :deep(.app-button) {
-    width: 100%;
-  }
-
-  .batch-mode-button,
-  .batch-mode-button.is-selection-mode {
     width: 100%;
   }
 
