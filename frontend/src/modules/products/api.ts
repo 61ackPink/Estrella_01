@@ -6,8 +6,12 @@ import type {
   ProductCategoryListItem,
   ProductCategoryPayload,
   ProductCategoryUpdatePayload,
+  ProductBatchCategoryResult,
+  ProductBatchCategoryUpdatePayload,
   ProductBatchStatusResult,
   ProductBatchStatusUpdatePayload,
+  ProductBatchTagResult,
+  ProductBatchTagUpdatePayload,
   ProductDeleteResult,
   ProductDetail,
   ProductImageUpdatePayload,
@@ -87,6 +91,25 @@ export async function updateProductStatus(productId: number, payload: ProductSta
 export async function updateProductStatusBatch(payload: ProductBatchStatusUpdatePayload) {
   const response = await request.patch<ApiResponse<ProductBatchStatusResult>>(
     '/products/batch/status/',
+    payload,
+  )
+
+  return response.data
+}
+
+// ============ 批量添加或移除商品分类和标签 ============
+export async function updateProductCategoriesBatch(payload: ProductBatchCategoryUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductBatchCategoryResult>>(
+    '/products/batch/categories/',
+    payload,
+  )
+
+  return response.data
+}
+
+export async function updateProductTagsBatch(payload: ProductBatchTagUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductBatchTagResult>>(
+    '/products/batch/tags/',
     payload,
   )
 

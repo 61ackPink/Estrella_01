@@ -117,6 +117,30 @@ export interface ProductBatchStatusResult extends ProductBatchOperationResult {
   target_status: Exclude<ProductStatus, 'draft'>
 }
 
+export type ProductBatchRelationOperation = 'add' | 'remove'
+
+export interface ProductBatchCategoryUpdatePayload {
+  product_ids: number[]
+  operation: ProductBatchRelationOperation
+  category_ids: number[]
+}
+
+export interface ProductBatchTagUpdatePayload {
+  product_ids: number[]
+  operation: ProductBatchRelationOperation
+  tag_ids: number[]
+}
+
+export interface ProductBatchCategoryResult extends ProductBatchOperationResult {
+  operation: ProductBatchRelationOperation
+  category_ids: number[]
+}
+
+export interface ProductBatchTagResult extends ProductBatchOperationResult {
+  operation: ProductBatchRelationOperation
+  tag_ids: number[]
+}
+
 export interface ProductDeleteResult {
   deleted_product_id: number
 }

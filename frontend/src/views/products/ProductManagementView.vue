@@ -41,9 +41,12 @@ import {
   getProductTagList,
   updateProductStatus,
   updateProductStatusBatch,
+  updateProductCategoriesBatch,
+  updateProductTagsBatch,
 } from '@/modules/products/api'
 import type {
-  ProductBatchStatusResult,
+  ProductBatchOperationResult,
+  ProductBatchRelationOperation,
   ProductDetail,
   ProductListItem,
   ProductListParams,
@@ -55,6 +58,7 @@ import type {
 import { usePermissionStore } from '@/stores/permission'
 import type { ApiResponse } from '@/types/api'
 import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
+import ProductBatchRelationDialog from '@/views/products/components/ProductBatchRelationDialog.vue'
 import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
@@ -84,6 +88,7 @@ const canCreate = computed(() => permissionStore.hasPermission('products.create'
 const canEdit = computed(() => permissionStore.hasPermission('products.update'))
 const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
 const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
+const canBatchManage = computed(() => canEdit.value || canChangeStatus.value)
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
 const isFormOpen = ref(false)
@@ -107,10 +112,16 @@ const batchTargetStatus = ref<ProductStatusTarget | null>(null)
 const isBatchStatusOpen = ref(false)
 const isBatchStatusSubmitting = ref(false)
 const batchStatusErrorMessage = ref('')
-const batchResult = ref<ProductBatchStatusResult | null>(null)
+const isBatchRelationOpen = ref(false)
+const isBatchRelationSubmitting = ref(false)
+const batchRelationErrorMessage = ref('')
+const batchResult = ref<ProductBatchOperationResult | null>(null)
 const batchResultLabels = ref<Record<number, string>>({})
 const batchResultTitle = ref('商品批量操作结果')
 const isBatchResultOpen = ref(false)
+const isBatchSubmitting = computed(() => (
+  isBatchStatusSubmitting.value || isBatchRelationSubmitting.value
+))
 const viewMode = useStoredViewMode('estrella.product-management.view-mode', 'list')
 
 const filters = reactive({
@@ -479,9 +490,77 @@ function clearProductSelection() {
 }
 
 function toggleSelectionMode() {
-  if (!canChangeStatus.value || isBatchStatusSubmitting.value) return
+  if (!canBatchManage.value || isBatchSubmitting.value) return
   isSelectionMode.value = !isSelectionMode.value
   clearProductSelection()
+}
+
+function openBatchRelationDialog() {
+  if (!canEdit.value || !selectedProductIds.value.size || isBatchSubmitting.value) return
+  batchRelationErrorMessage.value = ''
+  isBatchRelationOpen.value = true
+}
+
+async function submitBatchRelation(payload: {
+  kind: 'category' | 'tag'
+  operation: ProductBatchRelationOperation
+  relationIds: number[]
+}) {
+  const productIds = [...selectedProductIds.value]
+  if (!canEdit.value || !productIds.length || !payload.relationIds.length || isBatchSubmitting.value) return
+
+  batchRelationErrorMessage.value = ''
+  isBatchRelationSubmitting.value = true
+  const productLabels = Object.fromEntries(
+    products.value
+      .filter((product) => selectedProductIds.value.has(product.id))
+      .map((product) => [product.id, getProductDisplayLabel(product)]),
+  )
+
+  try {
+    const response = payload.kind === 'category'
+      ? await updateProductCategoriesBatch({
+          product_ids: productIds,
+          operation: payload.operation,
+          category_ids: payload.relationIds,
+        })
+      : await updateProductTagsBatch({
+          product_ids: productIds,
+          operation: payload.operation,
+          tag_ids: payload.relationIds,
+        })
+    const result = response.data
+    const failedIds = new Set(
+      result.results
+        .filter((item) => item.result === 'failed')
+        .map((item) => item.product_id),
+    )
+    const entityName = payload.kind === 'category' ? '分类' : '标签'
+    const operationName = payload.operation === 'add' ? '添加' : '移除'
+
+    isBatchRelationOpen.value = false
+    batchResult.value = result
+    batchResultLabels.value = productLabels
+    batchResultTitle.value = `批量${operationName}${entityName}结果`
+    isBatchResultOpen.value = true
+
+    if (result.failed_count) {
+      message.warning(`批量操作完成：成功 ${result.success_count} 件，失败 ${result.failed_count} 件`)
+    } else {
+      message.success(`已为 ${result.success_count} 件商品${operationName}${entityName}`)
+    }
+
+    await Promise.all([loadProducts(), loadStats()])
+    selectedProductIds.value = new Set(
+      products.value
+        .filter((product) => failedIds.has(product.id))
+        .map((product) => product.id),
+    )
+  } catch (error) {
+    batchRelationErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isBatchRelationSubmitting.value = false
+  }
 }
 
 function toggleProductSelection(productId: number) {
@@ -806,9 +885,9 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
-        <AppButton v-if="canChangeStatus" class="batch-mode-button"
+        <AppButton v-if="canBatchManage" class="batch-mode-button"
           :class="{ 'is-selection-mode': isSelectionMode }" variant="secondary"
-          :disabled="isLoading || isUpdating || isBatchStatusSubmitting" :aria-pressed="isSelectionMode"
+          :disabled="isLoading || isUpdating || isBatchSubmitting" :aria-pressed="isSelectionMode"
           @click="toggleSelectionMode">
           <template #icon>
             <i :class="isSelectionMode ? 'bi bi-x-lg' : 'bi bi-check2-square'" aria-hidden="true"></i>
@@ -945,7 +1024,7 @@ onUnmounted(() => {
               }"
             >
               <ProductListItemCard :product="product" :view-mode="viewMode" :selection-mode="isSelectionMode"
-                :selected="selectedProductIds.has(product.id)" :disabled="isBatchStatusSubmitting"
+                :selected="selectedProductIds.has(product.id)" :disabled="isBatchSubmitting"
                 :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
                 @activate="handleProductCardClick(product)" />
 
@@ -983,20 +1062,25 @@ onUnmounted(() => {
       <AppBatchActionBar v-if="isSelectionMode" :selected-count="selectedProductIds.size" item-label="件商品"
         aria-label="商品批量操作">
         <div class="desktop-batch-actions">
-          <AppButton variant="secondary" :disabled="!products.length || isBatchStatusSubmitting"
+          <AppButton variant="secondary" :disabled="!products.length || isBatchSubmitting"
             @click="togglePageSelection">
             {{ areAllPageProductsSelected ? '取消全选' : '全选本页' }}
           </AppButton>
-          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="clearProductSelection">
             清空选择
           </AppButton>
-          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppButton v-if="canEdit" variant="secondary" :disabled="!selectedProductIds.size || isBatchSubmitting"
+            @click="openBatchRelationDialog">
+            <template #icon><i class="bi bi-tags" aria-hidden="true"></i></template>
+            分类与标签
+          </AppButton>
+          <AppButton v-if="canChangeStatus" variant="secondary" :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('active')">
             <template #icon><i class="bi bi-check-circle" aria-hidden="true"></i></template>
             启用商品
           </AppButton>
-          <AppButton variant="secondary" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppButton v-if="canChangeStatus" variant="secondary" :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('disabled')">
             <template #icon><i class="bi bi-pause-circle" aria-hidden="true"></i></template>
             停用商品
@@ -1005,19 +1089,25 @@ onUnmounted(() => {
 
         <div class="mobile-batch-actions">
           <AppIconButton :label="areAllPageProductsSelected ? '取消全选本页商品' : '全选本页商品'"
-            :active="areAllPageProductsSelected" :disabled="!products.length || isBatchStatusSubmitting"
+            :active="areAllPageProductsSelected" :disabled="!products.length || isBatchSubmitting"
             @click="togglePageSelection">
             <i :class="areAllPageProductsSelected ? 'bi bi-x-square' : 'bi bi-check2-all'" aria-hidden="true"></i>
           </AppIconButton>
-          <AppIconButton label="清空商品选择" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppIconButton label="清空商品选择" :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="clearProductSelection">
             <i class="bi bi-eraser" aria-hidden="true"></i>
           </AppIconButton>
-          <AppIconButton label="批量启用商品" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppIconButton v-if="canEdit" label="批量管理商品分类与标签"
+            :disabled="!selectedProductIds.size || isBatchSubmitting" @click="openBatchRelationDialog">
+            <i class="bi bi-tags" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton v-if="canChangeStatus" label="批量启用商品"
+            :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('active')">
             <i class="bi bi-check-circle" aria-hidden="true"></i>
           </AppIconButton>
-          <AppIconButton label="批量停用商品" :disabled="!selectedProductIds.size || isBatchStatusSubmitting"
+          <AppIconButton v-if="canChangeStatus" label="批量停用商品"
+            :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('disabled')">
             <i class="bi bi-pause-circle" aria-hidden="true"></i>
           </AppIconButton>
@@ -1076,6 +1166,10 @@ onUnmounted(() => {
         <p>{{ batchStatusErrorMessage }}</p>
       </div>
     </AppConfirmModal>
+
+    <ProductBatchRelationDialog v-model="isBatchRelationOpen" :selected-count="selectedProductIds.size"
+      :submitting="isBatchRelationSubmitting" :error-message="batchRelationErrorMessage"
+      @submit="submitBatchRelation" />
 
     <ProductBatchResultDialog v-model="isBatchResultOpen" :title="batchResultTitle" :result="batchResult"
       :product-labels="batchResultLabels" :detail-labels="activeRequirementLabels" />

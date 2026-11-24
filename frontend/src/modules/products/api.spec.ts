@@ -9,9 +9,14 @@ vi.mock('@/api/request', () => ({
   default: requestMock,
 }))
 
-import { deleteProduct, updateProductStatusBatch } from '@/modules/products/api'
+import {
+  deleteProduct,
+  updateProductCategoriesBatch,
+  updateProductStatusBatch,
+  updateProductTagsBatch,
+} from '@/modules/products/api'
 
-describe('deleteProduct', () => {
+describe('product operation api', () => {
   beforeEach(() => {
     requestMock.delete.mockReset()
     requestMock.patch.mockReset()
@@ -47,5 +52,55 @@ describe('deleteProduct', () => {
 
     await expect(updateProductStatusBatch(payload)).resolves.toEqual(response)
     expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/status/', payload)
+  })
+
+  it('使用批量分类地址发送添加关系载荷', async () => {
+    const payload = {
+      product_ids: [18, 21],
+      operation: 'add' as const,
+      category_ids: [3, 5],
+    }
+    const response = {
+      code: 200,
+      message: '商品批量分类操作完成。',
+      data: {
+        batch_id: '12ddca4d-d901-4e18-a906-d823c30e3c49',
+        operation: 'add',
+        category_ids: [3, 5],
+        requested_count: 2,
+        success_count: 2,
+        failed_count: 0,
+        results: [],
+      },
+    }
+    requestMock.patch.mockResolvedValue({ data: response })
+
+    await expect(updateProductCategoriesBatch(payload)).resolves.toEqual(response)
+    expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/categories/', payload)
+  })
+
+  it('使用批量标签地址发送移除关系载荷', async () => {
+    const payload = {
+      product_ids: [18, 21],
+      operation: 'remove' as const,
+      tag_ids: [7],
+    }
+    const response = {
+      code: 200,
+      message: '商品批量标签操作完成。',
+      data: {
+        batch_id: '12ddca4d-d901-4e18-a906-d823c30e3c49',
+        operation: 'remove',
+        tag_ids: [7],
+        requested_count: 2,
+        success_count: 2,
+        failed_count: 0,
+        results: [],
+      },
+    }
+    requestMock.patch.mockResolvedValue({ data: response })
+
+    await expect(updateProductTagsBatch(payload)).resolves.toEqual(response)
+    expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/tags/', payload)
   })
 })
