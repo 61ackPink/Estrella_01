@@ -67,6 +67,7 @@ const permissionStore = usePermissionStore()
 const canCreate = computed(() => permissionStore.hasPermission('permissions.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('permissions.update'))
 const canDelete = computed(() => permissionStore.hasPermission('permissions.delete'))
+const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -435,7 +436,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
         <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection"
-          :class="`is-${viewMode}`">
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card"
             :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
             @keydown.enter.self="openDetail(permission)">
@@ -1325,5 +1326,37 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 @media (hover: none) {
   .permission-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.permission-collection.is-grid:not(.has-row-actions) .card-top {
+  padding-right: 0;
+}
+
+.permission-collection.is-grid:not(.has-row-actions) .badges > div:last-child {
+  margin-left: auto;
+}
+
+@media (min-width: 1351px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 951px) and (max-width: 1350px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 950px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .permission-collection.is-list:not(.has-row-actions) .badges {
+    justify-self: end;
+    justify-content: flex-end;
+  }
 }
 </style>

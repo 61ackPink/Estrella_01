@@ -635,7 +635,7 @@ onUnmounted(() => {
               v-for="item in items"
               :key="`${taxonomyMode}-${item.id}`"
               class="taxonomy-card"
-              :class="{ 'is-disabled': !item.is_active }"
+              :class="{ 'is-disabled': !item.is_active, 'has-row-actions': canManage }"
             >
               <button type="button" class="card-main" @click="openDetail(item)">
                 <span class="item-mark">
@@ -919,7 +919,9 @@ onUnmounted(() => {
 }
 
 .item-heading {
+  display: flex;
   min-width: 0;
+  align-items: center;
   gap: var(--space-2);
 }
 
@@ -959,6 +961,14 @@ onUnmounted(() => {
   top: 50%;
   right: var(--space-3);
   transform: translateY(-50%);
+}
+
+.taxonomy-card:not(.has-row-actions) .card-main {
+  padding-right: var(--space-3);
+}
+
+.taxonomy-card:not(.has-row-actions) .item-heading > :last-child {
+  margin-left: auto;
 }
 
 .detail-content {
@@ -1066,6 +1076,10 @@ onUnmounted(() => {
 
   .card-actions {
     right: var(--space-2);
+  }
+
+  .taxonomy-card:not(.has-row-actions) .card-main {
+    padding-right: var(--space-2);
   }
 }
 

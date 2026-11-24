@@ -66,6 +66,7 @@ let latestRequestId = 0
 const canCreate = computed(() => permissionStore.hasPermission('pages.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('pages.update'))
 const canDelete = computed(() => permissionStore.hasPermission('pages.delete'))
+const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 const typeTabs: Array<{ label: string; value: TypeFilter }> = [
   { label: '全部', value: 'all' },
@@ -508,7 +509,7 @@ onUnmounted(() => {
       <div :key="`${contentVersion}-${viewMode}`" class="content">
         <div v-if="!isLoading && !errorMessage && pages.length">
           <!-- ============ 卡片式：一个目录是一组页面 ============ -->
-          <div v-if="viewMode === 'grid'" class="tree-card-grid">
+          <div v-if="viewMode === 'grid'" class="tree-card-grid" :class="{ 'has-row-actions': hasRowActions }">
             <article v-for="group in pageGroups" :key="group.root.id" class="tree-card"
               :class="{ 'is-disabled': !group.root.is_active }" tabindex="0" @click="openPageDetail(group.root)"
               @keydown.enter="openPageDetail(group.root)">
@@ -543,8 +544,8 @@ onUnmounted(() => {
           </div>
 
           <!-- ============ 列表式：带表头的可折叠页面树 ============ -->
-          <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all' }">
-            <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span>操作</span></header>
+          <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all', 'has-row-actions': hasRowActions }">
+            <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span v-if="hasRowActions">操作</span></header>
             <section v-for="group in pageGroups" :key="group.root.id">
               <div class="tree-row is-root" tabindex="0" @click="openPageDetail(group.root)"
                 @keydown.enter="openPageDetail(group.root)">
@@ -2892,5 +2893,51 @@ onUnmounted(() => {
   .tree-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
   .tree-row:hover,
   .tree-child:hover { background: var(--color-surface); box-shadow: none; }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.tree-card-grid:not(.has-row-actions) .tree-card > header {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+
+.tree-card-grid:not(.has-row-actions) .tree-child {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+
+.tree-card-grid:not(.has-row-actions) .tree-child > .status-label {
+  justify-self: end;
+}
+
+.tree-table:not(.has-row-actions) > header span:last-child {
+  text-align: left;
+}
+
+@media (min-width: 1201px) {
+  .tree-table:not(.has-row-actions) > header,
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 621px) and (max-width: 1200px) {
+  .tree-table:not(.has-row-actions) > header,
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .tree-card-grid:not(.has-row-actions) .tree-child {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tree-table:not(.has-row-actions) .tree-row > .status-label {
+    justify-self: end;
+  }
+
 }
 </style>

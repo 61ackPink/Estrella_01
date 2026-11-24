@@ -98,6 +98,7 @@ const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('roles.update'))
 const canAuthorize = computed(() => permissionStore.hasPermission('roles.authorize'))
 const canDelete = computed(() => permissionStore.hasPermission('roles.delete'))
+const hasRowActions = computed(() => canUpdate.value || canAuthorize.value || canDelete.value)
 
 function canAuthorizeRole(role: RoleItem) {
   return canAuthorize.value && (
@@ -887,7 +888,8 @@ onUnmounted(() => {
     <!-- ============ 角色卡片 ============ -->
     <Transition name="app-fade-slide" mode="out-in">
       <div :key="`${contentVersion}-${viewMode}`" class="role-content">
-        <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection" :class="`is-${viewMode}`">
+        <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection"
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="role in roles" :key="role.id" class="role-card"
             :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
             :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
@@ -4817,5 +4819,37 @@ onUnmounted(() => {
 
 @media (hover: none) {
   .role-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.role-collection.is-grid:not(.has-row-actions) .card-top {
+  padding-right: 0;
+}
+
+.role-collection.is-grid:not(.has-row-actions) .role-badges > div:last-child {
+  margin-left: auto;
+}
+
+@media (min-width: 1301px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 60px repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1300px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 60px repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .role-collection.is-list:not(.has-row-actions) .role-badges {
+    justify-self: end;
+    justify-content: flex-end;
+  }
 }
 </style>
