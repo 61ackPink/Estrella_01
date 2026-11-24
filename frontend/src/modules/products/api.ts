@@ -6,6 +6,7 @@ import type {
   ProductCategoryListItem,
   ProductCategoryPayload,
   ProductCategoryUpdatePayload,
+  ProductDeleteResult,
   ProductDetail,
   ProductImageUpdatePayload,
   ProductListData,
@@ -48,6 +49,14 @@ export async function updateProduct(productId: number, payload: ProductUpdatePay
   const response = await request.patch<ApiResponse<ProductDetail>>(
     `/products/${productId}/`,
     payload,
+  )
+
+  return response.data
+}
+
+export async function deleteProduct(productId: number) {
+  const response = await request.delete<ApiResponse<ProductDeleteResult>>(
+    `/products/${productId}/`,
   )
 
   return response.data

@@ -93,6 +93,10 @@ export interface ProductStatusUpdatePayload {
   status: Exclude<ProductStatus, 'draft'>
 }
 
+export interface ProductDeleteResult {
+  deleted_product_id: number
+}
+
 export interface ProductSkuSuggestion {
   prefix: string
   suggested_sku: string

@@ -19,7 +19,7 @@ import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
-import { getProductDetail, updateProductStatus } from '@/modules/products/api'
+import { deleteProduct, getProductDetail, updateProductStatus } from '@/modules/products/api'
 import type {
   ProductDetail,
   ProductImageSummary,
@@ -51,6 +51,7 @@ const emit = defineEmits<{
   'request-edit': [product: ProductDetail]
   'images-saved': [product: ProductDetail]
   'status-updated': [product: ProductDetail]
+  'deleted': [productId: number]
 }>()
 
 const message = useMessage()
@@ -65,6 +66,9 @@ const isStatusOpen = ref(false)
 const isStatusSubmitting = ref(false)
 const statusErrorMessage = ref('')
 const statusMissingFields = ref<string[]>([])
+const isDeleteOpen = ref(false)
+const isDeleteSubmitting = ref(false)
+const deleteErrorMessage = ref('')
 const activeImageIndex = ref(0)
 let latestRequestId = 0
 
@@ -77,6 +81,13 @@ const detailTabOptions = computed(() => [
 const canEdit = computed(() => permissionStore.hasPermission('products.update'))
 const canManageImages = computed(() => permissionStore.hasPermission('products.update'))
 const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
+const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
+const deleteSubject = computed(() => {
+  if (!product.value) return ''
+
+  const name = product.value.name_zh || product.value.name_en || `商品 #${product.value.id}`
+  return `${name} · ${product.value.sku ? `SKU ${product.value.sku}` : '暂无 SKU'}`
+})
 const targetStatus = computed<ProductStatusTarget | null>(() => {
   if (!product.value) return null
   return product.value.status === 'active' ? 'disabled' : 'active'
@@ -143,6 +154,9 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
     isStatusSubmitting.value = false
     statusErrorMessage.value = ''
     statusMissingFields.value = []
+    isDeleteOpen.value = false
+    isDeleteSubmitting.value = false
+    deleteErrorMessage.value = ''
     activeImageIndex.value = 0
     void loadDetail()
     return
@@ -158,6 +172,9 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   isStatusSubmitting.value = false
   statusErrorMessage.value = ''
   statusMissingFields.value = []
+  isDeleteOpen.value = false
+  isDeleteSubmitting.value = false
+  deleteErrorMessage.value = ''
 })
 
 // ============ 展示辅助 ============
@@ -275,6 +292,46 @@ async function submitStatusChange() {
   }
 }
 
+// ============ 商品安全删除 ============
+function openDeleteConfirm() {
+  if (!product.value || !canDelete.value) return
+
+  deleteErrorMessage.value = ''
+  isDeleteOpen.value = true
+}
+
+async function submitDelete() {
+  const currentProduct = product.value
+  if (!currentProduct || isDeleteSubmitting.value) return
+
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除商品的权限')
+    return
+  }
+
+  deleteErrorMessage.value = ''
+  isDeleteSubmitting.value = true
+
+  try {
+    const result = await deleteProduct(currentProduct.id)
+    isDeleteOpen.value = false
+    emit('update:modelValue', false)
+    message.success(result.message)
+    emit('deleted', result.data.deleted_product_id)
+  } catch (error) {
+    if (getApiErrorStatus(error) === 404) {
+      isDeleteOpen.value = false
+      emit('update:modelValue', false)
+      emit('not-found', currentProduct.id)
+      return
+    }
+
+    deleteErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isDeleteSubmitting.value = false
+  }
+}
+
 onUnmounted(() => {
   latestRequestId += 1
 })
@@ -337,6 +394,10 @@ onUnmounted(() => {
               <i :class="targetStatus === 'disabled' ? 'bi bi-pause-circle' : 'bi bi-check-circle'" aria-hidden="true"></i>
             </template>
             {{ statusAction.title }}
+          </AppButton>
+          <AppButton v-if="canDelete" variant="danger" @click="openDeleteConfirm">
+            <template #icon><i class="bi bi-trash" aria-hidden="true"></i></template>
+            删除商品
           </AppButton>
         </div>
       </header>
@@ -519,9 +580,28 @@ onUnmounted(() => {
     loading-text="正在处理"
     @confirm="submitStatusChange"
   >
-    <div v-if="statusErrorMessage" class="status-error" role="alert">
+    <div v-if="statusErrorMessage" class="confirm-error" role="alert">
       <p>{{ statusErrorMessage }}</p>
       <p v-if="statusMissingFields.length">请先补充：{{ statusMissingFields.join('、') }}</p>
+    </div>
+  </AppConfirmModal>
+
+  <AppConfirmModal
+    v-if="product"
+    v-model="isDeleteOpen"
+    title="删除商品"
+    heading="确认永久删除这个商品？"
+    :subject="deleteSubject"
+    description="删除后，商品主档及其分类、标签、图片、敏感资料和附件关系都会移除，附件文件也会清理；分类、标签和公共图片资源本身保留。若商品已有库存、订单等受保护业务关联，后端会拒绝删除，请改为停用。此操作不可撤销。"
+    variant="danger"
+    icon="bi bi-trash"
+    confirm-text="确认删除"
+    :loading="isDeleteSubmitting"
+    loading-text="正在删除"
+    @confirm="submitDelete"
+  >
+    <div v-if="deleteErrorMessage" class="confirm-error" role="alert">
+      <p>{{ deleteErrorMessage }}</p>
     </div>
   </AppConfirmModal>
 </template>
@@ -735,7 +815,7 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-.status-error {
+.confirm-error {
   width: 100%;
   margin-top: var(--space-3);
   padding: var(--space-3);
@@ -747,12 +827,12 @@ onUnmounted(() => {
   text-align: left;
 }
 
-.status-error p {
+.confirm-error p {
   margin: 0;
   line-height: 1.6;
 }
 
-.status-error p + p {
+.confirm-error p + p {
   margin-top: var(--space-1);
   font-weight: 600;
 }

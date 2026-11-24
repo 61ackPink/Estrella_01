@@ -431,6 +431,12 @@ function handleProductStatusUpdated() {
   void Promise.all([loadProducts(), loadStats()])
 }
 
+function handleProductDeleted() {
+  selectedProductId.value = null
+  if (products.value.length === 1 && filters.page > 1) filters.page -= 1
+  void Promise.all([loadProducts(), loadStats()])
+}
+
 function handleFormProductNotFound() {
   formProduct.value = null
   message.error('商品不存在或已被删除')
@@ -652,6 +658,7 @@ onUnmounted(() => {
       @request-edit="openEditForm"
       @images-saved="handleProductImagesSaved"
       @status-updated="handleProductStatusUpdated"
+      @deleted="handleProductDeleted"
     />
 
     <ProductFormDialog
