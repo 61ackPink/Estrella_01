@@ -11,6 +11,7 @@ import type {
   ProductListData,
   ProductListParams,
   ProductSkuSuggestion,
+  ProductStatusUpdatePayload,
   ProductTagListData,
   ProductTagListItem,
   ProductTagPayload,
@@ -56,6 +57,16 @@ export async function updateProduct(productId: number, payload: ProductUpdatePay
 export async function updateProductImages(productId: number, payload: ProductImageUpdatePayload) {
   const response = await request.put<ApiResponse<ProductDetail>>(
     `/products/${productId}/images/`,
+    payload,
+  )
+
+  return response.data
+}
+
+// ============ 执行商品状态流转 ============
+export async function updateProductStatus(productId: number, payload: ProductStatusUpdatePayload) {
+  const response = await request.patch<ApiResponse<ProductDetail>>(
+    `/products/${productId}/status/`,
     payload,
   )
 

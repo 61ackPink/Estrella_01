@@ -89,6 +89,10 @@ export interface ProductImageUpdatePayload {
   image_ids: number[]
 }
 
+export interface ProductStatusUpdatePayload {
+  status: Exclude<ProductStatus, 'draft'>
+}
+
 export interface ProductSkuSuggestion {
   prefix: string
   suggested_sku: string

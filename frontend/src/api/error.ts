@@ -61,6 +61,15 @@ export function getApiErrorCode(error: unknown) {
   return typeof code === 'string' ? code : null
 }
 
+export function getApiErrorStringList(error: unknown, field: string) {
+  if (!axios.isAxiosError<ApiErrorResponse>(error)) return []
+
+  const value = error.response?.data.errors?.[field]
+  if (!Array.isArray(value)) return []
+
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
 // ============ 获取请求错误文字 ============
 export function getApiErrorMessage(error: unknown) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) {
