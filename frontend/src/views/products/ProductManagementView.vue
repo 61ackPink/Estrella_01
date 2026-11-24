@@ -11,7 +11,12 @@ import {
 } from 'vue'
 import type { Ref } from 'vue'
 
-import { getApiErrorMessage } from '@/api/error'
+import {
+  getApiErrorCode,
+  getApiErrorMessage,
+  getApiErrorStatus,
+  getApiErrorStringList,
+} from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
@@ -23,12 +28,16 @@ import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
 import {
+  deleteProduct,
   getProductCategoryList,
+  getProductDetail,
   getProductList,
   getProductTagList,
+  updateProductStatus,
 } from '@/modules/products/api'
 import type {
   ProductDetail,
@@ -43,10 +52,19 @@ import { usePermissionStore } from '@/stores/permission'
 import type { ApiResponse } from '@/types/api'
 import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
+import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 
 type TaxonomyLoader = (
   params: ProductTaxonomyListParams,
 ) => Promise<ApiResponse<ProductTaxonomyListData<ProductTaxonomyOptionItem>>>
+type ProductStatusTarget = Exclude<ProductStatus, 'draft'>
+
+const activeRequirementLabels: Record<string, string> = {
+  name_zh: '中文名称',
+  sku: 'SKU',
+  categories: '商品分类',
+  images: '商品图片',
+}
 
 const products = ref<ProductListItem[]>([])
 const isLoading = ref(false)
@@ -58,11 +76,26 @@ const failedImageIds = ref(new Set<number>())
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const canCreate = computed(() => permissionStore.hasPermission('products.create'))
+const canEdit = computed(() => permissionStore.hasPermission('products.update'))
+const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
+const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
 const isFormOpen = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const formProduct = ref<ProductDetail | null>(null)
+const isImageManagerOpen = ref(false)
+const imageManagerProduct = ref<ProductDetail | null>(null)
+const actionLoadingProductId = ref<number | null>(null)
+const statusTarget = ref<ProductListItem | null>(null)
+const isStatusOpen = ref(false)
+const isStatusSubmitting = ref(false)
+const statusErrorMessage = ref('')
+const statusMissingFields = ref<string[]>([])
+const deleteTarget = ref<ProductListItem | null>(null)
+const isDeleteOpen = ref(false)
+const isDeleteSubmitting = ref(false)
+const deleteErrorMessage = ref('')
 
 const filters = reactive({
   keyword: '',
@@ -118,8 +151,37 @@ const statItems = computed(() => [
   { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
 ])
 
+const targetStatus = computed<ProductStatusTarget | null>(() => {
+  if (!statusTarget.value) return null
+  return statusTarget.value.status === 'active' ? 'disabled' : 'active'
+})
+
+const statusAction = computed(() => {
+  const isDisable = targetStatus.value === 'disabled'
+
+  return {
+    title: isDisable ? '停用商品' : '启用商品',
+    heading: isDisable ? '确认停用这个商品？' : '确认启用这个商品？',
+    description: isDisable
+      ? '停用后商品资料和关系会保留，后续可以再次启用。'
+      : '启用时会检查中文名称、SKU、商品分类和商品图片是否完整。',
+    confirmText: isDisable ? '确认停用' : '确认启用',
+    variant: isDisable ? 'warning' as const : 'success' as const,
+    icon: isDisable ? 'bi bi-pause-circle' : 'bi bi-check-circle',
+  }
+})
+
+const deleteSubject = computed(() => {
+  if (!deleteTarget.value) return ''
+
+  const product = deleteTarget.value
+  const name = product.name_zh || product.name_en || `商品 #${product.id}`
+  return `${name} · ${product.sku ? `SKU ${product.sku}` : '暂无 SKU'}`
+})
+
 let latestListRequestId = 0
 let latestStatsRequestId = 0
+let latestActionRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 // ============ 商品列表查询 ============
@@ -397,6 +459,20 @@ function openProductDetail(product: ProductListItem) {
   isDetailOpen.value = true
 }
 
+function getProductActionOptions(product: ProductListItem) {
+  return [
+    ...(canEdit.value ? [{ label: '编辑资料', value: 'edit' }] : []),
+    ...(canEdit.value ? [{ label: '管理图片', value: 'manage-images' }] : []),
+    ...(canChangeStatus.value
+      ? [{
+          label: product.status === 'active' ? '停用商品' : '启用商品',
+          value: 'status',
+        }]
+      : []),
+    ...(canDelete.value ? [{ label: '删除商品', value: 'delete' }] : []),
+  ]
+}
+
 function handleProductNotFound() {
   message.error('商品不存在或已被删除')
   selectedProductId.value = null
@@ -416,6 +492,157 @@ function openEditForm(product: ProductDetail) {
   isFormOpen.value = true
 }
 
+async function loadProductForAction(
+  product: ProductListItem,
+  onLoaded: (detail: ProductDetail) => void,
+) {
+  if (actionLoadingProductId.value !== null) return
+
+  const requestId = ++latestActionRequestId
+  actionLoadingProductId.value = product.id
+
+  try {
+    const result = await getProductDetail(product.id)
+    if (requestId !== latestActionRequestId) return
+    onLoaded(result.data)
+  } catch (error) {
+    if (requestId !== latestActionRequestId) return
+
+    if (getApiErrorStatus(error) === 404) {
+      handleProductNotFound()
+      return
+    }
+
+    message.error(getApiErrorMessage(error))
+  } finally {
+    if (requestId === latestActionRequestId) actionLoadingProductId.value = null
+  }
+}
+
+function openProductEdit(product: ProductListItem) {
+  if (!canEdit.value) return
+  void loadProductForAction(product, openEditForm)
+}
+
+function openProductImageManager(product: ProductListItem) {
+  if (!canEdit.value) return
+
+  void loadProductForAction(product, (detail) => {
+    imageManagerProduct.value = detail
+    isImageManagerOpen.value = true
+  })
+}
+
+function openStatusConfirm(product: ProductListItem) {
+  if (!canChangeStatus.value) return
+
+  statusTarget.value = product
+  statusErrorMessage.value = ''
+  statusMissingFields.value = []
+  isStatusOpen.value = true
+}
+
+async function submitStatusChange() {
+  const product = statusTarget.value
+  const nextStatus = targetStatus.value
+  if (!product || !nextStatus || isStatusSubmitting.value) return
+
+  if (!canChangeStatus.value) {
+    message.warning('当前账号没有修改商品状态的权限')
+    return
+  }
+
+  statusErrorMessage.value = ''
+  statusMissingFields.value = []
+  isStatusSubmitting.value = true
+
+  try {
+    const result = await updateProductStatus(product.id, { status: nextStatus })
+    isStatusOpen.value = false
+    statusTarget.value = null
+    message.success(result.message)
+    await Promise.all([loadProducts(), loadStats()])
+  } catch (error) {
+    const responseStatus = getApiErrorStatus(error)
+    const responseCode = getApiErrorCode(error)
+
+    if (responseStatus === 404) {
+      isStatusOpen.value = false
+      statusTarget.value = null
+      handleProductNotFound()
+      return
+    }
+
+    if (responseCode === 'product_active_requirements_missing') {
+      statusMissingFields.value = getApiErrorStringList(error, 'missing_fields')
+        .map((field) => activeRequirementLabels[field] || field)
+    }
+
+    if (
+      responseCode === 'product_status_not_changed'
+      || responseCode === 'product_status_transition_invalid'
+    ) {
+      isStatusOpen.value = false
+      statusTarget.value = null
+      message.warning(getApiErrorMessage(error))
+      await Promise.all([loadProducts(), loadStats()])
+      return
+    }
+
+    statusErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isStatusSubmitting.value = false
+  }
+}
+
+function openDeleteConfirm(product: ProductListItem) {
+  if (!canDelete.value) return
+
+  deleteTarget.value = product
+  deleteErrorMessage.value = ''
+  isDeleteOpen.value = true
+}
+
+async function submitDelete() {
+  const product = deleteTarget.value
+  if (!product || isDeleteSubmitting.value) return
+
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除商品的权限')
+    return
+  }
+
+  deleteErrorMessage.value = ''
+  isDeleteSubmitting.value = true
+
+  try {
+    const result = await deleteProduct(product.id)
+    isDeleteOpen.value = false
+    deleteTarget.value = null
+    message.success(result.message)
+    if (products.value.length === 1 && filters.page > 1) filters.page -= 1
+    await Promise.all([loadProducts(), loadStats()])
+  } catch (error) {
+    if (getApiErrorStatus(error) === 404) {
+      isDeleteOpen.value = false
+      deleteTarget.value = null
+      handleProductNotFound()
+      return
+    }
+
+    deleteErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isDeleteSubmitting.value = false
+  }
+}
+
+function handleProductAction(action: string, product: ProductListItem) {
+  if (action === 'edit') openProductEdit(product)
+  if (action === 'manage-images') openProductImageManager(product)
+  if (action === 'status') openStatusConfirm(product)
+  if (action === 'delete') openDeleteConfirm(product)
+}
+
 function handleProductSaved(product: ProductDetail) {
   formProduct.value = null
   selectedProductId.value = product.id
@@ -423,18 +650,16 @@ function handleProductSaved(product: ProductDetail) {
   void Promise.all([loadProducts(), loadStats()])
 }
 
-function handleProductImagesSaved() {
+function handleProductImagesSaved(updatedProduct: ProductDetail) {
+  imageManagerProduct.value = updatedProduct
+  isImageManagerOpen.value = false
   void loadProducts()
 }
 
-function handleProductStatusUpdated() {
-  void Promise.all([loadProducts(), loadStats()])
-}
-
-function handleProductDeleted() {
-  selectedProductId.value = null
-  if (products.value.length === 1 && filters.page > 1) filters.page -= 1
-  void Promise.all([loadProducts(), loadStats()])
+function handleImageProductNotFound() {
+  imageManagerProduct.value = null
+  isImageManagerOpen.value = false
+  handleProductNotFound()
 }
 
 function handleFormProductNotFound() {
@@ -451,6 +676,7 @@ onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
   latestListRequestId += 1
   latestStatsRequestId += 1
+  latestActionRequestId += 1
   categoryFilter.dispose()
   tagFilter.dispose()
 })
@@ -587,55 +813,75 @@ onUnmounted(() => {
             icon="bi bi-box-seam"
           />
           <div v-else :key="`list-${contentVersion}`" class="product-list">
-            <button
+            <article
               v-for="product in products"
               :key="product.id"
-              type="button"
-              class="product-card"
-              :aria-label="`查看商品详情：${product.name_zh || product.sku || product.id}`"
-              @click="openProductDetail(product)"
+              class="product-row"
+              :class="{ 'has-actions': getProductActionOptions(product).length > 0 }"
             >
-              <div class="product-image">
-                <img
-                  v-if="product.primary_image && !failedImageIds.has(product.id)"
-                  :src="getImageThumbnailUrl(product.primary_image)"
-                  :alt="product.primary_image.original_filename || product.name_zh || product.sku || '商品主图'"
-                  loading="lazy"
-                  decoding="async"
-                  fetchpriority="low"
-                  @error="markImageFailed(product.id)"
-                />
-                <span v-else aria-hidden="true"><i class="bi bi-image"></i></span>
-              </div>
-
-              <div class="product-identity">
-                <div class="product-title-line">
-                  <h2>{{ product.name_zh || '未填写中文名称' }}</h2>
-                  <AppStatusBadge :variant="getStatusVariant(product.status)" compact>
-                    {{ product.status_label }}
-                  </AppStatusBadge>
+              <button
+                type="button"
+                class="product-card"
+                :aria-label="`查看商品详情：${product.name_zh || product.sku || product.id}`"
+                @click="openProductDetail(product)"
+              >
+                <div class="product-image">
+                  <img
+                    v-if="product.primary_image && !failedImageIds.has(product.id)"
+                    :src="getImageThumbnailUrl(product.primary_image)"
+                    :alt="product.primary_image.original_filename || product.name_zh || product.sku || '商品主图'"
+                    loading="lazy"
+                    decoding="async"
+                    fetchpriority="low"
+                    @error="markImageFailed(product.id)"
+                  />
+                  <span v-else aria-hidden="true"><i class="bi bi-image"></i></span>
                 </div>
-                <p v-if="product.name_en">{{ product.name_en }}</p>
-                <code>{{ product.sku || '暂无 SKU' }}</code>
-              </div>
 
-              <dl class="product-facts">
-                <div>
-                  <dt>主分类</dt>
-                  <dd>{{ product.primary_category?.name || '暂无分类' }}</dd>
+                <div class="product-identity">
+                  <div class="product-title-line">
+                    <h2>{{ product.name_zh || '未填写中文名称' }}</h2>
+                    <AppStatusBadge :variant="getStatusVariant(product.status)" compact>
+                      {{ product.status_label }}
+                    </AppStatusBadge>
+                  </div>
+                  <p v-if="product.name_en">{{ product.name_en }}</p>
+                  <code>{{ product.sku || '暂无 SKU' }}</code>
                 </div>
-                <div>
-                  <dt>更新时间</dt>
-                  <dd>{{ formatDateTime(product.updated_at) }}</dd>
-                </div>
-              </dl>
 
-              <div class="product-tags" aria-label="商品标签">
-                <span v-for="tag in product.tags.slice(0, 3)" :key="tag.id">{{ tag.name }}</span>
-                <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
-                <small v-if="!product.tags.length">暂无标签</small>
-              </div>
-            </button>
+                <dl class="product-facts">
+                  <div>
+                    <dt>主分类</dt>
+                    <dd>{{ product.primary_category?.name || '暂无分类' }}</dd>
+                  </div>
+                  <div>
+                    <dt>更新时间</dt>
+                    <dd>{{ formatDateTime(product.updated_at) }}</dd>
+                  </div>
+                </dl>
+
+                <div class="product-tags" aria-label="商品标签">
+                  <span v-for="tag in product.tags.slice(0, 3)" :key="tag.id">{{ tag.name }}</span>
+                  <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
+                  <small v-if="!product.tags.length">暂无标签</small>
+                </div>
+              </button>
+
+              <AppSelect
+                v-if="getProductActionOptions(product).length"
+                class="product-actions"
+                model-value=""
+                variant="icon"
+                :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
+                :options="getProductActionOptions(product)"
+                :disabled="actionLoadingProductId === product.id"
+                @update:model-value="handleProductAction($event, product)"
+              >
+                <template #trigger>
+                  <i class="bi bi-three-dots" aria-hidden="true"></i>
+                </template>
+              </AppSelect>
+            </article>
           </div>
         </Transition>
     </section>
@@ -655,10 +901,6 @@ onUnmounted(() => {
       v-model="isDetailOpen"
       :product-id="selectedProductId"
       @not-found="handleProductNotFound"
-      @request-edit="openEditForm"
-      @images-saved="handleProductImagesSaved"
-      @status-updated="handleProductStatusUpdated"
-      @deleted="handleProductDeleted"
     />
 
     <ProductFormDialog
@@ -668,6 +910,53 @@ onUnmounted(() => {
       @saved="handleProductSaved"
       @not-found="handleFormProductNotFound"
     />
+
+    <ProductImageManagementDialog
+      v-if="imageManagerProduct"
+      v-model="isImageManagerOpen"
+      :product="imageManagerProduct"
+      @saved="handleProductImagesSaved"
+      @not-found="handleImageProductNotFound"
+    />
+
+    <AppConfirmModal
+      v-if="statusTarget && targetStatus"
+      v-model="isStatusOpen"
+      :title="statusAction.title"
+      :heading="statusAction.heading"
+      :subject="statusTarget.name_zh || statusTarget.sku || `商品 #${statusTarget.id}`"
+      :description="statusAction.description"
+      :variant="statusAction.variant"
+      :icon="statusAction.icon"
+      :confirm-text="statusAction.confirmText"
+      :loading="isStatusSubmitting"
+      loading-text="正在处理"
+      @confirm="submitStatusChange"
+    >
+      <div v-if="statusErrorMessage" class="confirm-error" role="alert">
+        <p>{{ statusErrorMessage }}</p>
+        <p v-if="statusMissingFields.length">请先补充：{{ statusMissingFields.join('、') }}</p>
+      </div>
+    </AppConfirmModal>
+
+    <AppConfirmModal
+      v-if="deleteTarget"
+      v-model="isDeleteOpen"
+      title="删除商品"
+      heading="确认永久删除这个商品？"
+      :subject="deleteSubject"
+      description="删除后，商品主档及其分类、标签、图片、敏感资料和附件关系都会移除，附件文件也会清理；分类、标签和公共图片资源本身保留。若商品已有库存、订单等受保护业务关联，后端会拒绝删除，请改为停用。此操作不可撤销。"
+      variant="danger"
+      icon="bi bi-trash"
+      confirm-text="确认删除"
+      :loading="isDeleteSubmitting"
+      loading-text="正在删除"
+      @confirm="submitDelete"
+    >
+      <div v-if="deleteErrorMessage" class="confirm-error" role="alert">
+        <p>{{ deleteErrorMessage }}</p>
+      </div>
+    </AppConfirmModal>
   </section>
 </template>
 
@@ -736,8 +1025,14 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
+.product-row {
+  position: relative;
+  min-width: 0;
+}
+
 .product-card {
   display: grid;
+  width: 100%;
   min-width: 0;
   align-items: center;
   gap: var(--space-4);
@@ -751,6 +1046,18 @@ onUnmounted(() => {
   grid-template-columns: 72px minmax(190px, 1.2fr) minmax(210px, .9fr) minmax(150px, .8fr);
   text-align: left;
   transition: var(--transition-hover);
+}
+
+.product-row.has-actions .product-card {
+  padding-right: calc(var(--control-height-default) + var(--space-5));
+}
+
+.product-actions {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  right: var(--space-3);
+  transform: translateY(-50%);
 }
 
 .product-card:hover,
@@ -866,6 +1173,28 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
+.confirm-error {
+  width: 100%;
+  margin-top: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-danger);
+  border-radius: var(--radius-control);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  font-size: var(--font-size-secondary);
+  text-align: left;
+}
+
+.confirm-error p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.confirm-error p + p {
+  margin-top: var(--space-1);
+  font-weight: 600;
+}
+
 @media (max-width: 1380px) {
   .page-header {
     align-items: stretch;
@@ -916,6 +1245,11 @@ onUnmounted(() => {
 
   .product-card {
     grid-template-columns: 64px minmax(0, 1fr);
+  }
+
+  .product-actions {
+    top: var(--space-3);
+    transform: none;
   }
 
   .product-image {

@@ -3,23 +3,15 @@
 
 import { computed, onUnmounted, ref, watch } from 'vue'
 
-import {
-  getApiErrorCode,
-  getApiErrorMessage,
-  getApiErrorStatus,
-  getApiErrorStringList,
-} from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
+import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
-import { useMessage } from '@/composables/useMessage'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
-import { deleteProduct, getProductDetail, updateProductStatus } from '@/modules/products/api'
+import { getProductDetail } from '@/modules/products/api'
 import type {
   ProductDetail,
   ProductImageSummary,
@@ -28,17 +20,8 @@ import type {
 } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
-import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 
 type DetailTab = 'profile' | 'audit'
-type ProductStatusTarget = Exclude<ProductStatus, 'draft'>
-
-const activeRequirementLabels: Record<string, string> = {
-  name_zh: '中文名称',
-  sku: 'SKU',
-  categories: '商品分类',
-  images: '商品图片',
-}
 
 const props = defineProps<{
   modelValue: boolean
@@ -48,27 +31,14 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   'not-found': [productId: number]
-  'request-edit': [product: ProductDetail]
-  'images-saved': [product: ProductDetail]
-  'status-updated': [product: ProductDetail]
-  'deleted': [productId: number]
 }>()
 
-const message = useMessage()
 const permissionStore = usePermissionStore()
 const product = ref<ProductDetail | null>(null)
 const isLoading = ref(false)
 const errorMessage = ref('')
 const detailTab = ref<DetailTab>('profile')
 const isImageViewerOpen = ref(false)
-const isImageManagerOpen = ref(false)
-const isStatusOpen = ref(false)
-const isStatusSubmitting = ref(false)
-const statusErrorMessage = ref('')
-const statusMissingFields = ref<string[]>([])
-const isDeleteOpen = ref(false)
-const isDeleteSubmitting = ref(false)
-const deleteErrorMessage = ref('')
 const activeImageIndex = ref(0)
 let latestRequestId = 0
 
@@ -78,36 +48,6 @@ const detailTabOptions = computed(() => [
     ? [{ label: '操作记录', value: 'audit' }]
     : []),
 ])
-const canEdit = computed(() => permissionStore.hasPermission('products.update'))
-const canManageImages = computed(() => permissionStore.hasPermission('products.update'))
-const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
-const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
-const deleteSubject = computed(() => {
-  if (!product.value) return ''
-
-  const name = product.value.name_zh || product.value.name_en || `商品 #${product.value.id}`
-  return `${name} · ${product.value.sku ? `SKU ${product.value.sku}` : '暂无 SKU'}`
-})
-const targetStatus = computed<ProductStatusTarget | null>(() => {
-  if (!product.value) return null
-  return product.value.status === 'active' ? 'disabled' : 'active'
-})
-const statusAction = computed(() => {
-  const isDisable = targetStatus.value === 'disabled'
-  const isReactivate = product.value?.status === 'disabled'
-
-  return {
-    title: isDisable ? '停用商品' : isReactivate ? '重新启用商品' : '启用商品',
-    heading: isDisable ? '确认停用这个商品？' : isReactivate ? '确认重新启用这个商品？' : '确认启用这个商品？',
-    description: isDisable
-      ? '停用后商品资料和关系会保留，后续可以重新启用。'
-      : '启用时会检查中文名称、SKU、商品分类和商品图片是否完整。',
-    confirmText: isDisable ? '确认停用' : isReactivate ? '确认重新启用' : '确认启用',
-    variant: isDisable ? 'warning' as const : 'success' as const,
-    icon: isDisable ? 'bi bi-pause-circle' : 'bi bi-check-circle',
-  }
-})
-
 const viewerImages = computed(() => (product.value?.images ?? []).map((image) => ({
   key: image.id,
   src: image.url,
@@ -149,14 +89,6 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   if (isOpen && productId !== null) {
     detailTab.value = 'profile'
     isImageViewerOpen.value = false
-    isImageManagerOpen.value = false
-    isStatusOpen.value = false
-    isStatusSubmitting.value = false
-    statusErrorMessage.value = ''
-    statusMissingFields.value = []
-    isDeleteOpen.value = false
-    isDeleteSubmitting.value = false
-    deleteErrorMessage.value = ''
     activeImageIndex.value = 0
     void loadDetail()
     return
@@ -167,14 +99,6 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   errorMessage.value = ''
   isLoading.value = false
   isImageViewerOpen.value = false
-  isImageManagerOpen.value = false
-  isStatusOpen.value = false
-  isStatusSubmitting.value = false
-  statusErrorMessage.value = ''
-  statusMissingFields.value = []
-  isDeleteOpen.value = false
-  isDeleteSubmitting.value = false
-  deleteErrorMessage.value = ''
 })
 
 // ============ 展示辅助 ============
@@ -214,122 +138,6 @@ function openImage(image: ProductImageSummary) {
 
   activeImageIndex.value = index
   isImageViewerOpen.value = true
-}
-
-function handleImagesSaved(updatedProduct: ProductDetail) {
-  product.value = updatedProduct
-  isImageManagerOpen.value = false
-  isImageViewerOpen.value = false
-  activeImageIndex.value = 0
-  emit('images-saved', updatedProduct)
-}
-
-function handleImageProductNotFound(productId: number) {
-  isImageManagerOpen.value = false
-  emit('update:modelValue', false)
-  emit('not-found', productId)
-}
-
-// ============ 商品状态流转 ============
-function openStatusConfirm() {
-  if (!product.value || !canChangeStatus.value || !targetStatus.value) return
-
-  statusErrorMessage.value = ''
-  statusMissingFields.value = []
-  isStatusOpen.value = true
-}
-
-async function submitStatusChange() {
-  const currentProduct = product.value
-  const nextStatus = targetStatus.value
-  if (!currentProduct || !nextStatus || isStatusSubmitting.value) return
-
-  if (!canChangeStatus.value) {
-    message.warning('当前账号没有修改商品状态的权限')
-    return
-  }
-
-  statusErrorMessage.value = ''
-  statusMissingFields.value = []
-  isStatusSubmitting.value = true
-
-  try {
-    const result = await updateProductStatus(currentProduct.id, { status: nextStatus })
-    product.value = result.data
-    isStatusOpen.value = false
-    message.success(result.message)
-    emit('status-updated', result.data)
-  } catch (error) {
-    const responseStatus = getApiErrorStatus(error)
-    const responseCode = getApiErrorCode(error)
-
-    if (responseStatus === 404) {
-      isStatusOpen.value = false
-      emit('update:modelValue', false)
-      emit('not-found', currentProduct.id)
-      return
-    }
-
-    if (responseCode === 'product_active_requirements_missing') {
-      statusMissingFields.value = getApiErrorStringList(error, 'missing_fields')
-        .map((field) => activeRequirementLabels[field] || field)
-    }
-
-    if (
-      responseCode === 'product_status_not_changed'
-      || responseCode === 'product_status_transition_invalid'
-    ) {
-      isStatusOpen.value = false
-      message.warning(getApiErrorMessage(error))
-      await loadDetail()
-      if (product.value) emit('status-updated', product.value)
-      return
-    }
-
-    statusErrorMessage.value = getApiErrorMessage(error)
-  } finally {
-    isStatusSubmitting.value = false
-  }
-}
-
-// ============ 商品安全删除 ============
-function openDeleteConfirm() {
-  if (!product.value || !canDelete.value) return
-
-  deleteErrorMessage.value = ''
-  isDeleteOpen.value = true
-}
-
-async function submitDelete() {
-  const currentProduct = product.value
-  if (!currentProduct || isDeleteSubmitting.value) return
-
-  if (!canDelete.value) {
-    message.warning('当前账号没有删除商品的权限')
-    return
-  }
-
-  deleteErrorMessage.value = ''
-  isDeleteSubmitting.value = true
-
-  try {
-    const result = await deleteProduct(currentProduct.id)
-    isDeleteOpen.value = false
-    emit('update:modelValue', false)
-    message.success(result.message)
-    emit('deleted', result.data.deleted_product_id)
-  } catch (error) {
-    if (getApiErrorStatus(error) === 404) {
-      isDeleteOpen.value = false
-      emit('update:modelValue', false)
-      emit('not-found', currentProduct.id)
-      return
-    }
-
-    deleteErrorMessage.value = getApiErrorMessage(error)
-  } finally {
-    isDeleteSubmitting.value = false
-  }
 }
 
 onUnmounted(() => {
@@ -381,24 +189,6 @@ onUnmounted(() => {
           <AppStatusBadge :variant="getStatusVariant(product.status)">
             {{ product.status_label }}
           </AppStatusBadge>
-          <AppButton v-if="canEdit" variant="secondary" @click="emit('request-edit', product)">
-            <template #icon><i class="bi bi-pencil" aria-hidden="true"></i></template>
-            编辑资料
-          </AppButton>
-          <AppButton
-            v-if="canChangeStatus"
-            :variant="targetStatus === 'disabled' ? 'warning' : 'success'"
-            @click="openStatusConfirm"
-          >
-            <template #icon>
-              <i :class="targetStatus === 'disabled' ? 'bi bi-pause-circle' : 'bi bi-check-circle'" aria-hidden="true"></i>
-            </template>
-            {{ statusAction.title }}
-          </AppButton>
-          <AppButton v-if="canDelete" variant="danger" @click="openDeleteConfirm">
-            <template #icon><i class="bi bi-trash" aria-hidden="true"></i></template>
-            删除商品
-          </AppButton>
         </div>
       </header>
 
@@ -489,13 +279,7 @@ onUnmounted(() => {
           </section>
 
           <section class="detail-section">
-            <div class="section-title-row">
-              <h4>商品图片</h4>
-              <AppButton v-if="canManageImages" variant="secondary" @click="isImageManagerOpen = true">
-                <template #icon><i class="bi bi-images" aria-hidden="true"></i></template>
-                管理图片
-              </AppButton>
-            </div>
+            <h4>商品图片</h4>
             <div v-if="product.images.length" class="image-list">
               <button
                 v-for="image in product.images"
@@ -563,47 +347,6 @@ onUnmounted(() => {
     @change="activeImageIndex = $event"
   />
 
-  <ProductImageManagementDialog v-if="product" v-model="isImageManagerOpen" :product="product"
-    @saved="handleImagesSaved" @not-found="handleImageProductNotFound" />
-
-  <AppConfirmModal
-    v-if="product && targetStatus"
-    v-model="isStatusOpen"
-    :title="statusAction.title"
-    :heading="statusAction.heading"
-    :subject="product.name_zh || product.sku || `商品 #${product.id}`"
-    :description="statusAction.description"
-    :variant="statusAction.variant"
-    :icon="statusAction.icon"
-    :confirm-text="statusAction.confirmText"
-    :loading="isStatusSubmitting"
-    loading-text="正在处理"
-    @confirm="submitStatusChange"
-  >
-    <div v-if="statusErrorMessage" class="confirm-error" role="alert">
-      <p>{{ statusErrorMessage }}</p>
-      <p v-if="statusMissingFields.length">请先补充：{{ statusMissingFields.join('、') }}</p>
-    </div>
-  </AppConfirmModal>
-
-  <AppConfirmModal
-    v-if="product"
-    v-model="isDeleteOpen"
-    title="删除商品"
-    heading="确认永久删除这个商品？"
-    :subject="deleteSubject"
-    description="删除后，商品主档及其分类、标签、图片、敏感资料和附件关系都会移除，附件文件也会清理；分类、标签和公共图片资源本身保留。若商品已有库存、订单等受保护业务关联，后端会拒绝删除，请改为停用。此操作不可撤销。"
-    variant="danger"
-    icon="bi bi-trash"
-    confirm-text="确认删除"
-    :loading="isDeleteSubmitting"
-    loading-text="正在删除"
-    @confirm="submitDelete"
-  >
-    <div v-if="deleteErrorMessage" class="confirm-error" role="alert">
-      <p>{{ deleteErrorMessage }}</p>
-    </div>
-  </AppConfirmModal>
 </template>
 
 <style scoped>
@@ -696,13 +439,6 @@ onUnmounted(() => {
   margin: 0;
   color: var(--color-heading);
   font-size: var(--font-size-body);
-}
-
-.section-title-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
 }
 
 .multiline-value {
@@ -812,28 +548,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card);
   font-size: var(--font-size-caption);
   font-style: normal;
-  font-weight: 600;
-}
-
-.confirm-error {
-  width: 100%;
-  margin-top: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--color-danger);
-  border-radius: var(--radius-control);
-  color: var(--color-danger);
-  background: var(--color-danger-soft);
-  font-size: var(--font-size-secondary);
-  text-align: left;
-}
-
-.confirm-error p {
-  margin: 0;
-  line-height: 1.6;
-}
-
-.confirm-error p + p {
-  margin-top: var(--space-1);
   font-weight: 600;
 }
 

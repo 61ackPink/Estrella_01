@@ -47,6 +47,8 @@ const selectedImages = ref<ProductImageCandidate[]>([])
 const selectionError = ref('')
 const isSubmitting = ref(false)
 const hasOpenedPicker = ref(false)
+const loadedSelectedImageIds = ref(new Set<number>())
+const failedSelectedImageIds = ref(new Set<number>())
 const selectedImageIds = computed(() => selectedImages.value.map((image) => image.id))
 const canBrowseAssets = computed(() => permissionStore.hasPermission('assets.view'))
 
@@ -78,7 +80,17 @@ function initializeSelection() {
     .sort((first, second) => first.sort_order - second.sort_order)
     .map(toCandidate)
   selectionError.value = ''
+  loadedSelectedImageIds.value = new Set()
+  failedSelectedImageIds.value = new Set()
   captureInitialState()
+}
+
+function markSelectedImageLoaded(imageId: number) {
+  loadedSelectedImageIds.value = new Set(loadedSelectedImageIds.value).add(imageId)
+}
+
+function markSelectedImageFailed(imageId: number) {
+  failedSelectedImageIds.value = new Set(failedSelectedImageIds.value).add(imageId)
 }
 
 watch(
@@ -189,8 +201,17 @@ async function submitImages() {
         <div v-if="selectedImages.length" class="selected-image-grid">
           <article v-for="(image, index) in selectedImages" :key="image.id" class="selected-image-card">
             <div class="selected-image-preview">
-              <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename || `商品图片 ${index + 1}`"
-                loading="lazy" decoding="async" fetchpriority="low" />
+              <span v-if="!loadedSelectedImageIds.has(image.id) && !failedSelectedImageIds.has(image.id)"
+                class="image-skeleton" aria-hidden="true"></span>
+              <img v-if="!failedSelectedImageIds.has(image.id)" :src="getImageThumbnailUrl(image)"
+                :alt="image.original_filename || `商品图片 ${index + 1}`"
+                :class="{ 'is-loaded': loadedSelectedImageIds.has(image.id) }" loading="lazy" decoding="async"
+                fetchpriority="low" @load="markSelectedImageLoaded(image.id)"
+                @error="markSelectedImageFailed(image.id)" />
+              <span v-else class="image-fallback" role="img"
+                :aria-label="`${image.original_filename || `商品图片 ${index + 1}`} 加载失败`">
+                <i class="bi bi-image" aria-hidden="true"></i>
+              </span>
               <span class="image-order">{{ index + 1 }}</span>
               <AppStatusBadge v-if="index === 0" class="primary-badge" variant="info">主图</AppStatusBadge>
             </div>
@@ -308,10 +329,44 @@ async function submitImages() {
 }
 
 .selected-image-preview img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   object-fit: contain;
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.selected-image-preview img.is-loaded {
+  opacity: 1;
+}
+
+.image-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+      var(--color-surface-muted) 30%,
+      var(--color-surface) 50%,
+      var(--color-surface-muted) 70%);
+  background-size: 220% 100%;
+  animation: product-image-skeleton 1.4s ease infinite;
+}
+
+.image-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  place-items: center;
+}
+
+@keyframes product-image-skeleton {
+  to {
+    background-position: -220% 0;
+  }
 }
 
 .image-order,
@@ -363,6 +418,16 @@ async function submitImages() {
   .section-heading {
     align-items: stretch;
     flex-direction: column;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selected-image-preview img {
+    transition-duration: .01ms !important;
+  }
+
+  .image-skeleton {
+    animation: none;
   }
 }
 </style>

@@ -36,6 +36,8 @@ const loadError = ref('')
 const loadMoreError = ref('')
 const loadMoreTrigger = ref<HTMLElement | null>(null)
 const renderedImageCount = ref(0)
+const loadedImageIds = ref(new Set<number>())
+const failedImageIds = ref(new Set<number>())
 const batchSize = 24
 const renderBatchSize = 8
 const initialLoadDelay = 180
@@ -64,6 +66,14 @@ function clearRenderTimer() {
   if (!renderTimer) return
   clearTimeout(renderTimer)
   renderTimer = null
+}
+
+function markImageLoaded(imageId: number) {
+  loadedImageIds.value = new Set(loadedImageIds.value).add(imageId)
+}
+
+function markImageFailed(imageId: number) {
+  failedImageIds.value = new Set(failedImageIds.value).add(imageId)
 }
 
 function scheduleNextRenderBatch() {
@@ -111,6 +121,8 @@ async function loadImages(options: { append?: boolean } = {}) {
     loadMoreError.value = ''
     images.value = []
     renderedImageCount.value = 0
+    loadedImageIds.value = new Set()
+    failedImageIds.value = new Set()
     clearRenderTimer()
     loadedPage.value = 0
   }
@@ -222,8 +234,9 @@ onUnmounted(() => {
         @change="resetAndLoad" />
     </div>
 
-    <AppDataState v-if="isLoading" title="正在加载图片资源" description="正在获取可以关联的公共图片。"
-      icon="bi bi-arrow-repeat" variant="loading" compact embedded />
+    <div v-if="isLoading" class="asset-grid is-loading" role="status" aria-label="正在加载图片资源">
+      <span v-for="index in 16" :key="index" class="asset-skeleton-card" aria-hidden="true"></span>
+    </div>
     <AppDataState v-else-if="loadError" title="图片资源加载失败" :description="loadError"
       icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" compact embedded @action="resetAndLoad" />
     <AppDataState v-else-if="!images.length" title="没有可显示的图片资源"
@@ -235,8 +248,14 @@ onUnmounted(() => {
           :class="{ 'is-selected': selectedIdSet.has(image.id) }" :aria-pressed="selectedIdSet.has(image.id)"
           :aria-label="`${selectedIdSet.has(image.id) ? '取消选择' : '选择'}图片：${image.original_filename}`"
           :disabled="disabled" @click="emit('toggle', image)">
-          <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename" loading="lazy" decoding="async"
-            fetchpriority="low" />
+          <span v-if="!loadedImageIds.has(image.id) && !failedImageIds.has(image.id)" class="image-skeleton"
+            aria-hidden="true"></span>
+          <img v-if="!failedImageIds.has(image.id)" :src="getImageThumbnailUrl(image)" :alt="image.original_filename"
+            :class="{ 'is-loaded': loadedImageIds.has(image.id) }" loading="lazy" decoding="async"
+            fetchpriority="low" @load="markImageLoaded(image.id)" @error="markImageFailed(image.id)" />
+          <span v-else class="image-fallback" role="img" :aria-label="`${image.original_filename} 加载失败`">
+            <i class="bi bi-image" aria-hidden="true"></i>
+          </span>
           <span class="selection-indicator" aria-hidden="true">
             <i :class="selectedIdSet.has(image.id) ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
           </span>
@@ -320,6 +339,7 @@ onUnmounted(() => {
   position: relative;
   display: grid;
   min-width: 0;
+  aspect-ratio: 1;
   overflow: hidden;
   padding: 0;
   border: 1px solid var(--color-divider);
@@ -332,6 +352,20 @@ onUnmounted(() => {
   contain: layout paint style;
   content-visibility: auto;
   contain-intrinsic-size: 112px 112px;
+}
+
+.asset-skeleton-card {
+  display: block;
+  min-width: 0;
+  aspect-ratio: 1;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: linear-gradient(100deg,
+      var(--color-surface-muted) 30%,
+      var(--color-surface) 50%,
+      var(--color-surface-muted) 70%);
+  background-size: 220% 100%;
+  animation: image-picker-skeleton 1.4s ease infinite;
 }
 
 .asset-card:hover:not(:disabled),
@@ -347,12 +381,40 @@ onUnmounted(() => {
 }
 
 .asset-card img {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
   aspect-ratio: 1;
   object-fit: contain;
   background: var(--color-surface-muted);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.asset-card img.is-loaded {
+  opacity: 1;
+}
+
+.image-skeleton {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,
+      var(--color-surface-muted) 30%,
+      var(--color-surface) 50%,
+      var(--color-surface-muted) 70%);
+  background-size: 220% 100%;
+  animation: image-picker-skeleton 1.4s ease infinite;
+}
+
+.image-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  place-items: center;
 }
 
 .selection-indicator {
@@ -399,6 +461,12 @@ onUnmounted(() => {
   }
 }
 
+@keyframes image-picker-skeleton {
+  to {
+    background-position: -220% 0;
+  }
+}
+
 @media (max-width: 640px) {
   .picker-heading,
   .picker-tools {
@@ -416,6 +484,15 @@ onUnmounted(() => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .asset-card img {
+    transition-duration: .01ms !important;
+  }
+
+  .asset-skeleton-card,
+  .image-skeleton {
+    animation: none;
+  }
+
   .is-spinning {
     animation-duration: 0.01ms;
   }
