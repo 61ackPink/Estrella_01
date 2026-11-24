@@ -369,14 +369,14 @@ onUnmounted(() => {
 /* ============ 打开和关闭动画 ============ */
 .modal-fade-enter-active,
 .modal-fade-leave-active {
-  transition: opacity 180ms ease-in-out;
+  transition: opacity var(--overlay-motion-duration) var(--overlay-motion-easing);
 }
 
 .modal-fade-enter-active .modal-panel,
 .modal-fade-leave-active .modal-panel {
   transition:
-    opacity 180ms ease-in-out,
-    transform 180ms ease-in-out;
+    opacity var(--overlay-motion-duration) var(--overlay-motion-easing),
+    transform var(--overlay-motion-duration) var(--overlay-motion-easing);
 }
 
 .modal-fade-enter-from,
@@ -387,7 +387,7 @@ onUnmounted(() => {
 .modal-fade-enter-from .modal-panel,
 .modal-fade-leave-to .modal-panel {
   opacity: 0;
-  transform: translateY(12px) scale(0.98);
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
 .modal-fade-enter-from.is-right .modal-panel,

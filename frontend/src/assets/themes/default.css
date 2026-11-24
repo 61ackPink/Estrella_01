@@ -120,6 +120,10 @@
   --color-hover-background: #f3f4ff;
   --color-icon-button-hover-background: #e6e7fd;
   --color-icon-button-danger-hover-background: #fbe4e9;
+  --overlay-motion-duration: 180ms;
+  --overlay-motion-easing: ease-in-out;
+  --overlay-motion-offset: 12px;
+  --overlay-motion-scale: 0.98;
   --transition-hover:
     border-color 180ms ease,
     box-shadow 180ms ease,

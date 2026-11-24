@@ -419,12 +419,25 @@ watch(
 
 .image-viewer-fade-enter-active,
 .image-viewer-fade-leave-active {
-  transition: opacity 180ms ease-in-out;
+  transition: opacity var(--overlay-motion-duration) var(--overlay-motion-easing);
+}
+
+.image-viewer-fade-enter-active .viewer-stage,
+.image-viewer-fade-leave-active .viewer-stage {
+  transition:
+    opacity var(--overlay-motion-duration) var(--overlay-motion-easing),
+    transform var(--overlay-motion-duration) var(--overlay-motion-easing);
 }
 
 .image-viewer-fade-enter-from,
 .image-viewer-fade-leave-to {
   opacity: 0;
+}
+
+.image-viewer-fade-enter-from .viewer-stage,
+.image-viewer-fade-leave-to .viewer-stage {
+  opacity: 0;
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
 .app-image-viewer {
@@ -575,7 +588,6 @@ watch(
   user-select: none;
   transition: transform 160ms ease;
   transform-origin: center;
-  animation: viewer-image-enter 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .viewer-fallback {
@@ -614,16 +626,6 @@ watch(
 .viewer-details-leave-to {
   opacity: 0;
   transform: translate(calc(100% + var(--space-6)), -50%);
-}
-
-@keyframes viewer-image-enter {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 @media (max-width: 900px) {
@@ -685,6 +687,10 @@ watch(
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .image-viewer-fade-enter-active,
+  .image-viewer-fade-leave-active,
+  .image-viewer-fade-enter-active .viewer-stage,
+  .image-viewer-fade-leave-active .viewer-stage,
   .viewer-ui,
   .viewer-details,
   .viewer-stage img {
