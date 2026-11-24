@@ -71,7 +71,7 @@ function formatDateTime(value: string) {
     ? `${selected ? '取消选择' : '选择'}商品：${product.name_zh || product.sku || product.id}`
     : `查看商品详情：${product.name_zh || product.sku || product.id}`"
     :aria-pressed="selectionMode ? selected : undefined" @click="emit('activate')">
-    <Transition name="app-fade-slide">
+    <Transition name="app-fade">
       <AppSelectionIndicator v-if="selectionMode" class="product-selection-indicator" :selected="selected" />
     </Transition>
 
@@ -341,11 +341,98 @@ function formatDateTime(value: string) {
 
 @media (max-width: 640px) {
   .product-entry {
-    gap: var(--space-3);
+    height: auto;
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-3);
   }
 
-  .product-facts {
-    grid-template-columns: 1fr;
+  .product-entry.is-list {
+    align-content: center;
+    min-height: 72px;
+    padding-right: calc(var(--control-height-default) + var(--space-3));
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+
+  .product-entry.is-grid {
+    height: 100%;
+    min-height: 0;
+    align-content: start;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .product-entry.is-list.has-actions,
+  .product-entry.is-list.is-selecting {
+    padding-right: calc(var(--control-height-default) + var(--control-height-default) + var(--space-5));
+  }
+
+  .is-list .product-image {
+    width: 56px;
+    height: 56px;
+    margin: 0;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .is-grid .product-image {
+    width: 100%;
+    height: auto;
+    margin: 0;
+    aspect-ratio: 1;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .is-list .product-identity {
+    align-self: center;
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .is-grid .product-identity {
+    grid-column: 1;
+    grid-row: 2;
+  }
+
+  .is-grid .product-title-line {
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .is-list .product-title-line {
+    align-items: center;
+    justify-content: flex-start;
+  }
+
+  .product-title-line h2 {
+    flex: 0 1 auto;
+  }
+
+  .is-list .product-title-line :deep(.app-status-badge) {
+    position: absolute;
+    z-index: 1;
+    top: 50%;
+    right: var(--space-3);
+    transform: translateY(-50%);
+  }
+
+  .is-list.has-actions .product-title-line :deep(.app-status-badge),
+  .is-list.is-selecting .product-title-line :deep(.app-status-badge) {
+    right: calc(var(--control-height-default) + var(--space-5));
+  }
+
+  .product-identity p {
+    display: none;
+  }
+
+  .product-identity code {
+    margin-top: 2px;
+  }
+
+  .is-grid .product-facts,
+  .is-grid .product-tags,
+  .is-list .product-facts,
+  .is-list .product-tags {
+    display: none;
   }
 }
 

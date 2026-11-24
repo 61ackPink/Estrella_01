@@ -1022,7 +1022,7 @@ onUnmounted(() => {
                 :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
                 @activate="handleProductCardClick(product)" />
 
-              <Transition name="app-fade-slide">
+              <Transition name="app-fade">
                 <AppSelect
                   v-if="!isSelectionMode && getProductActionOptions(product).length"
                   class="product-actions"
@@ -1347,15 +1347,12 @@ onUnmounted(() => {
     width: 100%;
   }
 
-  .product-actions {
-    top: var(--space-3);
-    transform: none;
-  }
 }
 
 @media (max-width: 640px) {
   .product-list.is-grid {
-    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .desktop-batch-actions {
