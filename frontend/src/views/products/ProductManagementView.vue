@@ -62,6 +62,7 @@ import type { ApiResponse } from '@/types/api'
 import ProductDetailDialog from '@/views/products/components/ProductDetailDialog.vue'
 import ProductBatchRelationDialog from '@/views/products/components/ProductBatchRelationDialog.vue'
 import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
+import ProductAttachmentDialog from '@/views/products/components/ProductAttachmentDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 import ProductListItemCard from '@/views/products/components/ProductListItemCard.vue'
@@ -90,6 +91,9 @@ const canCreate = computed(() => permissionStore.hasPermission('products.create'
 const canEdit = computed(() => permissionStore.hasPermission('products.update'))
 const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
 const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
+const canViewAttachments = computed(() => permissionStore.hasPermission('products.view_attachments'))
+const canManageAttachments = computed(() => permissionStore.hasPermission('products.manage_attachments'))
+const canOpenAttachments = computed(() => canViewAttachments.value || canManageAttachments.value)
 const canBatchManage = computed(() => canEdit.value || canChangeStatus.value || canDelete.value)
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
@@ -98,6 +102,8 @@ const formMode = ref<'create' | 'edit'>('create')
 const formProduct = ref<ProductDetail | null>(null)
 const isImageManagerOpen = ref(false)
 const imageManagerProduct = ref<ProductDetail | null>(null)
+const attachmentManagerProduct = ref<ProductListItem | null>(null)
+const isAttachmentManagerOpen = ref(false)
 const actionLoadingProductId = ref<number | null>(null)
 const statusTarget = ref<ProductListItem | null>(null)
 const isStatusOpen = ref(false)
@@ -774,6 +780,9 @@ function getProductActionOptions(product: ProductListItem) {
   return [
     ...(canEdit.value ? [{ label: '编辑资料', value: 'edit' }] : []),
     ...(canEdit.value ? [{ label: '管理图片', value: 'manage-images' }] : []),
+    ...(canOpenAttachments.value
+      ? [{ label: canManageAttachments.value ? '管理附件' : '查看附件', value: 'attachments' }]
+      : []),
     ...(canChangeStatus.value
       ? [{
           label: product.status === 'active' ? '停用商品' : '启用商品',
@@ -842,6 +851,12 @@ function openProductImageManager(product: ProductListItem) {
     imageManagerProduct.value = detail
     isImageManagerOpen.value = true
   })
+}
+
+function openProductAttachmentManager(product: ProductListItem) {
+  if (!canOpenAttachments.value) return
+  attachmentManagerProduct.value = product
+  isAttachmentManagerOpen.value = true
 }
 
 function openStatusConfirm(product: ProductListItem) {
@@ -950,6 +965,7 @@ async function submitDelete() {
 function handleProductAction(action: string, product: ProductListItem) {
   if (action === 'edit') openProductEdit(product)
   if (action === 'manage-images') openProductImageManager(product)
+  if (action === 'attachments') openProductAttachmentManager(product)
   if (action === 'status') openStatusConfirm(product)
   if (action === 'delete') openDeleteConfirm(product)
 }
@@ -971,6 +987,16 @@ function handleImageProductNotFound() {
   imageManagerProduct.value = null
   isImageManagerOpen.value = false
   handleProductNotFound()
+}
+
+function handleAttachmentProductNotFound() {
+  attachmentManagerProduct.value = null
+  isAttachmentManagerOpen.value = false
+  handleProductNotFound()
+}
+
+function handleAttachmentChanged() {
+  void loadProducts()
 }
 
 function handleFormProductNotFound() {
@@ -1249,6 +1275,14 @@ onUnmounted(() => {
       :product="imageManagerProduct"
       @saved="handleProductImagesSaved"
       @not-found="handleImageProductNotFound"
+    />
+
+    <ProductAttachmentDialog
+      v-if="attachmentManagerProduct"
+      v-model="isAttachmentManagerOpen"
+      :product="attachmentManagerProduct"
+      @changed="handleAttachmentChanged"
+      @not-found="handleAttachmentProductNotFound"
     />
 
     <AppConfirmModal

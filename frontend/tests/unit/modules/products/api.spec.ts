@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const requestMock = vi.hoisted(() => ({
+  get: vi.fn<(url: string, config?: unknown) => Promise<{ data: unknown }>>(),
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
-  post: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
+  post: vi.fn<(url: string, payload?: unknown, config?: unknown) => Promise<{ data: unknown }>>(),
 }))
 
 vi.mock('@/api/request', () => ({
@@ -11,8 +12,12 @@ vi.mock('@/api/request', () => ({
 }))
 
 import {
+  createProductAttachment,
+  deleteProductAttachment,
   deleteProduct,
   deleteProductsBatch,
+  getProductAttachmentList,
+  updateProductAttachment,
   updateProductCategoriesBatch,
   updateProductStatusBatch,
   updateProductTagsBatch,
@@ -20,6 +25,7 @@ import {
 
 describe('product operation api', () => {
   beforeEach(() => {
+    requestMock.get.mockReset()
     requestMock.delete.mockReset()
     requestMock.patch.mockReset()
     requestMock.post.mockReset()
@@ -124,5 +130,76 @@ describe('product operation api', () => {
 
     await expect(updateProductTagsBatch(payload)).resolves.toEqual(response)
     expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/tags/', payload)
+  })
+
+  it('分页读取指定商品的附件安全元数据', async () => {
+    const response = {
+      code: 200,
+      message: '获取商品附件列表成功。',
+      data: { count: 0, page: 2, page_size: 20, total_pages: 2, results: [] },
+    }
+    requestMock.get.mockResolvedValue({ data: response })
+
+    await expect(getProductAttachmentList(18, { page: 2, page_size: 20 })).resolves.toEqual(response)
+    expect(requestMock.get).toHaveBeenCalledWith('/products/18/attachments/', {
+      params: { page: 2, page_size: 20 },
+    })
+  })
+
+  it('使用 JSON 创建外部链接附件', async () => {
+    const payload = {
+      source_type: 'external_url' as const,
+      attachment_type: 'design_source' as const,
+      name: '设计源文件',
+      notes: '供应商共享链接',
+      external_url: 'https://example.com/design.ai',
+    }
+    const response = { code: 201, message: '商品附件创建成功。', data: { id: 8 } }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(createProductAttachment(18, payload)).resolves.toEqual(response)
+    expect(requestMock.post).toHaveBeenCalledWith('/products/18/attachments/', payload)
+  })
+
+  it('使用 FormData 创建私有文件附件', async () => {
+    const file = new File(['manual'], 'manual.pdf', { type: 'application/pdf' })
+    const response = { code: 201, message: '商品附件创建成功。', data: { id: 9 } }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(createProductAttachment(18, {
+      source_type: 'file',
+      attachment_type: 'manual',
+      name: '产品说明书',
+      notes: '中文版',
+      file,
+    })).resolves.toEqual(response)
+
+    const [, formData] = requestMock.post.mock.calls[0] ?? []
+    expect(formData).toBeInstanceOf(FormData)
+    expect((formData as FormData).get('source_type')).toBe('file')
+    expect((formData as FormData).get('attachment_type')).toBe('manual')
+    expect((formData as FormData).get('name')).toBe('产品说明书')
+    expect((formData as FormData).get('file')).toBe(file)
+  })
+
+  it('只修改附件展示信息', async () => {
+    const payload = { name: '新版说明书', notes: '2026 版' }
+    const response = { code: 200, message: '商品附件修改成功。', data: { id: 9 } }
+    requestMock.patch.mockResolvedValue({ data: response })
+
+    await expect(updateProductAttachment(18, 9, payload)).resolves.toEqual(response)
+    expect(requestMock.patch).toHaveBeenCalledWith('/products/18/attachments/9/', payload)
+  })
+
+  it('删除商品内指定附件', async () => {
+    const response = {
+      code: 200,
+      message: '商品附件删除成功。',
+      data: { deleted_attachment_id: 9 },
+    }
+    requestMock.delete.mockResolvedValue({ data: response })
+
+    await expect(deleteProductAttachment(18, 9)).resolves.toEqual(response)
+    expect(requestMock.delete).toHaveBeenCalledWith('/products/18/attachments/9/')
   })
 })

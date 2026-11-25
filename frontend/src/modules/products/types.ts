@@ -1,4 +1,4 @@
-// 这个文件负责：定义商品列表、详情、分类、标签和筛选参数的数据结构
+// 这个文件负责：定义商品主档、图片、附件、分类标签及其请求响应结构。
 
 export type ProductStatus = 'draft' | 'active' | 'disabled'
 
@@ -149,6 +149,89 @@ export interface ProductBatchTagResult extends ProductBatchOperationResult {
 
 export interface ProductDeleteResult {
   deleted_product_id: number
+}
+
+export type ProductAttachmentSourceType = 'file' | 'external_url'
+
+export type ProductAttachmentType =
+  | 'product_images'
+  | 'design_source'
+  | 'manual'
+  | 'test_report'
+  | 'other'
+
+export interface ProductAttachment {
+  id: number
+  product_id: number
+  source_type: ProductAttachmentSourceType
+  source_type_label: string
+  attachment_type: ProductAttachmentType
+  attachment_type_label: string
+  name: string
+  original_filename: string
+  mime_type: string
+  file_size: number | null
+  notes: string
+  created_by_id: number | null
+  created_by_username: string | null
+  created_by_nickname: string | null
+  updated_by_id: number | null
+  updated_by_username: string | null
+  updated_by_nickname: string | null
+  created_at: string
+  updated_at: string
+}
+
+export interface ProductAttachmentListParams {
+  page?: number
+  page_size?: number
+}
+
+export interface ProductAttachmentListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: ProductAttachment[]
+}
+
+export interface ProductExternalAttachmentCreatePayload {
+  source_type: 'external_url'
+  attachment_type: ProductAttachmentType
+  name: string
+  notes?: string
+  external_url: string
+}
+
+export interface ProductFileAttachmentCreatePayload {
+  source_type: 'file'
+  attachment_type: ProductAttachmentType
+  name: string
+  notes?: string
+  file: File
+}
+
+export type ProductAttachmentCreatePayload =
+  | ProductExternalAttachmentCreatePayload
+  | ProductFileAttachmentCreatePayload
+
+export interface ProductAttachmentUpdatePayload {
+  attachment_type?: ProductAttachmentType
+  name?: string
+  notes?: string
+}
+
+export interface ProductAttachmentDeleteResult {
+  deleted_attachment_id: number
+}
+
+export type ProductAttachmentAccessType = 'external_url' | 'signed_url'
+
+export interface ProductAttachmentAccessData {
+  attachment_id: number
+  access_type: ProductAttachmentAccessType
+  url: string
+  expires_at: string | null
 }
 
 export interface ProductSkuSuggestion {

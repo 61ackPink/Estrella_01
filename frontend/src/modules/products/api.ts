@@ -1,7 +1,16 @@
-// 这个文件负责：查询商品主档列表、详情、分类和标签列表
+// 这个文件负责：查询和维护商品主档、图片关系、私有附件、分类与标签。
+
+import axios from 'axios'
 
 import request from '@/api/request'
 import type {
+  ProductAttachment,
+  ProductAttachmentAccessData,
+  ProductAttachmentCreatePayload,
+  ProductAttachmentDeleteResult,
+  ProductAttachmentListData,
+  ProductAttachmentListParams,
+  ProductAttachmentUpdatePayload,
   ProductCategoryListData,
   ProductCategoryListItem,
   ProductCategoryPayload,
@@ -31,6 +40,47 @@ import type {
   ProductWritePayload,
 } from '@/modules/products/types'
 import type { ApiResponse } from '@/types/api'
+
+export type ProductAttachmentAccessDelivery =
+  | {
+      kind: 'url'
+      data: ProductAttachmentAccessData
+    }
+  | {
+      kind: 'download'
+      blob: Blob
+      filename: string
+    }
+
+function getDownloadFilename(contentDisposition: unknown) {
+  if (typeof contentDisposition !== 'string') return '商品附件'
+
+  const encodedMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)
+  if (encodedMatch?.[1]) {
+    try {
+      return decodeURIComponent(encodedMatch[1])
+    } catch {
+      return encodedMatch[1]
+    }
+  }
+
+  return contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] || '商品附件'
+}
+
+async function normalizeBlobApiError(error: unknown): Promise<never> {
+  // 访问接口为兼容本地文件流统一请求 Blob；失败响应仍需还原为普通 JSON，
+  // 才能继续复用全站的 getApiErrorMessage / getApiErrorStatus。
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await error.response.data.text()) as unknown
+      ;(error.response as { data: unknown }).data = parsed
+    } catch {
+      // 文件流或非 JSON 错误继续交给统一错误解析。
+    }
+  }
+
+  throw error
+}
 
 // ============ 查询商品主档列表 ============
 export async function getProductList(params: ProductListParams = {}) {
@@ -77,6 +127,103 @@ export async function deleteProductsBatch(payload: ProductBatchDeletePayload) {
   )
 
   return response.data
+}
+
+// ============ 管理和授权访问商品附件 ============
+export async function getProductAttachmentList(
+  productId: number,
+  params: ProductAttachmentListParams = {},
+) {
+  const response = await request.get<ApiResponse<ProductAttachmentListData>>(
+    `/products/${productId}/attachments/`,
+    { params },
+  )
+
+  return response.data
+}
+
+export async function getProductAttachmentDetail(productId: number, attachmentId: number) {
+  const response = await request.get<ApiResponse<ProductAttachment>>(
+    `/products/${productId}/attachments/${attachmentId}/`,
+  )
+
+  return response.data
+}
+
+export async function createProductAttachment(
+  productId: number,
+  payload: ProductAttachmentCreatePayload,
+) {
+  if (payload.source_type === 'external_url') {
+    const response = await request.post<ApiResponse<ProductAttachment>>(
+      `/products/${productId}/attachments/`,
+      payload,
+    )
+    return response.data
+  }
+
+  const formData = new FormData()
+  formData.append('source_type', payload.source_type)
+  formData.append('attachment_type', payload.attachment_type)
+  formData.append('name', payload.name)
+  formData.append('notes', payload.notes ?? '')
+  formData.append('file', payload.file)
+  const response = await request.post<ApiResponse<ProductAttachment>>(
+    `/products/${productId}/attachments/`,
+    formData,
+  )
+
+  return response.data
+}
+
+export async function updateProductAttachment(
+  productId: number,
+  attachmentId: number,
+  payload: ProductAttachmentUpdatePayload,
+) {
+  const response = await request.patch<ApiResponse<ProductAttachment>>(
+    `/products/${productId}/attachments/${attachmentId}/`,
+    payload,
+  )
+
+  return response.data
+}
+
+export async function deleteProductAttachment(productId: number, attachmentId: number) {
+  const response = await request.delete<ApiResponse<ProductAttachmentDeleteResult>>(
+    `/products/${productId}/attachments/${attachmentId}/`,
+  )
+
+  return response.data
+}
+
+export async function accessProductAttachment(
+  productId: number,
+  attachmentId: number,
+): Promise<ProductAttachmentAccessDelivery> {
+  try {
+    // 同一接口可能返回签名地址 JSON，也可能直接返回受保护文件流，
+    // 因此先按 Blob 接收，再依据 Content-Type 分流。
+    const response = await request.post<Blob>(
+      `/products/${productId}/attachments/${attachmentId}/access/`,
+      undefined,
+      { responseType: 'blob' },
+    )
+    const contentType = String(response.headers['content-type'] ?? response.data.type)
+
+    if (contentType.includes('application/json')) {
+      const result = JSON.parse(await response.data.text()) as ApiResponse<ProductAttachmentAccessData>
+      return { kind: 'url', data: result.data }
+    }
+
+    return {
+      kind: 'download',
+      blob: response.data,
+      filename: getDownloadFilename(response.headers['content-disposition']),
+    }
+  } catch (error) {
+    return normalizeBlobApiError(error)
+  }
 }
 
 // ============ 整体替换商品图片关系和主图顺序 ============
