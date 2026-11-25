@@ -8,7 +8,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppIconPicker from '@/components/forms/AppIconPicker.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -194,8 +194,13 @@ async function loadPages() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    pages.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !pages.value.length) {
+      pages.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -506,10 +511,13 @@ onUnmounted(() => {
       </template>
     </AppResponsiveFilterBar>
 
-    <!-- ============ 页面卡片和列表 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="content">
-        <div v-if="!isLoading && !errorMessage && pages.length">
+    <!-- ============ 稳定页面数据区 ============ -->
+    <AppDataRegion class="content" :loading="isLoading" :updating="isUpdating"
+      :error="pages.length ? '' : errorMessage" :empty="!pages.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载页面" loading-description="正在获取最新页面信息。" error-title="页面列表加载失败"
+      empty-title="没有符合条件的页面" empty-description="可以调整筛选或创建新的页面。" empty-icon="bi bi-window-x"
+      aria-label="页面列表数据区" @retry="loadPages">
+        <div class="page-data-content">
           <!-- ============ 卡片式：一个目录是一组页面 ============ -->
           <div v-if="viewMode === 'grid'" class="tree-card-grid" :class="{ 'has-row-actions': hasRowActions }">
             <article v-for="group in pageGroups" :key="group.root.id" class="tree-card"
@@ -595,16 +603,12 @@ onUnmounted(() => {
             </section>
           </div>
         </div>
-        <AppDataState v-else-if="isLoading" title="正在加载页面" description="正在获取最新页面信息。"
-          icon="bi bi-arrow-repeat" variant="loading" fill />
-        <AppDataState v-else-if="errorMessage" title="页面列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" fill @action="loadPages" />
-        <AppDataState v-else title="没有符合条件的页面" description="可以调整筛选或创建新的页面。" icon="bi bi-window-x" fill />
-      </div>
-    </Transition>
-
-    <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-      item-label="个页面" :disabled="isLoading" :loading="isLoading" aria-label="页面列表分页" @change="changePage" />
+      <template #footer>
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个页面" :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="页面列表分页"
+          @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 页面详情 ============ -->
     <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
@@ -781,7 +785,7 @@ onUnmounted(() => {
   flex-direction: column;
 }
 
-.content > div {
+.page-data-content {
   width: 100%;
 }
 

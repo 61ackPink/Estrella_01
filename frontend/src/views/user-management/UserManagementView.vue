@@ -19,7 +19,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -222,8 +222,13 @@ async function loadUsers() {
     }
   } catch (error) {
     if (requestId !== latestRequestId) return
-    users.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (isFirstLoad || !users.value.length) {
+      users.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -656,25 +661,20 @@ onUnmounted(() => {
           data-desktop-filter-only @update:model-value="changePageSize" />
       </template>
       <template #tools>
-        <div class="view-actions">
-          <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
-            <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-            更新中
-          </span>
-          <div class="view-controls">
-            <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
-            <AppViewSwitch :model-value="viewMode" @update:model-value="changeView" />
-          </div>
+        <div class="view-controls">
+          <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
+          <AppViewSwitch :model-value="viewMode" @update:model-value="changeView" />
         </div>
       </template>
     </AppResponsiveFilterBar>
 
-    <!-- ============ 用户卡片和切换过渡 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="contentVersion" class="content-switch">
-        <Transition name="app-fade" mode="out-in">
-          <div v-if="!isLoading && !errorMessage && users.length" :key="viewMode" class="user-collection"
-            :class="`is-${viewMode}`">
+    <!-- ============ 稳定用户数据区 ============ -->
+    <AppDataRegion class="user-content" :loading="isLoading" :updating="isUpdating"
+      :error="users.length ? '' : errorMessage" :empty="!users.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载用户" loading-description="正在获取最新用户信息。" error-title="用户列表加载失败"
+      empty-title="没有符合条件的用户" empty-description="可以切换状态或调整搜索内容。" empty-icon="bi bi-person-x"
+      aria-label="用户列表数据区" @retry="loadUsers">
+      <div class="user-collection" :class="`is-${viewMode}`">
             <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
               @keydown.enter="openUserDetail(user)">
               <div class="card-top">
@@ -717,22 +717,13 @@ onUnmounted(() => {
                 <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
               </footer>
             </article>
-          </div>
-
-          <!-- ============ 加载、错误和空数据 ============ -->
-          <AppDataState v-else-if="isLoading" title="正在加载用户" description="正在获取最新用户信息。" icon="bi bi-arrow-repeat"
-            variant="loading" />
-          <AppDataState v-else-if="errorMessage" title="用户列表加载失败" :description="errorMessage"
-            icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadUsers" />
-          <AppDataState v-else title="没有符合条件的用户" description="可以切换状态或调整搜索内容。" icon="bi bi-person-x" />
-        </Transition>
       </div>
-    </Transition>
-
-    <!-- ============ 分页 ============ -->
-    <AppPagination :current-page="filters.page" :total-pages="pagination.totalPages"
-      :total-items="pagination.count" :page-size="filters.pageSize" item-label="位用户" :disabled="isLoading"
-      aria-label="用户列表分页" @change="changePage" />
+      <template #footer>
+        <AppPagination :current-page="filters.page" :total-pages="pagination.totalPages"
+          :total-items="pagination.count" :page-size="filters.pageSize" item-label="位用户"
+          :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="用户列表分页" @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
     <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
@@ -1073,34 +1064,10 @@ onUnmounted(() => {
   color: var(--color-primary);
 }
 
-.view-actions,
 .view-controls {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.update-status {
-  display: inline-flex;
-  width: 54px;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  color: #7b8495;
-  font-size: 12px;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 160ms ease-in-out, visibility 160ms ease-in-out;
-}
-
-.update-status.is-visible {
-  opacity: 1;
-  visibility: visible;
-}
-
-.update-status i {
-  color: var(--color-primary);
-  animation: loading-rotate 800ms linear infinite;
 }
 
 /* ============ 用户卡片 ============ */
@@ -1110,8 +1077,9 @@ onUnmounted(() => {
   gap: var(--space-4);
 }
 
-.content-switch {
+.user-content {
   min-height: 0;
+  flex: 1 1 auto;
 }
 
 .user-card {
@@ -2040,17 +2008,6 @@ onUnmounted(() => {
     display: none;
   }
 
-  /* ============ 手机端更新提示不占位置 ============ */
-  .view-actions {
-    position: relative;
-  }
-
-  .update-status {
-    position: absolute;
-    top: -22px;
-    right: 2px;
-    width: auto;
-  }
 }
 
 /* ============ 用户状态使用全站状态色 ============ */

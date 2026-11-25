@@ -6,7 +6,7 @@ import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
@@ -119,8 +119,13 @@ async function loadPermissions() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    permissions.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !permissions.value.length) {
+      permissions.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -432,10 +437,14 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       </template>
     </AppResponsiveFilterBar>
 
-    <!-- ============ 权限卡片和列表 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
-        <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection"
+    <!-- ============ 稳定权限数据区 ============ -->
+    <AppDataRegion class="permission-content" :loading="isLoading" :updating="isUpdating"
+      :error="permissions.length ? '' : errorMessage" :empty="!permissions.length"
+      :content-key="`${contentVersion}-${viewMode}`" loading-title="正在加载操作权限"
+      loading-description="正在获取最新权限信息。" error-title="权限列表加载失败"
+      empty-title="没有符合条件的操作权限" empty-description="可以调整搜索或筛选条件。"
+      empty-icon="bi bi-shield-x" aria-label="权限列表数据区" @retry="loadPermissions">
+        <div class="permission-collection"
           :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card"
             :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
@@ -471,16 +480,12 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             </AppSelect>
           </article>
         </div>
-        <AppDataState v-else-if="isLoading" title="正在加载操作权限" description="正在获取最新权限信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage" title="权限列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadPermissions" />
-        <AppDataState v-else title="没有符合条件的操作权限" description="可以调整搜索或筛选条件。" icon="bi bi-shield-x" />
-      </div>
-    </Transition>
-
-    <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-      item-label="个操作权限" :disabled="isLoading" aria-label="操作权限列表分页" @change="changePage" />
+      <template #footer>
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个操作权限" :disabled="isLoading || isUpdating" :loading="isLoading"
+          aria-label="操作权限列表分页" @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
@@ -657,7 +662,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 .permission-content {
-  min-height: 0
+  min-height: 0;
+  flex: 1 1 auto
 }
 
 .permission-collection.is-grid {

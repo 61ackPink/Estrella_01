@@ -64,4 +64,18 @@ describe('AppDataRegion', () => {
     await wrapper.get('.region-state button').trigger('click')
     expect(wrapper.emitted('retry')).toHaveLength(1)
   })
+
+  it('支持为长列表启用内部滚动区', () => {
+    const wrapper = mount(AppDataRegion, {
+      props: {
+        scrollable: true,
+      },
+      slots: {
+        default: '<div class="records">操作日志</div>',
+      },
+    })
+
+    expect(wrapper.classes()).toContain('is-scrollable')
+    expect(wrapper.find('.region-content').exists()).toBe(true)
+  })
 })

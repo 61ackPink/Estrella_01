@@ -6,7 +6,7 @@ import { useRoute, useRouter } from 'vue-router'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppDateTimeRange from '@/components/forms/AppDateTimeRange.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
@@ -199,8 +199,13 @@ async function loadLogs() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    if (firstLoad) logs.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !logs.value.length) {
+      logs.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -463,16 +468,12 @@ onUnmounted(() => {
     <!-- ============ 日志列表和常驻详情 ============ -->
     <div class="audit-workspace">
       <div class="audit-main">
-        <div class="content-area">
-          <Transition name="app-fade-slide" mode="out-in">
-            <AppDataState v-if="isLoading" key="loading" title="正在加载操作日志" description="正在获取最新操作记录。"
-              icon="bi bi-arrow-repeat" variant="loading" embedded />
-            <AppDataState v-else-if="errorMessage && !logs.length" key="error" title="操作日志加载失败"
-              :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
-              embedded @action="refreshData" />
-            <AppDataState v-else-if="!logs.length" :key="`empty-${contentVersion}`" title="没有符合条件的操作日志"
-              description="可以调整搜索内容、日志状态或筛选条件。" icon="bi bi-inbox" embedded />
-            <div v-else :key="`list-${contentVersion}`" class="audit-list" role="table" aria-label="操作日志列表">
+        <AppDataRegion class="audit-data-region" :loading="isLoading" :updating="isUpdating"
+          :error="logs.length ? '' : errorMessage" :empty="!logs.length" :content-key="contentVersion" scrollable
+          loading-title="正在加载操作日志" loading-description="正在获取最新操作记录。" error-title="操作日志加载失败"
+          empty-title="没有符合条件的操作日志" empty-description="可以调整搜索内容、日志状态或筛选条件。"
+          empty-icon="bi bi-inbox" aria-label="操作日志数据区" @retry="refreshData">
+            <div class="audit-list" role="table" aria-label="操作日志列表">
               <div class="audit-list-header" role="row">
                 <span>操作时间</span>
                 <span>操作人</span>
@@ -531,13 +532,12 @@ onUnmounted(() => {
                 </article>
               </section>
             </div>
-          </Transition>
-        </div>
-
-        <!-- ============ 页码 ============ -->
-        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-          item-label="条操作日志" :disabled="isLoading || isUpdating" aria-label="操作日志分页" variant="integrated"
-          @change="changePage" />
+          <template #footer>
+            <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+              item-label="条操作日志" :disabled="isLoading || isUpdating" :loading="isLoading"
+              aria-label="操作日志分页" variant="integrated" @change="changePage" />
+          </template>
+        </AppDataRegion>
       </div>
 
       <!-- ============ 常驻日志详情 ============ -->
@@ -675,13 +675,11 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card-hover);
 }
 
-.content-area {
+.audit-data-region {
   display: flex;
   flex: 1;
   min-height: 0;
   flex-direction: column;
-  overflow-x: hidden;
-  overflow-y: auto;
   background: var(--color-surface);
 }
 
@@ -1277,7 +1275,7 @@ onUnmounted(() => {
     display: inline;
   }
 
-  .content-area {
+  .audit-data-region {
     overflow: visible;
   }
 

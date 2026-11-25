@@ -18,7 +18,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
@@ -149,8 +149,13 @@ async function loadRoles() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    roles.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !roles.value.length) {
+      roles.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -885,10 +890,13 @@ onUnmounted(() => {
       </template>
     </AppResponsiveFilterBar>
 
-    <!-- ============ 角色卡片 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="role-content">
-        <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection"
+    <!-- ============ 稳定角色数据区 ============ -->
+    <AppDataRegion class="role-content" :loading="isLoading" :updating="isUpdating"
+      :error="roles.length ? '' : errorMessage" :empty="!roles.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载角色" loading-description="正在获取最新角色信息。" error-title="角色列表加载失败"
+      empty-title="没有符合条件的角色" empty-description="可以调整搜索内容或状态筛选。"
+      empty-icon="bi bi-person-badge" aria-label="角色列表数据区" @retry="loadRoles">
+        <div class="role-collection"
           :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="role in roles" :key="role.id" class="role-card"
             :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
@@ -927,19 +935,12 @@ onUnmounted(() => {
             </AppSelect>
           </article>
         </div>
-
-        <AppDataState v-else-if="isLoading" title="正在加载角色" description="正在获取最新角色信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage" title="角色列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadRoles" />
-        <AppDataState v-else title="没有符合条件的角色" description="可以调整搜索内容或状态筛选。"
-          icon="bi bi-person-badge" />
-      </div>
-    </Transition>
-
-    <!-- ============ 分页 ============ -->
-    <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-      item-label="个角色" :disabled="isLoading" aria-label="角色列表分页" @change="changePage" />
+      <template #footer>
+        <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个角色" :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="角色列表分页"
+          @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 查看角色详情 ============ -->
     <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
@@ -1298,7 +1299,8 @@ onUnmounted(() => {
 }
 
 .role-content {
-  min-height: 0
+  min-height: 0;
+  flex: 1 1 auto
 }
 
 .role-collection.is-grid {

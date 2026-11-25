@@ -20,6 +20,7 @@ const props = withDefaults(defineProps<{
   retryText?: string
   updatingLabel?: string
   ariaLabel?: string
+  scrollable?: boolean
 }>(), {
   loading: false,
   updating: false,
@@ -35,6 +36,7 @@ const props = withDefaults(defineProps<{
   retryText: '重新加载',
   updatingLabel: '正在更新',
   ariaLabel: '数据内容区',
+  scrollable: false,
 })
 
 const emit = defineEmits<{
@@ -61,7 +63,7 @@ const showUpdatingState = computed(() => (
 <template>
   <section
     class="app-data-region"
-    :class="[`is-${currentState}`, { 'is-updating': showUpdatingState }]"
+    :class="[`is-${currentState}`, { 'is-updating': showUpdatingState, 'is-scrollable': scrollable }]"
     :aria-label="ariaLabel"
     :aria-busy="loading || updating"
   >
@@ -160,6 +162,17 @@ const showUpdatingState = computed(() => (
   opacity: 0.72;
 }
 
+.app-data-region.is-scrollable .region-stage {
+  overflow: hidden;
+}
+
+.app-data-region.is-scrollable .region-content {
+  height: 100%;
+  align-self: stretch;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
 .region-updating {
   position: absolute;
   z-index: 4;
@@ -206,6 +219,14 @@ const showUpdatingState = computed(() => (
 @keyframes app-data-region-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 760px) {
+  .app-data-region.is-scrollable .region-stage,
+  .app-data-region.is-scrollable .region-content {
+    height: auto;
+    overflow: visible;
   }
 }
 
