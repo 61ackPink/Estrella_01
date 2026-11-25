@@ -11,12 +11,14 @@ const props = withDefaults(
     pageSize: number
     itemLabel?: string
     disabled?: boolean
+    loading?: boolean
     ariaLabel?: string
     variant?: 'default' | 'integrated'
   }>(),
   {
     itemLabel: '条数据',
     disabled: false,
+    loading: false,
     ariaLabel: '数据分页',
     variant: 'default',
   },
@@ -29,6 +31,7 @@ const emit = defineEmits<{
 const safeTotalPages = computed(() => Math.max(props.totalPages, 1))
 
 const pageDescription = computed(() => {
+  if (props.loading) return '正在加载数据'
   if (props.totalItems === 0) return `共 0 ${props.itemLabel}`
 
   const start = (props.currentPage - 1) * props.pageSize + 1
@@ -47,25 +50,25 @@ function changePage(page: number) {
 </script>
 
 <template>
-  <footer class="app-pagination" :class="`is-${variant}`" :aria-label="ariaLabel">
+  <footer class="app-pagination" :class="[`is-${variant}`, { 'is-loading': loading }]" :aria-label="ariaLabel">
     <span class="pagination-description">{{ pageDescription }}</span>
 
     <div class="pagination-controls">
       <button
         type="button"
         aria-label="上一页"
-        :disabled="disabled || currentPage <= 1"
+        :disabled="loading || disabled || currentPage <= 1"
         @click="changePage(currentPage - 1)"
       >
         <i class="bi bi-chevron-left" aria-hidden="true"></i>
       </button>
 
-      <strong aria-live="polite">{{ currentPage }} / {{ safeTotalPages }}</strong>
+      <strong aria-live="polite">{{ loading ? '—' : `${currentPage} / ${safeTotalPages}` }}</strong>
 
       <button
         type="button"
         aria-label="下一页"
-        :disabled="disabled || currentPage >= safeTotalPages"
+        :disabled="loading || disabled || currentPage >= safeTotalPages"
         @click="changePage(currentPage + 1)"
       >
         <i class="bi bi-chevron-right" aria-hidden="true"></i>

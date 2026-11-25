@@ -52,10 +52,11 @@ const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const stats = reactive({ total: 0, directories: 0, pages: 0 })
+const hasStatsLoaded = ref(false)
 const statItems = computed(() => [
-  { label: '页面总数', value: stats.total, icon: 'bi bi-window-stack' },
-  { label: '目录', value: stats.directories, icon: 'bi bi-folder', variant: 'warning' as const },
-  { label: '普通页面', value: stats.pages, icon: 'bi bi-file-earmark', variant: 'success' as const },
+  { label: '页面总数', value: hasStatsLoaded.value ? stats.total : '—', icon: 'bi bi-window-stack' },
+  { label: '目录', value: hasStatsLoaded.value ? stats.directories : '—', icon: 'bi bi-folder', variant: 'warning' as const },
+  { label: '普通页面', value: hasStatsLoaded.value ? stats.pages : '—', icon: 'bi bi-file-earmark', variant: 'success' as const },
 ])
 
 const message = useMessage()
@@ -165,6 +166,7 @@ async function loadStats() {
     stats.total = all.data.count
     stats.directories = directories.data.count
     stats.pages = ordinaryPages.data.count
+    hasStatsLoaded.value = true
   } catch {
     // 统计加载失败不影响页面列表继续使用。
   }
@@ -594,15 +596,15 @@ onUnmounted(() => {
           </div>
         </div>
         <AppDataState v-else-if="isLoading" title="正在加载页面" description="正在获取最新页面信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
+          icon="bi bi-arrow-repeat" variant="loading" fill />
         <AppDataState v-else-if="errorMessage" title="页面列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadPages" />
-        <AppDataState v-else title="没有符合条件的页面" description="可以调整筛选或创建新的页面。" icon="bi bi-window-x" />
+          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" fill @action="loadPages" />
+        <AppDataState v-else title="没有符合条件的页面" description="可以调整筛选或创建新的页面。" icon="bi bi-window-x" fill />
       </div>
     </Transition>
 
     <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
-      item-label="个页面" :disabled="isLoading" aria-label="页面列表分页" @change="changePage" />
+      item-label="个页面" :disabled="isLoading" :loading="isLoading" aria-label="页面列表分页" @change="changePage" />
 
     <!-- ============ 页面详情 ============ -->
     <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
@@ -769,6 +771,18 @@ onUnmounted(() => {
   font-family: inherit;
   font-size: 15px;
   flex-direction: column
+}
+
+.content {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.content > div {
+  width: 100%;
 }
 
 .page-header {
