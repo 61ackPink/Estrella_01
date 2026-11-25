@@ -46,8 +46,8 @@ import {
   updateProductTagsBatch,
 } from '@/modules/products/api'
 import type {
+  ProductBatchItemResult,
   ProductBatchOperationResult,
-  ProductBatchRelationOperation,
   ProductDetail,
   ProductListItem,
   ProductListParams,
@@ -503,12 +503,16 @@ function openBatchRelationDialog() {
 }
 
 async function submitBatchRelation(payload: {
-  kind: 'category' | 'tag'
-  operation: ProductBatchRelationOperation
-  relationIds: number[]
+  categoryIds: number[]
+  tagIds: number[]
 }) {
   const productIds = [...selectedProductIds.value]
-  if (!canEdit.value || !productIds.length || !payload.relationIds.length || isBatchSubmitting.value) return
+  if (
+    !canEdit.value
+    || !productIds.length
+    || (!payload.categoryIds.length && !payload.tagIds.length)
+    || isBatchSubmitting.value
+  ) return
 
   batchRelationErrorMessage.value = ''
   isBatchRelationSubmitting.value = true
@@ -519,36 +523,80 @@ async function submitBatchRelation(payload: {
   )
 
   try {
-    const response = payload.kind === 'category'
-      ? await updateProductCategoriesBatch({
+    const operationResults: Array<{
+      label: string
+      result: ProductBatchOperationResult
+    }> = []
+
+    if (payload.categoryIds.length) {
+      const response = await updateProductCategoriesBatch({
           product_ids: productIds,
-          operation: payload.operation,
-          category_ids: payload.relationIds,
+          operation: 'add',
+          category_ids: payload.categoryIds,
         })
-      : await updateProductTagsBatch({
+      operationResults.push({ label: '分类', result: response.data })
+    }
+
+    if (payload.tagIds.length) {
+      const response = await updateProductTagsBatch({
           product_ids: productIds,
-          operation: payload.operation,
-          tag_ids: payload.relationIds,
+          operation: 'add',
+          tag_ids: payload.tagIds,
         })
-    const result = response.data
+      operationResults.push({ label: '标签', result: response.data })
+    }
+
+    const resultItems = productIds.map<ProductBatchItemResult>((productId) => {
+      const items = operationResults.flatMap(({ label, result }) => result.results
+        .filter((item) => item.product_id === productId)
+        .map((item) => ({ label, item })))
+      const failures = items.filter(({ item }) => item.result === 'failed')
+
+      if (failures.length) {
+        return {
+          product_id: productId,
+          result: 'failed',
+          code: failures.map(({ item }) => item.code).filter(Boolean).join(',') || 'batch_relation_failed',
+          message: failures.map(({ label, item }) => `${label}：${item.message}`).join('；'),
+          details: Object.fromEntries(failures.map(({ label, item }) => [label, item.details])),
+        }
+      }
+
+      return {
+        product_id: productId,
+        result: 'success',
+        code: 'success',
+        message: '分类与标签添加成功',
+        details: {},
+      }
+    })
+    const failedCount = resultItems.filter((item) => item.result === 'failed').length
+    const result: ProductBatchOperationResult = {
+      batch_id: operationResults.map(({ result: item }) => item.batch_id).join(','),
+      requested_count: productIds.length,
+      success_count: productIds.length - failedCount,
+      failed_count: failedCount,
+      results: resultItems,
+    }
     const failedIds = new Set(
       result.results
         .filter((item) => item.result === 'failed')
         .map((item) => item.product_id),
     )
-    const entityName = payload.kind === 'category' ? '分类' : '标签'
-    const operationName = payload.operation === 'add' ? '添加' : '移除'
+    const entityName = payload.categoryIds.length && payload.tagIds.length
+      ? '分类与标签'
+      : payload.categoryIds.length ? '分类' : '标签'
 
     isBatchRelationOpen.value = false
     batchResult.value = result
     batchResultLabels.value = productLabels
-    batchResultTitle.value = `批量${operationName}${entityName}结果`
+    batchResultTitle.value = `批量添加${entityName}结果`
     isBatchResultOpen.value = true
 
     if (result.failed_count) {
       message.warning(`批量操作完成：成功 ${result.success_count} 件，失败 ${result.failed_count} 件`)
     } else {
-      message.success(`已为 ${result.success_count} 件商品${operationName}${entityName}`)
+      message.success(`已为 ${result.success_count} 件商品添加${entityName}`)
     }
 
     await Promise.all([loadProducts(), loadStats()])
