@@ -1,15 +1,19 @@
 {
   "extends": "./tsconfig.app.json",
 
-  // Override to include only test files and clear exclusions.
+  // Keep unit tests outside production source while allowing test imports to resolve application code.
   // Application code imported in tests is automatically included via module resolution.
-  "include": ["src/**/__tests__/*", "env.d.ts"],
+  "include": [
+    "env.d.ts",
+    "tests/unit/**/*.spec.ts",
+    "tests/unit/**/*.test.ts"
+  ],
   "exclude": [],
 
   "compilerOptions": {
     // Vitest runs in a different environment than the application code.
     // Adjust lib and types accordingly.
-    "lib": [],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "types": ["node", "jsdom"],
 
     // `vue-tsc --build` produces a .tsbuildinfo file for incremental type-checking.
