@@ -57,8 +57,6 @@ const isOpen = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 const isSubmitting = ref(false)
-const isDiscardVisible = ref(false)
-const discardAction = ref<'cancel' | 'confirm' | null>(null)
 const formElement = ref<HTMLFormElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -102,28 +100,13 @@ const {
   getSnapshot: getFormSnapshot,
 })
 
-function handleFormSuspended() {
-  if (isDiscardOpen.value) isDiscardVisible.value = true
-}
-
 function handleDiscardModelUpdate(value: boolean) {
-  if (value) {
-    isDiscardVisible.value = true
-    return
-  }
-  discardAction.value = 'cancel'
-  isDiscardVisible.value = false
+  // 确认弹窗与表单共用同一状态，避免同步两个布尔值造成中间空帧。
+  isDiscardOpen.value = value
 }
 
 function confirmDiscard() {
-  discardAction.value = 'confirm'
-  isDiscardVisible.value = false
-}
-
-function handleDiscardAfterLeave() {
-  if (discardAction.value === 'confirm') discardChanges()
-  else isDiscardOpen.value = false
-  discardAction.value = null
+  discardChanges()
 }
 
 function clearErrors() {
@@ -293,7 +276,7 @@ async function submitForm() {
 <template>
   <AppModal :model-value="modelValue" :title="title" size="medium" :close-disabled="isSubmitting"
     :handoff="handoff" :suspended="isDiscardOpen" keep-mounted @update:model-value="handleModelUpdate"
-    @after-suspend="handleFormSuspended" @after-leave="emit('after-leave')">
+    @after-leave="emit('after-leave')">
     <form ref="formElement" class="attachment-form" @submit.prevent="submitForm">
       <div class="attachment-context">
         <i class="bi bi-paperclip" aria-hidden="true"></i>
@@ -360,10 +343,9 @@ async function submitForm() {
     </template>
   </AppModal>
 
-  <AppConfirmModal :model-value="isDiscardVisible" title="放弃附件修改" heading="确定关闭附件表单？"
+  <AppConfirmModal :model-value="isDiscardOpen" title="放弃附件修改" heading="确定关闭附件表单？"
     description="尚未保存的附件信息将会丢失。" confirm-text="放弃修改" variant="warning"
-    handoff keep-mounted @update:model-value="handleDiscardModelUpdate" @after-leave="handleDiscardAfterLeave"
-    @confirm="confirmDiscard" />
+    handoff keep-mounted @update:model-value="handleDiscardModelUpdate" @confirm="confirmDiscard" />
 </template>
 
 <style scoped>

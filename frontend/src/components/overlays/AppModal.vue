@@ -52,7 +52,6 @@ const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   close: []
   'after-leave': []
-  'after-suspend': []
 }>()
 
 const modalId = Symbol('app-modal')
@@ -208,7 +207,7 @@ onUnmounted(() => {
       <div v-if="modelValue || keepMounted" v-show="modelValue" class="modal-overlay"
         :class="[`is-${placement}`, { 'is-nested': isNested, 'is-handoff': handoff }]"
         @mousedown.self="handleOverlayClick">
-        <Transition name="modal-panel-handoff" @after-leave="emit('after-suspend')">
+        <Transition name="modal-panel-handoff">
           <section v-show="!suspended" ref="modalPanel" class="modal-panel" :class="`modal-${size}`"
             role="dialog" aria-modal="true" tabindex="-1" :aria-hidden="suspended || undefined"
             :inert="suspended || undefined" :aria-label="title || '弹出层'">
@@ -423,26 +422,39 @@ onUnmounted(() => {
   transform: none;
 }
 
-/* 挂起只切换面板，遮罩和页面滚动锁始终保留。 */
-.modal-panel-handoff-enter-active,
+/*
+ * 父子弹窗交接总时长仍为 180ms：旧面板先淡出，新面板从第 45ms 开始接入。
+ * 交接不缩放父面板，避免不同尺寸的弹窗在中心位置产生明显的几何跳变。
+ */
+.modal-panel-handoff-enter-active {
+  transition: opacity 135ms var(--overlay-motion-easing) 45ms;
+}
+
 .modal-panel-handoff-leave-active {
-  transition:
-    opacity var(--overlay-motion-duration) var(--overlay-motion-easing),
-    transform var(--overlay-motion-duration) var(--overlay-motion-easing);
+  transition: opacity 90ms var(--overlay-motion-easing);
 }
 
 .modal-panel-handoff-enter-from,
 .modal-panel-handoff-leave-to {
   opacity: 0;
-  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
-/* 交接子级仍使用全站统一的 180ms 标准过渡，不采用嵌套弹窗的轻量时长。 */
+/* 子级复用父级遮罩，仅面板参与同一段 180ms 交接。 */
 .modal-fade-enter-active.is-handoff,
-.modal-fade-leave-active.is-handoff,
-.modal-fade-enter-active.is-handoff .modal-panel,
+.modal-fade-leave-active.is-handoff {
+  transition: none;
+}
+
+.modal-fade-enter-active.is-handoff .modal-panel {
+  transition:
+    opacity 135ms var(--overlay-motion-easing) 45ms,
+    transform 135ms var(--overlay-motion-easing) 45ms;
+}
+
 .modal-fade-leave-active.is-handoff .modal-panel {
-  transition-duration: var(--overlay-motion-duration);
+  transition:
+    opacity 90ms var(--overlay-motion-easing),
+    transform 90ms var(--overlay-motion-easing);
 }
 
 .modal-fade-enter-from.is-handoff .modal-panel,

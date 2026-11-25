@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 这个组件负责：稳定展示商品附件，并按独立权限提供访问、新增、编辑和删除操作。
 
-import { computed, onUnmounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
@@ -61,7 +61,6 @@ const isDeleteSubmitting = ref(false)
 const deleteErrorMessage = ref('')
 const accessingAttachmentId = ref<number | null>(null)
 const isParentSuspended = ref(false)
-const pendingChild = ref<'form' | 'delete' | null>(null)
 let latestRequestId = 0
 
 const productLabel = computed(() => (
@@ -125,7 +124,6 @@ function resetDialog() {
   deleteErrorMessage.value = ''
   accessingAttachmentId.value = null
   isParentSuspended.value = false
-  pendingChild.value = null
 }
 
 watch(
@@ -148,57 +146,60 @@ function changePage(page: number) {
   void loadAttachments()
 }
 
-function beginChildHandoff(child: 'form' | 'delete') {
-  pendingChild.value = child
+async function beginChildHandoff(child: 'form' | 'delete') {
+  // 先在不可见状态挂载子级，让浏览器完成尺寸计算；下一帧再与父级并行动画。
+  if (child === 'form') {
+    isFormMounted.value = true
+  }
+
+  await nextTick()
+  if (!props.modelValue) return
+
   isParentSuspended.value = true
+  if (child === 'form') isFormOpen.value = true
+  else isDeleteOpen.value = true
 }
 
-function handleParentSuspended() {
-  // 父级面板完成统一 180ms 退场后再打开子级，遮罩和滚动锁始终保留。
-  if (pendingChild.value === 'form') {
-    isFormMounted.value = true
-    isFormOpen.value = true
-  } else if (pendingChild.value === 'delete') {
-    isDeleteOpen.value = true
-  }
-  pendingChild.value = null
+function resumeParentHandoff() {
+  // 子级退场与父级恢复共用同一段 180ms，避免串行等待产生视觉断层。
+  if (props.modelValue) isParentSuspended.value = false
 }
 
 function handleFormModelUpdate(value: boolean) {
   isFormOpen.value = value
+  if (!value) resumeParentHandoff()
 }
 
 function handleFormAfterLeave() {
   isFormMounted.value = false
   formAttachment.value = null
-  if (props.modelValue) isParentSuspended.value = false
 }
 
 function handleDeleteModelUpdate(value: boolean) {
   isDeleteOpen.value = value
+  if (!value) resumeParentHandoff()
 }
 
 function handleDeleteAfterLeave() {
   deleteTarget.value = null
-  if (props.modelValue) isParentSuspended.value = false
 }
 
 function openCreateForm() {
   if (!canManage.value) return
   formMode.value = 'create'
   formAttachment.value = null
-  beginChildHandoff('form')
+  void beginChildHandoff('form')
 }
 
 function openEditForm(attachment: ProductAttachment) {
   if (!canManage.value) return
   formMode.value = 'edit'
   formAttachment.value = attachment
-  beginChildHandoff('form')
+  void beginChildHandoff('form')
 }
 
 async function handleAttachmentSaved() {
-  isFormOpen.value = false
+  handleFormModelUpdate(false)
   message.success(formMode.value === 'create' ? '商品附件已新增' : '商品附件信息已更新')
   emit('changed')
 
@@ -212,7 +213,7 @@ function openDeleteConfirm(attachment: ProductAttachment) {
   if (!canManage.value) return
   deleteTarget.value = attachment
   deleteErrorMessage.value = ''
-  beginChildHandoff('delete')
+  void beginChildHandoff('delete')
 }
 
 async function submitDelete() {
@@ -223,14 +224,14 @@ async function submitDelete() {
   deleteErrorMessage.value = ''
   try {
     const response = await deleteProductAttachment(props.product.id, attachment.id)
-    isDeleteOpen.value = false
+    handleDeleteModelUpdate(false)
     message.success(response.message)
     emit('changed')
     if (attachments.value.length === 1 && pagination.page > 1) pagination.page -= 1
     await loadAttachments({ background: hasLoaded.value })
   } catch (error) {
     if (getApiErrorStatus(error) === 404) {
-      isDeleteOpen.value = false
+      handleDeleteModelUpdate(false)
       message.warning('附件不存在或已经被删除')
       await loadAttachments({ background: hasLoaded.value })
       return
@@ -335,8 +336,7 @@ onUnmounted(() => {
 <template>
   <AppModal :model-value="modelValue" title="商品附件" size="large" :body-scroll="false"
     :suspended="isParentSuspended"
-    :close-disabled="isDeleteSubmitting" @update:model-value="emit('update:modelValue', $event)"
-    @after-suspend="handleParentSuspended">
+    :close-disabled="isDeleteSubmitting" @update:model-value="emit('update:modelValue', $event)">
     <div class="attachment-manager">
       <header class="attachment-toolbar">
         <div>
