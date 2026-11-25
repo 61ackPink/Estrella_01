@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个弹窗负责：为当前页所选商品批量添加或移除分类、标签关系
+// 这个弹窗负责：为当前页所选商品批量选择并添加分类、标签关系
 
 import { computed, onUnmounted, ref, watch } from 'vue'
 
@@ -326,15 +326,14 @@ onUnmounted(resetOptions)
         </div>
 
         <div class="selected-area">
-          <Transition name="app-fade-slide" mode="out-in">
-            <div v-if="selectedTotal" key="selected" class="selected-groups">
-            <section v-if="selectedCategories.length" class="selected-group">
-              <h3>商品分类</h3>
-              <TransitionGroup name="app-list" tag="div" class="selected-list">
+          <div class="selected-groups">
+            <section class="selected-group">
+              <h3 v-if="selectedCategories.length">商品分类</h3>
+              <TransitionGroup name="relation-choice" tag="div" class="selected-list">
                 <div v-for="item in selectedCategories" :key="item.id" class="selected-relation">
                   <span class="selected-mark"><i class="bi bi-folder2" aria-hidden="true"></i></span>
                   <span class="selected-name">{{ item.name }}</span>
-                  <AppIconButton :label="`移除分类：${item.name}`" size="small" :disabled="submitting"
+                  <AppIconButton :label="`移出待添加分类：${item.name}`" size="small" :disabled="submitting"
                     @click="removeRelation('category', item.id)">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </AppIconButton>
@@ -342,22 +341,23 @@ onUnmounted(resetOptions)
               </TransitionGroup>
             </section>
 
-            <section v-if="selectedTags.length" class="selected-group">
-              <h3>商品标签</h3>
-              <TransitionGroup name="app-list" tag="div" class="selected-list is-tag-cloud">
+            <section class="selected-group">
+              <h3 v-if="selectedTags.length">商品标签</h3>
+              <TransitionGroup name="relation-choice" tag="div" class="selected-list is-tag-cloud">
                 <div v-for="item in selectedTags" :key="item.id" class="selected-relation is-tag-chip">
                   <span class="selected-mark"><i class="bi bi-tag" aria-hidden="true"></i></span>
                   <span class="selected-name">{{ item.name }}</span>
-                  <AppIconButton :label="`移除标签：${item.name}`" size="small" :disabled="submitting"
+                  <AppIconButton :label="`移出待添加标签：${item.name}`" size="small" :disabled="submitting"
                     @click="removeRelation('tag', item.id)">
                     <i class="bi bi-x-lg" aria-hidden="true"></i>
                   </AppIconButton>
                 </div>
               </TransitionGroup>
             </section>
-            </div>
+          </div>
 
-            <div v-else key="empty" class="selected-empty">
+          <Transition name="relation-empty">
+            <div v-if="!selectedTotal" class="selected-empty">
               <span class="empty-mark"><i class="bi bi-inbox" aria-hidden="true"></i></span>
               <strong>尚未选择分类或标签</strong>
               <span>请从左侧勾选需要添加的内容。</span>
@@ -680,6 +680,7 @@ onUnmounted(resetOptions)
 }
 
 .selected-area {
+  position: relative;
   min-height: 0;
   padding: var(--space-3);
   overflow-y: auto;
@@ -690,6 +691,7 @@ onUnmounted(resetOptions)
 }
 
 .selected-list {
+  position: relative;
   display: grid;
   gap: var(--space-2);
 }
@@ -750,8 +752,53 @@ onUnmounted(resetOptions)
 }
 
 .selected-empty {
-  height: 100%;
+  position: absolute;
+  inset: var(--space-3);
   min-height: 160px;
+}
+
+.relation-choice-enter-active {
+  transition:
+    opacity 200ms ease-out,
+    transform 200ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.relation-choice-leave-active {
+  position: absolute;
+  transition:
+    opacity 140ms ease-in,
+    transform 140ms ease-in;
+}
+
+.relation-choice-move {
+  transition: transform 180ms cubic-bezier(.16, 1, .3, 1);
+}
+
+.relation-choice-enter-from {
+  opacity: 0;
+  transform: scale(.86);
+}
+
+.relation-choice-leave-to {
+  opacity: 0;
+  transform: scale(.92);
+}
+
+.selected-list:not(.is-tag-cloud) .relation-choice-leave-active {
+  width: 100%;
+}
+
+.relation-empty-enter-active {
+  transition: opacity 140ms ease-out 60ms;
+}
+
+.relation-empty-leave-active {
+  transition: opacity 100ms ease-in;
+}
+
+.relation-empty-enter-from,
+.relation-empty-leave-to {
+  opacity: 0;
 }
 
 .empty-mark {
@@ -805,23 +852,54 @@ button:disabled {
   .batch-relation-content {
     height: min(620px, calc(100dvh - 210px));
     min-height: 0;
+    gap: var(--space-2);
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     grid-template-columns: 1fr;
-    grid-template-rows: minmax(300px, 1fr) minmax(170px, .55fr);
+    grid-template-rows: minmax(230px, .9fr) minmax(190px, 1.1fr);
   }
 
   .relation-browser {
-    border-right: 0;
-    border-bottom: 1px solid var(--color-divider);
+    overflow: hidden;
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-control);
   }
 
   .relation-toolbar {
-    min-height: 54px;
+    min-height: 50px;
     padding-inline: var(--space-2);
+  }
+
+  .relation-search {
+    padding: var(--space-2);
+  }
+
+  .relation-options {
+    padding: 0 var(--space-2) var(--space-2);
   }
 
   .selected-panel {
     gap: var(--space-2);
-    padding: var(--space-3);
+    padding: var(--space-2);
+    overflow: hidden;
+    border: 1px solid var(--color-divider);
+    border-radius: var(--radius-control);
+    background: var(--color-surface);
+  }
+
+  .selected-heading {
+    min-height: var(--control-height-default);
+  }
+
+  .selected-area {
+    padding: var(--space-2);
+    border: 0;
+  }
+
+  .selected-empty {
+    inset: var(--space-2);
+    min-height: 120px;
   }
 
   .batch-footer {
@@ -841,8 +919,15 @@ button:disabled {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .is-spinning {
+  .is-spinning,
+  .relation-choice-enter-active,
+  .relation-choice-leave-active,
+  .relation-choice-move,
+  .relation-empty-enter-active,
+  .relation-empty-leave-active {
     animation-duration: 0.01ms;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }
 </style>
