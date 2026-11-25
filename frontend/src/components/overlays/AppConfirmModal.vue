@@ -20,6 +20,8 @@ interface Props {
   loading?: boolean
   confirmDisabled?: boolean
   closeOnOverlay?: boolean
+  handoff?: boolean
+  keepMounted?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -33,12 +35,15 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   confirmDisabled: false,
   closeOnOverlay: true,
+  handoff: false,
+  keepMounted: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   confirm: []
   cancel: []
+  'after-leave': []
 }>()
 
 const defaultIcons: Record<ConfirmVariant, string> = {
@@ -79,8 +84,8 @@ function getConfirmButtonVariant() {
 
 <template>
   <AppModal :model-value="modelValue" :title="title" size="small" :close-on-overlay="closeOnOverlay && !loading"
-    :close-disabled="loading"
-    @update:model-value="handleModelUpdate">
+    :close-disabled="loading" :handoff="handoff" :keep-mounted="keepMounted"
+    @update:model-value="handleModelUpdate" @after-leave="emit('after-leave')">
     <!-- ============ 确认提示内容 ============ -->
     <div class="confirm-modal-content" :class="`is-${variant}`">
       <span class="confirm-modal-icon">

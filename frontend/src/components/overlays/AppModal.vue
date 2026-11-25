@@ -31,6 +31,8 @@ interface Props {
   closeDisabled?: boolean
   initialFocus?: string
   keepMounted?: boolean
+  suspended?: boolean
+  handoff?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -42,11 +44,15 @@ const props = withDefaults(defineProps<Props>(), {
   closeDisabled: false,
   initialFocus: '',
   keepMounted: false,
+  suspended: false,
+  handoff: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   close: []
+  'after-leave': []
+  'after-suspend': []
 }>()
 
 const modalId = Symbol('app-modal')
@@ -138,7 +144,7 @@ function getFocusableElements() {
 function handleKeydown(event: KeyboardEvent) {
   const isTopModal = openModalStack.at(-1) === modalId
 
-  if (event.defaultPrevented || !props.modelValue || !isTopModal) return
+  if (event.defaultPrevented || !props.modelValue || props.suspended || !isTopModal) return
 
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -198,12 +204,14 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="modal-fade">
+    <Transition name="modal-fade" @after-leave="emit('after-leave')">
       <div v-if="modelValue || keepMounted" v-show="modelValue" class="modal-overlay"
-        :class="[`is-${placement}`, { 'is-nested': isNested }]"
+        :class="[`is-${placement}`, { 'is-nested': isNested, 'is-handoff': handoff }]"
         @mousedown.self="handleOverlayClick">
-        <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true" tabindex="-1"
-          :aria-label="title || '弹出层'">
+        <Transition name="modal-panel-handoff" @after-leave="emit('after-suspend')">
+          <section v-show="!suspended" ref="modalPanel" class="modal-panel" :class="`modal-${size}`"
+            role="dialog" aria-modal="true" tabindex="-1" :aria-hidden="suspended || undefined"
+            :inert="suspended || undefined" :aria-label="title || '弹出层'">
           <!-- ============ 弹出层顶部 ============ -->
           <header class="modal-header">
             <slot name="header">
@@ -224,7 +232,8 @@ onUnmounted(() => {
           <footer v-if="$slots.footer" class="modal-footer">
             <slot name="footer"></slot>
           </footer>
-        </section>
+          </section>
+        </Transition>
       </div>
     </Transition>
   </Teleport>
@@ -252,6 +261,12 @@ onUnmounted(() => {
 /* 嵌套确认弹窗不重复模糊背景，避免两层滤镜造成掉帧。 */
 .modal-overlay.is-nested {
   background: rgb(15 23 42 / 18%);
+  backdrop-filter: none;
+}
+
+/* 弹窗交接复用父级遮罩，子级只负责自己的面板，避免背景叠加变暗。 */
+.modal-overlay.is-handoff {
+  background: transparent;
   backdrop-filter: none;
 }
 
@@ -406,6 +421,33 @@ onUnmounted(() => {
 .modal-fade-enter-from.is-nested .modal-panel,
 .modal-fade-leave-to.is-nested .modal-panel {
   transform: none;
+}
+
+/* 挂起只切换面板，遮罩和页面滚动锁始终保留。 */
+.modal-panel-handoff-enter-active,
+.modal-panel-handoff-leave-active {
+  transition:
+    opacity var(--overlay-motion-duration) var(--overlay-motion-easing),
+    transform var(--overlay-motion-duration) var(--overlay-motion-easing);
+}
+
+.modal-panel-handoff-enter-from,
+.modal-panel-handoff-leave-to {
+  opacity: 0;
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
+}
+
+/* 交接子级仍使用全站统一的 180ms 标准过渡，不采用嵌套弹窗的轻量时长。 */
+.modal-fade-enter-active.is-handoff,
+.modal-fade-leave-active.is-handoff,
+.modal-fade-enter-active.is-handoff .modal-panel,
+.modal-fade-leave-active.is-handoff .modal-panel {
+  transition-duration: var(--overlay-motion-duration);
+}
+
+.modal-fade-enter-from.is-handoff .modal-panel,
+.modal-fade-leave-to.is-handoff .modal-panel {
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
 /* ============ 手机样式 ============ */

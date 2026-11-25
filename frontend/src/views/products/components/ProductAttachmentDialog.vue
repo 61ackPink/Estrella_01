@@ -52,6 +52,7 @@ const pagination = reactive({
   totalPages: 1,
 })
 const isFormOpen = ref(false)
+const isFormMounted = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
 const formAttachment = ref<ProductAttachment | null>(null)
 const deleteTarget = ref<ProductAttachment | null>(null)
@@ -59,6 +60,8 @@ const isDeleteOpen = ref(false)
 const isDeleteSubmitting = ref(false)
 const deleteErrorMessage = ref('')
 const accessingAttachmentId = ref<number | null>(null)
+const isParentSuspended = ref(false)
+const pendingChild = ref<'form' | 'delete' | null>(null)
 let latestRequestId = 0
 
 const productLabel = computed(() => (
@@ -115,11 +118,14 @@ function resetDialog() {
   isUpdating.value = false
   Object.assign(pagination, { count: 0, page: 1, pageSize: 20, totalPages: 1 })
   isFormOpen.value = false
+  isFormMounted.value = false
   formAttachment.value = null
   deleteTarget.value = null
   isDeleteOpen.value = false
   deleteErrorMessage.value = ''
   accessingAttachmentId.value = null
+  isParentSuspended.value = false
+  pendingChild.value = null
 }
 
 watch(
@@ -142,23 +148,57 @@ function changePage(page: number) {
   void loadAttachments()
 }
 
+function beginChildHandoff(child: 'form' | 'delete') {
+  pendingChild.value = child
+  isParentSuspended.value = true
+}
+
+function handleParentSuspended() {
+  // 父级面板完成统一 180ms 退场后再打开子级，遮罩和滚动锁始终保留。
+  if (pendingChild.value === 'form') {
+    isFormMounted.value = true
+    isFormOpen.value = true
+  } else if (pendingChild.value === 'delete') {
+    isDeleteOpen.value = true
+  }
+  pendingChild.value = null
+}
+
+function handleFormModelUpdate(value: boolean) {
+  isFormOpen.value = value
+}
+
+function handleFormAfterLeave() {
+  isFormMounted.value = false
+  formAttachment.value = null
+  if (props.modelValue) isParentSuspended.value = false
+}
+
+function handleDeleteModelUpdate(value: boolean) {
+  isDeleteOpen.value = value
+}
+
+function handleDeleteAfterLeave() {
+  deleteTarget.value = null
+  if (props.modelValue) isParentSuspended.value = false
+}
+
 function openCreateForm() {
   if (!canManage.value) return
   formMode.value = 'create'
   formAttachment.value = null
-  isFormOpen.value = true
+  beginChildHandoff('form')
 }
 
 function openEditForm(attachment: ProductAttachment) {
   if (!canManage.value) return
   formMode.value = 'edit'
   formAttachment.value = attachment
-  isFormOpen.value = true
+  beginChildHandoff('form')
 }
 
 async function handleAttachmentSaved() {
   isFormOpen.value = false
-  formAttachment.value = null
   message.success(formMode.value === 'create' ? '商品附件已新增' : '商品附件信息已更新')
   emit('changed')
 
@@ -172,7 +212,7 @@ function openDeleteConfirm(attachment: ProductAttachment) {
   if (!canManage.value) return
   deleteTarget.value = attachment
   deleteErrorMessage.value = ''
-  isDeleteOpen.value = true
+  beginChildHandoff('delete')
 }
 
 async function submitDelete() {
@@ -184,7 +224,6 @@ async function submitDelete() {
   try {
     const response = await deleteProductAttachment(props.product.id, attachment.id)
     isDeleteOpen.value = false
-    deleteTarget.value = null
     message.success(response.message)
     emit('changed')
     if (attachments.value.length === 1 && pagination.page > 1) pagination.page -= 1
@@ -192,7 +231,6 @@ async function submitDelete() {
   } catch (error) {
     if (getApiErrorStatus(error) === 404) {
       isDeleteOpen.value = false
-      deleteTarget.value = null
       message.warning('附件不存在或已经被删除')
       await loadAttachments({ background: hasLoaded.value })
       return
@@ -296,7 +334,9 @@ onUnmounted(() => {
 
 <template>
   <AppModal :model-value="modelValue" title="商品附件" size="large" :body-scroll="false"
-    :close-disabled="isDeleteSubmitting" @update:model-value="emit('update:modelValue', $event)">
+    :suspended="isParentSuspended"
+    :close-disabled="isDeleteSubmitting" @update:model-value="emit('update:modelValue', $event)"
+    @after-suspend="handleParentSuspended">
     <div class="attachment-manager">
       <header class="attachment-toolbar">
         <div>
@@ -370,17 +410,19 @@ onUnmounted(() => {
     </div>
   </AppModal>
 
-  <ProductAttachmentFormDialog v-if="isFormOpen" v-model="isFormOpen" :mode="formMode"
+  <ProductAttachmentFormDialog v-if="isFormMounted" :model-value="isFormOpen" :mode="formMode"
     :product="product" :attachment="formAttachment" @saved="handleAttachmentSaved"
+    handoff @update:model-value="handleFormModelUpdate" @after-leave="handleFormAfterLeave"
     @not-found="handleNestedNotFound" />
 
-  <AppConfirmModal v-if="deleteTarget" v-model="isDeleteOpen" title="删除商品附件"
+  <AppConfirmModal v-if="deleteTarget" :model-value="isDeleteOpen" title="删除商品附件"
     heading="确认永久删除这个附件？" :subject="deleteTarget.name"
     :description="deleteTarget.source_type === 'file'
       ? '删除后附件记录和私有文件都会被清理，且无法恢复。'
       : '删除后外部链接附件记录将被移除，且无法恢复。'"
     icon="bi bi-trash" variant="danger" confirm-text="确认删除" :loading="isDeleteSubmitting"
-    loading-text="正在删除" @confirm="submitDelete">
+    loading-text="正在删除" handoff keep-mounted @update:model-value="handleDeleteModelUpdate"
+    @after-leave="handleDeleteAfterLeave" @confirm="submitDelete">
     <p v-if="deleteErrorMessage" class="delete-error" role="alert">{{ deleteErrorMessage }}</p>
   </AppConfirmModal>
 </template>

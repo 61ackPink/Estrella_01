@@ -28,12 +28,14 @@ const props = defineProps<{
   mode: AttachmentFormMode
   product: ProductListItem
   attachment?: ProductAttachment | null
+  handoff?: boolean
 }>()
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   saved: [attachment: ProductAttachment]
   'not-found': [productId: number]
+  'after-leave': []
 }>()
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024
@@ -55,6 +57,8 @@ const isOpen = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 const isSubmitting = ref(false)
+const isDiscardVisible = ref(false)
+const discardAction = ref<'cancel' | 'confirm' | null>(null)
 const formElement = ref<HTMLFormElement | null>(null)
 const selectedFile = ref<File | null>(null)
 const fileInput = ref<HTMLInputElement | null>(null)
@@ -97,6 +101,30 @@ const {
   isSubmitting,
   getSnapshot: getFormSnapshot,
 })
+
+function handleFormSuspended() {
+  if (isDiscardOpen.value) isDiscardVisible.value = true
+}
+
+function handleDiscardModelUpdate(value: boolean) {
+  if (value) {
+    isDiscardVisible.value = true
+    return
+  }
+  discardAction.value = 'cancel'
+  isDiscardVisible.value = false
+}
+
+function confirmDiscard() {
+  discardAction.value = 'confirm'
+  isDiscardVisible.value = false
+}
+
+function handleDiscardAfterLeave() {
+  if (discardAction.value === 'confirm') discardChanges()
+  else isDiscardOpen.value = false
+  discardAction.value = null
+}
 
 function clearErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
@@ -264,7 +292,8 @@ async function submitForm() {
 
 <template>
   <AppModal :model-value="modelValue" :title="title" size="medium" :close-disabled="isSubmitting"
-    @update:model-value="handleModelUpdate">
+    :handoff="handoff" :suspended="isDiscardOpen" keep-mounted @update:model-value="handleModelUpdate"
+    @after-suspend="handleFormSuspended" @after-leave="emit('after-leave')">
     <form ref="formElement" class="attachment-form" @submit.prevent="submitForm">
       <div class="attachment-context">
         <i class="bi bi-paperclip" aria-hidden="true"></i>
@@ -331,9 +360,10 @@ async function submitForm() {
     </template>
   </AppModal>
 
-  <AppConfirmModal v-model="isDiscardOpen" title="放弃附件修改" heading="确定关闭附件表单？"
+  <AppConfirmModal :model-value="isDiscardVisible" title="放弃附件修改" heading="确定关闭附件表单？"
     description="尚未保存的附件信息将会丢失。" confirm-text="放弃修改" variant="warning"
-    @confirm="discardChanges" />
+    handoff keep-mounted @update:model-value="handleDiscardModelUpdate" @after-leave="handleDiscardAfterLeave"
+    @confirm="confirmDiscard" />
 </template>
 
 <style scoped>
