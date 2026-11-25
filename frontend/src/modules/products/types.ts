@@ -97,6 +97,10 @@ export interface ProductBatchStatusUpdatePayload extends ProductStatusUpdatePayl
   product_ids: number[]
 }
 
+export interface ProductBatchDeletePayload {
+  product_ids: number[]
+}
+
 export interface ProductBatchItemResult {
   product_id: number
   result: 'success' | 'failed'
@@ -116,6 +120,8 @@ export interface ProductBatchOperationResult {
 export interface ProductBatchStatusResult extends ProductBatchOperationResult {
   target_status: Exclude<ProductStatus, 'draft'>
 }
+
+export type ProductBatchDeleteResult = ProductBatchOperationResult
 
 export type ProductBatchRelationOperation = 'add' | 'remove'
 

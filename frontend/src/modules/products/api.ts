@@ -8,6 +8,8 @@ import type {
   ProductCategoryUpdatePayload,
   ProductBatchCategoryResult,
   ProductBatchCategoryUpdatePayload,
+  ProductBatchDeletePayload,
+  ProductBatchDeleteResult,
   ProductBatchStatusResult,
   ProductBatchStatusUpdatePayload,
   ProductBatchTagResult,
@@ -63,6 +65,15 @@ export async function updateProduct(productId: number, payload: ProductUpdatePay
 export async function deleteProduct(productId: number) {
   const response = await request.delete<ApiResponse<ProductDeleteResult>>(
     `/products/${productId}/`,
+  )
+
+  return response.data
+}
+
+export async function deleteProductsBatch(payload: ProductBatchDeletePayload) {
+  const response = await request.post<ApiResponse<ProductBatchDeleteResult>>(
+    '/products/batch/delete/',
+    payload,
   )
 
   return response.data

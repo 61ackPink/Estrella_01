@@ -36,6 +36,7 @@ import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { useMessage } from '@/composables/useMessage'
 import {
   deleteProduct,
+  deleteProductsBatch,
   getProductCategoryList,
   getProductDetail,
   getProductList,
@@ -89,7 +90,7 @@ const canCreate = computed(() => permissionStore.hasPermission('products.create'
 const canEdit = computed(() => permissionStore.hasPermission('products.update'))
 const canChangeStatus = computed(() => permissionStore.hasPermission('products.change_status'))
 const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
-const canBatchManage = computed(() => canEdit.value || canChangeStatus.value)
+const canBatchManage = computed(() => canEdit.value || canChangeStatus.value || canDelete.value)
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
 const isFormOpen = ref(false)
@@ -116,12 +117,17 @@ const batchStatusErrorMessage = ref('')
 const isBatchRelationOpen = ref(false)
 const isBatchRelationSubmitting = ref(false)
 const batchRelationErrorMessage = ref('')
+const isBatchDeleteOpen = ref(false)
+const isBatchDeleteSubmitting = ref(false)
+const batchDeleteErrorMessage = ref('')
 const batchResult = ref<ProductBatchOperationResult | null>(null)
 const batchResultLabels = ref<Record<number, string>>({})
 const batchResultTitle = ref('商品批量操作结果')
 const isBatchResultOpen = ref(false)
 const isBatchSubmitting = computed(() => (
-  isBatchStatusSubmitting.value || isBatchRelationSubmitting.value
+  isBatchStatusSubmitting.value
+  || isBatchRelationSubmitting.value
+  || isBatchDeleteSubmitting.value
 ))
 const viewMode = useStoredViewMode('estrella.product-management.view-mode', 'list')
 
@@ -700,6 +706,70 @@ async function submitBatchStatusChange() {
   }
 }
 
+function openBatchDeleteConfirm() {
+  if (!canDelete.value || !selectedProductIds.value.size || isBatchSubmitting.value) return
+  batchDeleteErrorMessage.value = ''
+  isBatchDeleteOpen.value = true
+}
+
+async function submitBatchDelete() {
+  const productIds = [...selectedProductIds.value]
+  if (!productIds.length || isBatchDeleteSubmitting.value) return
+
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除商品的权限')
+    return
+  }
+
+  batchDeleteErrorMessage.value = ''
+  isBatchDeleteSubmitting.value = true
+  const productLabels = Object.fromEntries(
+    products.value
+      .filter((product) => selectedProductIds.value.has(product.id))
+      .map((product) => [product.id, getProductDisplayLabel(product)]),
+  )
+
+  try {
+    const response = await deleteProductsBatch({ product_ids: productIds })
+    const result = response.data
+    const failedIds = new Set(
+      result.results
+        .filter((item) => item.result === 'failed')
+        .map((item) => item.product_id),
+    )
+    const deletedIds = new Set(
+      result.results
+        .filter((item) => item.result === 'success')
+        .map((item) => item.product_id),
+    )
+
+    isBatchDeleteOpen.value = false
+    batchResult.value = result
+    batchResultLabels.value = productLabels
+    batchResultTitle.value = '批量删除结果'
+    isBatchResultOpen.value = true
+
+    if (result.failed_count) {
+      message.warning(`批量删除完成：成功 ${result.success_count} 件，失败 ${result.failed_count} 件`)
+    } else {
+      message.success(`已删除 ${result.success_count} 件商品`)
+    }
+
+    const remainingVisibleCount = products.value.filter((product) => !deletedIds.has(product.id)).length
+    if (!remainingVisibleCount && filters.page > 1) filters.page -= 1
+    await Promise.all([loadProducts(), loadStats()])
+    selectedProductIds.value = new Set(
+      products.value
+        .filter((product) => failedIds.has(product.id))
+        .map((product) => product.id),
+    )
+  } catch (error) {
+    batchDeleteErrorMessage.value = getApiErrorMessage(error)
+  } finally {
+    isBatchDeleteSubmitting.value = false
+  }
+}
+
 function getProductActionOptions(product: ProductListItem) {
   return [
     ...(canEdit.value ? [{ label: '编辑资料', value: 'edit' }] : []),
@@ -1120,6 +1190,11 @@ onUnmounted(() => {
             <template #icon><i class="bi bi-pause-circle" aria-hidden="true"></i></template>
             停用商品
           </AppButton>
+          <AppButton v-if="canDelete" variant="danger" :disabled="!selectedProductIds.size || isBatchSubmitting"
+            @click="openBatchDeleteConfirm">
+            <template #icon><i class="bi bi-trash" aria-hidden="true"></i></template>
+            删除所选
+          </AppButton>
         </div>
 
         <div class="mobile-batch-actions">
@@ -1145,6 +1220,10 @@ onUnmounted(() => {
             :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('disabled')">
             <i class="bi bi-pause-circle" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton v-if="canDelete" label="批量删除所选商品" variant="danger"
+            :disabled="!selectedProductIds.size || isBatchSubmitting" @click="openBatchDeleteConfirm">
+            <i class="bi bi-trash" aria-hidden="true"></i>
           </AppIconButton>
         </div>
       </AppBatchActionBar>
@@ -1199,6 +1278,16 @@ onUnmounted(() => {
       @confirm="submitBatchStatusChange">
       <div v-if="batchStatusErrorMessage" class="confirm-error" role="alert">
         <p>{{ batchStatusErrorMessage }}</p>
+      </div>
+    </AppConfirmModal>
+
+    <AppConfirmModal v-model="isBatchDeleteOpen" title="批量删除商品" heading="确认永久删除所选商品？"
+      :subject="`${selectedProductIds.size} 件商品`"
+      description="系统会逐项删除商品主档及其分类、标签、图片、敏感资料和附件关系，并清理成功商品的附件文件；公共分类、标签和图片资源保留。存在库存、订单等受保护业务关联的商品会保留并在结果中说明原因。成功删除的商品无法恢复。"
+      variant="danger" icon="bi bi-trash" confirm-text="确认批量删除" :loading="isBatchDeleteSubmitting"
+      loading-text="正在逐项删除" @confirm="submitBatchDelete">
+      <div v-if="batchDeleteErrorMessage" class="confirm-error" role="alert">
+        <p>{{ batchDeleteErrorMessage }}</p>
       </div>
     </AppConfirmModal>
 

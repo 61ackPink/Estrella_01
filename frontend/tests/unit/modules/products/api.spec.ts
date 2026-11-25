@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const requestMock = vi.hoisted(() => ({
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
+  post: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
 }))
 
 vi.mock('@/api/request', () => ({
@@ -11,6 +12,7 @@ vi.mock('@/api/request', () => ({
 
 import {
   deleteProduct,
+  deleteProductsBatch,
   updateProductCategoriesBatch,
   updateProductStatusBatch,
   updateProductTagsBatch,
@@ -20,6 +22,7 @@ describe('product operation api', () => {
   beforeEach(() => {
     requestMock.delete.mockReset()
     requestMock.patch.mockReset()
+    requestMock.post.mockReset()
   })
 
   it('使用商品详情地址发送 DELETE 并返回统一响应', async () => {
@@ -52,6 +55,25 @@ describe('product operation api', () => {
 
     await expect(updateProductStatusBatch(payload)).resolves.toEqual(response)
     expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/status/', payload)
+  })
+
+  it('使用批量删除动作地址发送商品编号', async () => {
+    const payload = { product_ids: [18, 21] }
+    const response = {
+      code: 200,
+      message: '商品批量删除操作完成。',
+      data: {
+        batch_id: '12ddca4d-d901-4e18-a906-d823c30e3c49',
+        requested_count: 2,
+        success_count: 1,
+        failed_count: 1,
+        results: [],
+      },
+    }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(deleteProductsBatch(payload)).resolves.toEqual(response)
+    expect(requestMock.post).toHaveBeenCalledWith('/products/batch/delete/', payload)
   })
 
   it('使用批量分类地址发送添加关系载荷', async () => {
