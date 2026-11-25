@@ -22,7 +22,7 @@ import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -1027,80 +1027,71 @@ onUnmounted(() => {
       </template>
     </AppResponsiveFilterBar>
 
-    <section class="product-content" aria-label="商品列表" :aria-busy="isLoading || isUpdating">
-        <Transition name="app-fade-slide" mode="out-in">
-          <AppDataState
-            v-if="isLoading"
-            key="loading"
-            title="正在加载商品"
-            description="正在获取最新商品主档和关系摘要。"
-            icon="bi bi-arrow-repeat"
-            variant="loading"
-          />
-          <AppDataState
-            v-else-if="errorMessage && !products.length"
-            key="error"
-            title="商品列表加载失败"
-            :description="errorMessage"
-            icon="bi bi-exclamation-circle"
-            variant="error"
-            action-text="重新加载"
-            @action="loadProducts"
-          />
-          <AppDataState
-            v-else-if="!products.length"
-            :key="`empty-${contentVersion}`"
-            :title="hasActiveFilters ? '没有符合条件的商品' : '还没有商品'"
-            :description="hasActiveFilters
-              ? '可以调整关键词、状态、分类或标签筛选。'
-              : '创建商品后会在这里显示。'"
-            icon="bi bi-box-seam"
-          />
-          <div v-else :key="`${viewMode}-${contentVersion}`" class="product-list" :class="`is-${viewMode}`">
-            <article
-              v-for="product in products"
-              :key="product.id"
-              class="product-row"
-              :class="{
-                'has-actions': !isSelectionMode && getProductActionOptions(product).length > 0,
-              }"
+    <AppDataRegion
+      class="product-content"
+      :loading="isLoading"
+      :updating="isUpdating"
+      :error="errorMessage && !products.length ? errorMessage : ''"
+      :empty="!products.length"
+      :content-key="`${viewMode}-${contentVersion}`"
+      loading-title="正在加载商品"
+      loading-description="正在获取最新商品主档和关系摘要。"
+      error-title="商品列表加载失败"
+      :empty-title="hasActiveFilters ? '没有符合条件的商品' : '还没有商品'"
+      :empty-description="hasActiveFilters
+        ? '可以调整关键词、状态、分类或标签筛选。'
+        : '创建商品后会在这里显示。'"
+      empty-icon="bi bi-box-seam"
+      aria-label="商品列表"
+      @retry="loadProducts"
+    >
+      <div class="product-list" :class="`is-${viewMode}`">
+        <article
+          v-for="product in products"
+          :key="product.id"
+          class="product-row"
+          :class="{
+            'has-actions': !isSelectionMode && getProductActionOptions(product).length > 0,
+          }"
+        >
+          <ProductListItemCard :product="product" :view-mode="viewMode" :selection-mode="isSelectionMode"
+            :selected="selectedProductIds.has(product.id)" :disabled="isBatchSubmitting"
+            :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
+            @activate="handleProductCardClick(product)" />
+
+          <Transition name="app-fade">
+            <AppSelect
+              v-if="!isSelectionMode && getProductActionOptions(product).length"
+              class="product-actions"
+              model-value=""
+              variant="icon"
+              :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
+              :options="getProductActionOptions(product)"
+              :disabled="actionLoadingProductId === product.id"
+              @update:model-value="handleProductAction($event, product)"
             >
-              <ProductListItemCard :product="product" :view-mode="viewMode" :selection-mode="isSelectionMode"
-                :selected="selectedProductIds.has(product.id)" :disabled="isBatchSubmitting"
-                :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
-                @activate="handleProductCardClick(product)" />
+              <template #trigger>
+                <i class="bi bi-three-dots" aria-hidden="true"></i>
+              </template>
+            </AppSelect>
+          </Transition>
+        </article>
+      </div>
 
-              <Transition name="app-fade">
-                <AppSelect
-                  v-if="!isSelectionMode && getProductActionOptions(product).length"
-                  class="product-actions"
-                  model-value=""
-                  variant="icon"
-                  :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
-                  :options="getProductActionOptions(product)"
-                  :disabled="actionLoadingProductId === product.id"
-                  @update:model-value="handleProductAction($event, product)"
-                >
-                  <template #trigger>
-                    <i class="bi bi-three-dots" aria-hidden="true"></i>
-                  </template>
-                </AppSelect>
-              </Transition>
-            </article>
-          </div>
-        </Transition>
-    </section>
-
-    <AppPagination
-      :current-page="filters.page"
-      :total-pages="pagination.totalPages"
-      :total-items="pagination.count"
-      :page-size="filters.pageSize"
-      item-label="件商品"
-      :disabled="isLoading || isUpdating"
-      aria-label="商品列表分页"
-      @change="changePage"
-    />
+      <template #footer>
+        <AppPagination
+          :current-page="filters.page"
+          :total-pages="pagination.totalPages"
+          :total-items="pagination.count"
+          :page-size="filters.pageSize"
+          item-label="件商品"
+          :disabled="isLoading || isUpdating"
+          :loading="isLoading"
+          aria-label="商品列表分页"
+          @change="changePage"
+        />
+      </template>
+    </AppDataRegion>
 
     <Transition name="app-fade">
       <AppBatchActionBar v-if="isSelectionMode" :selected-count="selectedProductIds.size" item-label="件商品"
@@ -1243,7 +1234,7 @@ onUnmounted(() => {
 .product-page {
   display: flex;
   width: 100%;
-  min-height: 100%;
+  min-height: var(--admin-page-min-height);
   gap: var(--space-4);
   font-family: var(--font-family-base);
   flex-direction: column;
@@ -1287,10 +1278,9 @@ onUnmounted(() => {
 }
 
 .product-content {
-  display: block;
   width: 100%;
   min-width: 0;
-  min-height: 260px;
+  min-height: 0;
   flex: 1 1 auto;
 }
 

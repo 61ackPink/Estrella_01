@@ -9,7 +9,7 @@ import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
@@ -685,22 +685,25 @@ onUnmounted(() => {
 
     <!-- ============ 紧凑图片网格 ============ -->
     <section class="asset-data-panel" aria-label="图片资源列表">
-      <div class="asset-data-body">
-        <Transition name="app-fade-slide" mode="out-in">
-          <AppDataState v-if="isLoading" key="loading" title="正在加载图片资源" description="正在获取最新图片和元数据。"
-            icon="bi bi-arrow-repeat" variant="loading" />
-
-          <AppDataState v-else-if="errorMessage && !imageAssets.length" key="error" title="图片资源加载失败"
-            :description="errorMessage" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载"
-            @action="resetAndLoad" />
-
-          <AppDataState v-else-if="!imageAssets.length" :key="`empty-${contentVersion}`"
-            :title="hasActiveFilters ? '没有符合条件的图片' : '还没有图片资源'" :description="hasActiveFilters
-              ? '可以调整文件名、格式或上传人筛选。'
-              : '上传图片后会在这里展示。'
-              " icon="bi bi-images" />
-
-          <div v-else :key="`grid-${contentVersion}`" class="asset-gallery">
+      <AppDataRegion
+        class="asset-data-body"
+        :loading="isLoading"
+        :updating="isUpdating"
+        :error="errorMessage && !imageAssets.length ? errorMessage : ''"
+        :empty="!imageAssets.length"
+        :content-key="contentVersion"
+        loading-title="正在加载图片资源"
+        loading-description="正在获取最新图片和元数据。"
+        error-title="图片资源加载失败"
+        :empty-title="hasActiveFilters ? '没有符合条件的图片' : '还没有图片资源'"
+        :empty-description="hasActiveFilters
+          ? '可以调整文件名、格式或上传人筛选。'
+          : '上传图片后会在这里展示。'"
+        empty-icon="bi bi-images"
+        aria-label="图片资源内容区"
+        @retry="resetAndLoad"
+      >
+          <div class="asset-gallery">
             <div class="asset-grid">
               <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card" :class="{
                 'is-selecting': isSelectionMode,
@@ -749,8 +752,7 @@ onUnmounted(() => {
               </span>
             </div>
           </div>
-        </Transition>
-      </div>
+      </AppDataRegion>
     </section>
 
     <Transition name="app-fade">
@@ -809,7 +811,7 @@ onUnmounted(() => {
 .asset-page {
   display: flex;
   width: 100%;
-  min-height: 100%;
+  min-height: var(--admin-page-min-height);
   gap: var(--space-4);
   font-family: var(--font-family-base);
   flex-direction: column;

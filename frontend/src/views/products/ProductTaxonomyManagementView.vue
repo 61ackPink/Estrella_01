@@ -6,6 +6,7 @@ import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -603,97 +604,88 @@ onUnmounted(() => {
       </template>
     </AppResponsiveFilterBar>
 
-    <section class="taxonomy-content" :aria-label="`商品${entityName}列表`" :aria-busy="isLoading || isUpdating">
-        <Transition name="app-fade-slide" mode="out-in">
-          <AppDataState
-            v-if="isLoading"
-            key="loading"
-            :title="`正在加载商品${entityName}`"
-            description="正在获取最新主数据。"
-            icon="bi bi-arrow-repeat"
-            variant="loading"
-          />
-          <AppDataState
-            v-else-if="errorMessage && !items.length"
-            key="error"
-            :title="`商品${entityName}加载失败`"
-            :description="errorMessage"
-            icon="bi bi-exclamation-circle"
-            variant="error"
-            action-text="重新加载"
-            @action="loadItems"
-          />
-          <AppDataState
-            v-else-if="!items.length"
-            :key="`empty-${contentVersion}`"
-            :title="`没有符合条件的商品${entityName}`"
-            description="可以调整搜索词或状态筛选。"
-            :icon="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags'"
-          />
-          <div v-else :key="`list-${contentVersion}`" class="taxonomy-list">
-            <article
-              v-for="item in items"
-              :key="`${taxonomyMode}-${item.id}`"
-              class="taxonomy-card"
-              :class="{ 'is-disabled': !item.is_active, 'has-row-actions': canManage }"
-            >
-              <button type="button" class="card-main" @click="openDetail(item)">
-                <span class="item-mark">
-                  <i :class="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tag'" aria-hidden="true"></i>
-                </span>
-                <span class="item-identity">
-                  <span class="item-heading">
-                    <strong>{{ item.name }}</strong>
-                    <AppStatusBadge v-if="isCategory(item) && item.is_system" variant="info" compact>
-                      系统分类
-                    </AppStatusBadge>
-                    <AppStatusBadge :variant="item.is_active ? 'success' : 'neutral'" compact>
-                      {{ item.is_active ? '正常' : '已停用' }}
-                    </AppStatusBadge>
-                  </span>
-                  <small>{{ item.description || `暂未填写${entityName}说明` }}</small>
-                </span>
-                <span v-if="isCategory(item)" class="item-fact">
-                  <small>排序</small>
-                  <strong>{{ item.sort_order }}</strong>
-                </span>
-                <span class="item-fact product-count-fact">
-                  <small>关联商品</small>
-                  <strong>{{ item.product_count }} 件</strong>
-                </span>
-                <span class="item-fact updated-fact">
-                  <small>最近更新</small>
-                  <strong>{{ formatDateTime(item.updated_at) }}</strong>
-                </span>
-              </button>
+    <AppDataRegion
+      class="taxonomy-content"
+      :loading="isLoading"
+      :updating="isUpdating"
+      :error="errorMessage && !items.length ? errorMessage : ''"
+      :empty="!items.length"
+      :content-key="`${taxonomyMode}-${contentVersion}`"
+      :loading-title="`正在加载商品${entityName}`"
+      loading-description="正在获取最新主数据。"
+      :error-title="`商品${entityName}加载失败`"
+      :empty-title="`没有符合条件的商品${entityName}`"
+      empty-description="可以调整搜索词或状态筛选。"
+      :empty-icon="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags'"
+      :aria-label="`商品${entityName}列表`"
+      @retry="loadItems"
+    >
+      <div class="taxonomy-list">
+        <article
+          v-for="item in items"
+          :key="`${taxonomyMode}-${item.id}`"
+          class="taxonomy-card"
+          :class="{ 'is-disabled': !item.is_active, 'has-row-actions': canManage }"
+        >
+          <button type="button" class="card-main" @click="openDetail(item)">
+            <span class="item-mark">
+              <i :class="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tag'" aria-hidden="true"></i>
+            </span>
+            <span class="item-identity">
+              <span class="item-heading">
+                <strong>{{ item.name }}</strong>
+                <AppStatusBadge v-if="isCategory(item) && item.is_system" variant="info" compact>
+                  系统分类
+                </AppStatusBadge>
+                <AppStatusBadge :variant="item.is_active ? 'success' : 'neutral'" compact>
+                  {{ item.is_active ? '正常' : '已停用' }}
+                </AppStatusBadge>
+              </span>
+              <small>{{ item.description || `暂未填写${entityName}说明` }}</small>
+            </span>
+            <span v-if="isCategory(item)" class="item-fact">
+              <small>排序</small>
+              <strong>{{ item.sort_order }}</strong>
+            </span>
+            <span class="item-fact product-count-fact">
+              <small>关联商品</small>
+              <strong>{{ item.product_count }} 件</strong>
+            </span>
+            <span class="item-fact updated-fact">
+              <small>最近更新</small>
+              <strong>{{ formatDateTime(item.updated_at) }}</strong>
+            </span>
+          </button>
 
-              <AppSelect
-                v-if="getActions(item).length"
-                model-value=""
-                class="card-actions"
-                variant="icon"
-                :aria-label="`${item.name}快捷操作`"
-                :options="getActions(item)"
-                @click.stop
-                @update:model-value="handleAction($event, item)"
-              >
-                <template #trigger><i class="bi bi-three-dots" aria-hidden="true"></i></template>
-              </AppSelect>
-            </article>
-          </div>
-        </Transition>
-    </section>
+          <AppSelect
+            v-if="getActions(item).length"
+            model-value=""
+            class="card-actions"
+            variant="icon"
+            :aria-label="`${item.name}快捷操作`"
+            :options="getActions(item)"
+            @click.stop
+            @update:model-value="handleAction($event, item)"
+          >
+            <template #trigger><i class="bi bi-three-dots" aria-hidden="true"></i></template>
+          </AppSelect>
+        </article>
+      </div>
 
-    <AppPagination
-      :current-page="currentPage"
-      :total-pages="totalPages"
-      :total-items="count"
-      :page-size="pageSize"
-      :item-label="`个商品${entityName}`"
-      :disabled="isLoading || isUpdating"
-      :aria-label="`商品${entityName}分页`"
-      @change="changePage"
-    />
+      <template #footer>
+        <AppPagination
+          :current-page="currentPage"
+          :total-pages="totalPages"
+          :total-items="count"
+          :page-size="pageSize"
+          :item-label="`个商品${entityName}`"
+          :disabled="isLoading || isUpdating"
+          :loading="isLoading"
+          :aria-label="`商品${entityName}分页`"
+          @change="changePage"
+        />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 分类或标签详情 ============ -->
     <AppModal :model-value="isDetailOpen" :title="`商品${entityName}详情`" size="medium" @update:model-value="$event ? (isDetailOpen = true) : closeDetail()">
@@ -797,7 +789,7 @@ onUnmounted(() => {
 .taxonomy-page {
   display: flex;
   width: 100%;
-  min-height: 100%;
+  min-height: var(--admin-page-min-height);
   gap: var(--space-4);
   font-family: var(--font-family-base);
   flex-direction: column;
@@ -830,10 +822,9 @@ onUnmounted(() => {
 }
 
 .taxonomy-content {
-  display: block;
   width: 100%;
   min-width: 0;
-  min-height: 260px;
+  min-height: 0;
   flex: 1 1 auto;
 }
 
