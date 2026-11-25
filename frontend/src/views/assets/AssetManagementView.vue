@@ -873,7 +873,7 @@ onUnmounted(() => {
   width: 100%;
   align-content: start;
   gap: var(--space-2);
-  grid-template-columns: repeat(auto-fill, minmax(144px, 1fr));
+  grid-template-columns: repeat(10, minmax(0, 1fr));
 }
 
 .asset-card {
@@ -1000,6 +1000,24 @@ onUnmounted(() => {
 
 .mobile-batch-actions {
   display: none;
+}
+
+@media (min-width: 2200px) {
+  .asset-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1101px) and (max-width: 1440px) {
+  .asset-grid {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1100px) {
+  .asset-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1480px) {
