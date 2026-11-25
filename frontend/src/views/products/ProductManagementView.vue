@@ -1254,8 +1254,8 @@ onUnmounted(() => {
 }
 
 .product-list.is-grid {
-  gap: var(--space-3);
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
 }
 
 .product-row {
