@@ -22,7 +22,13 @@ const product: ProductListItem = {
     is_primary: true,
   },
   primary_image: null,
-  tags: [],
+  tags: [
+    {
+      id: 8,
+      name: '热销',
+      is_active: true,
+    },
+  ],
   created_at: '2026-11-24T10:00:00+08:00',
   updated_at: '2026-11-24T11:00:00+08:00',
 }
@@ -47,7 +53,7 @@ describe('ProductListItemCard', () => {
     expect(wrapper.emitted('activate')).toHaveLength(1)
   })
 
-  it('列表视图继续展示商品摘要字段', () => {
+  it('列表视图展示带标题的主要摘要字段并缩短日期', () => {
     const wrapper = mount(ProductListItemCard, {
       props: {
         product,
@@ -58,6 +64,31 @@ describe('ProductListItemCard', () => {
     expect(wrapper.get('button.product-entry').classes()).toContain('is-list')
     expect(wrapper.text()).toContain('测试商品')
     expect(wrapper.text()).toContain('SKU-018')
+    expect(wrapper.text()).toContain('主分类')
     expect(wrapper.text()).toContain('测试分类')
+    expect(wrapper.text()).toContain('更新时间')
+    expect(wrapper.text()).toContain('2026/11/24')
+    expect(wrapper.text()).not.toContain('11:00')
+    expect(wrapper.text()).toContain('商品标签')
+    expect(wrapper.text()).toContain('热销')
+    expect(wrapper.text()).toContain('商品状态')
+    expect(wrapper.text()).toContain('正常')
+  })
+
+  it('卡片视图只保留核心摘要并让状态与名称同行', () => {
+    const wrapper = mount(ProductListItemCard, {
+      props: {
+        product,
+        viewMode: 'grid',
+      },
+    })
+
+    expect(wrapper.get('.product-title-line').text()).toContain('测试商品')
+    expect(wrapper.get('.product-title-line').text()).toContain('正常')
+    expect(wrapper.text()).toContain('主分类')
+    expect(wrapper.text()).toContain('更新时间')
+    expect(wrapper.text()).not.toContain('商品标签')
+    expect(wrapper.text()).not.toContain('热销')
+    expect(wrapper.text()).not.toContain('商品状态')
   })
 })

@@ -44,7 +44,7 @@ function getStatusVariant(status: ProductStatus) {
   return 'neutral'
 }
 
-function formatDateTime(value: string) {
+function formatDate(value: string) {
   const date = new Date(value)
   if (Number.isNaN(date.getTime())) return value
 
@@ -52,9 +52,6 @@ function formatDateTime(value: string) {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
   }).format(date)
 }
 </script>
@@ -94,20 +91,30 @@ function formatDateTime(value: string) {
     </div>
 
     <dl class="product-facts">
-      <div>
+      <div class="product-category-field">
         <dt>主分类</dt>
         <dd>{{ product.primary_category?.name || '暂无分类' }}</dd>
       </div>
-      <div>
+      <div class="product-updated-field">
         <dt>更新时间</dt>
-        <dd>{{ formatDateTime(product.updated_at) }}</dd>
+        <dd>{{ formatDate(product.updated_at) }}</dd>
       </div>
     </dl>
 
-    <div class="product-tags" aria-label="商品标签">
-      <span v-for="tag in product.tags.slice(0, 3)" :key="tag.id">{{ tag.name }}</span>
-      <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
-      <small v-if="!product.tags.length">暂无标签</small>
+    <div v-if="viewMode === 'list'" class="product-tags-field">
+      <small class="product-field-label">商品标签</small>
+      <div class="product-tags" aria-label="商品标签">
+        <span v-for="tag in product.tags.slice(0, 3)" :key="tag.id">{{ tag.name }}</span>
+        <span v-if="product.tags.length > 3">+{{ product.tags.length - 3 }}</span>
+        <small v-if="!product.tags.length">暂无标签</small>
+      </div>
+    </div>
+
+    <div v-if="viewMode === 'list'" class="product-list-status">
+      <small class="product-field-label">商品状态</small>
+      <AppStatusBadge :variant="getStatusVariant(product.status)" compact>
+        {{ product.status_label }}
+      </AppStatusBadge>
     </div>
   </button>
 </template>
@@ -133,7 +140,13 @@ function formatDateTime(value: string) {
 }
 
 .product-entry.is-list {
-  grid-template-columns: 72px minmax(190px, 1.2fr) minmax(210px, .9fr) minmax(150px, .8fr);
+  grid-template-columns:
+    72px
+    minmax(180px, 1.15fr)
+    minmax(120px, .7fr)
+    minmax(110px, .65fr)
+    minmax(170px, 1fr)
+    minmax(88px, .45fr);
 }
 
 .product-entry.is-list.has-actions,
@@ -224,12 +237,15 @@ function formatDateTime(value: string) {
 }
 
 .product-identity,
-.product-facts {
+.product-facts,
+.product-tags-field,
+.product-list-status {
   min-width: 0;
 }
 
 .product-title-line,
-.product-tags {
+.product-tags,
+.product-list-status {
   display: flex;
   align-items: center;
 }
@@ -272,13 +288,26 @@ function formatDateTime(value: string) {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.is-list .product-facts {
+  display: contents;
+}
+
+.is-grid .product-updated-field {
+  justify-self: end;
+  text-align: left;
+}
+
 .product-facts div {
   min-width: 0;
 }
 
-.product-facts dt {
+.product-facts dt,
+.product-field-label {
+  display: block;
+  margin-bottom: var(--space-1);
   color: var(--color-text-muted);
   font-size: var(--font-size-caption);
+  font-weight: 400;
 }
 
 .product-facts dd {
@@ -294,6 +323,15 @@ function formatDateTime(value: string) {
   min-width: 0;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+
+.product-list-status {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.is-list .product-title-line :deep(.app-status-badge) {
+  display: none;
 }
 
 .product-tags span {
@@ -315,11 +353,11 @@ function formatDateTime(value: string) {
 
 @media (max-width: 1180px) {
   .product-entry.is-list {
-    grid-template-columns: 72px minmax(190px, 1fr) minmax(200px, .9fr);
+    grid-template-columns: 72px minmax(180px, 1fr) minmax(120px, .7fr) minmax(110px, .65fr) minmax(88px, .45fr);
   }
 
-  .is-list .product-tags {
-    grid-column: 2 / -1;
+  .is-list .product-tags-field {
+    display: none;
   }
 }
 
@@ -334,8 +372,13 @@ function formatDateTime(value: string) {
   }
 
   .is-list .product-facts,
-  .is-list .product-tags {
-    grid-column: 1 / -1;
+  .is-list .product-tags-field,
+  .is-list .product-list-status {
+    display: none;
+  }
+
+  .is-list .product-title-line :deep(.app-status-badge) {
+    display: inline-flex;
   }
 }
 
@@ -407,19 +450,6 @@ function formatDateTime(value: string) {
     flex: 0 1 auto;
   }
 
-  .is-list .product-title-line :deep(.app-status-badge) {
-    position: absolute;
-    z-index: 1;
-    top: 50%;
-    right: var(--space-3);
-    transform: translateY(-50%);
-  }
-
-  .is-list.has-actions .product-title-line :deep(.app-status-badge),
-  .is-list.is-selecting .product-title-line :deep(.app-status-badge) {
-    right: calc(var(--control-height-default) + var(--space-5));
-  }
-
   .product-identity p {
     display: none;
   }
@@ -429,9 +459,10 @@ function formatDateTime(value: string) {
   }
 
   .is-grid .product-facts,
-  .is-grid .product-tags,
+  .is-grid .product-tags-field,
   .is-list .product-facts,
-  .is-list .product-tags {
+  .is-list .product-tags-field,
+  .is-list .product-list-status {
     display: none;
   }
 }
