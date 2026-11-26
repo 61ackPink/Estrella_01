@@ -311,7 +311,7 @@ watch(
   display: flex;
   height: min(66dvh, 640px);
   min-height: 480px;
-  gap: var(--space-4);
+  gap: var(--space-3);
   flex-direction: column;
 }
 
@@ -332,7 +332,7 @@ watch(
 
 .scope-summary {
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--space-2) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-muted);
@@ -347,8 +347,8 @@ watch(
 
 .scope-icon {
   display: grid;
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   flex: 0 0 auto;
   border-radius: var(--radius-control);
   color: var(--color-primary);
@@ -361,13 +361,20 @@ watch(
 .group-heading p {
   margin: var(--space-1) 0 0;
   color: var(--color-text-muted);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-secondary);
 }
 
 .field-heading,
 .group-heading {
   justify-content: space-between;
   gap: var(--space-3);
+}
+
+.field-heading {
+  z-index: 1;
+  padding-bottom: var(--space-2);
+  border-bottom: 2px solid color-mix(in srgb, var(--color-primary) 12%, var(--color-divider));
+  background: var(--color-surface);
 }
 
 .field-heading h3,
@@ -381,7 +388,7 @@ watch(
 }
 
 .group-heading h4 {
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-secondary);
 }
 
 .field-actions {
@@ -391,7 +398,7 @@ watch(
 
 .field-stage {
   min-height: 0;
-  padding-right: var(--space-2);
+  padding: var(--space-1) var(--space-2) 0 0;
   overflow-y: auto;
   flex: 1 1 auto;
   scrollbar-gutter: stable;
@@ -477,7 +484,7 @@ watch(
   border-radius: var(--radius-small);
   color: var(--color-text-muted);
   background: var(--color-surface-muted);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-secondary);
 }
 
 .permission-note i {
@@ -487,37 +494,44 @@ watch(
 .export-error {
   margin: 0;
   color: var(--color-danger);
-  font-size: var(--font-size-small);
+  font-size: var(--font-size-secondary);
 }
 
 @media (max-width: 760px) {
   .excel-export-dialog {
     height: min(70dvh, 620px);
     min-height: 0;
-    gap: var(--space-3);
+    gap: var(--space-2);
   }
 
   .field-heading {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
   }
 
   .field-actions {
-    width: 100%;
+    width: auto;
   }
 
-  .field-actions > * {
-    flex: 1;
+  .field-heading p {
+    display: none;
   }
+
 }
 
 @media (max-width: 420px) {
   .scope-summary {
     align-items: flex-start;
+    padding: var(--space-2);
   }
 
   .scope-icon {
     display: none;
+  }
+
+  .scope-summary p {
+    margin-top: 2px;
+    font-size: var(--font-size-caption);
+    line-height: 1.35;
   }
 
   .field-grid {

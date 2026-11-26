@@ -228,7 +228,7 @@ onUnmounted(() => {
 
 .category-badge small {
   color: inherit;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   opacity: .75;
 }
 
