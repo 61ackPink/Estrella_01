@@ -73,7 +73,7 @@ const currentState = computed(() => {
 
         <AppDataState
           v-else-if="currentState === 'error'"
-          key="error"
+          :key="`error-${String(contentKey)}`"
           class="region-state"
           :title="errorTitle"
           :description="error"
@@ -86,7 +86,7 @@ const currentState = computed(() => {
 
         <AppDataState
           v-else-if="currentState === 'empty'"
-          key="empty"
+          :key="`empty-${String(contentKey)}`"
           class="region-state"
           :title="emptyTitle"
           :description="emptyDescription"

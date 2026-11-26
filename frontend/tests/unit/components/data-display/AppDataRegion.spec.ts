@@ -4,6 +4,7 @@ import { mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
 
 describe('AppDataRegion', () => {
   it('在同一个稳定区域中展示首次加载状态', () => {
@@ -50,6 +51,22 @@ describe('AppDataRegion', () => {
     expect(wrapper.classes()).toContain('is-empty')
     expect(wrapper.find('.region-updating').exists()).toBe(false)
     expect(wrapper.text()).toContain('暂无数据')
+  })
+
+  it('无内容切换到另一组无内容结果时更新状态节点以触发过渡', async () => {
+    const wrapper = mount(AppDataRegion, {
+      props: {
+        empty: true,
+        contentKey: 'draft-1',
+      },
+    })
+
+    const firstStateKey = wrapper.findComponent(AppDataState).vm.$.vnode.key
+    await wrapper.setProps({ contentKey: 'disabled-2' })
+    const nextStateKey = wrapper.findComponent(AppDataState).vm.$.vnode.key
+
+    expect(firstStateKey).toBe('empty-draft-1')
+    expect(nextStateKey).toBe('empty-disabled-2')
   })
 
   it('加载失败时通过公共重试入口通知页面', async () => {
