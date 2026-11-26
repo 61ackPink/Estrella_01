@@ -180,6 +180,7 @@ onUnmounted(() => {
       :aria-describedby="ariaDescribedby"
       :aria-invalid="ariaInvalid"
       :loading="isLoading"
+      :loaded="hasLoaded"
       :has-more="hasMore"
       :empty-text="`没有可添加的商品${entityName}`"
       @open="openOptions"

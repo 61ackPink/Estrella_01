@@ -37,6 +37,7 @@ const props = withDefaults(defineProps<{
   createText?: string
   searchValue?: string
   loading?: boolean
+  loaded?: boolean
   hasMore?: boolean
   emptyText?: string
   loadingText?: string
@@ -51,6 +52,7 @@ const props = withDefaults(defineProps<{
   createText: '创建',
   searchValue: '',
   loading: false,
+  loaded: true,
   hasMore: false,
   emptyText: '没有匹配选项',
   loadingText: '正在加载选项',
@@ -71,12 +73,14 @@ const input = ref<HTMLInputElement | null>(null)
 const menu = ref<HTMLElement | null>(null)
 const isOpen = ref(false)
 const activeIndex = ref(-1)
+const showLoading = ref(false)
 const draggedIndex = ref<number | null>(null)
 const targetIndex = ref<number | null>(null)
 const opensUpward = ref(false)
 const menuStyle = ref<CSSProperties>({})
 let loadMoreRequested = false
 let activePointerId: number | null = null
+let loadingDelayTimer: ReturnType<typeof setTimeout> | null = null
 
 const selectedIds = computed(() => new Set(props.modelValue.map((item) => item.value)))
 const availableOptions = computed(() => props.options.filter((item) => !selectedIds.value.has(item.value)))
@@ -278,13 +282,60 @@ function handleOutsideClick(event: MouseEvent) {
   if (!root.value?.contains(target) && !menu.value?.contains(target)) closeSelect()
 }
 
-function handleViewportChange() {
-  if (isOpen.value) updateMenuPosition()
+function isControlVisible() {
+  const currentRoot = root.value
+  if (!currentRoot) return false
+
+  const controlBounds = currentRoot.getBoundingClientRect()
+  if (
+    controlBounds.bottom <= 0
+    || controlBounds.top >= window.innerHeight
+    || controlBounds.right <= 0
+    || controlBounds.left >= window.innerWidth
+  ) return false
+
+  // 弹窗正文有独立滚动区；控件进入头部或底部操作栏背后时也视为不可见。
+  const scrollRegion = currentRoot.closest<HTMLElement>('.modal-body')
+  if (!scrollRegion) return true
+  const regionBounds = scrollRegion.getBoundingClientRect()
+  return controlBounds.bottom > regionBounds.top && controlBounds.top < regionBounds.bottom
 }
 
-watch(() => props.loading, (loading, previousLoading) => {
-  if (previousLoading && !loading) loadMoreRequested = false
-})
+function handleViewportChange(event?: Event) {
+  if (!isOpen.value) return
+
+  // 下拉选项自身滚动时保持开启，只处理页面或弹窗正文的滚动。
+  const target = event?.target
+  if (target instanceof Node && menu.value?.contains(target)) return
+
+  if (!isControlVisible()) {
+    closeSelect()
+    return
+  }
+  updateMenuPosition()
+}
+
+watch([() => props.loading, () => props.loaded], ([loading, loaded], previousValues) => {
+  const previousLoading = previousValues?.[0] ?? false
+  if (loadingDelayTimer) clearTimeout(loadingDelayTimer)
+  loadingDelayTimer = null
+
+  if (!loading) {
+    showLoading.value = false
+    if (previousLoading) loadMoreRequested = false
+    return
+  }
+
+  // 首次加载立即反馈；已有数据后的快速搜索延迟展示加载态，避免短请求造成闪烁。
+  if (!loaded) {
+    showLoading.value = true
+    return
+  }
+
+  loadingDelayTimer = setTimeout(() => {
+    showLoading.value = true
+  }, 180)
+}, { immediate: true })
 
 watch([() => availableOptions.value.length, () => props.loading], () => {
   if (activeIndex.value >= availableOptions.value.length) activeIndex.value = availableOptions.value.length - 1
@@ -298,6 +349,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  if (loadingDelayTimer) clearTimeout(loadingDelayTimer)
   document.removeEventListener('mousedown', handleOutsideClick)
   document.removeEventListener('scroll', handleViewportChange, true)
   window.removeEventListener('resize', handleViewportChange)
@@ -381,7 +433,7 @@ onUnmounted(() => {
               <i class="bi" :class="creating ? 'bi-arrow-repeat is-spinning' : 'bi-plus-circle'" aria-hidden="true"></i>
               <span>{{ createText }}“{{ normalizedSearchValue }}”</span>
             </button>
-            <div v-if="loading && !availableOptions.length && !canCreateSearchValue" class="select-state" role="status">
+            <div v-if="showLoading && !availableOptions.length && !canCreateSearchValue" class="select-state" role="status">
               <i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
               <span>{{ loadingText }}</span>
             </div>
@@ -406,9 +458,9 @@ onUnmounted(() => {
               </button>
             </template>
           </div>
-          <div v-if="availableOptions.length && (loading || hasMore)" class="load-state" role="status">
-            <i v-if="loading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
-            <span>{{ loading ? '正在加载更多' : '向下滚动加载更多' }}</span>
+          <div v-if="availableOptions.length && (showLoading || hasMore)" class="load-state" role="status">
+            <i v-if="showLoading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
+            <span>{{ showLoading ? '正在加载更多' : '向下滚动加载更多' }}</span>
           </div>
         </div>
       </Transition>
