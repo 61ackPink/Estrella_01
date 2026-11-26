@@ -268,10 +268,10 @@ onUnmounted(() => {
                   <span
                     v-for="category in product.categories"
                     :key="category.id"
-                    class="relation-chip"
+                    class="category-badge-group"
                   >
-                    {{ category.name }}
-                    <small v-if="category.is_primary">主分类</small>
+                    <AppStatusBadge variant="info" compact>{{ category.name }}</AppStatusBadge>
+                    <AppStatusBadge v-if="category.is_primary" variant="neutral" compact>主分类</AppStatusBadge>
                   </span>
                 </div>
                 <p v-else>暂无分类</p>
@@ -279,9 +279,7 @@ onUnmounted(() => {
               <div>
                 <span>商品标签</span>
                 <div v-if="product.tags.length" class="relation-list">
-                  <span v-for="tag in product.tags" :key="tag.id" class="relation-chip is-tag">
-                    {{ tag.name }}
-                  </span>
+                  <AppStatusBadge v-for="tag in product.tags" :key="tag.id" variant="info" compact>{{ tag.name }}</AppStatusBadge>
                 </div>
                 <p v-else>暂无标签</p>
               </div>
@@ -475,7 +473,7 @@ onUnmounted(() => {
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--color-divider);
-  border-radius: var(--radius-control);
+  border-radius: var(--radius-small);
 }
 
 .relation-groups > div > span,
@@ -494,27 +492,10 @@ onUnmounted(() => {
   gap: var(--space-2);
 }
 
-.relation-chip {
+.category-badge-group {
   display: inline-flex;
-  min-height: 28px;
   align-items: center;
-  gap: var(--space-2);
-  padding: 3px var(--space-2);
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-caption);
-}
-
-.relation-chip.is-tag {
-  color: var(--color-info);
-  background: var(--color-info-soft);
-}
-
-.relation-chip small {
-  color: inherit;
-  font-size: inherit;
-  font-weight: 600;
+  gap: var(--space-1);
 }
 
 .image-list {

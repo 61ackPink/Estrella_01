@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// 这个组件负责：远程添加商品分类或标签，并维护已选关系和分类顺序
+// 这个组件负责：通过公共可搜索多选框维护商品分类、标签及分类顺序。
 
 import { computed, onUnmounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppSelect from '@/components/forms/AppSelect.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppMultiSelect from '@/components/forms/AppMultiSelect.vue'
+import type { MultiSelectOption } from '@/components/forms/AppMultiSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import { getProductCategoryList, getProductTagList } from '@/modules/products/api'
 import type { ProductRelationOption } from '@/modules/products/types'
@@ -36,10 +37,18 @@ let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const entityName = computed(() => props.kind === 'category' ? '分类' : '标签')
-const selectedIds = computed(() => new Set(props.modelValue.map((item) => item.id)))
-const options = computed(() => Array.from(optionMap.value.values())
-  .filter((item) => !selectedIds.value.has(item.id) && !item.is_system)
-  .map((item) => ({ label: item.name, value: String(item.id) })))
+const selectedOptions = computed<MultiSelectOption[]>(() => props.modelValue.map((item) => ({
+  label: item.name,
+  value: String(item.id),
+  unavailable: !item.is_active,
+})))
+const options = computed<MultiSelectOption[]>(() => Array.from(optionMap.value.values())
+  .filter((item) => !item.is_system)
+  .map((item) => ({
+    label: item.name,
+    value: String(item.id),
+    unavailable: !item.is_active,
+  })))
 const hasMore = computed(() => currentPage.value < totalPages.value)
 
 async function loadOptions(reset = false) {
@@ -64,7 +73,6 @@ async function loadOptions(reset = false) {
     const nextOptions = reset
       ? new Map<number, ProductRelationOption>()
       : new Map(optionMap.value)
-
     result.data.results.forEach((item) => {
       nextOptions.set(item.id, {
         id: item.id,
@@ -95,31 +103,15 @@ function searchOptions(value: string) {
   searchTimer = setTimeout(() => void loadOptions(true), 180)
 }
 
-function addOption(value: string) {
-  const option = optionMap.value.get(Number(value))
-  if (!option || selectedIds.value.has(option.id) || option.is_system) return
+function updateRelations(value: MultiSelectOption[]) {
+  const relationMap = new Map<number, ProductRelationOption>()
+  props.modelValue.forEach((item) => relationMap.set(item.id, item))
+  optionMap.value.forEach((item) => relationMap.set(item.id, item))
 
-  const current = props.kind === 'category'
-    ? props.modelValue.filter((item) => !item.is_system)
-    : [...props.modelValue]
-  emit('update:modelValue', [...current, option])
-}
-
-function removeOption(optionId: number) {
-  emit('update:modelValue', props.modelValue.filter((item) => item.id !== optionId))
-}
-
-function moveOption(index: number, direction: -1 | 1) {
-  const targetIndex = index + direction
-  if (targetIndex < 0 || targetIndex >= props.modelValue.length) return
-
-  const nextValue = [...props.modelValue]
-  const current = nextValue[index]
-  const target = nextValue[targetIndex]
-  if (!current || !target) return
-
-  nextValue[index] = target
-  nextValue[targetIndex] = current
+  const nextValue = value.flatMap((item) => {
+    const relation = relationMap.get(Number(item.value))
+    return relation && !relation.is_system ? [relation] : []
+  })
   emit('update:modelValue', nextValue)
 }
 
@@ -130,17 +122,16 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="product-relation-selector" :class="{ 'is-disabled': disabled }">
-    <AppSelect
-      model-value=""
-      :control-id="controlId"
+  <div class="product-relation-selector">
+    <AppMultiSelect
+      :model-value="selectedOptions"
       :options="options"
-      remote
+      :control-id="controlId"
       :disabled="disabled"
+      :sortable="kind === 'category'"
       :search-value="searchValue"
-      :search-placeholder="`搜索可用商品${entityName}`"
-      :placeholder="`添加商品${entityName}`"
-      :aria-label="`添加商品${entityName}`"
+      :placeholder="`搜索并添加商品${entityName}`"
+      :aria-label="`搜索并添加商品${entityName}`"
       :aria-describedby="ariaDescribedby"
       :aria-invalid="ariaInvalid"
       :loading="isLoading"
@@ -149,170 +140,69 @@ onUnmounted(() => {
       @open="openOptions"
       @search="searchOptions"
       @load-more="loadOptions(false)"
-      @update:model-value="addOption"
-    />
-
-    <div v-if="modelValue.length" class="selected-relations" :aria-label="`已选商品${entityName}`">
-      <div
-        v-for="(item, index) in modelValue"
-        :key="item.id"
-        class="selected-relation"
-        :class="{ 'is-unavailable': !item.is_active, 'is-system': item.is_system }"
-      >
-        <span class="relation-order">{{ kind === 'category' ? index + 1 : '•' }}</span>
-        <span class="relation-name">
-          <strong>{{ item.name }}</strong>
-          <small v-if="kind === 'category' && index === 0">{{ item.is_system ? '系统回退分类' : '主分类' }}</small>
-          <small v-else-if="!item.is_active">已停用，修改关系前请移除</small>
-        </span>
-        <div class="relation-actions">
-          <template v-if="kind === 'category' && !item.is_system">
-            <AppIconButton
-              label="上移分类"
-              :disabled="disabled || index === 0"
-              @click="moveOption(index, -1)"
-            >
-              <i class="bi bi-arrow-up" aria-hidden="true"></i>
-            </AppIconButton>
-            <AppIconButton
-              label="下移分类"
-              :disabled="disabled || index === modelValue.length - 1"
-              @click="moveOption(index, 1)"
-            >
-              <i class="bi bi-arrow-down" aria-hidden="true"></i>
-            </AppIconButton>
-          </template>
-          <AppIconButton
-            v-if="!item.is_system"
-            :label="`移除${entityName}：${item.name}`"
-            :disabled="disabled"
-            variant="danger"
-            @click="removeOption(item.id)"
-          >
+      @update:model-value="updateRelations"
+      @update:search-value="searchValue = $event"
+    >
+      <template v-if="kind === 'category'" #selected="{ option, index, remove }">
+        <AppStatusBadge :variant="option.unavailable ? 'neutral' : 'info'" compact class="category-badge">
+          <i class="bi bi-grip-vertical drag-handle" aria-hidden="true"></i>
+          <span class="relation-label">{{ option.label }}</span>
+          <small v-if="index === 0">主分类</small>
+          <button type="button" class="relation-remove" :aria-label="`移除分类：${option.label}`" :disabled="disabled" @click.stop="remove()">
             <i class="bi bi-x-lg" aria-hidden="true"></i>
-          </AppIconButton>
-        </div>
-      </div>
-    </div>
-
-    <p v-else class="relation-empty">
-      {{ kind === 'category' ? '未选择普通分类，保存后将使用系统“未分类”。' : '当前商品不使用标签。' }}
-    </p>
+          </button>
+        </AppStatusBadge>
+      </template>
+    </AppMultiSelect>
   </div>
 </template>
 
 <style scoped>
-.product-relation-selector,
-.selected-relations {
+.product-relation-selector {
   display: grid;
   gap: var(--space-2);
 }
 
-.product-relation-selector.is-disabled {
-  opacity: .65;
+.category-badge {
+  max-width: 100%;
+  gap: var(--space-1);
 }
 
-.selected-relation {
-  display: grid;
-  min-width: 0;
-  min-height: var(--control-height-large);
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  grid-template-columns: 30px minmax(0, 1fr) auto;
+.drag-handle {
+  cursor: grab;
+  font-size: 13px;
 }
 
-.selected-relation.is-unavailable {
-  border-color: var(--color-status-warning);
-  background: var(--color-status-warning-background);
-}
-
-.selected-relation.is-system {
-  background: var(--color-surface-muted);
-}
-
-.relation-order {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-  place-items: center;
-}
-
-.relation-name {
-  display: grid;
-  min-width: 0;
-  gap: 2px;
-}
-
-.relation-name strong,
-.relation-name small {
+.relation-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.relation-name strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-secondary);
+.category-badge small {
+  color: inherit;
+  font-size: 11px;
+  opacity: .75;
 }
 
-.relation-name small,
-.relation-empty {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
+.relation-remove {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-round);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font-size: 10px;
+  place-items: center;
 }
 
-.relation-actions {
-  display: flex;
-  gap: var(--space-1);
+.relation-remove:hover:not(:disabled),
+.relation-remove:focus-visible {
+  background: color-mix(in srgb, currentColor 12%, transparent);
+  outline: none;
 }
 
-.relation-empty {
-  margin: 0;
-  padding: var(--space-3);
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-control);
-  text-align: center;
-}
-
-/* 桌面端将已选关系收拢为可换行的紧凑项，避免每个分类或标签独占整行。 */
-@media (min-width: 761px) {
-  .selected-relations {
-    display: flex;
-    align-items: flex-start;
-    flex-wrap: wrap;
-  }
-
-  .selected-relation {
-    width: auto;
-    max-width: 100%;
-    min-height: 40px;
-    padding: var(--space-1) var(--space-2);
-  }
-
-  .relation-name {
-    display: flex;
-    align-items: baseline;
-    gap: var(--space-2);
-  }
-}
-
-@media (max-width: 520px) {
-  .selected-relation {
-    align-items: start;
-    grid-template-columns: 28px minmax(0, 1fr);
-  }
-
-  .relation-actions {
-    grid-column: 2;
-  }
-}
 </style>
