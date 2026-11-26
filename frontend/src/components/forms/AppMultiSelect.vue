@@ -11,6 +11,7 @@ import {
 } from 'vue'
 import type { CSSProperties } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 
 export interface MultiSelectOption {
@@ -30,6 +31,10 @@ const props = withDefaults(defineProps<{
   ariaInvalid?: boolean
   disabled?: boolean
   sortable?: boolean
+  clearable?: boolean
+  allowCreate?: boolean
+  creating?: boolean
+  createText?: string
   searchValue?: string
   loading?: boolean
   hasMore?: boolean
@@ -40,6 +45,10 @@ const props = withDefaults(defineProps<{
   ariaLabel: '搜索并选择',
   disabled: false,
   sortable: false,
+  clearable: true,
+  allowCreate: false,
+  creating: false,
+  createText: '创建',
   searchValue: '',
   loading: false,
   hasMore: false,
@@ -52,6 +61,8 @@ const emit = defineEmits<{
   'update:searchValue': [value: string]
   open: []
   search: [value: string]
+  create: [value: string]
+  clear: []
   'load-more': []
 }>()
 
@@ -69,6 +80,15 @@ let activePointerId: number | null = null
 
 const selectedIds = computed(() => new Set(props.modelValue.map((item) => item.value)))
 const availableOptions = computed(() => props.options.filter((item) => !selectedIds.value.has(item.value)))
+const normalizedSearchValue = computed(() => props.searchValue.trim())
+const exactSearchOption = computed(() => props.options.find(
+  (item) => item.label.trim().toLocaleLowerCase() === normalizedSearchValue.value.toLocaleLowerCase(),
+))
+const canCreateSearchValue = computed(() => (
+  props.allowCreate
+  && Boolean(normalizedSearchValue.value)
+  && !exactSearchOption.value
+))
 
 function updateMenuPosition() {
   if (!isOpen.value || !root.value) return
@@ -133,6 +153,18 @@ function removeOption(index: number) {
   nextTick(() => input.value?.focus())
 }
 
+function clearAll() {
+  if (props.disabled || props.creating || !props.modelValue.length) return
+  emit('update:modelValue', [])
+  emit('clear')
+  nextTick(() => input.value?.focus())
+}
+
+function createSearchValue() {
+  if (!canCreateSearchValue.value || props.creating) return
+  emit('create', normalizedSearchValue.value)
+}
+
 function reorderOption(fromIndex: number, toIndex: number) {
   if (!props.sortable || props.disabled || fromIndex === toIndex) return
   if (toIndex < 0 || toIndex >= props.modelValue.length) return
@@ -170,6 +202,16 @@ function handleInputKeydown(event: KeyboardEvent) {
     if (!availableOptions.value.length) return
     const direction = event.key === 'ArrowDown' ? 1 : -1
     activeIndex.value = (activeIndex.value + direction + availableOptions.value.length) % availableOptions.value.length
+  } else if (event.key === 'Enter' && isOpen.value && normalizedSearchValue.value) {
+    event.preventDefault()
+    if (canCreateSearchValue.value) {
+      createSearchValue()
+    } else if (exactSearchOption.value && !selectedIds.value.has(exactSearchOption.value.value)) {
+      selectOption(exactSearchOption.value)
+    } else if (exactSearchOption.value) {
+      emit('update:searchValue', '')
+      emit('search', '')
+    }
   } else if (event.key === 'Enter' && isOpen.value && activeIndex.value >= 0) {
     event.preventDefault()
     const option = availableOptions.value[activeIndex.value]
@@ -318,6 +360,16 @@ onUnmounted(() => {
         @input="handleSearch"
         @keydown="handleInputKeydown"
       />
+      <AppIconButton
+        v-if="clearable && modelValue.length"
+        class="clear-button"
+        label="清除全部已选项"
+        size="compact"
+        :disabled="disabled || creating"
+        @click.stop="clearAll"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </AppIconButton>
       <i class="bi bi-chevron-down control-chevron" aria-hidden="true"></i>
     </div>
 
@@ -325,17 +377,21 @@ onUnmounted(() => {
       <Transition name="multi-select-options">
         <div v-if="isOpen" ref="menu" class="multi-select-menu" :class="{ 'opens-upward': opensUpward }" :style="menuStyle">
           <div class="options-viewport" role="listbox" :aria-label="ariaLabel" @scroll="handleOptionsScroll">
-            <div v-if="loading && !availableOptions.length" class="select-state" role="status">
+            <button v-if="canCreateSearchValue" type="button" class="create-option" :disabled="creating" @mousedown.prevent @click="createSearchValue">
+              <i class="bi" :class="creating ? 'bi-arrow-repeat is-spinning' : 'bi-plus-circle'" aria-hidden="true"></i>
+              <span>{{ createText }}“{{ normalizedSearchValue }}”</span>
+            </button>
+            <div v-if="loading && !availableOptions.length && !canCreateSearchValue" class="select-state" role="status">
               <i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
               <span>{{ loadingText }}</span>
             </div>
-            <div v-else-if="!availableOptions.length" class="select-state">
+            <div v-else-if="!availableOptions.length && !canCreateSearchValue" class="select-state">
               <i class="bi bi-inbox" aria-hidden="true"></i>
               <span>{{ emptyText }}</span>
             </div>
-            <button
+            <template v-else>
+              <button
               v-for="(option, index) in availableOptions"
-              v-else
               :key="option.value"
               type="button"
               role="option"
@@ -347,7 +403,8 @@ onUnmounted(() => {
             >
               <span>{{ option.label }}</span>
               <i class="bi bi-plus-lg" aria-hidden="true"></i>
-            </button>
+              </button>
+            </template>
           </div>
           <div v-if="availableOptions.length && (loading || hasMore)" class="load-state" role="status">
             <i v-if="loading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
@@ -500,6 +557,14 @@ onUnmounted(() => {
   color: var(--color-text-muted);
 }
 
+.clear-button {
+  margin-left: auto;
+}
+
+.clear-button + .control-chevron {
+  margin-left: 0;
+}
+
 .multi-select-input::-webkit-search-cancel-button {
   display: none;
 }
@@ -552,6 +617,13 @@ onUnmounted(() => {
   cursor: pointer;
   font: inherit;
   text-align: left;
+}
+
+.options-viewport .create-option {
+  justify-content: center;
+  border: 1px dashed var(--color-primary);
+  color: var(--color-primary);
+  font-weight: 600;
 }
 
 .options-viewport button:hover,

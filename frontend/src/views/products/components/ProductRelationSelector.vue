@@ -8,8 +8,14 @@ import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppMultiSelect from '@/components/forms/AppMultiSelect.vue'
 import type { MultiSelectOption } from '@/components/forms/AppMultiSelect.vue'
 import { useMessage } from '@/composables/useMessage'
-import { getProductCategoryList, getProductTagList } from '@/modules/products/api'
+import {
+  createProductCategory,
+  createProductTag,
+  getProductCategoryList,
+  getProductTagList,
+} from '@/modules/products/api'
 import type { ProductRelationOption } from '@/modules/products/types'
+import { usePermissionStore } from '@/stores/permission'
 
 type RelationKind = 'category' | 'tag'
 
@@ -27,16 +33,19 @@ const emit = defineEmits<{
 }>()
 
 const message = useMessage()
+const permissionStore = usePermissionStore()
 const searchValue = ref('')
 const optionMap = ref(new Map<number, ProductRelationOption>())
 const currentPage = ref(0)
 const totalPages = ref(1)
 const isLoading = ref(false)
+const isCreating = ref(false)
 const hasLoaded = ref(false)
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const entityName = computed(() => props.kind === 'category' ? '分类' : '标签')
+const canCreateTaxonomy = computed(() => permissionStore.hasPermission('products.manage_taxonomy'))
 const selectedOptions = computed<MultiSelectOption[]>(() => props.modelValue.map((item) => ({
   label: item.name,
   value: String(item.id),
@@ -115,6 +124,39 @@ function updateRelations(value: MultiSelectOption[]) {
   emit('update:modelValue', nextValue)
 }
 
+async function createRelation(name: string) {
+  if (!canCreateTaxonomy.value || isCreating.value) {
+    message.warning(`当前账号没有新建商品${entityName.value}的权限`)
+    return
+  }
+
+  if (searchTimer) clearTimeout(searchTimer)
+  searchTimer = null
+  isCreating.value = true
+
+  try {
+    const response = props.kind === 'category'
+      ? await createProductCategory({ name, description: '', sort_order: 0, is_active: true })
+      : await createProductTag({ name, description: '', is_active: true })
+    const createdRelation: ProductRelationOption = {
+      id: response.data.id,
+      name: response.data.name,
+      is_active: response.data.is_active,
+      is_system: 'is_system' in response.data ? Boolean(response.data.is_system) : false,
+    }
+
+    optionMap.value.set(createdRelation.id, createdRelation)
+    emit('update:modelValue', [...props.modelValue, createdRelation])
+    searchValue.value = ''
+    message.success(`已创建并选择商品${entityName.value}`)
+    await loadOptions(true)
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isCreating.value = false
+  }
+}
+
 onUnmounted(() => {
   latestRequestId += 1
   if (searchTimer) clearTimeout(searchTimer)
@@ -129,6 +171,9 @@ onUnmounted(() => {
       :control-id="controlId"
       :disabled="disabled"
       :sortable="kind === 'category'"
+      :allow-create="canCreateTaxonomy"
+      :creating="isCreating"
+      :create-text="`创建商品${entityName}`"
       :search-value="searchValue"
       :placeholder="`搜索并添加商品${entityName}`"
       :aria-label="`搜索并添加商品${entityName}`"
@@ -140,6 +185,7 @@ onUnmounted(() => {
       @open="openOptions"
       @search="searchOptions"
       @load-more="loadOptions(false)"
+      @create="createRelation"
       @update:model-value="updateRelations"
       @update:search-value="searchValue = $event"
     >
