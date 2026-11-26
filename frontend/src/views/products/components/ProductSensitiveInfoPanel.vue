@@ -424,6 +424,12 @@ defineExpose({ submitForm, resetForm })
   gap: var(--space-5);
 }
 
+/* 固定加载高度只负责稳定弹窗，不允许只读内容的网格行被平均拉高。 */
+.sensitive-readonly,
+.sensitive-readonly section {
+  align-content: start;
+}
+
 .sensitive-content-region {
   display: flex;
   min-height: 430px;
@@ -514,6 +520,18 @@ defineExpose({ submitForm, resetForm })
   .form-section > header {
     display: grid;
     gap: var(--space-1);
+  }
+
+  .sensitive-readonly {
+    gap: var(--space-4);
+  }
+
+  .sensitive-readonly section:first-child {
+    gap: var(--space-2);
+  }
+
+  .sensitive-readonly section:first-child :deep(.app-detail-fields > div) {
+    padding: var(--space-2) 0;
   }
 }
 </style>

@@ -473,7 +473,7 @@ onUnmounted(() => {
       </section>
 
       <section v-if="canEditSensitive && product" class="form-section sensitive-form-section">
-        <header><h3>敏感资料</h3><small>仅具备敏感资料修改权限的账号可见</small></header>
+        <header class="sensitive-section-divider"><h3>敏感资料</h3></header>
         <ProductSensitiveInfoPanel
           ref="sensitivePanel"
           :product="product"
@@ -510,8 +510,25 @@ onUnmounted(() => {
 
 .sensitive-form-section {
   margin-top: var(--space-2);
-  padding-top: var(--space-6);
-  border-top: 2px solid var(--color-border);
+  padding-top: var(--space-3);
+}
+
+.form-section > .sensitive-section-divider {
+  align-items: center;
+  padding: 0;
+  border: 0;
+}
+
+.sensitive-section-divider::before,
+.sensitive-section-divider::after {
+  height: 2px;
+  background: var(--color-border);
+  content: '';
+  flex: 1 1 auto;
+}
+
+.sensitive-section-divider h3 {
+  flex: 0 0 auto;
 }
 
 .form-notice {

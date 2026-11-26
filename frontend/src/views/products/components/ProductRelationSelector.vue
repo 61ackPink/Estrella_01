@@ -283,6 +283,28 @@ onUnmounted(() => {
   text-align: center;
 }
 
+/* 桌面端将已选关系收拢为可换行的紧凑项，避免每个分类或标签独占整行。 */
+@media (min-width: 761px) {
+  .selected-relations {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .selected-relation {
+    width: auto;
+    max-width: 100%;
+    min-height: 40px;
+    padding: var(--space-1) var(--space-2);
+  }
+
+  .relation-name {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+}
+
 @media (max-width: 520px) {
   .selected-relation {
     align-items: start;
