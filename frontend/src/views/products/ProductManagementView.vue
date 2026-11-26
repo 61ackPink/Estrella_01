@@ -66,7 +66,6 @@ import ProductAttachmentDialog from '@/views/products/components/ProductAttachme
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 import ProductListItemCard from '@/views/products/components/ProductListItemCard.vue'
-import ProductSensitiveInfoDialog from '@/views/products/components/ProductSensitiveInfoDialog.vue'
 
 type TaxonomyLoader = (
   params: ProductTaxonomyListParams,
@@ -95,9 +94,6 @@ const canDelete = computed(() => permissionStore.hasPermission('products.delete'
 const canViewAttachments = computed(() => permissionStore.hasPermission('products.view_attachments'))
 const canManageAttachments = computed(() => permissionStore.hasPermission('products.manage_attachments'))
 const canOpenAttachments = computed(() => canViewAttachments.value || canManageAttachments.value)
-const canViewSensitiveInfo = computed(() => permissionStore.hasPermission('products.view_sensitive'))
-const canUpdateSensitiveInfo = computed(() => permissionStore.hasPermission('products.update_sensitive'))
-const canOpenSensitiveInfo = computed(() => canViewSensitiveInfo.value || canUpdateSensitiveInfo.value)
 const canBatchManage = computed(() => canEdit.value || canChangeStatus.value || canDelete.value)
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
@@ -108,8 +104,6 @@ const isImageManagerOpen = ref(false)
 const imageManagerProduct = ref<ProductDetail | null>(null)
 const attachmentManagerProduct = ref<ProductListItem | null>(null)
 const isAttachmentManagerOpen = ref(false)
-const sensitiveInfoProduct = ref<ProductListItem | null>(null)
-const isSensitiveInfoOpen = ref(false)
 const actionLoadingProductId = ref<number | null>(null)
 const statusTarget = ref<ProductListItem | null>(null)
 const isStatusOpen = ref(false)
@@ -789,12 +783,6 @@ function getProductActionOptions(product: ProductListItem) {
     ...(canOpenAttachments.value
       ? [{ label: canManageAttachments.value ? '管理附件' : '查看附件', value: 'attachments' }]
       : []),
-    ...(canOpenSensitiveInfo.value
-      ? [{
-          label: canUpdateSensitiveInfo.value ? '管理敏感资料' : '查看敏感资料',
-          value: 'sensitive-info',
-        }]
-      : []),
     ...(canChangeStatus.value
       ? [{
           label: product.status === 'active' ? '停用商品' : '启用商品',
@@ -869,12 +857,6 @@ function openProductAttachmentManager(product: ProductListItem) {
   if (!canOpenAttachments.value) return
   attachmentManagerProduct.value = product
   isAttachmentManagerOpen.value = true
-}
-
-function openProductSensitiveInfo(product: ProductListItem) {
-  if (!canOpenSensitiveInfo.value) return
-  sensitiveInfoProduct.value = product
-  isSensitiveInfoOpen.value = true
 }
 
 function openStatusConfirm(product: ProductListItem) {
@@ -984,7 +966,6 @@ function handleProductAction(action: string, product: ProductListItem) {
   if (action === 'edit') openProductEdit(product)
   if (action === 'manage-images') openProductImageManager(product)
   if (action === 'attachments') openProductAttachmentManager(product)
-  if (action === 'sensitive-info') openProductSensitiveInfo(product)
   if (action === 'status') openStatusConfirm(product)
   if (action === 'delete') openDeleteConfirm(product)
 }
@@ -1016,12 +997,6 @@ function handleAttachmentProductNotFound() {
 
 function handleAttachmentChanged() {
   void loadProducts()
-}
-
-function handleSensitiveInfoProductNotFound() {
-  sensitiveInfoProduct.value = null
-  isSensitiveInfoOpen.value = false
-  handleProductNotFound()
 }
 
 function handleFormProductNotFound() {
@@ -1308,13 +1283,6 @@ onUnmounted(() => {
       :product="attachmentManagerProduct"
       @changed="handleAttachmentChanged"
       @not-found="handleAttachmentProductNotFound"
-    />
-
-    <ProductSensitiveInfoDialog
-      v-if="sensitiveInfoProduct"
-      v-model="isSensitiveInfoOpen"
-      :product="sensitiveInfoProduct"
-      @not-found="handleSensitiveInfoProductNotFound"
     />
 
     <AppConfirmModal

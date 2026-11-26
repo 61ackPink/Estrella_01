@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个组件负责：在独立权限边界内查看和修改商品采购成本、售价及采购联系资料。
+// 这个组件负责：为商品详情和商品编辑弹窗提供独立授权的敏感资料内容。
 
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
@@ -8,9 +8,6 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
-import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import {
   getProductSensitiveInfo,
@@ -23,29 +20,34 @@ import type {
 } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 
-const props = defineProps<{
-  modelValue: boolean
+const props = withDefaults(defineProps<{
   product: ProductListItem
-}>()
+  editable?: boolean
+  showActions?: boolean
+  showSuccessMessage?: boolean
+}>(), {
+  editable: false,
+  showActions: true,
+  showSuccessMessage: true,
+})
 
 const emit = defineEmits<{
-  'update:modelValue': [value: boolean]
   saved: [value: ProductSensitiveInfo]
   'not-found': [productId: number]
+  'dirty-change': [value: boolean]
+  'submitting-change': [value: boolean]
 }>()
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const canView = computed(() => permissionStore.hasPermission('products.view_sensitive'))
-const canUpdate = computed(() => permissionStore.hasPermission('products.update_sensitive'))
-const isOpen = computed({
-  get: () => props.modelValue,
-  set: (value: boolean) => emit('update:modelValue', value),
-})
+const canUpdate = computed(() => (
+  props.editable && permissionStore.hasPermission('products.update_sensitive')
+))
 const isLoading = ref(false)
 const isSubmitting = ref(false)
 const loadError = ref('')
-const formElement = ref<HTMLFormElement | null>(null)
+const formElement = ref<HTMLElement | null>(null)
 const sensitiveInfo = ref<ProductSensitiveInfo | null>(null)
 const formErrors = reactive<Record<string, string>>({})
 let latestRequestId = 0
@@ -59,25 +61,23 @@ const form = reactive({
   contactPhone: '',
   purchaseNotes: '',
 })
+const initialSnapshot = ref(JSON.stringify({ ...form }))
 
-const {
-  isDirty,
-  isDiscardOpen,
-  captureInitialState,
-  requestClose,
-  handleModelUpdate,
-  discardChanges,
-  closeAfterSave,
-  focusFirstInvalidField,
-} = useFormModalGuard({
-  isOpen,
-  isSubmitting,
-  getSnapshot: () => ({ ...form }),
-})
+const isDirty = computed(() => JSON.stringify({ ...form }) !== initialSnapshot.value)
 
-const productLabel = computed(() => (
-  props.product.name_zh || props.product.sku || `商品 #${props.product.id}`
-))
+watch(isDirty, (value) => emit('dirty-change', value), { immediate: true })
+watch(isSubmitting, (value) => emit('submitting-change', value), { immediate: true })
+
+function captureInitialState() {
+  initialSnapshot.value = JSON.stringify({ ...form })
+}
+
+async function focusFirstInvalidField() {
+  await nextTick()
+  const invalidField = formElement.value?.querySelector<HTMLElement>('[aria-invalid="true"]')
+  invalidField?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  invalidField?.focus({ preventScroll: true })
+}
 
 function resetErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
@@ -119,7 +119,7 @@ async function loadSensitiveInfo() {
   isLoading.value = true
   try {
     const result = await getProductSensitiveInfo(props.product.id)
-    if (requestId !== latestRequestId || !props.modelValue) return
+    if (requestId !== latestRequestId) return
     sensitiveInfo.value = result.data
     assignForm(result.data)
     await nextTick()
@@ -127,7 +127,6 @@ async function loadSensitiveInfo() {
   } catch (error) {
     if (requestId !== latestRequestId) return
     if (getApiErrorStatus(error) === 404) {
-      emit('update:modelValue', false)
       emit('not-found', props.product.id)
       return
     }
@@ -137,17 +136,7 @@ async function loadSensitiveInfo() {
   }
 }
 
-watch(
-  [() => props.modelValue, () => props.product.id],
-  ([isVisible]) => {
-    if (isVisible) {
-      void loadSensitiveInfo()
-      return
-    }
-    latestRequestId += 1
-  },
-  { immediate: true },
-)
+watch(() => props.product.id, () => void loadSensitiveInfo(), { immediate: true })
 
 function normalizeMoney(value: string) {
   return value.trim() || null
@@ -237,16 +226,16 @@ function buildUpdatePayload(): ProductSensitiveInfoUpdatePayload {
 }
 
 async function submitForm() {
-  if (!canUpdate.value || isSubmitting.value || isLoading.value) return
+  if (!canUpdate.value || isSubmitting.value || isLoading.value) return false
   if (!validateForm()) {
-    await focusFirstInvalidField(formElement.value)
-    return
+    await focusFirstInvalidField()
+    return false
   }
 
   const payload = buildUpdatePayload()
   if (!Object.keys(payload).length) {
-    message.info('敏感资料没有变化')
-    return
+    if (props.showSuccessMessage) message.info('敏感资料没有变化')
+    return true
   }
 
   isSubmitting.value = true
@@ -254,14 +243,14 @@ async function submitForm() {
     const result = await updateProductSensitiveInfo(props.product.id, payload)
     sensitiveInfo.value = result.data
     assignForm(result.data)
-    closeAfterSave()
+    captureInitialState()
     emit('saved', result.data)
-    message.success(result.message)
+    if (props.showSuccessMessage) message.success(result.message)
+    return true
   } catch (error) {
     if (getApiErrorStatus(error) === 404) {
-      emit('update:modelValue', false)
       emit('not-found', props.product.id)
-      return
+      return false
     }
 
     const supportedFields = new Set([
@@ -278,13 +267,19 @@ async function submitForm() {
     )
     Object.assign(formErrors, fieldErrors)
     if (Object.keys(fieldErrors).length) {
-      await focusFirstInvalidField(formElement.value)
+      await focusFirstInvalidField()
     } else {
       message.error(getApiErrorMessage(error))
     }
+    return false
   } finally {
     isSubmitting.value = false
   }
+}
+
+function resetForm() {
+  assignForm(sensitiveInfo.value)
+  resetErrors()
 }
 
 function formatMoney(value: string | null, currency: string) {
@@ -311,24 +306,13 @@ function formatDateTime(value: string | null) {
 onUnmounted(() => {
   latestRequestId += 1
 })
+
+defineExpose({ submitForm, resetForm })
 </script>
 
 <template>
-  <AppModal
-    :model-value="modelValue"
-    title="商品敏感资料"
-    size="large"
-    initial-focus="[data-modal-initial-focus]"
-    :close-disabled="isSubmitting"
-    @update:model-value="handleModelUpdate"
-  >
-    <div class="sensitive-dialog-content">
-      <div class="product-context">
-        <span class="context-icon"><i class="bi bi-shield-lock" aria-hidden="true"></i></span>
-        <span><strong>{{ productLabel }}</strong><small>{{ product.sku || '暂未设置 SKU' }}</small></span>
-      </div>
-
-      <div class="sensitive-content-region">
+  <section class="sensitive-panel" :class="{ 'is-editable': canUpdate }">
+    <div class="sensitive-content-region">
         <AppDataState
           v-if="isLoading"
           title="正在加载敏感资料"
@@ -350,11 +334,10 @@ onUnmounted(() => {
           @action="loadSensitiveInfo"
         />
 
-        <form
+        <div
           v-else-if="canUpdate"
           ref="formElement"
           class="app-entity-form sensitive-form"
-          @submit.prevent="submitForm"
         >
           <p v-if="!canView" class="permission-notice">
             <i class="bi bi-eye-slash" aria-hidden="true"></i>
@@ -393,7 +376,16 @@ onUnmounted(() => {
               <textarea id="sensitive-purchase-notes" v-model="form.purchaseNotes" class="app-field-control" rows="4" placeholder="填写供应商、采购条件或内部说明" :class="{ 'is-error': invalid }" :aria-invalid="invalid" :aria-describedby="describedBy" @input="clearFieldError('purchase_notes')"></textarea>
             </AppFormField>
           </section>
-        </form>
+
+          <div v-if="showActions" class="sensitive-actions">
+            <AppButton variant="secondary" :disabled="isSubmitting || !isDirty" @click="resetForm">
+              撤销修改
+            </AppButton>
+            <AppButton :loading="isSubmitting" loading-text="正在保存" :disabled="isLoading || Boolean(loadError) || !isDirty" @click="submitForm">
+              保存敏感资料
+            </AppButton>
+          </div>
+        </div>
 
         <div v-else class="sensitive-readonly">
           <section>
@@ -413,24 +405,12 @@ onUnmounted(() => {
             </AppDetailFields>
           </section>
         </div>
-      </div>
     </div>
-
-    <template #footer>
-      <AppButton variant="secondary" :disabled="isSubmitting" @click="requestClose">
-        {{ canUpdate ? '取消' : '关闭' }}
-      </AppButton>
-      <AppButton v-if="canUpdate" :loading="isSubmitting" loading-text="正在保存" :disabled="isLoading || Boolean(loadError) || !isDirty" @click="submitForm">
-        保存敏感资料
-      </AppButton>
-    </template>
-  </AppModal>
-
-  <AppConfirmModal v-model="isDiscardOpen" title="放弃敏感资料修改" heading="确定关闭敏感资料表单？" description="尚未保存的采购和联系资料将会丢失。" confirm-text="放弃修改" variant="warning" @confirm="discardChanges" />
+  </section>
 </template>
 
 <style scoped>
-.sensitive-dialog-content,
+.sensitive-panel,
 .sensitive-form,
 .form-section,
 .sensitive-readonly,
@@ -438,43 +418,10 @@ onUnmounted(() => {
   display: grid;
 }
 
-.sensitive-dialog-content,
+.sensitive-panel,
 .sensitive-form,
 .sensitive-readonly {
   gap: var(--space-5);
-}
-
-.product-context {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface-muted);
-}
-
-.context-icon {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border-radius: var(--radius-control);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  place-items: center;
-}
-
-.product-context > span:last-child {
-  display: grid;
-  gap: 2px;
-}
-
-.product-context strong {
-  color: var(--color-heading);
-}
-
-.product-context small {
-  color: var(--color-text-muted);
 }
 
 .sensitive-content-region {
@@ -543,6 +490,14 @@ onUnmounted(() => {
 
 .preserve-lines {
   white-space: pre-wrap;
+}
+
+.sensitive-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-divider);
 }
 
 @media (max-width: 760px) {

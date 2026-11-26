@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个组件负责：展示商品普通详情、商品图片和对象操作记录
+// 这个组件负责：展示商品普通详情、独立授权敏感资料、商品图片和对象操作记录
 
 import { computed, onUnmounted, ref, watch } from 'vue'
 
@@ -20,8 +20,9 @@ import type {
 } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
+import ProductSensitiveInfoPanel from '@/views/products/components/ProductSensitiveInfoPanel.vue'
 
-type DetailTab = 'profile' | 'audit'
+type DetailTab = 'profile' | 'sensitive' | 'audit'
 
 const props = defineProps<{
   modelValue: boolean
@@ -42,8 +43,12 @@ const isImageViewerOpen = ref(false)
 const activeImageIndex = ref(0)
 let latestRequestId = 0
 
+const canOpenSensitiveInfo = computed(() => permissionStore.hasPermission('products.view_sensitive'))
 const detailTabOptions = computed(() => [
   { label: '商品资料', value: 'profile' },
+  ...(canOpenSensitiveInfo.value
+    ? [{ label: '敏感资料', value: 'sensitive' }]
+    : []),
   ...(permissionStore.hasPermission('audit_logs.view')
     ? [{ label: '操作记录', value: 'audit' }]
     : []),
@@ -100,6 +105,11 @@ watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => 
   isLoading.value = false
   isImageViewerOpen.value = false
 })
+
+function handleSensitiveProductNotFound(productId: number) {
+  emit('update:modelValue', false)
+  emit('not-found', productId)
+}
 
 // ============ 展示辅助 ============
 function getStatusVariant(status: ProductStatus) {
@@ -326,6 +336,13 @@ onUnmounted(() => {
             </AppDetailFields>
           </section>
         </div>
+
+        <ProductSensitiveInfoPanel
+          v-else-if="detailTab === 'sensitive'"
+          key="sensitive"
+          :product="product"
+          @not-found="handleSensitiveProductNotFound"
+        />
 
         <ObjectAuditLogList
           v-else

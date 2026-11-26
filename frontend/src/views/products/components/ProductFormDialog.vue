@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个组件负责：创建商品草稿或修改商品普通资料和分类标签关系
+// 这个组件负责：创建商品草稿，或在同一编辑弹窗内分别维护普通资料与敏感资料。
 
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 
@@ -19,6 +19,7 @@ import type {
 } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 import ProductRelationSelector from './ProductRelationSelector.vue'
+import ProductSensitiveInfoPanel from './ProductSensitiveInfoPanel.vue'
 
 type ProductFormMode = 'create' | 'edit'
 type MeasurementField = 'length_cm' | 'width_cm' | 'height_cm' | 'weight_g'
@@ -42,6 +43,10 @@ const isOpen = computed({
   set: (value: boolean) => emit('update:modelValue', value),
 })
 const isSubmitting = ref(false)
+const isSensitiveSubmitting = ref(false)
+const isAnySubmitting = computed(() => isSubmitting.value || isSensitiveSubmitting.value)
+const isSensitiveDirty = ref(false)
+const sensitivePanel = ref<InstanceType<typeof ProductSensitiveInfoPanel> | null>(null)
 const isSuggestingSku = ref(false)
 const skuPrefix = ref('SKU')
 const skuPrefixError = ref('')
@@ -75,16 +80,21 @@ const {
   focusFirstInvalidField,
 } = useFormModalGuard({
   isOpen,
-  isSubmitting,
+  isSubmitting: isAnySubmitting,
   getSnapshot: () => ({
     ...productForm,
     categoryIds: selectedCategories.value.map((item) => item.id),
     tagIds: selectedTags.value.map((item) => item.id),
+    sensitiveDirty: isSensitiveDirty.value,
   }),
 })
 
 const title = computed(() => props.mode === 'create' ? '新建商品草稿' : '编辑商品资料')
 const isActiveProduct = computed(() => props.mode === 'edit' && props.product?.status === 'active')
+const canEditSensitive = computed(() => (
+  props.mode === 'edit'
+  && permissionStore.hasPermission('products.update_sensitive')
+))
 
 function resetErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
@@ -135,6 +145,8 @@ function arraysEqual(left: number[], right: number[], ignoreOrder = false) {
 function initializeForm() {
   latestSkuRequestId += 1
   isSuggestingSku.value = false
+  isSensitiveDirty.value = false
+  isSensitiveSubmitting.value = false
   const product = props.mode === 'edit' ? props.product : null
   Object.assign(productForm, {
     sku: product?.sku ?? '',
@@ -290,15 +302,29 @@ async function submitForm() {
     message.warning(props.mode === 'create' ? '当前账号没有创建商品的权限' : '当前账号没有修改商品的权限')
     return
   }
-  if (!validateForm()) {
+  const currentPayload = getCurrentPayload()
+  const updatePayload = props.mode === 'edit' ? buildUpdatePayload(currentPayload) : null
+  const hasProductChanges = props.mode === 'create'
+    || Boolean(updatePayload && Object.keys(updatePayload).length)
+  if (!hasProductChanges && !isSensitiveDirty.value) {
+    message.warning('商品资料没有发生变化')
+    return
+  }
+  if (hasProductChanges && !validateForm()) {
     await focusFirstInvalidField(productFormElement.value)
     return
   }
 
-  const currentPayload = getCurrentPayload()
-  const updatePayload = props.mode === 'edit' ? buildUpdatePayload(currentPayload) : null
-  if (updatePayload && !Object.keys(updatePayload).length) {
-    message.warning('商品资料没有发生变化')
+  let sensitiveSaved = false
+  if (props.mode === 'edit' && isSensitiveDirty.value) {
+    sensitiveSaved = await sensitivePanel.value?.submitForm() ?? false
+    if (!sensitiveSaved) return
+  }
+
+  if (!hasProductChanges && props.product) {
+    closeAfterSave()
+    message.success('商品敏感资料修改成功')
+    emit('saved', props.product)
     return
   }
 
@@ -308,7 +334,7 @@ async function submitForm() {
       ? await createProduct(currentPayload)
       : await updateProduct(props.product!.id, updatePayload!)
     closeAfterSave()
-    message.success(result.message)
+    message.success(sensitiveSaved ? '商品资料与敏感资料修改成功' : result.message)
     emit('saved', result.data)
   } catch (error) {
     if (props.mode === 'edit' && props.product && getApiErrorStatus(error) === 404) {
@@ -339,6 +365,7 @@ async function submitForm() {
     } else {
       message.error(getApiErrorMessage(error))
     }
+    if (sensitiveSaved) message.warning('敏感资料已保存，普通商品资料保存失败')
   } finally {
     isSubmitting.value = false
   }
@@ -354,6 +381,11 @@ function updateTags(value: ProductRelationOption[]) {
   clearFieldError('tag_ids')
 }
 
+function handleSensitiveProductNotFound(productId: number) {
+  closeAfterSave()
+  emit('not-found', productId)
+}
+
 onUnmounted(() => {
   latestSkuRequestId += 1
 })
@@ -365,7 +397,7 @@ onUnmounted(() => {
     :title="title"
     size="wide"
     initial-focus="[data-modal-initial-focus]"
-    :close-disabled="isSubmitting"
+    :close-disabled="isAnySubmitting"
     @update:model-value="handleModelUpdate"
   >
     <form ref="productFormElement" class="app-entity-form product-form" @submit.prevent="submitForm">
@@ -373,7 +405,7 @@ onUnmounted(() => {
         <i class="bi bi-info-circle" aria-hidden="true"></i>
         {{ mode === 'create'
           ? '新商品固定保存为草稿；图片、状态和敏感资料将在对应功能中单独维护。'
-          : `当前商品状态为“${product?.status_label || '未知'}”；这里只修改普通资料和分类标签。` }}
+          : `当前商品状态为“${product?.status_label || '未知'}”；本页只显示当前账号有权修改的资料。` }}
       </p>
 
       <section class="form-section">
@@ -439,11 +471,25 @@ onUnmounted(() => {
           </AppFormField>
         </div>
       </section>
+
+      <section v-if="canEditSensitive && product" class="form-section sensitive-form-section">
+        <header><h3>敏感资料</h3><small>仅具备敏感资料修改权限的账号可见</small></header>
+        <ProductSensitiveInfoPanel
+          ref="sensitivePanel"
+          :product="product"
+          editable
+          :show-actions="false"
+          :show-success-message="false"
+          @dirty-change="isSensitiveDirty = $event"
+          @submitting-change="isSensitiveSubmitting = $event"
+          @not-found="handleSensitiveProductNotFound"
+        />
+      </section>
     </form>
 
     <template #footer>
-      <AppButton variant="secondary" :disabled="isSubmitting" @click="requestClose">取消</AppButton>
-      <AppButton :loading="isSubmitting" loading-text="正在保存" :disabled="mode === 'edit' && !isFormDirty" @click="submitForm">
+      <AppButton variant="secondary" :disabled="isAnySubmitting" @click="requestClose">取消</AppButton>
+      <AppButton :loading="isAnySubmitting" loading-text="正在保存" :disabled="mode === 'edit' && !isFormDirty" @click="submitForm">
         {{ mode === 'create' ? '创建草稿' : '保存修改' }}
       </AppButton>
     </template>
@@ -460,6 +506,12 @@ onUnmounted(() => {
 
 .product-form {
   gap: var(--space-6);
+}
+
+.sensitive-form-section {
+  margin-top: var(--space-2);
+  padding-top: var(--space-6);
+  border-top: 2px solid var(--color-border);
 }
 
 .form-notice {
