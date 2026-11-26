@@ -308,6 +308,52 @@ export interface ProductExcelImportData {
   results: ProductExcelImportResultItem[]
 }
 
+export type ProductExcelExportScope = 'selected' | 'filtered'
+
+export type ProductExcelExportFieldCode =
+  | 'id'
+  | 'sku'
+  | 'name_zh'
+  | 'name_en'
+  | 'description_zh'
+  | 'description_en'
+  | 'length_cm'
+  | 'width_cm'
+  | 'height_cm'
+  | 'weight_g'
+  | 'status'
+  | 'status_label'
+  | 'category_names'
+  | 'tag_names'
+  | 'image_asset_ids'
+  | 'image_urls'
+  | 'created_by'
+  | 'updated_by'
+  | 'created_at'
+  | 'updated_at'
+  | 'purchase_cost'
+  | 'purchase_currency'
+  | 'reference_price'
+  | 'reference_currency'
+  | 'purchase_url'
+  | 'contact_phone'
+  | 'purchase_notes'
+
+export interface ProductExcelExportFilters {
+  keyword?: string
+  sku?: string
+  status?: ProductStatus
+  category_id?: number
+  tag_id?: number
+}
+
+export interface ProductExcelExportPayload {
+  scope: ProductExcelExportScope
+  product_ids?: number[]
+  filters?: ProductExcelExportFilters
+  fields: ProductExcelExportFieldCode[]
+}
+
 export interface ProductListParams {
   keyword?: string
   sku?: string

@@ -26,6 +26,7 @@ import type {
   ProductDeleteResult,
   ProductDetail,
   ProductImageUpdatePayload,
+  ProductExcelExportPayload,
   ProductExcelImportData,
   ProductExcelPreviewData,
   ProductExcelTemplateType,
@@ -305,6 +306,30 @@ export async function importProductExcel(
   )
 
   return response.data
+}
+
+// ============ 按已选商品或当前筛选范围导出 Excel ============
+export async function exportProductExcel(payload: ProductExcelExportPayload) {
+  try {
+    const response = await request.post<Blob>(
+      '/products/excel/export/',
+      payload,
+      { responseType: 'blob', timeout: 120_000 },
+    )
+
+    const exportedCount = Number(response.headers['x-exported-count'])
+    return {
+      blob: response.data,
+      filename: getDownloadFilename(
+        response.headers['content-disposition'],
+        '商品数据.xlsx',
+      ),
+      exportedCount: Number.isFinite(exportedCount) ? exportedCount : null,
+      includesSensitive: response.headers['x-includes-sensitive'] === 'true',
+    }
+  } catch (error) {
+    return normalizeBlobApiError(error)
+  }
 }
 
 // ============ 整体替换商品图片关系和主图顺序 ============

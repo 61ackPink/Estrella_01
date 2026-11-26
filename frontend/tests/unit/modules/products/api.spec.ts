@@ -7,7 +7,10 @@ const requestMock = vi.hoisted(() => ({
   }>>(),
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
-  post: vi.fn<(url: string, payload?: unknown, config?: unknown) => Promise<{ data: unknown }>>(),
+  post: vi.fn<(url: string, payload?: unknown, config?: unknown) => Promise<{
+    data: unknown
+    headers?: Record<string, string>
+  }>>(),
 }))
 
 vi.mock('@/api/request', () => ({
@@ -17,6 +20,7 @@ vi.mock('@/api/request', () => ({
 import {
   createProductAttachment,
   downloadProductExcelTemplate,
+  exportProductExcel,
   deleteProductAttachment,
   deleteProduct,
   deleteProductsBatch,
@@ -300,5 +304,37 @@ describe('product operation api', () => {
     expect((formData as FormData).get('file')).toBe(file)
     expect((formData as FormData).get('confirm')).toBe('true')
     expect(config).toEqual({ timeout: 120_000 })
+  })
+
+  it('按选中商品和指定字段导出 Excel 并读取文件元数据', async () => {
+    const blob = new Blob(['product-export'])
+    const payload = {
+      scope: 'selected' as const,
+      product_ids: [18, 21],
+      fields: ['sku', 'name_zh'] as const,
+    }
+    requestMock.post.mockResolvedValue({
+      data: blob,
+      headers: {
+        'content-disposition': 'attachment; filename="products.xlsx"',
+        'x-exported-count': '2',
+        'x-includes-sensitive': 'false',
+      },
+    })
+
+    await expect(exportProductExcel({
+      ...payload,
+      fields: [...payload.fields],
+    })).resolves.toEqual({
+      blob,
+      filename: 'products.xlsx',
+      exportedCount: 2,
+      includesSensitive: false,
+    })
+    expect(requestMock.post).toHaveBeenCalledWith(
+      '/products/excel/export/',
+      { ...payload, fields: [...payload.fields] },
+      { responseType: 'blob', timeout: 120_000 },
+    )
   })
 })

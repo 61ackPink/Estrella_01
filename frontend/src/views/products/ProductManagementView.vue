@@ -50,6 +50,8 @@ import type {
   ProductBatchItemResult,
   ProductBatchOperationResult,
   ProductDetail,
+  ProductExcelExportFilters,
+  ProductExcelExportScope,
   ProductListItem,
   ProductListParams,
   ProductStatus,
@@ -63,6 +65,7 @@ import ProductDetailDialog from '@/views/products/components/ProductDetailDialog
 import ProductBatchRelationDialog from '@/views/products/components/ProductBatchRelationDialog.vue'
 import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
 import ProductAttachmentDialog from '@/views/products/components/ProductAttachmentDialog.vue'
+import ProductExcelExportDialog from '@/views/products/components/ProductExcelExportDialog.vue'
 import ProductExcelImportDialog from '@/views/products/components/ProductExcelImportDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
@@ -95,8 +98,12 @@ const canDelete = computed(() => permissionStore.hasPermission('products.delete'
 const canViewAttachments = computed(() => permissionStore.hasPermission('products.view_attachments'))
 const canManageAttachments = computed(() => permissionStore.hasPermission('products.manage_attachments'))
 const canImportExcel = computed(() => permissionStore.hasPermission('products.import_excel'))
+const canExportExcel = computed(() => permissionStore.hasPermission('products.export_excel'))
+const canViewSensitive = computed(() => permissionStore.hasPermission('products.view_sensitive'))
 const canOpenAttachments = computed(() => canViewAttachments.value || canManageAttachments.value)
-const canBatchManage = computed(() => canEdit.value || canChangeStatus.value || canDelete.value)
+const canBatchManage = computed(() => (
+  canEdit.value || canChangeStatus.value || canDelete.value || canExportExcel.value
+))
 const isDetailOpen = ref(false)
 const selectedProductId = ref<number | null>(null)
 const isFormOpen = ref(false)
@@ -107,6 +114,8 @@ const imageManagerProduct = ref<ProductDetail | null>(null)
 const attachmentManagerProduct = ref<ProductListItem | null>(null)
 const isAttachmentManagerOpen = ref(false)
 const isExcelImportOpen = ref(false)
+const isExcelExportOpen = ref(false)
+const excelExportPreferredScope = ref<ProductExcelExportScope>('filtered')
 const actionLoadingProductId = ref<number | null>(null)
 const statusTarget = ref<ProductListItem | null>(null)
 const isStatusOpen = ref(false)
@@ -172,6 +181,23 @@ const pageSizeOptions = [12, 20, 40].map((value) => ({
   label: `每页 ${value} 件`,
   value: String(value),
 }))
+
+const excelActionOptions = computed(() => [
+  ...(canImportExcel.value ? [{ label: '导入商品', value: 'import' }] : []),
+  ...(canExportExcel.value ? [{ label: '导出商品', value: 'export' }] : []),
+])
+
+const mobileBatchActionOptions = computed(() => [
+  ...(canEdit.value ? [{ label: '分类与标签', value: 'relations' }] : []),
+  ...(canExportExcel.value ? [{ label: '导出所选商品', value: 'export' }] : []),
+  ...(canChangeStatus.value
+    ? [
+        { label: '启用所选商品', value: 'enable' },
+        { label: '停用所选商品', value: 'disable' },
+      ]
+    : []),
+  ...(canDelete.value ? [{ label: '删除所选商品', value: 'delete' }] : []),
+])
 
 const hasActiveFilters = computed(() => Boolean(
   filters.keyword.trim()
@@ -491,6 +517,31 @@ const tagFilter = createTaxonomyFilter(
   '全部标签',
 )
 
+const selectedProductIdList = computed(() => [...selectedProductIds.value])
+
+const excelExportFilters = computed<ProductExcelExportFilters>(() => ({
+  keyword: filters.keyword.trim() || undefined,
+  status: filters.status || undefined,
+  category_id: getPositiveInteger(filters.categoryId),
+  tag_id: getPositiveInteger(filters.tagId),
+}))
+
+const excelExportFilterSummary = computed(() => {
+  const summary: string[] = []
+  const keyword = filters.keyword.trim()
+  if (keyword) summary.push(`关键词“${keyword}”`)
+
+  const status = statusTabs.find((item) => item.value === filters.status)
+  if (filters.status && status) summary.push(`状态：${status.label}`)
+
+  const category = categoryFilter.options.value.find((item) => item.value === filters.categoryId)
+  if (filters.categoryId) summary.push(`分类：${category?.label || `#${filters.categoryId}`}`)
+
+  const tag = tagFilter.options.value.find((item) => item.value === filters.tagId)
+  if (filters.tagId) summary.push(`标签：${tag?.label || `#${filters.tagId}`}`)
+  return summary
+})
+
 function openProductDetail(product: ProductListItem) {
   selectedProductId.value = product.id
   isDetailOpen.value = true
@@ -509,6 +560,27 @@ function toggleSelectionMode() {
   if (!canBatchManage.value || isBatchSubmitting.value) return
   isSelectionMode.value = !isSelectionMode.value
   clearProductSelection()
+}
+
+function openExcelExport(scope: ProductExcelExportScope) {
+  if (!canExportExcel.value) return
+  if (scope === 'selected' && !selectedProductIds.value.size) return
+  excelExportPreferredScope.value = scope
+  isExcelExportOpen.value = true
+}
+
+function handleExcelAction(action: string) {
+  if (action === 'import' && canImportExcel.value) isExcelImportOpen.value = true
+  if (action === 'export') openExcelExport('filtered')
+}
+
+function handleMobileBatchAction(action: string) {
+  if (!selectedProductIds.value.size || isBatchSubmitting.value) return
+  if (action === 'relations') openBatchRelationDialog()
+  if (action === 'export') openExcelExport('selected')
+  if (action === 'enable') openBatchStatusConfirm('active')
+  if (action === 'disable') openBatchStatusConfirm('disabled')
+  if (action === 'delete') openBatchDeleteConfirm()
 }
 
 function openBatchRelationDialog() {
@@ -1038,11 +1110,9 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
-        <AppButton v-if="canImportExcel" class="excel-button" variant="secondary"
-          @click="isExcelImportOpen = true">
-          <template #icon><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i></template>
-          Excel 导入
-        </AppButton>
+        <AppSelect v-if="excelActionOptions.length" class="excel-action-menu" model-value=""
+          :options="excelActionOptions" placeholder="Excel" aria-label="商品 Excel 操作"
+          @update:model-value="handleExcelAction" />
         <!-- 后台换页或筛选时保留工具栏原有视觉状态，避免禁用透明度造成闪烁。 -->
         <AppBatchModeButton v-if="canBatchManage" :active="isSelectionMode"
           :disabled="isLoading || isBatchSubmitting" @click="toggleSelectionMode" />
@@ -1220,6 +1290,11 @@ onUnmounted(() => {
             <template #icon><i class="bi bi-tags" aria-hidden="true"></i></template>
             分类与标签
           </AppButton>
+          <AppButton v-if="canExportExcel" variant="secondary"
+            :disabled="!selectedProductIds.size || isBatchSubmitting" @click="openExcelExport('selected')">
+            <template #icon><i class="bi bi-download" aria-hidden="true"></i></template>
+            导出所选
+          </AppButton>
           <AppButton v-if="canChangeStatus" variant="secondary" :disabled="!selectedProductIds.size || isBatchSubmitting"
             @click="openBatchStatusConfirm('active')">
             <template #icon><i class="bi bi-check-circle" aria-hidden="true"></i></template>
@@ -1247,24 +1322,14 @@ onUnmounted(() => {
             @click="clearProductSelection">
             <i class="bi bi-eraser" aria-hidden="true"></i>
           </AppIconButton>
-          <AppIconButton v-if="canEdit" label="批量管理商品分类与标签"
-            :disabled="!selectedProductIds.size || isBatchSubmitting" @click="openBatchRelationDialog">
-            <i class="bi bi-tags" aria-hidden="true"></i>
-          </AppIconButton>
-          <AppIconButton v-if="canChangeStatus" label="批量启用商品"
+          <AppSelect v-if="mobileBatchActionOptions.length" model-value="" variant="icon"
+            :options="mobileBatchActionOptions" aria-label="更多商品批量操作"
             :disabled="!selectedProductIds.size || isBatchSubmitting"
-            @click="openBatchStatusConfirm('active')">
-            <i class="bi bi-check-circle" aria-hidden="true"></i>
-          </AppIconButton>
-          <AppIconButton v-if="canChangeStatus" label="批量停用商品"
-            :disabled="!selectedProductIds.size || isBatchSubmitting"
-            @click="openBatchStatusConfirm('disabled')">
-            <i class="bi bi-pause-circle" aria-hidden="true"></i>
-          </AppIconButton>
-          <AppIconButton v-if="canDelete" label="批量删除所选商品" variant="danger"
-            :disabled="!selectedProductIds.size || isBatchSubmitting" @click="openBatchDeleteConfirm">
-            <i class="bi bi-trash" aria-hidden="true"></i>
-          </AppIconButton>
+            @update:model-value="handleMobileBatchAction">
+            <template #trigger>
+              <i class="bi bi-three-dots" aria-hidden="true"></i>
+            </template>
+          </AppSelect>
         </div>
       </AppBatchActionBar>
     </Transition>
@@ -1300,6 +1365,11 @@ onUnmounted(() => {
     />
 
     <ProductExcelImportDialog v-model="isExcelImportOpen" @imported="handleExcelImported" />
+
+    <ProductExcelExportDialog v-model="isExcelExportOpen" :preferred-scope="excelExportPreferredScope"
+      :selected-product-ids="selectedProductIdList" :filtered-count="pagination.count"
+      :filters="excelExportFilters" :filter-summary="excelExportFilterSummary"
+      :can-view-sensitive="canViewSensitive" />
 
     <AppConfirmModal
       v-if="statusTarget && targetStatus"
@@ -1408,7 +1478,8 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.header-actions > .excel-button {
+.header-actions > .excel-action-menu {
+  width: 118px;
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -1535,7 +1606,7 @@ onUnmounted(() => {
     display: grid;
     width: 100%;
     align-items: stretch;
-    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(90px, 1fr));
   }
 
   .header-actions > :deep(.app-search-input),
@@ -1545,6 +1616,11 @@ onUnmounted(() => {
 
   .header-actions > :deep(.app-search-input) {
     grid-column: 1 / -1;
+  }
+
+  .header-actions > .excel-action-menu {
+    width: 100%;
+    min-width: 0;
   }
 
   .header-actions > :deep(.app-button) {
