@@ -1030,8 +1030,9 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
+        <!-- 后台换页或筛选时保留工具栏原有视觉状态，避免禁用透明度造成闪烁。 -->
         <AppBatchModeButton v-if="canBatchManage" :active="isSelectionMode"
-          :disabled="isLoading || isUpdating || isBatchSubmitting" @click="toggleSelectionMode" />
+          :disabled="isLoading || isBatchSubmitting" @click="toggleSelectionMode" />
         <AppButton v-if="canCreate" class="create-button" @click="openCreateForm">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建商品
@@ -1119,7 +1120,7 @@ onUnmounted(() => {
           :loading="isUpdating"
           @refresh="refreshData"
         />
-        <AppViewSwitch v-model="viewMode" aria-label="商品显示方式" :disabled="isLoading || isUpdating" />
+        <AppViewSwitch v-model="viewMode" aria-label="商品显示方式" :disabled="isLoading" />
       </template>
     </AppResponsiveFilterBar>
 
