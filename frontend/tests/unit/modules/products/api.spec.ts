@@ -17,8 +17,10 @@ import {
   deleteProduct,
   deleteProductsBatch,
   getProductAttachmentList,
+  getProductSensitiveInfo,
   updateProductAttachment,
   updateProductCategoriesBatch,
+  updateProductSensitiveInfo,
   updateProductStatusBatch,
   updateProductTagsBatch,
 } from '@/modules/products/api'
@@ -130,6 +132,31 @@ describe('product operation api', () => {
 
     await expect(updateProductTagsBatch(payload)).resolves.toEqual(response)
     expect(requestMock.patch).toHaveBeenCalledWith('/products/batch/tags/', payload)
+  })
+
+  it('通过独立权限地址读取商品敏感资料', async () => {
+    const response = {
+      code: 200,
+      message: '获取商品敏感资料成功。',
+      data: { product_id: 18, purchase_cost: '12.5000', purchase_currency: 'CNY' },
+    }
+    requestMock.get.mockResolvedValue({ data: response })
+
+    await expect(getProductSensitiveInfo(18)).resolves.toEqual(response)
+    expect(requestMock.get).toHaveBeenCalledWith('/products/18/sensitive-info/')
+  })
+
+  it('通过独立权限地址修改商品敏感资料', async () => {
+    const payload = { purchase_cost: '12.5000', purchase_currency: 'CNY' }
+    const response = {
+      code: 200,
+      message: '商品敏感资料修改成功。',
+      data: { product_id: 18, ...payload },
+    }
+    requestMock.patch.mockResolvedValue({ data: response })
+
+    await expect(updateProductSensitiveInfo(18, payload)).resolves.toEqual(response)
+    expect(requestMock.patch).toHaveBeenCalledWith('/products/18/sensitive-info/', payload)
   })
 
   it('分页读取指定商品的附件安全元数据', async () => {

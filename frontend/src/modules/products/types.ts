@@ -151,6 +151,29 @@ export interface ProductDeleteResult {
   deleted_product_id: number
 }
 
+export interface ProductSensitiveInfo {
+  product_id: number
+  purchase_cost: string | null
+  purchase_currency: string
+  reference_price: string | null
+  reference_currency: string
+  purchase_url: string
+  contact_phone: string
+  purchase_notes: string
+  created_at: string | null
+  updated_at: string | null
+}
+
+export interface ProductSensitiveInfoUpdatePayload {
+  purchase_cost?: string | null
+  purchase_currency?: string
+  reference_price?: string | null
+  reference_currency?: string
+  purchase_url?: string
+  contact_phone?: string
+  purchase_notes?: string
+}
+
 export type ProductAttachmentSourceType = 'file' | 'external_url'
 
 export type ProductAttachmentType =

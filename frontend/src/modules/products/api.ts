@@ -30,6 +30,8 @@ import type {
   ProductListParams,
   ProductSkuSuggestion,
   ProductStatusUpdatePayload,
+  ProductSensitiveInfo,
+  ProductSensitiveInfoUpdatePayload,
   ProductTagListData,
   ProductTagListItem,
   ProductTagPayload,
@@ -123,6 +125,27 @@ export async function deleteProduct(productId: number) {
 export async function deleteProductsBatch(payload: ProductBatchDeletePayload) {
   const response = await request.post<ApiResponse<ProductBatchDeleteResult>>(
     '/products/batch/delete/',
+    payload,
+  )
+
+  return response.data
+}
+
+// ============ 独立授权查询和修改商品敏感资料 ============
+export async function getProductSensitiveInfo(productId: number) {
+  const response = await request.get<ApiResponse<ProductSensitiveInfo>>(
+    `/products/${productId}/sensitive-info/`,
+  )
+
+  return response.data
+}
+
+export async function updateProductSensitiveInfo(
+  productId: number,
+  payload: ProductSensitiveInfoUpdatePayload,
+) {
+  const response = await request.patch<ApiResponse<ProductSensitiveInfo>>(
+    `/products/${productId}/sensitive-info/`,
     payload,
   )
 
