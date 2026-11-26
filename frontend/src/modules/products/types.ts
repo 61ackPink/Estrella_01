@@ -262,6 +262,52 @@ export interface ProductSkuSuggestion {
   suggested_sku: string
 }
 
+// ============ 商品 Excel 导入 ============
+export type ProductExcelTemplateType = 'create' | 'update'
+
+export interface ProductExcelPreviewError {
+  field: string
+  code: string
+  message: string
+}
+
+export interface ProductExcelPreviewRow {
+  row_number: number
+  result: 'valid' | 'invalid'
+  product_id: number | null
+  data: Record<string, unknown>
+  errors: ProductExcelPreviewError[]
+  changed_fields?: string[]
+}
+
+export interface ProductExcelPreviewData {
+  template_version: string
+  template_type: ProductExcelTemplateType
+  total_count: number
+  valid_count: number
+  invalid_count: number
+  can_import: boolean
+  rows: ProductExcelPreviewRow[]
+}
+
+export interface ProductExcelImportResultItem {
+  row_number: number
+  product_id: number
+  sku: string
+  name_zh: string
+  status: ProductStatus
+  changed_fields?: string[]
+}
+
+export interface ProductExcelImportData {
+  batch_id: string
+  template_version: string
+  template_type: ProductExcelTemplateType
+  imported_count?: number
+  updated_count?: number
+  results: ProductExcelImportResultItem[]
+}
+
 export interface ProductListParams {
   keyword?: string
   sku?: string

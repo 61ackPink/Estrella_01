@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const requestMock = vi.hoisted(() => ({
-  get: vi.fn<(url: string, config?: unknown) => Promise<{ data: unknown }>>(),
+  get: vi.fn<(url: string, config?: unknown) => Promise<{
+    data: unknown
+    headers?: Record<string, string>
+  }>>(),
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
   post: vi.fn<(url: string, payload?: unknown, config?: unknown) => Promise<{ data: unknown }>>(),
@@ -13,11 +16,14 @@ vi.mock('@/api/request', () => ({
 
 import {
   createProductAttachment,
+  downloadProductExcelTemplate,
   deleteProductAttachment,
   deleteProduct,
   deleteProductsBatch,
   getProductAttachmentList,
   getProductSensitiveInfo,
+  importProductExcel,
+  previewProductExcel,
   updateProductAttachment,
   updateProductCategoriesBatch,
   updateProductSensitiveInfo,
@@ -228,5 +234,71 @@ describe('product operation api', () => {
 
     await expect(deleteProductAttachment(18, 9)).resolves.toEqual(response)
     expect(requestMock.delete).toHaveBeenCalledWith('/products/18/attachments/9/')
+  })
+
+  it('按新增类型下载商品 Excel 模板并保留响应文件名', async () => {
+    const blob = new Blob(['excel-template'])
+    requestMock.get.mockResolvedValue({
+      data: blob,
+      headers: { 'content-disposition': 'attachment; filename="products-create.xlsx"' },
+    })
+
+    await expect(downloadProductExcelTemplate('create')).resolves.toEqual({
+      blob,
+      filename: 'products-create.xlsx',
+    })
+    expect(requestMock.get).toHaveBeenCalledWith(
+      '/products/excel/templates/create/',
+      { responseType: 'blob' },
+    )
+  })
+
+  it('使用 FormData 上传商品 Excel 进行只读预览', async () => {
+    const file = new File(['excel'], 'products-create.xlsx')
+    const response = {
+      code: 200,
+      message: '商品 Excel 校验预览完成。',
+      data: {
+        template_version: 'product-template-v1',
+        template_type: 'create',
+        total_count: 1,
+        valid_count: 1,
+        invalid_count: 0,
+        can_import: true,
+        rows: [],
+      },
+    }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(previewProductExcel(file)).resolves.toEqual(response)
+    const [url, formData, config] = requestMock.post.mock.calls[0] ?? []
+    expect(url).toBe('/products/excel/preview/')
+    expect(formData).toBeInstanceOf(FormData)
+    expect((formData as FormData).get('file')).toBe(file)
+    expect(config).toEqual({ timeout: 60_000 })
+  })
+
+  it('明确确认后调用对应商品 Excel 原子导入接口', async () => {
+    const file = new File(['excel'], 'products-update.xlsx')
+    const response = {
+      code: 200,
+      message: '商品 Excel 更新导入成功。',
+      data: {
+        batch_id: '12ddca4d-d901-4e18-a906-d823c30e3c49',
+        template_version: 'product-template-v1',
+        template_type: 'update',
+        updated_count: 1,
+        results: [],
+      },
+    }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(importProductExcel('update', file)).resolves.toEqual(response)
+    const [url, formData, config] = requestMock.post.mock.calls[0] ?? []
+    expect(url).toBe('/products/excel/import/update/')
+    expect(formData).toBeInstanceOf(FormData)
+    expect((formData as FormData).get('file')).toBe(file)
+    expect((formData as FormData).get('confirm')).toBe('true')
+    expect(config).toEqual({ timeout: 120_000 })
   })
 })

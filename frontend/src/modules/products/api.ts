@@ -26,6 +26,9 @@ import type {
   ProductDeleteResult,
   ProductDetail,
   ProductImageUpdatePayload,
+  ProductExcelImportData,
+  ProductExcelPreviewData,
+  ProductExcelTemplateType,
   ProductListData,
   ProductListParams,
   ProductSkuSuggestion,
@@ -54,8 +57,13 @@ export type ProductAttachmentAccessDelivery =
       filename: string
     }
 
-function getDownloadFilename(contentDisposition: unknown) {
-  if (typeof contentDisposition !== 'string') return '商品附件'
+export interface ProductFileDownload {
+  blob: Blob
+  filename: string
+}
+
+function getDownloadFilename(contentDisposition: unknown, fallback: string) {
+  if (typeof contentDisposition !== 'string') return fallback
 
   const encodedMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)
   if (encodedMatch?.[1]) {
@@ -66,7 +74,7 @@ function getDownloadFilename(contentDisposition: unknown) {
     }
   }
 
-  return contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] || '商品附件'
+  return contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] || fallback
 }
 
 async function normalizeBlobApiError(error: unknown): Promise<never> {
@@ -242,11 +250,61 @@ export async function accessProductAttachment(
     return {
       kind: 'download',
       blob: response.data,
-      filename: getDownloadFilename(response.headers['content-disposition']),
+      filename: getDownloadFilename(response.headers['content-disposition'], '商品附件'),
     }
   } catch (error) {
     return normalizeBlobApiError(error)
   }
+}
+
+// ============ 商品 Excel 模板、预览和原子导入 ============
+export async function downloadProductExcelTemplate(
+  templateType: ProductExcelTemplateType,
+): Promise<ProductFileDownload> {
+  try {
+    const response = await request.get<Blob>(
+      `/products/excel/templates/${templateType}/`,
+      { responseType: 'blob' },
+    )
+
+    return {
+      blob: response.data,
+      filename: getDownloadFilename(
+        response.headers['content-disposition'],
+        `商品${templateType === 'create' ? '新增' : '更新'}模板.xlsx`,
+      ),
+    }
+  } catch (error) {
+    return normalizeBlobApiError(error)
+  }
+}
+
+export async function previewProductExcel(file: File) {
+  const formData = new FormData()
+  formData.append('file', file)
+  const response = await request.post<ApiResponse<ProductExcelPreviewData>>(
+    '/products/excel/preview/',
+    formData,
+    { timeout: 60_000 },
+  )
+
+  return response.data
+}
+
+export async function importProductExcel(
+  templateType: ProductExcelTemplateType,
+  file: File,
+) {
+  const formData = new FormData()
+  formData.append('file', file)
+  formData.append('confirm', 'true')
+  const response = await request.post<ApiResponse<ProductExcelImportData>>(
+    `/products/excel/import/${templateType}/`,
+    formData,
+    { timeout: 120_000 },
+  )
+
+  return response.data
 }
 
 // ============ 整体替换商品图片关系和主图顺序 ============

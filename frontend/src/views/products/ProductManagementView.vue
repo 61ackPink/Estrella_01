@@ -63,6 +63,7 @@ import ProductDetailDialog from '@/views/products/components/ProductDetailDialog
 import ProductBatchRelationDialog from '@/views/products/components/ProductBatchRelationDialog.vue'
 import ProductBatchResultDialog from '@/views/products/components/ProductBatchResultDialog.vue'
 import ProductAttachmentDialog from '@/views/products/components/ProductAttachmentDialog.vue'
+import ProductExcelImportDialog from '@/views/products/components/ProductExcelImportDialog.vue'
 import ProductFormDialog from '@/views/products/components/ProductFormDialog.vue'
 import ProductImageManagementDialog from '@/views/products/components/ProductImageManagementDialog.vue'
 import ProductListItemCard from '@/views/products/components/ProductListItemCard.vue'
@@ -93,6 +94,7 @@ const canChangeStatus = computed(() => permissionStore.hasPermission('products.c
 const canDelete = computed(() => permissionStore.hasPermission('products.delete'))
 const canViewAttachments = computed(() => permissionStore.hasPermission('products.view_attachments'))
 const canManageAttachments = computed(() => permissionStore.hasPermission('products.manage_attachments'))
+const canImportExcel = computed(() => permissionStore.hasPermission('products.import_excel'))
 const canOpenAttachments = computed(() => canViewAttachments.value || canManageAttachments.value)
 const canBatchManage = computed(() => canEdit.value || canChangeStatus.value || canDelete.value)
 const isDetailOpen = ref(false)
@@ -104,6 +106,7 @@ const isImageManagerOpen = ref(false)
 const imageManagerProduct = ref<ProductDetail | null>(null)
 const attachmentManagerProduct = ref<ProductListItem | null>(null)
 const isAttachmentManagerOpen = ref(false)
+const isExcelImportOpen = ref(false)
 const actionLoadingProductId = ref<number | null>(null)
 const statusTarget = ref<ProductListItem | null>(null)
 const isStatusOpen = ref(false)
@@ -999,6 +1002,11 @@ function handleAttachmentChanged() {
   void loadProducts()
 }
 
+function handleExcelImported() {
+  filters.page = 1
+  void Promise.all([loadProducts(), loadStats()])
+}
+
 function handleFormProductNotFound() {
   formProduct.value = null
   message.error('商品不存在或已被删除')
@@ -1030,6 +1038,11 @@ onUnmounted(() => {
           aria-label="搜索商品 SKU 或名称"
           @search="submitSearch"
         />
+        <AppButton v-if="canImportExcel" class="excel-button" variant="secondary"
+          @click="isExcelImportOpen = true">
+          <template #icon><i class="bi bi-file-earmark-spreadsheet" aria-hidden="true"></i></template>
+          Excel 导入
+        </AppButton>
         <!-- 后台换页或筛选时保留工具栏原有视觉状态，避免禁用透明度造成闪烁。 -->
         <AppBatchModeButton v-if="canBatchManage" :active="isSelectionMode"
           :disabled="isLoading || isBatchSubmitting" @click="toggleSelectionMode" />
@@ -1286,6 +1299,8 @@ onUnmounted(() => {
       @not-found="handleAttachmentProductNotFound"
     />
 
+    <ProductExcelImportDialog v-model="isExcelImportOpen" @imported="handleExcelImported" />
+
     <AppConfirmModal
       v-if="statusTarget && targetStatus"
       v-model="isStatusOpen"
@@ -1389,6 +1404,11 @@ onUnmounted(() => {
 }
 
 .header-actions > .create-button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.header-actions > .excel-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -1515,7 +1535,7 @@ onUnmounted(() => {
     display: grid;
     width: 100%;
     align-items: stretch;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   }
 
   .header-actions > :deep(.app-search-input),
