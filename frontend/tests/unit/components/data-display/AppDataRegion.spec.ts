@@ -21,7 +21,7 @@ describe('AppDataRegion', () => {
     expect(wrapper.attributes('aria-busy')).toBe('true')
   })
 
-  it('后台更新时保留内容并展示轻量更新状态', () => {
+  it('后台更新时保留内容且不插入加载动画', () => {
     const wrapper = mount(AppDataRegion, {
       props: {
         updating: true,
@@ -34,12 +34,12 @@ describe('AppDataRegion', () => {
     })
 
     expect(wrapper.find('.records').exists()).toBe(true)
-    expect(wrapper.find('.region-updating').text()).toContain('正在更新')
+    expect(wrapper.find('.region-updating').exists()).toBe(false)
     expect(wrapper.find('.pagination').exists()).toBe(true)
-    expect(wrapper.classes()).toContain('is-updating')
+    expect(wrapper.attributes('aria-busy')).toBe('true')
   })
 
-  it('当前没有内容时使用稳定加载状态等待新结果', () => {
+  it('后台更新没有内容时保留当前空态，避免插入第二段加载动画', () => {
     const wrapper = mount(AppDataRegion, {
       props: {
         updating: true,
@@ -47,9 +47,9 @@ describe('AppDataRegion', () => {
       },
     })
 
-    expect(wrapper.classes()).toContain('is-loading')
+    expect(wrapper.classes()).toContain('is-empty')
     expect(wrapper.find('.region-updating').exists()).toBe(false)
-    expect(wrapper.text()).toContain('正在加载数据')
+    expect(wrapper.text()).toContain('暂无数据')
   })
 
   it('加载失败时通过公共重试入口通知页面', async () => {
@@ -76,6 +76,24 @@ describe('AppDataRegion', () => {
     })
 
     expect(wrapper.classes()).toContain('is-scrollable')
+    expect(wrapper.find('.region-content-shell').exists()).toBe(true)
     expect(wrapper.find('.region-content').exists()).toBe(true)
+  })
+
+  it('内容版本变化使用与页面切换一致的公共过渡', () => {
+    const wrapper = mount(AppDataRegion, {
+      props: {
+        contentKey: 'status-all',
+      },
+      slots: {
+        default: '<div class="records">商品列表</div>',
+      },
+    })
+
+    const pageTransitions = wrapper.findAll('transition-stub[name="app-fade-slide"]')
+    expect(wrapper.find('.region-content-shell').exists()).toBe(true)
+    expect(pageTransitions).toHaveLength(2)
+    expect(pageTransitions.every((transition) => transition.attributes('mode') === 'out-in')).toBe(true)
+    expect(wrapper.html()).toContain('商品列表')
   })
 })

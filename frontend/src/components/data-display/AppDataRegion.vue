@@ -18,7 +18,6 @@ const props = withDefaults(defineProps<{
   emptyDescription?: string
   emptyIcon?: string
   retryText?: string
-  updatingLabel?: string
   ariaLabel?: string
   scrollable?: boolean
 }>(), {
@@ -34,7 +33,6 @@ const props = withDefaults(defineProps<{
   emptyDescription: '',
   emptyIcon: 'bi bi-inbox',
   retryText: '重新加载',
-  updatingLabel: '正在更新',
   ariaLabel: '数据内容区',
   scrollable: false,
 })
@@ -44,34 +42,27 @@ const emit = defineEmits<{
 }>()
 
 const currentState = computed(() => {
-  if (props.loading || (props.updating && props.empty)) return 'loading'
+  // 只有首次阻塞加载进入整区加载态；后台更新保留现有空态或内容，避免连续播放两次切换动画。
+  if (props.loading) return 'loading'
   if (props.error) return 'error'
   if (props.empty) return 'empty'
   return 'content'
 })
-
-const stateKey = computed(() => currentState.value === 'content'
-  ? `content-${String(props.contentKey)}`
-  : currentState.value)
-
-const showUpdatingState = computed(() => (
-  props.updating
-  && currentState.value === 'content'
-))
 </script>
 
 <template>
   <section
     class="app-data-region"
-    :class="[`is-${currentState}`, { 'is-updating': showUpdatingState, 'is-scrollable': scrollable }]"
+    :class="[`is-${currentState}`, { 'is-scrollable': scrollable }]"
     :aria-label="ariaLabel"
     :aria-busy="loading || updating"
   >
     <div class="region-stage">
-      <Transition name="app-data-region-crossfade">
+      <!-- 状态和正常内容之间也复用页面路由过渡，保持全站内容切换节奏一致。 -->
+      <Transition name="app-fade-slide" mode="out-in">
         <AppDataState
           v-if="currentState === 'loading'"
-          :key="stateKey"
+          key="loading"
           class="region-state"
           :title="loadingTitle"
           :description="loadingDescription"
@@ -82,7 +73,7 @@ const showUpdatingState = computed(() => (
 
         <AppDataState
           v-else-if="currentState === 'error'"
-          :key="stateKey"
+          key="error"
           class="region-state"
           :title="errorTitle"
           :description="error"
@@ -95,7 +86,7 @@ const showUpdatingState = computed(() => (
 
         <AppDataState
           v-else-if="currentState === 'empty'"
-          :key="stateKey"
+          key="empty"
           class="region-state"
           :title="emptyTitle"
           :description="emptyDescription"
@@ -103,17 +94,16 @@ const showUpdatingState = computed(() => (
           fill
         />
 
-        <div v-else :key="stateKey" class="region-content">
-          <slot />
+        <div v-else key="content" class="region-content-shell">
+          <!-- 数据版本变化代表 Tab、筛选或视图内容切换，复用与页面路由一致的公共过渡。 -->
+          <Transition name="app-fade-slide" mode="out-in">
+            <div :key="String(contentKey)" class="region-content">
+              <slot />
+            </div>
+          </Transition>
         </div>
       </Transition>
 
-      <Transition name="app-fade">
-        <div v-if="showUpdatingState" class="region-updating" role="status" aria-live="polite">
-          <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-          <span>{{ updatingLabel }}</span>
-        </div>
-      </Transition>
     </div>
 
     <div v-if="$slots.footer" class="region-footer">
@@ -147,98 +137,43 @@ const showUpdatingState = computed(() => (
 }
 
 .region-state,
+.region-content-shell,
 .region-content {
   width: 100%;
   min-height: 0;
   box-sizing: border-box;
 }
 
-.region-content {
+.region-content-shell {
   align-self: start;
-  transition: opacity 120ms ease-in-out;
-}
-
-.app-data-region.is-updating .region-content {
-  opacity: 0.72;
 }
 
 .app-data-region.is-scrollable .region-stage {
   overflow: hidden;
 }
 
+.app-data-region.is-scrollable .region-content-shell,
 .app-data-region.is-scrollable .region-content {
   height: 100%;
   align-self: stretch;
+}
+
+.app-data-region.is-scrollable .region-content {
   overflow-x: hidden;
   overflow-y: auto;
-}
-
-.region-updating {
-  position: absolute;
-  z-index: 4;
-  top: var(--space-2);
-  right: var(--space-2);
-  display: inline-flex;
-  min-height: var(--control-height-small);
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-round);
-  color: var(--color-text-secondary);
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
-  box-shadow: var(--shadow-card);
-  font-size: var(--font-size-secondary);
-  pointer-events: none;
-}
-
-.region-updating i {
-  color: var(--color-primary);
-  animation: app-data-region-spin 800ms linear infinite;
 }
 
 .region-footer {
   flex: 0 0 auto;
 }
 
-.app-data-region-crossfade-enter-active {
-  transition: opacity 140ms ease-out;
-}
-
-.app-data-region-crossfade-leave-active {
-  z-index: 1;
-  transition: opacity 100ms ease-in;
-  pointer-events: none;
-}
-
-.app-data-region-crossfade-enter-from,
-.app-data-region-crossfade-leave-to {
-  opacity: 0;
-}
-
-@keyframes app-data-region-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (max-width: 760px) {
   .app-data-region.is-scrollable .region-stage,
+  .app-data-region.is-scrollable .region-content-shell,
   .app-data-region.is-scrollable .region-content {
     height: auto;
     overflow: visible;
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .region-content,
-  .app-data-region-crossfade-enter-active,
-  .app-data-region-crossfade-leave-active {
-    transition-duration: 0.01ms !important;
-  }
-
-  .region-updating i {
-    animation-duration: 0.01ms;
-  }
-}
 </style>
