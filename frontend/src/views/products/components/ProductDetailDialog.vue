@@ -540,7 +540,7 @@ onUnmounted(() => {
   top: var(--space-2);
   right: var(--space-2);
   padding: 3px var(--space-2);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   color: var(--color-primary);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);

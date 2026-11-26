@@ -2725,7 +2725,7 @@ onUnmounted(() => {
 .page-badges span {
   min-height: 24px;
   padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: var(--font-size-caption);
   line-height: 24px;
 }

@@ -338,7 +338,7 @@ function formatDate(value: string) {
   max-width: 100%;
   padding: 3px var(--space-2);
   overflow: hidden;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   color: var(--color-info);
   background: var(--color-info-soft);
   font-size: var(--font-size-caption);

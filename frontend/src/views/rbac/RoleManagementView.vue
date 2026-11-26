@@ -4549,7 +4549,7 @@ onUnmounted(() => {
 }
 
 .authorization-summary>div span {
-  border-radius: var(--radius-round) !important;
+  border-radius: var(--radius-small) !important;
   font-size: var(--font-size-caption) !important;
 }
 

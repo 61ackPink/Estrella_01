@@ -1188,7 +1188,7 @@ onUnmounted(() => {
   align-items: center;
   margin-top: var(--space-3);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: var(--font-size-caption);
   font-weight: 700;
 }
@@ -1240,7 +1240,7 @@ onUnmounted(() => {
   align-items: center;
   margin-top: 3px;
   padding: 0 8px;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1464,7 +1464,7 @@ onUnmounted(() => {
   display: inline-flex;
   margin-top: 7px;
   padding: 3px 8px;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   color: #555bb2;
   background: #eeeeff;
   font-size: 12px;
@@ -1984,7 +1984,7 @@ onUnmounted(() => {
     min-height: 24px;
     align-items: center;
     padding: 0 var(--space-2);
-    border-radius: var(--radius-round);
+    border-radius: var(--radius-small);
     font-size: var(--font-size-caption);
     font-weight: 700;
   }

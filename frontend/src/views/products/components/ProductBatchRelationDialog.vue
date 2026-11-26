@@ -411,7 +411,7 @@ onUnmounted(resetOptions)
 .selection-count {
   padding: 3px var(--space-2);
   border: 1px solid var(--color-divider);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   color: var(--color-text-secondary);
   background: var(--color-surface-muted);
   font-size: var(--font-size-secondary);
