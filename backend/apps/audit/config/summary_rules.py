@@ -10,6 +10,15 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_mappings.create": {
+        "template": "关联了库存商品{target}",
+    },
+    "inventory_mappings.update": {
+        "template": "改绑了库存商品{target}",
+    },
+    "inventory_mappings.delete": {
+        "template": "解除了库存商品{target}的关联",
+    },
     "inventory_connections.create": {
         "template": "新增了海外仓连接{target}",
     },

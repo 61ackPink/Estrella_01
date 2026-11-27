@@ -57,7 +57,7 @@ def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
         if error.code not in FALLBACK_CODES:
             raise
         with transaction.atomic():
-            current = _lock_current_source(source, account)
+            current = lock_current_stock_source(source, account)
             snapshot = current.snapshots.filter(account_fingerprint=scope).first()
         if snapshot is None:
             raise
@@ -65,7 +65,7 @@ def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
 
     # ERP 请求已经结束。锁住来源再次核对，避免刷新期间换账号或停用却写入旧结果。
     with transaction.atomic():
-        current = _lock_current_source(source, account)
+        current = lock_current_stock_source(source, account)
         snapshot = InventoryStockSnapshot.objects.create(
             source=current, fetched_at=fetched_at, account_fingerprint=scope,
         )
@@ -92,7 +92,7 @@ def _source_key(source):
     )
 
 
-def _lock_current_source(original, account):
+def lock_current_stock_source(original, account):
     # 分开锁表，站点允许为空，不能把可空连接一起交给数据库锁。
     current = InventoryStockSource.objects.select_for_update().get(pk=original.pk)
     current.connection = InventoryConnection.objects.select_for_update().get(pk=current.connection_id)

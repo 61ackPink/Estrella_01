@@ -8,6 +8,8 @@
 
 from django.urls import path
 
+from apps.inventory.api.mapping_views import MappingDetailView, MappingListView
+
 from apps.inventory.api.stock_views import (
     StockRecordDetailView,
     StockRecordListView,
@@ -27,6 +29,9 @@ from apps.inventory.api.views import (
 
 app_name = "inventory"
 urlpatterns = [
+    # 外部 SKU 与内部商品的人工映射。
+    path("product-mappings/", MappingListView.as_view(), name="product-mapping-list"),
+    path("product-mappings/<int:mapping_id>/", MappingDetailView.as_view(), name="product-mapping-detail"),
     # 服务商列表、创建与详情维护。
     path("providers/", ProviderListView.as_view(), name="provider-list"),
     path("providers/<int:object_id>/", ProviderDetailView.as_view(), name="provider-detail"),
