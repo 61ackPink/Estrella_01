@@ -151,7 +151,7 @@ def get_dashboard_overview(user):
 
     return {
         "system": get_system_overview(permission_codes),
-        "products": None,
+        "products": get_product_dashboard(user),
         "inventory": None,
         "orders": None,
         "finance": None,
