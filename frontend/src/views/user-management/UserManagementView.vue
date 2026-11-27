@@ -136,7 +136,7 @@ const filters = reactive({
 })
 
 const pagination = reactive({ count: 0, totalPages: 1 })
-const stats = reactive({ total: 0, active: 0, pending: 0 })
+const stats = reactive<{ total: number | null; active: number | null; pending: number | null }>({ total: null, active: null, pending: null })
 const statItems = computed(() => [
   { label: '总用户数', value: stats.total, icon: 'bi bi-people' },
   { label: '正常账号', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },

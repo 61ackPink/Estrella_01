@@ -163,11 +163,11 @@ const pagination = reactive({
   totalPages: 1,
 })
 
-const stats = reactive({
-  total: 0,
-  draft: 0,
-  active: 0,
-  disabled: 0,
+const stats = reactive<{ total: number | null; draft: number | null; active: number | null; disabled: number | null }>({
+  total: null,
+  draft: null,
+  active: null,
+  disabled: null,
 })
 
 const statusTabs: Array<{ label: string; value: ProductStatus | '' }> = [

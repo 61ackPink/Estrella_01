@@ -51,12 +51,11 @@ const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
-const stats = reactive({ total: 0, directories: 0, pages: 0 })
-const hasStatsLoaded = ref(false)
+const stats = reactive<{ total: number | null; directories: number | null; pages: number | null }>({ total: null, directories: null, pages: null })
 const statItems = computed(() => [
-  { label: '页面总数', value: hasStatsLoaded.value ? stats.total : '—', icon: 'bi bi-window-stack' },
-  { label: '目录', value: hasStatsLoaded.value ? stats.directories : '—', icon: 'bi bi-folder', variant: 'warning' as const },
-  { label: '普通页面', value: hasStatsLoaded.value ? stats.pages : '—', icon: 'bi bi-file-earmark', variant: 'success' as const },
+  { label: '页面总数', value: stats.total, icon: 'bi bi-window-stack' },
+  { label: '目录', value: stats.directories, icon: 'bi bi-folder', variant: 'warning' as const },
+  { label: '普通页面', value: stats.pages, icon: 'bi bi-file-earmark', variant: 'success' as const },
 ])
 
 const message = useMessage()
@@ -166,7 +165,6 @@ async function loadStats() {
     stats.total = all.data.count
     stats.directories = directories.data.count
     stats.pages = ordinaryPages.data.count
-    hasStatsLoaded.value = true
   } catch {
     // 统计加载失败不影响页面列表继续使用。
   }

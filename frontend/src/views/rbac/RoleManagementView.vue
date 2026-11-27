@@ -69,7 +69,7 @@ const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.role-management.view-mode')
-const stats = reactive({ total: 0, active: 0, disabled: 0 })
+const stats = reactive<{ total: number | null; active: number | null; disabled: number | null }>({ total: null, active: null, disabled: null })
 const statItems = computed(() => [
   { label: '角色总数', value: stats.total, icon: 'bi bi-person-badge' },
   { label: '正常角色', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },

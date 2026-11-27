@@ -69,7 +69,7 @@ const activeSecondaryFilterCount = computed(() => [
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
-const stats = reactive({ total: 0, success: 0, failed: 0 })
+const stats = reactive<{ total: number | null; success: number | null; failed: number | null }>({ total: null, success: null, failed: null })
 const statItems = computed(() => [
   { label: '日志总数', value: stats.total, icon: 'bi bi-clock-history' },
   { label: '操作成功', value: stats.success, icon: 'bi bi-check-circle', variant: 'success' as const },

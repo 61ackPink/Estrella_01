@@ -7,7 +7,7 @@ import AppStatCard from './AppStatCard.vue'
 
 export interface AppStatItem {
   label: string
-  value: string | number
+  value: string | number | null | undefined
   icon: string
   variant?: 'primary' | 'success' | 'warning' | 'neutral' | 'danger'
 }
@@ -37,7 +37,7 @@ const resolvedMobileColumns = computed(() => (
         v-for="item in items"
         :key="item.label"
         :label="item.label"
-        :value="item.value"
+        :value="item.value ?? '—'"
         :icon="item.icon"
         :variant="item.variant"
       />
@@ -46,7 +46,7 @@ const resolvedMobileColumns = computed(() => (
     <dl class="mobile-stat-summary">
       <div v-for="item in items" :key="item.label" :class="`is-${item.variant || 'primary'}`">
         <dt>{{ item.label }}</dt>
-        <dd>{{ item.value }}</dd>
+        <dd>{{ item.value ?? '—' }}</dd>
       </div>
     </dl>
   </section>

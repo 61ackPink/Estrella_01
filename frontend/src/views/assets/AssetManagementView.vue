@@ -82,11 +82,11 @@ const pagination = reactive({
   totalPages: 1,
 })
 
-const stats = reactive({
-  total: 0,
-  jpeg: 0,
-  png: 0,
-  webp: 0,
+const stats = reactive<{ total: number | null; jpeg: number | null; png: number | null; webp: number | null }>({
+  total: null,
+  jpeg: null,
+  png: null,
+  webp: null,
 })
 
 const formatOptions = [

@@ -59,7 +59,13 @@ const currentPage = ref(1)
 const pageSize = ref(20)
 const count = ref(0)
 const totalPages = ref(1)
-const stats = reactive({ total: 0, active: 0, disabled: 0 })
+// 分类和标签分别保留已加载的统计值，避免切换时显示另一页的数据。
+const statsByMode = reactive<Partial<Record<TaxonomyMode, {
+  total: number
+  active: number
+  disabled: number
+}>>>({})
+const stats = computed(() => statsByMode[taxonomyMode.value])
 const isLoading = ref(false)
 const isUpdating = ref(false)
 const hasLoaded = ref(false)
@@ -91,11 +97,11 @@ const activeFilterCount = computed(() => statusFilter.value === 'all' ? 0 : 1)
 const statItems = computed(() => [
   {
     label: `${entityName.value}总数`,
-    value: stats.total,
+    value: stats.value?.total,
     icon: taxonomyMode.value === 'category' ? 'bi bi-diagram-3' : 'bi bi-tags',
   },
-  { label: `正常${entityName.value}`, value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
-  { label: `停用${entityName.value}`, value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+  { label: `正常${entityName.value}`, value: stats.value?.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: `停用${entityName.value}`, value: stats.value?.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
 ])
 
 let latestListRequestId = 0
@@ -165,9 +171,11 @@ async function loadStats(mode: TaxonomyMode = taxonomyMode.value) {
     ])
     if (requestId !== latestStatsRequestId || mode !== taxonomyMode.value) return
 
-    stats.total = all.data.count
-    stats.active = active.data.count
-    stats.disabled = disabled.data.count
+    statsByMode[mode] = {
+      total: all.data.count,
+      active: active.data.count,
+      disabled: disabled.data.count,
+    }
   } catch {
     // 统计失败不阻塞分类标签列表。
   }
