@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import DashboardAnnouncements from '@/views/dashboard/DashboardAnnouncements.vue'
 import FinanceDashboard from '@/views/dashboard/panels/FinanceDashboard.vue'
 import InventoryDashboard from '@/views/dashboard/panels/InventoryDashboard.vue'
 import OrderDashboard from '@/views/dashboard/panels/OrderDashboard.vue'
@@ -86,8 +87,9 @@ onMounted(() => {
 
 <template>
   <section class="dashboard-page">
-    <!-- ============ 仪表盘标题和切换 ============ -->
+    <!-- ============ 公告与仪表盘切换 ============ -->
     <header class="dashboard-header">
+      <DashboardAnnouncements class="dashboard-announcement-bar" />
       <AppSelect
         class="dashboard-switcher"
         :model-value="activeView"
@@ -138,9 +140,17 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
+.dashboard-announcement-bar {
+  flex: 1;
+}
+
 @media (max-width: 620px) {
   .dashboard-header {
-    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .dashboard-announcement-bar {
+    flex: 0 0 100%;
   }
 
   .dashboard-switcher {
