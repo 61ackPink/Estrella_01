@@ -117,6 +117,26 @@ LEGACY_PRODUCT_PAGE_CODES = {
     "product_assets": "products_asset",
 }
 
+INVENTORY_DIRECTORY_CODE = "inventory"
+INVENTORY_PAGES = [
+    {
+        "code": "inventory_stock",
+        "name": "库存查询",
+        "route_path": "/inventory/stock",
+        "component_key": "inventory-management",
+        "icon": "boxes",
+        "sort_order": 1,
+    },
+    {
+        "code": "inventory_settings",
+        "name": "库存设置",
+        "route_path": "/inventory/settings",
+        "component_key": "inventory-settings-management",
+        "icon": "gear",
+        "sort_order": 2,
+    },
+]
+
 
 SYSTEM_PERMISSIONS = [
     {
@@ -329,6 +349,48 @@ SYSTEM_PERMISSIONS = [
         "page_code": "products_master",
         "description": "上传、修改和删除商品附件。",
     },
+    {
+        "name": "查看库存",
+        "code": "inventory.view",
+        "page_code": "inventory_stock",
+        "description": "查看库存并刷新已启用站点的数据。",
+    },
+    {
+        "name": "导出库存 Excel",
+        "code": "inventory.export_excel",
+        "page_code": "inventory_stock",
+        "description": "导出有权查看的库存数据。",
+    },
+    {
+        "name": "管理库存商品映射",
+        "code": "inventory.manage_mappings",
+        "page_code": "inventory_stock",
+        "description": "建立、解除或更改外部商品与内部商品的关联。",
+    },
+    {
+        "name": "查看库存设置",
+        "code": "inventory_settings.view",
+        "page_code": "inventory_settings",
+        "description": "查看库存配置的非敏感信息。",
+    },
+    {
+        "name": "管理海外仓服务商和站点",
+        "code": "inventory.manage_providers",
+        "page_code": "inventory_settings",
+        "description": "维护海外仓服务商、站点及其启停状态。",
+    },
+    {
+        "name": "管理海外仓连接配置",
+        "code": "inventory.manage_connections",
+        "page_code": "inventory_settings",
+        "description": "维护海外仓连接配置和凭据。",
+    },
+    {
+        "name": "测试海外仓连接",
+        "code": "inventory.test_connections",
+        "page_code": "inventory_settings",
+        "description": "对已配置的海外仓连接执行连接测试。",
+    },
 ]
 
 
@@ -439,6 +501,40 @@ class Command(BaseCommand):
                 page_created_count += 1
             else:
                 page_updated_count += 1
+
+        inventory_directory, created = Page.objects.update_or_create(
+            code=INVENTORY_DIRECTORY_CODE,
+            defaults={
+                "name": "库存管理",
+                "page_type": Page.Type.DIRECTORY,
+                "parent": None,
+                "route_path": "/inventory",
+                "component_key": None,
+                "icon": "archive",
+                "sort_order": 3,
+                "is_visible": False,
+                "is_active": True,
+            },
+        )
+        page_created_count += int(created)
+        page_updated_count += int(not created)
+
+        for page_data in INVENTORY_PAGES:
+            code = page_data["code"]
+            page, created = Page.objects.update_or_create(
+                code=code,
+                defaults={
+                    **{key: value for key, value in page_data.items() if key != "code"},
+                    "page_type": Page.Type.PAGE,
+                    "parent": inventory_directory,
+                    # 前端组件交付后再打开库存菜单。
+                    "is_visible": False,
+                    "is_active": True,
+                },
+            )
+            pages[code] = page
+            page_created_count += int(created)
+            page_updated_count += int(not created)
 
         for permission_data in SYSTEM_PERMISSIONS:
             page = pages[permission_data["page_code"]]

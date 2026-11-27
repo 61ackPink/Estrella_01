@@ -31,8 +31,8 @@ class InitPermissionsTests(TestCase):
         """空数据库可以一次创建系统页面和权限。"""
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
+        self.assertEqual(Page.objects.count(), 13)
+        self.assertEqual(Permission.objects.count(), 42)
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -166,8 +166,48 @@ class InitPermissionsTests(TestCase):
             taxonomy_page.pk,
         )
 
-        self.assertIn("页面新增10项", output)
-        self.assertIn("权限新增35项", output)
+        self.assertIn("页面新增13项", output)
+        self.assertIn("权限新增42项", output)
+
+    def test_inventory_pages_are_hidden_and_have_their_own_permissions(self):
+        """库存目录和页面保持隐藏，每个页面拥有独立的权限集合。"""
+        self.run_command()
+        directory = Page.objects.get(code="inventory")
+        self.assertEqual(directory.page_type, Page.Type.DIRECTORY)
+        self.assertEqual(directory.route_path, "/inventory")
+        self.assertIsNone(directory.parent_id)
+        self.assertIsNone(directory.component_key)
+        self.assertFalse(directory.is_visible)
+        self.assertTrue(directory.is_active)
+
+        expected_pages = {
+            "inventory_stock": (
+                "/inventory/stock",
+                "inventory-management",
+                {"inventory.view", "inventory.export_excel", "inventory.manage_mappings"},
+            ),
+            "inventory_settings": (
+                "/inventory/settings",
+                "inventory-settings-management",
+                {
+                    "inventory_settings.view",
+                    "inventory.manage_providers",
+                    "inventory.manage_connections",
+                    "inventory.test_connections",
+                },
+            ),
+        }
+        for code, (route, component, permissions) in expected_pages.items():
+            with self.subTest(page_code=code):
+                page = Page.objects.get(code=code)
+                self.assertEqual(page.parent_id, directory.pk)
+                self.assertEqual(page.page_type, Page.Type.PAGE)
+                self.assertEqual(page.route_path, route)
+                self.assertEqual(page.component_key, component)
+                self.assertFalse(page.is_visible)
+                self.assertTrue(page.is_active)
+                self.assertEqual(set(page.permissions.values_list("code", flat=True)), permissions)
+                self.assertFalse(page.permissions.exclude(is_active=True, is_system=True).exists())
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -182,6 +222,8 @@ class InitPermissionsTests(TestCase):
             "assets": "products_asset",
             "products": "products_master",
             "products_taxonomy": "products_taxonomy",
+            "inventory": "inventory_stock",
+            "inventory_settings": "inventory_settings",
         }
 
         for permission in Permission.objects.select_related("page"):
@@ -191,6 +233,12 @@ class InitPermissionsTests(TestCase):
                 expected_page_code = expected_page_codes[module]
                 if permission.code == "products.manage_taxonomy":
                     expected_page_code = "products_taxonomy"
+                if permission.code in {
+                    "inventory.manage_providers",
+                    "inventory.manage_connections",
+                    "inventory.test_connections",
+                }:
+                    expected_page_code = "inventory_settings"
                 self.assertEqual(permission.page.code, expected_page_code)
                 self.assertEqual(
                     permission.page.page_type,
@@ -237,8 +285,8 @@ class InitPermissionsTests(TestCase):
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
+        self.assertEqual(Page.objects.count(), 13)
+        self.assertEqual(Permission.objects.count(), 42)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -263,15 +311,15 @@ class InitPermissionsTests(TestCase):
                 page=legacy_product_page,
             ).exists()
         )
-        self.assertIn("页面新增7项、更新3项", output)
-        self.assertIn("权限新增34项、更新1项", output)
+        self.assertIn("页面新增10项、更新3项", output)
+        self.assertIn("权限新增41项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
         self.run_command()
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
-        self.assertIn("页面新增0项、更新10项", output)
-        self.assertIn("权限新增0项、更新35项", output)
+        self.assertEqual(Page.objects.count(), 13)
+        self.assertEqual(Permission.objects.count(), 42)
+        self.assertIn("页面新增0项、更新13项", output)
+        self.assertIn("权限新增0项、更新42项", output)
