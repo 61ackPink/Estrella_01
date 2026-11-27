@@ -1052,13 +1052,14 @@ onUnmounted(() => {
 .user-card {
   min-width: 0;
   padding: var(--space-5);
-  border: 1px solid transparent;
+  border: 1px solid rgb(226 232 240 / 75%);
   border-radius: var(--radius-card);
   outline: 0;
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: border-color 240ms ease-in-out, box-shadow 240ms ease-in-out, transform 240ms ease-in-out;
+  transform: none;
+  transition: var(--transition-hover);
 }
 
 .card-top {
@@ -1299,11 +1300,15 @@ onUnmounted(() => {
   grid-row: 1;
 }
 
-.user-collection.is-grid .card-top>.app-select {
-  grid-column: 3;
+.user-collection.is-grid .card-top>.app-select,
+.is-list .card-top>.app-select {
   grid-row: 1;
   align-self: center;
   justify-self: center;
+}
+
+.user-collection.is-grid .card-top>.app-select {
+  grid-column: 3;
 }
 
 .user-collection.is-grid .user-info {
@@ -1328,7 +1333,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) var(--control-height-default);
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--list-field-gap);
   padding: var(--space-3) var(--space-4);
 }
 
@@ -1350,9 +1355,6 @@ onUnmounted(() => {
 
 .is-list .card-top>.app-select {
   grid-column: 4;
-  grid-row: 1;
-  align-self: center;
-  justify-self: center;
 }
 
 .is-list .user-info {
@@ -1364,6 +1366,7 @@ onUnmounted(() => {
 .is-list .card-facts {
   grid-column: 3;
   grid-row: 1;
+  gap: var(--list-field-gap);
   margin: 0;
   padding: 0;
   border: 0;
@@ -1821,47 +1824,8 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .is-list .user-card {
-    display: block;
-  }
-
-  .is-list .card-top {
-    display: flex;
-  }
-
-  .is-list .avatar-wrap {
-    width: 54px;
-    height: 54px;
-  }
-
-  .is-list .avatar-wrap img,
-  .is-list .user-avatar {
-    width: 54px;
-    height: 54px;
-  }
-
-  .is-list .user-info {
-    margin-top: 14px;
-  }
-
-  .is-list .role-badge {
-    margin-top: 11px;
-  }
-
-  .is-list .card-facts {
-    display: grid;
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid #edf0f5;
-  }
-
-  .is-list .card-footer {
-    display: flex;
-  }
-
 }
 
-/* ============ 手机端状态 Tab ============ */
 @media (max-width:620px) {
   /* ============ 手机端紧凑列表视图 ============ */
   .user-collection.is-list {
@@ -1869,21 +1833,12 @@ onUnmounted(() => {
   }
 
   .is-list .user-card {
-    display: grid;
     grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
     padding: var(--space-3);
-    border-radius: var(--radius-card);
-  }
-
-  .is-list .card-top {
-    display: contents;
   }
 
   .is-list .avatar-wrap {
-    grid-column: 1;
     grid-row: 1 / span 2;
     width: 44px;
     height: 44px;
@@ -1898,13 +1853,6 @@ onUnmounted(() => {
   .is-list .card-top>.app-select {
     grid-column: 3;
     grid-row: 1 / span 2;
-    align-self: center;
-  }
-
-  .is-list .user-info {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
   }
 
   .is-list .user-info h2 {
@@ -1946,8 +1894,7 @@ onUnmounted(() => {
     font-size: var(--font-size-caption);
   }
 
-  .is-list .card-facts,
-  .is-list .card-footer {
+  .is-list .card-facts {
     display: none;
   }
 
@@ -1975,14 +1922,6 @@ onUnmounted(() => {
 }
 
 /* ============ 全站统一状态和列表字段 ============ */
-.is-list .user-card {
-  gap: var(--list-field-gap)
-}
-
-.is-list .card-facts {
-  gap: var(--list-field-gap)
-}
-
 .card-facts small {
   color: var(--list-label-color);
   font-size: var(--list-label-size)
@@ -2027,27 +1966,17 @@ onUnmounted(() => {
 }
 
 /* ============ 用户列表统一等分字段 ============ */
-.user-card {
-  border-color: rgb(226 232 240 / 75%);
-  box-shadow: var(--shadow-card);
-  transform: none;
-  transition: var(--transition-hover);
-}
-
 @media (min-width:1001px) {
   .is-list .user-card {
     grid-template-columns: 60px minmax(0, 1fr) minmax(0, 3fr) var(--control-height-default)
   }
 
-  .is-list .card-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
 }
 
 /* ============ 手机端卡片身份信息放在头像右侧 ============ */
 @media (max-width:620px) {
   .user-collection.is-grid .user-card {
-    padding: 16px;
+    padding: var(--space-4);
   }
 
   .user-collection.is-grid .user-info h2 {
@@ -2058,14 +1987,10 @@ onUnmounted(() => {
     margin-top: 3px;
   }
 
-  .user-collection.is-grid .card-facts {
-    margin-top: 14px;
-    padding-top: 13px;
-  }
-
+  .user-collection.is-grid .card-facts,
   .user-collection.is-grid .card-footer {
-    margin-top: 12px;
-    padding-top: 11px;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
   }
 }
 
@@ -2099,22 +2024,6 @@ onUnmounted(() => {
 .review-information dd {
   color: var(--color-text);
   font-size: var(--font-size-body);
-}
-
-@media (max-width:620px) {
-  .user-collection.is-grid .user-card {
-    padding: var(--space-4);
-  }
-
-  .user-collection.is-grid .card-facts {
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-  }
-
-  .user-collection.is-grid .card-footer {
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-  }
 }
 
 /* ============ 统一数据项悬浮反馈 ============ */
