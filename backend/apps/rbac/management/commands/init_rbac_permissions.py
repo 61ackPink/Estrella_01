@@ -399,13 +399,60 @@ class Command(BaseCommand):
 
     help = "创建或更新RBAC系统页面和操作权限。"
 
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--inventory-only", action="store_true",
+            help="只初始化库存页面和操作权限。",
+        )
+
     @transaction.atomic
     def handle(self, *args, **options):
         """创建或更新系统页面和操作权限。"""
-        page_created_count = 0
-        page_updated_count = 0
+        inventory_only = options["inventory_only"]
+        if inventory_only:
+            pages, page_created_count, page_updated_count = {}, 0, 0
+        else:
+            pages, page_created_count, page_updated_count = self._initialize_system_and_product_pages()
+
+        inventory_pages, inventory_created, inventory_updated = self._initialize_inventory_pages()
+        pages.update(inventory_pages)
+        page_created_count += inventory_created
+        page_updated_count += inventory_updated
+
         permission_created_count = 0
         permission_updated_count = 0
+        for permission_data in SYSTEM_PERMISSIONS:
+            page_code = permission_data["page_code"]
+            # 单独初始化库存时，跳过归属其他页面的权限。
+            if inventory_only and page_code not in inventory_pages:
+                continue
+            _, created = Permission.objects.update_or_create(
+                code=permission_data["code"],
+                defaults={
+                    "name": permission_data["name"],
+                    "description": permission_data["description"],
+                    "page": pages[page_code],
+                    "is_system": True,
+                    "is_active": True,
+                },
+            )
+            permission_created_count += int(created)
+            permission_updated_count += int(not created)
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                "RBAC初始化完成，"
+                f"页面新增{page_created_count}项、"
+                f"更新{page_updated_count}项，"
+                f"权限新增{permission_created_count}项、"
+                f"更新{permission_updated_count}项。"
+            )
+        )
+
+    @staticmethod
+    def _initialize_system_and_product_pages():
+        page_created_count = 0
+        page_updated_count = 0
 
         directory_defaults = {
             key: value
@@ -502,6 +549,10 @@ class Command(BaseCommand):
             else:
                 page_updated_count += 1
 
+        return pages, page_created_count, page_updated_count
+
+    @staticmethod
+    def _initialize_inventory_pages():
         inventory_directory, created = Page.objects.update_or_create(
             code=INVENTORY_DIRECTORY_CODE,
             defaults={
@@ -516,8 +567,9 @@ class Command(BaseCommand):
                 "is_active": True,
             },
         )
-        page_created_count += int(created)
-        page_updated_count += int(not created)
+        pages = {}
+        page_created_count = int(created)
+        page_updated_count = int(not created)
 
         for page_data in INVENTORY_PAGES:
             code = page_data["code"]
@@ -536,36 +588,7 @@ class Command(BaseCommand):
             page_created_count += int(created)
             page_updated_count += int(not created)
 
-        for permission_data in SYSTEM_PERMISSIONS:
-            page = pages[permission_data["page_code"]]
-
-            _, created = Permission.objects.update_or_create(
-                code=permission_data["code"],
-                defaults={
-                    "name": permission_data["name"],
-                    "description": permission_data[
-                        "description"
-                    ],
-                    "page": page,
-                    "is_system": True,
-                    "is_active": True,
-                },
-            )
-
-            if created:
-                permission_created_count += 1
-            else:
-                permission_updated_count += 1
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                "RBAC初始化完成，"
-                f"页面新增{page_created_count}项、"
-                f"更新{page_updated_count}项，"
-                f"权限新增{permission_created_count}项、"
-                f"更新{permission_updated_count}项。"
-            )
-        )
+        return pages, page_created_count, page_updated_count
 
 
 def _rename_legacy_product_pages():

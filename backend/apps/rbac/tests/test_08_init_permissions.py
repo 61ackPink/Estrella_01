@@ -17,15 +17,40 @@ from apps.rbac.models import Page, Permission, Role, RolePage
 class InitPermissionsTests(TestCase):
     """RBAC系统页面和操作权限初始化测试。"""
 
-    def run_command(self):
+    def run_command(self, **options):
         """执行初始化命令并返回输出。"""
         output = StringIO()
         call_command(
             "init_rbac_permissions",
             stdout=output,
+            **options,
         )
 
         return output.getvalue()
+
+    def test_inventory_only_initialization_preserves_other_modules_and_role_grants(self):
+        product = Page.objects.create(code="product_management", name="旧商品页面", is_visible=False)
+        legacy_permission = Permission.objects.create(code="products.view", name="原查看权限", page=product)
+        role = Role.objects.create(code="existing_role", name="现有角色")
+        role.permissions.add(legacy_permission)
+
+        first = self.run_command(inventory_only=True)
+        second = self.run_command(inventory_only=True)
+
+        self.assertIn("页面新增3项", first)
+        self.assertIn("权限新增7项", first)
+        self.assertIn("页面新增0项", second)
+        self.assertIn("权限新增0项", second)
+        self.assertEqual(Page.objects.count(), 4)
+        self.assertEqual(Permission.objects.count(), 8)
+        product.refresh_from_db()
+        legacy_permission.refresh_from_db()
+        self.assertEqual(product.code, "product_management")
+        self.assertFalse(product.is_visible)
+        self.assertEqual(legacy_permission.name, "原查看权限")
+        self.assertEqual(list(role.permissions.all()), [legacy_permission])
+        self.assertEqual(Permission.objects.get(code="inventory.view").page.code, "inventory_stock")
+        self.assertFalse(Page.objects.filter(code__startswith="inventory", is_visible=True).exists())
 
     def test_empty_database_creates_pages_and_permissions(self):
         """空数据库可以一次创建系统页面和权限。"""
