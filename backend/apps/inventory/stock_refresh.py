@@ -8,8 +8,6 @@
 
 from dataclasses import dataclass
 from decimal import Decimal, localcontext
-from hashlib import sha256
-import json
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -25,6 +23,7 @@ from apps.inventory.models import (
     InventoryStockSnapshot,
     InventoryStockSource,
 )
+from apps.inventory.stock_scope import stock_scope_fingerprint
 
 
 FALLBACK_CODES = {
@@ -48,11 +47,7 @@ def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
     _check_source(source, source.connection.provider, source.site)
     adapter = get_adapter(source.connection)
     account = adapter.account_fingerprint
-    # 仓库或站点改绑后，即使账号没换，也不能把原来的库存拿来回退。
-    scope = sha256(json.dumps([
-        account, source.connection_id, source.warehouse_code, source.site_id,
-        source.external_site_code,
-    ]).encode()).hexdigest()
+    scope = stock_scope_fingerprint(source, account)
 
     try:
         records = adapter.read_warehouse_stock(warehouse_code=source.warehouse_code)

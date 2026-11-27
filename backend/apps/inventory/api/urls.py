@@ -8,6 +8,12 @@
 
 from django.urls import path
 
+from apps.inventory.api.stock_views import (
+    StockRecordDetailView,
+    StockRecordListView,
+    StockSourceListView,
+)
+
 from apps.inventory.api.views import (
     ConnectionDetailView,
     ConnectionListView,
@@ -31,4 +37,12 @@ urlpatterns = [
     path("connections/", ConnectionListView.as_view(), name="connection-list"),
     path("connections/<int:object_id>/", ConnectionDetailView.as_view(), name="connection-detail"),
     path("connections/<int:object_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
+    # 仓库范围和已保存库存。
+    path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
+    path("stock-sources/<int:source_id>/stock/", StockRecordListView.as_view(), name="stock-record-list"),
+    path(
+        "stock-sources/<int:source_id>/stock/<int:record_id>/",
+        StockRecordDetailView.as_view(),
+        name="stock-record-detail",
+    ),
 ]
