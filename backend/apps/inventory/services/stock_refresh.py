@@ -58,9 +58,13 @@ def refresh_warehouse_stock(source_id: int, *, on_complete=None) -> StockRefresh
             raise
         with transaction.atomic():
             current = lock_current_stock_source(source, account)
-            snapshot = current.snapshots.filter(account_fingerprint=scope).first()
+            snapshot = current.snapshots.select_for_update().filter(account_fingerprint=scope).first()
             if snapshot is None:
                 raise
+            # 在原快照上留一次回退记录，之后查询也能显示旧数据。原读取时间不变。
+            snapshot.last_fallback_at = timezone.now()
+            snapshot.last_fallback_code = error.code
+            snapshot.save(update_fields=["last_fallback_at", "last_fallback_code"])
             result = StockRefreshResult(snapshot=snapshot, is_stale=True, failure_code=error.code)
             if on_complete is not None:
                 on_complete(current, result)

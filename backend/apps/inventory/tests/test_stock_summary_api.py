@@ -176,6 +176,34 @@ class StockSummaryApiTests(APITestCase):
         self.assertEqual(response.status_code, 201)
         return response.json()["data"]
 
+    def test_summary_status_requires_available_coverage_and_freezes_fallback_in_dataset(self):
+        first = self.snapshot(self.first)
+        self.add_row(first, available="2")
+        self.assertEqual(self.summary(low_stock_threshold="5")["availability_status"], "unknown")
+        first.last_fallback_at = timezone.now()
+        first.save(update_fields=["last_fallback_at"])
+        self.add_row(self.snapshot(self.second), available="0")
+        live = self.summary(low_stock_threshold="5")
+        self.assertEqual(live["availability_status"], "low_stock")
+        self.assertEqual(live["fallback_source_count"], 1)
+
+        metadata = self.create_dataset({"low_stock_threshold": "5", "availability_status": "low_stock"})
+        self.assertEqual(metadata["count"], 1)
+        self.assertEqual(metadata["filters"]["low_stock_threshold"], "5.00000000")
+        self.add_row(self.snapshot(self.first), available="5")
+        current = self.summary(low_stock_threshold="5")
+        self.assertEqual(current["availability_status"], "available")
+        self.assertEqual(current["fallback_source_count"], 0)
+        frozen = self.client.get(f"{self.datasets_url}{metadata['dataset_id']}/").json()["data"]
+        self.assertEqual(frozen["results"][0]["availability_status"], "low_stock")
+        self.assertEqual(frozen["results"][0]["fallback_source_count"], 1)
+
+        self.assertEqual(self.create_dataset({
+            "low_stock_threshold": "5", "availability_status": "low_stock",
+        })["count"], 0)
+        response = self.client.post(self.datasets_url, {"availability_status": "low_stock"}, format="json")
+        self.assertEqual(response.status_code, 400)
+
     def test_dataset_freezes_snapshot_mapping_and_product_details_between_pages(self):
         old_snapshot = self.snapshot(self.first)
         self.add_row(old_snapshot, total="6")
@@ -277,7 +305,7 @@ class StockSummaryApiTests(APITestCase):
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         )
         self.assertIn(f"inventory-summary-{metadata['dataset_id']}.xlsx", response["Content-Disposition"])
-        self.assertEqual(response["X-Export-Version"], "inventory-summary-export-v1")
+        self.assertEqual(response["X-Export-Version"], "inventory-summary-export-v2")
         workbook = load_workbook(BytesIO(response.content))
         try:
             sheet = workbook["跨仓库存汇总"]

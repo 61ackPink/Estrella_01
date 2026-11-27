@@ -19,10 +19,10 @@ class StockReadView(APIView):
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {"GET": "inventory.view"}
 
-    def paginated_response(self, request, queryset, serializer):
+    def paginated_response(self, request, queryset, serializer, **serializer_options):
         paginator = StandardPageNumberPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(serializer(page, many=True).data)
+        return paginator.get_paginated_response(serializer(page, many=True, **serializer_options).data)
 
     def handle_exception(self, exc):
         if isinstance(exc, ERPConnectionError):

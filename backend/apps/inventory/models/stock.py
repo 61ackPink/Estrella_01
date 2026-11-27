@@ -60,6 +60,8 @@ class InventoryStockSnapshot(models.Model):
     )
     fetched_at = models.DateTimeField("完整读取时间")
     account_fingerprint = models.CharField("账号识别标记", max_length=64, blank=True, default="")
+    last_fallback_at = models.DateTimeField("最后一次回退时间", null=True, editable=False)
+    last_fallback_code = models.CharField("最后一次回退原因", max_length=64, blank=True, editable=False)
     created_at = models.DateTimeField("入库时间", auto_now_add=True)
 
     class Meta:

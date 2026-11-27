@@ -18,6 +18,7 @@ from apps.inventory.erp.registry import get_adapter
 from apps.inventory.models import InventorySummaryDataset
 from apps.inventory.services.stock_query import visible_stock_sources
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
+from apps.inventory.services.stock_status import summary_availability_status
 from apps.inventory.services.stock_summary import (
     SummarySourceLimitExceeded,
     capture_stock_summaries,
@@ -52,7 +53,10 @@ def create_summary_dataset(*, owner, filters):
     owned = InventorySummaryDataset.objects.filter(owner=owner)
     _check_create_limit(owned, timezone.now())
 
-    products = list(summary_products(**filters)[:MAX_PRODUCTS + 1])
+    query_filters = dict(filters)
+    threshold = query_filters.pop("low_stock_threshold", None)
+    status_filter = query_filters.pop("availability_status", None)
+    products = list(summary_products(**query_filters)[:MAX_PRODUCTS + 1])
     if len(products) > MAX_PRODUCTS:
         raise SummaryDatasetError(
             "inventory_dataset_too_large", "商品超过 1000 个，请缩小查询范围。", 400,
@@ -69,9 +73,15 @@ def create_summary_dataset(*, owner, filters):
         ) from None
 
     for row in capture.rows:
+        row["availability_status"] = summary_availability_status(row, threshold)
         for field in SUMMARY_TIMESTAMPS:
             if row[field] is not None:
                 row[field] = timezone.localtime(row[field]).isoformat()
+    rows = capture.rows
+    if status_filter is not None:
+        rows = [row for row in rows if row["availability_status"] == status_filter]
+    if threshold is not None:
+        filters = {**filters, "low_stock_threshold": format(threshold, "f")}
 
     # 只留这次使用的映射信息。以后改绑时，也能看出当时按什么来算。
     mapping_versions = [
@@ -89,7 +99,7 @@ def create_summary_dataset(*, owner, filters):
         _check_create_limit(owned, now)
         owned.filter(expires_at__lte=now).delete()
         return InventorySummaryDataset.objects.create(
-            owner=owner, filters=filters, rows=capture.rows,
+            owner=owner, filters=filters, rows=rows,
             source_versions=capture.source_versions, mapping_versions=mapping_versions,
             expires_at=now + DATASET_TTL,
         )

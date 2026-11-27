@@ -72,6 +72,26 @@ class StockReadApiTests(APITestCase):
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
 
+    def test_low_stock_threshold_and_snapshot_fallback_are_visible_in_query(self):
+        snapshot = self.snapshot()
+        snapshot.last_fallback_at = timezone.now()
+        snapshot.last_fallback_code = "erp_timeout"
+        snapshot.save(update_fields=["last_fallback_at", "last_fallback_code"])
+        for position, amount in enumerate((None, "-1", "0", "3", "5")):
+            self.row(snapshot, position=position, available=Decimal(amount) if amount is not None else None)
+
+        response = self.client.get(self.stock_url, {"low_stock_threshold": "5"})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual([row["availability_status"] for row in data["results"]], [
+            "unknown", "negative", "out_of_stock", "low_stock", "available",
+        ])
+        self.assertEqual(data["snapshot"]["last_fallback_code"], "erp_timeout")
+        self.assertIsNotNone(data["snapshot"]["last_fallback_at"])
+        low = self.client.get(self.stock_url, {"availability": "low", "low_stock_threshold": "5"})
+        self.assertEqual([row["position"] for row in low.json()["data"]["results"]], [3])
+        self.assertEqual(self.client.get(self.stock_url, {"availability": "low"}).status_code, 400)
+
     def test_settings_create_and_filter_sources_with_inactive_connections(self):
         self.grant_settings_permission("inventory_settings.view")
         self.grant_settings_permission("inventory.manage_connections")

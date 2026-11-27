@@ -19,10 +19,12 @@ class StockSummaryView(StockReadView):
     def get(self, request):
         query = StockSummaryQuerySerializer(data=request.query_params.dict())
         query.is_valid(raise_exception=True)
-        products = summary_products(**query.validated_data)
+        filters = dict(query.validated_data)
+        threshold = filters.pop("low_stock_threshold", None)
+        products = summary_products(**filters)
         paginator = StandardPageNumberPagination()
         page = paginator.paginate_queryset(products, request, view=self)
         summaries = build_stock_summaries(list(page))
         return paginator.get_paginated_response(
-            StockSummaryInfoSerializer(summaries, many=True).data,
+            StockSummaryInfoSerializer(summaries, many=True, context={"low_stock_threshold": threshold}).data,
         )

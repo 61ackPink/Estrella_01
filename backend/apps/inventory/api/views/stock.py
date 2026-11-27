@@ -16,6 +16,7 @@ from apps.inventory.api.serializers.stock import (
     StockSnapshotSerializer,
     StockSourceQuerySerializer,
     StockSourceSerializer,
+    StockStatusQuerySerializer,
 )
 from apps.inventory.api.views.base import StockReadView
 from apps.inventory.models import InventoryStockRecord
@@ -57,6 +58,7 @@ class StockRecordListView(StockReadView):
         records = snapshot.records.all() if snapshot else InventoryStockRecord.objects.none()
         response = self.paginated_response(
             request, filter_stock_records(records, **filters), StockRecordSerializer,
+            context={"low_stock_threshold": filters.get("low_stock_threshold")},
         )
         response.data["snapshot"] = StockSnapshotSerializer(snapshot).data if snapshot else None
         response.data["stock_status"] = "snapshot_available" if snapshot else "not_synced"
@@ -65,6 +67,8 @@ class StockRecordListView(StockReadView):
 
 class StockRecordDetailView(StockReadView):
     def get(self, request, source_id, record_id):
+        query = StockStatusQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
         source = get_object_or_404(visible_stock_sources(), pk=source_id)
         snapshots = scoped_stock_snapshots(source)
         record = get_object_or_404(
@@ -74,7 +78,7 @@ class StockRecordDetailView(StockReadView):
         return CustomResponse(
             data={
                 "snapshot": StockSnapshotSerializer(record.snapshot).data,
-                "record": StockRecordSerializer(record).data,
+                "record": StockRecordSerializer(record, context=query.validated_data).data,
             },
             message="获取库存明细成功。",
         )

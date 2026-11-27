@@ -12,11 +12,12 @@ from openpyxl.styles import Font
 from openpyxl.utils import get_column_letter
 
 from apps.audit.services import create_operation_log
+from apps.inventory.services.stock_status import summary_availability_status
 from apps.inventory.services.summary_dataset import get_summary_dataset
 from common.excel import serialize_workbook
 
 
-EXPORT_VERSION = "inventory-summary-export-v1"
+EXPORT_VERSION = "inventory-summary-export-v2"
 
 # 每列从数据集原样取值，带点号的字段从该行的子字典取值。
 EXPORT_COLUMNS = (
@@ -37,6 +38,8 @@ EXPORT_COLUMNS = (
     ("unconfigured_mapping_count", "无配置映射数", 20),
     ("oldest_fetched_at", "最早数据读取时间", 38),
     ("newest_fetched_at", "最新数据读取时间", 38),
+    ("availability_status", "可用库存状态", 22),
+    ("fallback_source_count", "回退快照仓数", 20),
 )
 
 
@@ -68,9 +71,11 @@ def _build_workbook(dataset):
         sheet.cell(row=1, column=index).font = Font(bold=True)
 
     for row_number, row in enumerate(dataset.rows, start=2):
+        if "availability_status" not in row:
+            row = {**row, "availability_status": summary_availability_status(row)}
         for column_number, (field, _, _) in enumerate(EXPORT_COLUMNS, start=1):
             parent, _, child = field.partition(".")
-            value = row[parent][child] if child else row[parent]
+            value = row[parent][child] if child else row.get(parent)
             if field == "product_id":
                 value = str(value)
             if isinstance(value, str):
@@ -91,4 +96,5 @@ def _build_workbook(dataset):
     info.append(["库存数量", "按文本保留原始精度，空白表示数量未知。"])
     info.append(["覆盖状态", "complete：完整，partial：部分，no_data：无数据。"])
     info.append(["读取时间", "记录仓库数据读取时间，含时区。"])
+    info.append(["回退快照仓数", "汇总中最近曾因刷新失败而回退的仓库数。空白表示生成时未记录。"])
     return serialize_workbook(workbook)

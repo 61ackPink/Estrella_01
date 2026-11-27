@@ -6,9 +6,12 @@
 @Desc  : 检查仓库及库存明细查询并整理返回字段
 """
 
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot, InventoryStockSource
+from apps.inventory.services.stock_status import availability_status
 
 
 class StockSourceQuerySerializer(serializers.Serializer):
@@ -16,12 +19,23 @@ class StockSourceQuerySerializer(serializers.Serializer):
     site_id = serializers.IntegerField(min_value=1, required=False)
 
 
-class StockRecordQuerySerializer(serializers.Serializer):
+class StockStatusQuerySerializer(serializers.Serializer):
+    low_stock_threshold = serializers.DecimalField(
+        max_digits=30, decimal_places=8, min_value=Decimal("0.00000001"), required=False,
+    )
+
+
+class StockRecordQuerySerializer(StockStatusQuerySerializer):
     snapshot_id = serializers.IntegerField(min_value=1, required=False)
     keyword = serializers.CharField(max_length=200, required=False, allow_blank=True)
     availability = serializers.ChoiceField(
-        choices=("positive", "zero", "negative", "unknown"), required=False,
+        choices=("positive", "zero", "negative", "unknown", "low"), required=False,
     )
+
+    def validate(self, attrs):
+        if attrs.get("availability") == "low" and "low_stock_threshold" not in attrs:
+            raise serializers.ValidationError({"low_stock_threshold": ["筛选低库存时请提供阈值。"]})
+        return attrs
 
 
 class StockSourceSerializer(serializers.ModelSerializer):
@@ -35,13 +49,18 @@ class StockSourceSerializer(serializers.ModelSerializer):
 class StockSnapshotSerializer(serializers.ModelSerializer):
     class Meta:
         model = InventoryStockSnapshot
-        fields = ("id", "fetched_at")
+        fields = ("id", "fetched_at", "last_fallback_at", "last_fallback_code")
 
 
 class StockRecordSerializer(serializers.ModelSerializer):
+    availability_status = serializers.SerializerMethodField()
+
+    def get_availability_status(self, record):
+        return availability_status(record.available, self.context.get("low_stock_threshold"))
+
     class Meta:
         model = InventoryStockRecord
         fields = (
             "id", "position", "external_sku", "external_site_code",
-            "total", "available", "waiting_for_shelf", "preparing", "transferring",
+            "total", "available", "waiting_for_shelf", "preparing", "transferring", "availability_status",
         )

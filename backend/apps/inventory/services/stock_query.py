@@ -33,7 +33,7 @@ def scoped_stock_snapshots(source):
     return source.snapshots.filter(account_fingerprint=scope)
 
 
-def filter_stock_records(queryset, *, keyword="", availability=None):
+def filter_stock_records(queryset, *, keyword="", availability=None, low_stock_threshold=None):
     """筛选快照明细，缺失数量有单独选项。"""
     if keyword:
         queryset = queryset.filter(external_sku__icontains=keyword)
@@ -42,6 +42,7 @@ def filter_stock_records(queryset, *, keyword="", availability=None):
         "zero": {"available": 0},
         "negative": {"available__lt": 0},
         "unknown": {"available__isnull": True},
+        "low": {"available__gt": 0, "available__lt": low_stock_threshold},
     }
     if availability:
         queryset = queryset.filter(**conditions[availability])

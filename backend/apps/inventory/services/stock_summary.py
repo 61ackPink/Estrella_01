@@ -115,7 +115,7 @@ def _latest_snapshots(source_scopes):
                 partition_by=[F("source_id")],
                 order_by=[F("fetched_at").desc(), F("id").desc()],
             ),
-        ).filter(row_number=1).order_by().only("id", "source", "fetched_at")
+        ).filter(row_number=1).order_by().only("id", "source", "fetched_at", "last_fallback_at")
         snapshots.update((snapshot.source_id, snapshot) for snapshot in queryset)
     return snapshots
 
@@ -192,6 +192,7 @@ def _summarize_product(product, sources, unconfigured, snapshots, rows):
     counts = dict.fromkeys(QUANTITIES, 0)
     totals = dict.fromkeys(QUANTITIES, Decimal(0))
     fetched_times = []
+    fallback_count = 0
 
     # 同一个账号和仓库可能被配置两次，两个来源都先排除，免得库存翻倍。
     warehouse_keys = Counter(
@@ -221,6 +222,7 @@ def _summarize_product(product, sources, unconfigured, snapshots, rows):
             matched += 1
             if any(value is not None for value in quantities):
                 fetched_times.append(snapshot.fetched_at)
+                fallback_count += int(snapshot.last_fallback_at is not None)
             for name, value in zip(QUANTITIES, quantities):
                 if value is not None:
                     totals[name] += value
@@ -246,4 +248,5 @@ def _summarize_product(product, sources, unconfigured, snapshots, rows):
         "unconfigured_mapping_count": unconfigured,
         "oldest_fetched_at": min(fetched_times, default=None),
         "newest_fetched_at": max(fetched_times, default=None),
+        "fallback_source_count": fallback_count,
     }
