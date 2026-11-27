@@ -23,6 +23,7 @@ from apps.inventory.api.views.product_mapping import MappingDetailView, MappingL
 from apps.inventory.api.views.stock import (
     StockRecordDetailView,
     StockRecordListView,
+    StockRefreshView,
     StockSourceListView,
 )
 from apps.inventory.api.views.stock_summary import StockSummaryView
@@ -46,6 +47,7 @@ __all__ = [
     "SiteListView",
     "StockRecordDetailView",
     "StockRecordListView",
+    "StockRefreshView",
     "StockSourceListView",
     "StockSourceSettingsDetailView",
     "StockSourceSettingsListView",

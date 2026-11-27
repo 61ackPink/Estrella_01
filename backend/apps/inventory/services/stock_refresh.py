@@ -41,7 +41,7 @@ class StockRefreshResult:
     failure_code: str | None = None
 
 
-def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
+def refresh_warehouse_stock(source_id: int, *, on_complete=None) -> StockRefreshResult:
     """先读齐所有数据，再一起入库。旧数据回退时要明确标记。"""
     source = InventoryStockSource.objects.select_related("connection__provider", "site").get(pk=source_id)
     _check_source(source, source.connection.provider, source.site)
@@ -59,9 +59,12 @@ def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
         with transaction.atomic():
             current = lock_current_stock_source(source, account)
             snapshot = current.snapshots.filter(account_fingerprint=scope).first()
-        if snapshot is None:
-            raise
-        return StockRefreshResult(snapshot=snapshot, is_stale=True, failure_code=error.code)
+            if snapshot is None:
+                raise
+            result = StockRefreshResult(snapshot=snapshot, is_stale=True, failure_code=error.code)
+            if on_complete is not None:
+                on_complete(current, result)
+        return result
 
     # ERP 请求已经结束。锁住来源再次核对，避免刷新期间换账号或停用却写入旧结果。
     with transaction.atomic():
@@ -72,7 +75,10 @@ def refresh_warehouse_stock(source_id: int) -> StockRefreshResult:
         for row in rows:
             row.snapshot = snapshot
         InventoryStockRecord.objects.bulk_create(rows, batch_size=500)
-    return StockRefreshResult(snapshot=snapshot)
+        result = StockRefreshResult(snapshot=snapshot)
+        if on_complete is not None:
+            on_complete(current, result)
+    return result
 
 
 def _check_source(source, provider, site):

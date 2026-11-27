@@ -3,11 +3,13 @@
 @File  : stock.py
 @Author: 61ackPink
 @Time  : 2026/11/27
-@Desc  : 提供仓库来源和库存快照的只读接口
+@Desc  : 提供仓库来源、库存快照查询和手动刷新接口
 """
 
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 
+from apps.audit.services import build_audit_context
 from apps.inventory.api.serializers.stock import (
     StockRecordQuerySerializer,
     StockRecordSerializer,
@@ -17,6 +19,7 @@ from apps.inventory.api.serializers.stock import (
 )
 from apps.inventory.api.views.base import StockReadView
 from apps.inventory.models import InventoryStockRecord
+from apps.inventory.services.manual_stock_refresh import refresh_stock_manually
 from apps.inventory.services.stock_query import (
     filter_stock_records,
     scoped_stock_snapshots,
@@ -74,4 +77,23 @@ class StockRecordDetailView(StockReadView):
                 "record": StockRecordSerializer(record).data,
             },
             message="获取库存明细成功。",
+        )
+
+
+class StockRefreshView(StockReadView):
+    permission_map = {"POST": "inventory.view"}
+
+    def post(self, request, source_id):
+        if request.data:
+            raise ValidationError({"non_field_errors": ["库存刷新无需提交参数。"]})
+        result = refresh_stock_manually(
+            source_id=source_id, operator=request.user, audit_context=build_audit_context(request),
+        )
+        return CustomResponse(
+            data={
+                "snapshot": StockSnapshotSerializer(result.snapshot).data,
+                "is_stale": result.is_stale,
+                "failure_code": result.failure_code,
+            },
+            message="刷新未成功，已返回上次库存快照。" if result.is_stale else "库存刷新成功。",
         )

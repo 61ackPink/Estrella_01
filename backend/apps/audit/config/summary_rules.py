@@ -10,6 +10,10 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_stock.refresh": {
+        "template": "刷新了仓库{target}的库存",
+        "failed_template": "刷新仓库{target}的库存",
+    },
     "inventory_stock_sources.create": {
         "template": "登记了仓库来源{target}",
     },
@@ -221,6 +225,8 @@ FIELD_NAMES = {
     "warehouse_code": "ERP 仓库编码",
     "site_id": "平台站点编号",
     "external_site_code": "ERP 站点编码",
+    "snapshot_id": "库存快照编号",
+    "is_stale": "是否回退到旧快照",
     "source_type": "附件来源",
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",
