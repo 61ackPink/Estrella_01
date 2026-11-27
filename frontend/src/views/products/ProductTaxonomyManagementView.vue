@@ -34,6 +34,7 @@ import {
   updateProductCategory,
   updateProductTag,
 } from '@/modules/products/api'
+import { formatProductDate } from '@/modules/products/formatDate'
 import type {
   ProductCategoryListItem,
   ProductCategoryPayload,
@@ -514,19 +515,6 @@ async function submitDelete() {
   }
 }
 
-function formatDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(date)
-}
-
 onMounted(() => Promise.all([loadItems(), loadStats()]))
 onUnmounted(() => {
   latestListRequestId += 1
@@ -653,7 +641,7 @@ onUnmounted(() => {
             </span>
             <span class="item-fact updated-fact">
               <small>最近更新</small>
-              <strong>{{ formatDateTime(item.updated_at) }}</strong>
+              <strong>{{ formatProductDate(item.updated_at, 'minute') }}</strong>
             </span>
           </button>
 
@@ -706,8 +694,8 @@ onUnmounted(() => {
             <div v-if="isCategory(detailTarget)"><dt>分类类型</dt><dd>{{ detailTarget.is_system ? '系统分类' : '普通分类' }}</dd></div>
             <div v-if="isCategory(detailTarget)" class="is-full"><dt>分类编码</dt><dd>{{ detailTarget.code || '未设置' }}</dd></div>
             <div class="is-full"><dt>{{ entityName }}说明</dt><dd>{{ detailTarget.description || '未填写' }}</dd></div>
-            <div><dt>创建时间</dt><dd>{{ formatDateTime(detailTarget.created_at) }}</dd></div>
-            <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
+            <div><dt>创建时间</dt><dd>{{ formatProductDate(detailTarget.created_at, 'minute') }}</dd></div>
+            <div><dt>最近更新</dt><dd>{{ formatProductDate(detailTarget.updated_at, 'minute') }}</dd></div>
           </AppDetailFields>
           <ObjectAuditLogList
             v-else

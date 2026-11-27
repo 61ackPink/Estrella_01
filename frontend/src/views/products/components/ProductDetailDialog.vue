@@ -12,6 +12,7 @@ import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
 import { getProductDetail } from '@/modules/products/api'
+import { formatProductDate } from '@/modules/products/formatDate'
 import type {
   ProductDetail,
   ProductImageSummary,
@@ -116,21 +117,6 @@ function getStatusVariant(status: ProductStatus) {
   if (status === 'active') return 'success'
   if (status === 'draft') return 'warning'
   return 'neutral'
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).format(date)
 }
 
 function getUserName(user: ProductUserSummary | null) {
@@ -321,7 +307,7 @@ onUnmounted(() => {
               </div>
               <div>
                 <dt>创建时间</dt>
-                <dd><time :datetime="product.created_at">{{ formatDateTime(product.created_at) }}</time></dd>
+                <dd><time :datetime="product.created_at">{{ formatProductDate(product.created_at, 'second') }}</time></dd>
               </div>
               <div>
                 <dt>最后修改人</dt>
@@ -329,7 +315,7 @@ onUnmounted(() => {
               </div>
               <div>
                 <dt>最后更新时间</dt>
-                <dd><time :datetime="product.updated_at">{{ formatDateTime(product.updated_at) }}</time></dd>
+                <dd><time :datetime="product.updated_at">{{ formatProductDate(product.updated_at, 'second') }}</time></dd>
               </div>
             </AppDetailFields>
           </section>

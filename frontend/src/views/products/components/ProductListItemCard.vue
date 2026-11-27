@@ -7,6 +7,7 @@ import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicat
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import type { AppViewMode } from '@/components/navigation/AppViewSwitch.vue'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
+import { formatProductDate } from '@/modules/products/formatDate'
 import type { ProductListItem, ProductStatus } from '@/modules/products/types'
 
 const props = withDefaults(defineProps<{
@@ -42,17 +43,6 @@ function getStatusVariant(status: ProductStatus) {
   if (status === 'active') return 'success'
   if (status === 'draft') return 'warning'
   return 'neutral'
-}
-
-function formatDate(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return value
-
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
 }
 </script>
 
@@ -97,7 +87,7 @@ function formatDate(value: string) {
       </div>
       <div class="product-updated-field">
         <dt>更新时间</dt>
-        <dd>{{ formatDate(product.updated_at) }}</dd>
+        <dd>{{ formatProductDate(product.updated_at, 'date', product.updated_at) }}</dd>
       </div>
     </dl>
 

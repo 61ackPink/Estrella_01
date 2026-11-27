@@ -19,6 +19,7 @@ import {
   deleteProductAttachment,
   getProductAttachmentList,
 } from '@/modules/products/api'
+import { formatProductDate } from '@/modules/products/formatDate'
 import type { ProductAttachment, ProductListItem } from '@/modules/products/types'
 import { usePermissionStore } from '@/stores/permission'
 import ProductAttachmentFormDialog from './ProductAttachmentFormDialog.vue'
@@ -298,16 +299,6 @@ function formatFileSize(size: number | null) {
   return `${(size / (1024 * 1024)).toFixed(1)} MB`
 }
 
-function formatDate(value: string) {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(date)
-}
-
 function getUpdatedBy(attachment: ProductAttachment) {
   return attachment.updated_by_nickname || attachment.updated_by_username || '未记录'
 }
@@ -369,7 +360,7 @@ onUnmounted(() => {
                 </span>
               </div>
               <p v-if="attachment.notes">{{ attachment.notes }}</p>
-              <small>更新于 {{ formatDate(attachment.updated_at) }} · {{ getUpdatedBy(attachment) }}</small>
+              <small>更新于 {{ formatProductDate(attachment.updated_at, 'date') }} · {{ getUpdatedBy(attachment) }}</small>
             </div>
 
             <div v-if="canAccess || canManage" class="attachment-actions">

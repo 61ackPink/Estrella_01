@@ -13,6 +13,7 @@ import {
   getProductSensitiveInfo,
   updateProductSensitiveInfo,
 } from '@/modules/products/api'
+import { formatProductDate } from '@/modules/products/formatDate'
 import type {
   ProductListItem,
   ProductSensitiveInfo,
@@ -291,18 +292,6 @@ function formatMoney(value: string | null, currency: string) {
   return currency ? `${amount} ${currency}` : amount
 }
 
-function formatDateTime(value: string | null) {
-  if (!value) return '暂无记录'
-  return new Intl.DateTimeFormat('zh-CN', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: false,
-  }).format(new Date(value))
-}
-
 onUnmounted(() => {
   latestRequestId += 1
 })
@@ -400,7 +389,7 @@ defineExpose({ submitForm, resetForm })
             <AppDetailFields :columns="2">
               <div class="is-full"><dt>采购链接</dt><dd><a v-if="sensitiveInfo?.purchase_url" :href="sensitiveInfo.purchase_url" target="_blank" rel="noopener noreferrer">{{ sensitiveInfo.purchase_url }}</a><span v-else>未填写</span></dd></div>
               <div><dt>联系电话</dt><dd>{{ sensitiveInfo?.contact_phone || '未填写' }}</dd></div>
-              <div><dt>最近更新</dt><dd>{{ formatDateTime(sensitiveInfo?.updated_at ?? null) }}</dd></div>
+              <div><dt>最近更新</dt><dd>{{ formatProductDate(sensitiveInfo?.updated_at, 'minute', '暂无记录') }}</dd></div>
               <div class="is-full"><dt>采购备注</dt><dd class="preserve-lines">{{ sensitiveInfo?.purchase_notes || '未填写' }}</dd></div>
             </AppDetailFields>
           </section>
