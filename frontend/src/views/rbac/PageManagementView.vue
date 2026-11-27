@@ -1900,10 +1900,10 @@ onUnmounted(() => {
 /* ============ 列表式折叠页面树 ============ */
 .tree-table {
   overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 75%);
-  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
   background: #fff;
-  box-shadow: 0 12px 32px rgb(71 85 105 / 6%)
+  box-shadow: var(--shadow-card);
 }
 
 .tree-table>header,
@@ -1911,15 +1911,15 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: minmax(280px, 2fr) minmax(180px, 1.2fr) 100px 100px 42px;
   align-items: center;
-  gap: 14px
 }
 
 .tree-table>header {
-  min-height: 43px;
-  padding: 0 20px;
-  color: #7f899b;
+  min-height: var(--control-height-large);
+  padding: 0 var(--space-5);
+  gap: var(--list-field-gap);
+  color: var(--list-label-color);
   background: #f7f8fa;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 700
 }
 
@@ -1933,8 +1933,9 @@ onUnmounted(() => {
 
 .tree-row {
   min-height: 64px;
-  padding: 9px 20px;
-  transition: background-color .18s
+  padding: var(--space-2) var(--space-5);
+  gap: var(--space-4);
+  transition: background-color 180ms ease;
 }
 
 .tree-row.is-child {
@@ -2074,10 +2075,6 @@ onUnmounted(() => {
     padding-left: 15px
   }
 
-  .tree-table {
-    border-radius: 15px
-  }
-
   .tree-table>header {
     display: none
   }
@@ -2089,8 +2086,7 @@ onUnmounted(() => {
   .tree-row {
     grid-template-columns: minmax(0, 1fr) auto var(--control-height-default);
     min-height: 61px;
-    padding: 9px 11px;
-    gap: 8px
+    padding-inline: var(--space-3);
   }
 
   .tree-row>code,
@@ -2220,16 +2216,6 @@ onUnmounted(() => {
 }
 
 /* ============ 全站统一列表字段 ============ */
-.tree-table>header,
-.tree-row {
-  gap: var(--list-field-gap)
-}
-
-.tree-table>header {
-  color: var(--list-label-color);
-  font-size: var(--list-label-size)
-}
-
 .tree-name strong,
 .tree-row>code {
   font-size: var(--list-value-size)
@@ -2241,10 +2227,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card);
   transform: none;
   transition: var(--transition-hover);
-}
-
-.tree-row {
-  transition: background-color 180ms ease;
 }
 
 .tree-card-icon,
@@ -2659,23 +2641,6 @@ onUnmounted(() => {
   padding: var(--space-3) var(--space-4);
 }
 
-.tree-table {
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.tree-table>header {
-  min-height: var(--control-height-large);
-  padding: 0 var(--space-5);
-  font-size: var(--font-size-caption);
-}
-
-.tree-row {
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-5);
-}
-
 .tree-name {
   gap: var(--space-2);
 }
@@ -2800,10 +2765,6 @@ onUnmounted(() => {
   .tree-card,
   .page-card {
     padding: var(--space-4);
-  }
-
-  .tree-row {
-    padding-inline: var(--space-3);
   }
 
 }
