@@ -9,6 +9,7 @@
 from apps.inventory.models.connection import InventoryConnection
 from apps.inventory.models.product_mapping import InventoryProductMapping
 from apps.inventory.models.provider import InventoryProvider
+from apps.inventory.models.refresh_schedule import InventoryRefreshSchedule
 from apps.inventory.models.site import InventorySite
 from apps.inventory.models.stock import (
     InventoryStockRecord,
@@ -22,6 +23,7 @@ __all__ = [
     "InventoryConnection",
     "InventoryProductMapping",
     "InventoryProvider",
+    "InventoryRefreshSchedule",
     "InventorySite",
     "InventoryStockRecord",
     "InventoryStockSnapshot",

@@ -22,6 +22,7 @@ from apps.inventory.api.views import (
     StockRecordListView,
     StockRefreshView,
     StockSourceListView,
+    StockSourceRefreshScheduleView,
     StockSourceSettingsDetailView,
     StockSourceSettingsListView,
     StockSummaryView,
@@ -66,6 +67,11 @@ urlpatterns = [
         "stock-source-settings/<int:source_id>/",
         StockSourceSettingsDetailView.as_view(),
         name="stock-source-settings-detail",
+    ),
+    path(
+        "stock-source-settings/<int:source_id>/refresh-schedule/",
+        StockSourceRefreshScheduleView.as_view(),
+        name="stock-source-refresh-schedule",
     ),
     # 仓库范围和已保存库存。
     path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
