@@ -167,6 +167,7 @@ class InventoryStockSnapshot(models.Model):
         related_name="snapshots",
     )
     fetched_at = models.DateTimeField("完整读取时间")
+    account_fingerprint = models.CharField("账号识别标记", max_length=64, blank=True, default="")
     created_at = models.DateTimeField("入库时间", auto_now_add=True)
 
     class Meta:

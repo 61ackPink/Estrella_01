@@ -168,6 +168,44 @@ class YuanCangAdapterTests(SimpleTestCase):
                 self.assertEqual(send.call_count, 4)
                 self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer new-token")
 
+    def test_full_warehouse_is_disabled_until_explicitly_enabled(self):
+        send = self.respond()
+        with patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "false"}):
+            with self.assertRaises(ERPConnectionError) as result:
+                self.adapter.read_warehouse_stock(warehouse_code="WH-1")
+        self.assertEqual(result.exception.code, "erp_warehouse_refresh_unverified")
+        send.assert_not_called()
+
+    @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
+    @patch("apps.inventory.erp.yuancang.MAX_STOCK_PAGE_SIZE", 1)
+    def test_warehouse_checks_each_page_and_reuses_login(self):
+        def page(number, sku, total=2):
+            return {"state": "000001", "data": {
+                "list": [{"warehouseCode": "WH-1", "customerSku": sku}],
+                "total": total, "page": number, "prePage": 1,
+            }}
+
+        send = self.respond(LOGIN_RESPONSE, page(1, "A"), page(2, "B"))
+        records = self.adapter.read_warehouse_stock(warehouse_code="WH-1")
+        self.assertEqual([row.external_sku for row in records], ["A", "B"])
+        self.assertEqual(send.call_count, 3)
+        self.assertEqual(json.loads(send.call_args.args[0].data), {
+            "warehouseCode": "WH-1", "page": 2, "prePage": 1,
+        })
+
+        for second in (page(2, "A"), page(1, "B"), page(2, "B", total=3)):
+            self.respond(LOGIN_RESPONSE, page(1, "A"), second)
+            with self.assertRaises(ERPConnectionError) as result:
+                self.adapter.read_warehouse_stock(warehouse_code="WH-1")
+            self.assertEqual(result.exception.code, "erp_stock_incomplete")
+
+    @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
+    def test_warehouse_accepts_verified_zero_total(self):
+        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+            "list": [], "total": 0, "page": 1, "prePage": 100,
+        }})
+        self.assertEqual(self.adapter.read_warehouse_stock(warehouse_code="WH-1"), ())
+
 
 class InventoryConnectionApiTests(APITestCase):
     list_url = "/api/inventory/connections/"

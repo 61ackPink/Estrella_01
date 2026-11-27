@@ -8,11 +8,14 @@
 
 import json
 import os
+from hashlib import sha256
 from decimal import Decimal, InvalidOperation
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
+
+from django.utils.crypto import salted_hmac
 
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.erp.stock import StockRecord
@@ -22,6 +25,8 @@ LOGIN_PATH = "/api/openPlatform/authorization/login"
 WAREHOUSE_PATH = "/api/openPlatform/baseData/customerWarehouse"
 STOCK_PATH = "/api/openPlatform/stock/list"
 MAX_STOCK_PAGE_SIZE = 100
+# 整仓刷新先限制在 100 页，避免一次读取占用太多时间和内存。
+MAX_WAREHOUSE_PAGES = 100
 REQUEST_TIMEOUT = 15
 MAX_RESPONSE_BYTES = 1024 * 1024
 
@@ -58,6 +63,14 @@ class YuanCangAdapter:
                 status_code=503,
             )
         self.opener = build_opener(NoRedirectHandler())
+
+    @property
+    def account_fingerprint(self):
+        # 用账号配置做一个不可直接看出凭据的标记，换账号后就不会拿错旧库存。
+        identity = json.dumps([self.base_url, self.app_key, self.app_secret])
+        return salted_hmac(
+            "inventory.yuancang.account", identity, algorithm="sha256",
+        ).hexdigest()
 
     def _login(self):
         login = self._post(LOGIN_PATH, {"appKey": self.app_key, "appSecret": self.app_secret})
@@ -110,12 +123,69 @@ class YuanCangAdapter:
             "page": page,
             "prePage": page_size,
         }
-        response = self._post(STOCK_PATH, payload, authorization=self._login())
+        data, _ = self._stock_data(payload, self._login())
+        expected_skus = set(skus)
+        # 留下元仓返回的每一行，方便后续核对同一 SKU 的多条库存。
+        return tuple(self._stock_record(item, warehouse_code, expected_skus) for item in data["list"])
+
+    def read_warehouse_stock(self, *, warehouse_code: str) -> tuple[StockRecord, ...]:
+        """查完整仓库。元仓测试环境核对通过后，再在部署配置中开启。"""
+        if os.getenv("YUANCANG_ENABLE_WAREHOUSE_REFRESH", "").strip().lower() != "true":
+            raise ERPConnectionError(
+                "erp_warehouse_refresh_unverified",
+                "请先确认元仓支持省略 SKU 的整仓查询，再开启仓库刷新。",
+                status_code=503,
+            )
+        authorization = self._login()
+        records = []
+        seen_pages = set()
+        total = None
+        page_size = MAX_STOCK_PAGE_SIZE
+        for page in range(1, MAX_WAREHOUSE_PAGES + 1):
+            data, authorization = self._stock_data({
+                "warehouseCode": warehouse_code,
+                "page": page,
+                "prePage": page_size,
+            }, authorization)
+            items = data["list"]
+            returned_total = data.get("total")
+            if (
+                type(returned_total) is not int or returned_total < 0
+                or type(data.get("page")) is not int or data["page"] != page
+                or type(data.get("prePage")) is not int or data["prePage"] != page_size
+                or (total is not None and total != returned_total)
+                or len(items) != min(page_size, max(0, returned_total - len(records)))
+            ):
+                raise self._incomplete_stock()
+            total = returned_total
+            if total > MAX_WAREHOUSE_PAGES * page_size:
+                raise ERPConnectionError("erp_stock_limit_exceeded", "仓库数据超过单次刷新上限。")
+
+            if items:
+                # 看原始整页是否重复，单条 SKU 重复仍按原样保留。
+                page_key = sha256(json.dumps(items, sort_keys=True, default=str).encode()).digest()
+                if page_key in seen_pages:
+                    raise self._incomplete_stock()
+                seen_pages.add(page_key)
+            records.extend(self._stock_record(item, warehouse_code, None) for item in items)
+            if len(records) == total:
+                return tuple(records)
+        raise self._incomplete_stock()
+
+    @staticmethod
+    def _incomplete_stock():
+        return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
+
+    def _stock_data(self, payload, authorization):
+        response = self._post(STOCK_PATH, payload, authorization=authorization)
         if response.get("state") == "000401":
             # 元仓说登录凭证失效时，再登录试一次，避免一直重复查。
-            response = self._post(STOCK_PATH, payload, authorization=self._login())
-        if response.get("state") == "000401":
+            authorization = self._login()
+            response = self._post(STOCK_PATH, payload, authorization=authorization)
+        if response.get("state") in ("000401", "000403"):
             raise ERPConnectionError("erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。")
+        if response.get("state") == "000429":
+            raise ERPConnectionError("erp_stock_rate_limited", "元仓请求过于频繁，请稍后再试。", status_code=429)
         if response.get("state") != "000001":
             raise ERPConnectionError("erp_stock_query_failed", "元仓库存查询失败。")
 
@@ -123,9 +193,7 @@ class YuanCangAdapter:
         items = data.get("list") if isinstance(data, dict) else None
         if not isinstance(items, list):
             raise self._invalid_response()
-        expected_skus = set(skus)
-        # 留下元仓返回的每一行，方便后续核对同一 SKU 的多条库存。
-        return tuple(self._stock_record(item, warehouse_code, expected_skus) for item in items)
+        return data, authorization
 
     def _stock_record(self, item, warehouse_code, expected_skus):
         if not isinstance(item, dict):
@@ -134,8 +202,12 @@ class YuanCangAdapter:
         returned_warehouse = item.get("warehouseCode")
         site_code = item.get("siteCode")
         if (
-            not isinstance(sku, str) or sku not in expected_skus
-            or (returned_warehouse is not None and returned_warehouse != warehouse_code)
+            not isinstance(sku, str) or not sku.strip()
+            or (expected_skus is not None and sku not in expected_skus)
+            # SKU 查询兼容旧接口省略仓库的情形，整仓结果必须能核对仓库。
+            or (returned_warehouse != warehouse_code and (
+                expected_skus is None or returned_warehouse is not None
+            ))
             or (site_code is not None and not isinstance(site_code, str))
         ):
             raise self._invalid_response()
