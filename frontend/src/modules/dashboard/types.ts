@@ -14,6 +14,33 @@ export interface DashboardRoleStats {
   disabled: number
 }
 
+interface DashboardProductStats {
+  total: number
+  draft: number
+  active: number
+  disabled: number
+}
+
+interface DashboardTaxonomyStats {
+  total: number
+  active: number
+  disabled: number
+}
+
+interface DashboardImageStats {
+  total: number
+  jpeg: number
+  png: number
+  webp: number
+}
+
+export interface ProductDashboardSummary {
+  products: DashboardProductStats | null
+  categories: DashboardTaxonomyStats | null
+  tags: DashboardTaxonomyStats | null
+  images: DashboardImageStats | null
+}
+
 export interface DashboardPageStats {
   total: number
   directories: number

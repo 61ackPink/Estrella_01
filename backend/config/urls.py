@@ -16,10 +16,19 @@ urlpatterns = [
 
     # 操作日志模块
     path("api/audit/", include("apps.audit.api.urls")),
+
+    # 图片资源模块
+    path("api/assets/", include("apps.assets.api.urls")),
+
+    # 商品模块
+    path("api/products/", include("apps.products.api.urls")),
 ]
 
-# 本地开发时可以直接访问上传的文件
-if settings.DEBUG:
+# 只有使用本地存储时才由 Django 提供上传文件。
+if (
+    settings.DEBUG
+    and settings.STORAGE_PROVIDER == "local"
+):
     urlpatterns += static(
         settings.MEDIA_URL,
         document_root=settings.MEDIA_ROOT,

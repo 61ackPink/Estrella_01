@@ -1,11 +1,14 @@
 """
-Estrella 后端项目的公共配置。
-
-开发环境和生产环境都从这里继承配置。
-与具体运行环境有关的密钥、数据库和调试选项，不应放在本文件中。
+-*- coding: utf-8 -*-
+@File  : base.py
+@Author: 61ackPink
+@Time  : 2026/11/22
+@Desc  : Estrella 后端公共配置
 """
 
 from pathlib import Path
+
+from config.settings.storage import build_local_storages
 
 # base.py 位于 backend/config/settings/，因此需要向上三级找到 backend/。
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
@@ -16,10 +19,13 @@ INSTALLED_APPS = [
     "corsheaders",
     "rest_framework",
 
+    "common.storage.apps.StorageConfig",
     "apps.users",
     "apps.rbac",
     "apps.dashboard",
     "apps.audit",
+    "apps.assets",
+    "apps.products",
 ]
 
 AUTH_USER_MODEL = "users.User"
@@ -91,6 +97,8 @@ REST_FRAMEWORK = {
     "DEFAULT_RENDERER_CLASSES": [
         "common.api.renderers.CustomJSONRenderer",
     ],
+    # 统一异常总体提示，并保留 DRF 的字段错误结构。
+    "EXCEPTION_HANDLER": "common.api.exceptions.custom_exception_handler",
     # 使用项目自定义JWT认证。
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "apps.users.authentication.JWTAuthentication",
@@ -175,6 +183,14 @@ LOGGING = {
 # 用户上传的文件
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+PRIVATE_MEDIA_ROOT = BASE_DIR / "private_media"
+PRIVATE_STORAGE_URL_EXPIRE_SECONDS = 300
+
+# 业务代码通过逻辑存储名称访问文件，不直接依赖具体供应商。
+STORAGE_PROVIDER = "local"
+STORAGES = build_local_storages(
+    private_root=PRIVATE_MEDIA_ROOT,
+)
 
 # 用户注册次数限制
 REGISTRATION_LIMIT = {

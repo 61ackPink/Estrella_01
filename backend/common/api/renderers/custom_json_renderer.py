@@ -42,13 +42,13 @@ class CustomJSONRenderer(JSONRenderer):
         if is_success:
             result = {
                 "code": status_code,
-                "message": custom_message or "success",
+                "message": custom_message or "请求成功。",
                 "data": data,
             }
         else:
             result = {
                 "code": status_code,
-                "message": custom_message or "error",
+                "message": custom_message or "请求处理失败。",
                 "data": None,
             }
 

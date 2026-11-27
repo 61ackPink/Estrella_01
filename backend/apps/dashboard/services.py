@@ -8,9 +8,14 @@
 
 from django.db.models import Count, Q
 
+from apps.assets.models import ImageAsset
+from apps.products.models import Product, ProductCategory, ProductTag
 from apps.rbac.models import Page, Permission, Role
 from apps.users.models import User
-from apps.dashboard.permissions import get_dashboard_permission_codes
+from apps.dashboard.permissions import (
+    PRODUCT_VIEW_PERMISSIONS,
+    get_dashboard_permission_codes,
+)
 
 
 def get_user_data():
@@ -68,6 +73,43 @@ def get_permission_data():
     )
 
 
+def get_product_data():
+    """一次查询统计商品主档总数及各状态数量。"""
+    return Product.objects.aggregate(
+        total=Count("id"),
+        draft=Count("id", filter=Q(status=Product.Status.DRAFT)),
+        active=Count("id", filter=Q(status=Product.Status.ACTIVE)),
+        disabled=Count("id", filter=Q(status=Product.Status.DISABLED)),
+    )
+
+
+def get_product_dashboard(user):
+    """按商品主档、分类与标签、图片资源的页面权限分别返回统计。"""
+    codes = get_dashboard_permission_codes(user, PRODUCT_VIEW_PERMISSIONS)
+    data = {"products": None, "categories": None, "tags": None, "images": None}
+
+    if "products.view" in codes:
+        data["products"] = get_product_data()
+
+    if "products_taxonomy.view" in codes:
+        for key, model in (("categories", ProductCategory), ("tags", ProductTag)):
+            data[key] = model.objects.aggregate(
+                total=Count("id"),
+                active=Count("id", filter=Q(is_active=True)),
+                disabled=Count("id", filter=Q(is_active=False)),
+            )
+
+    if "assets.view" in codes:
+        data["images"] = ImageAsset.objects.aggregate(
+            total=Count("id"),
+            jpeg=Count("id", filter=Q(image_format=ImageAsset.Format.JPEG)),
+            png=Count("id", filter=Q(image_format=ImageAsset.Format.PNG)),
+            webp=Count("id", filter=Q(image_format=ImageAsset.Format.WEBP)),
+        )
+
+    return data
+
+
 def get_system_overview(permission_codes):
     """返回综合总览中的系统摘要。"""
     if not permission_codes:
@@ -109,7 +151,7 @@ def get_dashboard_overview(user):
 
     return {
         "system": get_system_overview(permission_codes),
-        "products": None,
+        "products": get_product_dashboard(user),
         "inventory": None,
         "orders": None,
         "finance": None,

@@ -2,14 +2,14 @@
 -*- coding: utf-8 -*-
 @File  : init_rbac_permissions.py
 @Author: 61ackPink
-@Time  : 2026/11/05
+@Time  : 2026/11/22
 @Desc  : 初始化RBAC系统权限
 """
 
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from apps.rbac.models import Page, Permission
+from apps.rbac.models import Page, Permission, RolePage
 
 
 SYSTEM_DIRECTORY = {
@@ -66,6 +66,56 @@ SYSTEM_PAGES = [
         "sort_order": 5,
     },
 ]
+
+PRODUCT_DIRECTORY = {
+    "name": "商品管理",
+    "code": "products",
+    "page_type": Page.Type.DIRECTORY,
+    "route_path": "/products",
+    "icon": "product",
+    "component_key": None,
+    "sort_order": 1,
+    "is_visible": True,
+    "is_active": True,
+}
+
+PRODUCT_PAGES = [
+    {
+        "name": "商品主档",
+        "code": "products_master",
+        "route_path": "/products/master",
+        "icon": "box-seam",
+        "component_key": "product-management",
+        "sort_order": 1,
+        # 商品主档前端仍在开发，完成后再开放菜单。
+        "is_visible": False,
+    },
+    {
+        "name": "分类与标签",
+        "code": "products_taxonomy",
+        "route_path": "/products/taxonomy",
+        "icon": "tags",
+        "component_key": "product-taxonomy-management",
+        "sort_order": 2,
+        # 分类与标签前端尚未开发，只预留页面和权限数据。
+        "is_visible": False,
+    },
+    {
+        "name": "图片资源",
+        "code": "products_asset",
+        "route_path": "/products/assets",
+        "icon": "image",
+        "component_key": "asset-management",
+        "sort_order": 3,
+        # 图片资源前端已经交付，初始化数据必须与当前实际菜单状态一致。
+        "is_visible": True,
+    },
+]
+
+LEGACY_PRODUCT_PAGE_CODES = {
+    "product_management": "products_master",
+    "product_assets": "products_asset",
+}
 
 
 SYSTEM_PERMISSIONS = [
@@ -177,6 +227,108 @@ SYSTEM_PERMISSIONS = [
         "page_code": "system_audit",
         "description": "查看系统操作日志列表和详情。",
     },
+    {
+        "name": "查看图片资源",
+        "code": "assets.view",
+        "page_code": "products_asset",
+        "description": "查看图片资源列表和详情。",
+    },
+    {
+        "name": "上传图片资源",
+        "code": "assets.upload",
+        "page_code": "products_asset",
+        "description": "上传公共业务图片。",
+    },
+    {
+        "name": "删除图片资源",
+        "code": "assets.delete",
+        "page_code": "products_asset",
+        "description": "删除没有被业务引用的图片资源。",
+    },
+    {
+        "name": "查看商品",
+        "code": "products.view",
+        "page_code": "products_master",
+        "description": "查看商品、分类和标签。",
+    },
+    {
+        "name": "创建商品",
+        "code": "products.create",
+        "page_code": "products_master",
+        "description": "创建商品草稿并维护初始分类和标签。",
+    },
+    {
+        "name": "修改商品",
+        "code": "products.update",
+        "page_code": "products_master",
+        "description": "修改商品普通字段、分类、标签和图片关系。",
+    },
+    {
+        "name": "修改商品状态",
+        "code": "products.change_status",
+        "page_code": "products_master",
+        "description": "启用、停用或重新启用商品。",
+    },
+    {
+        "name": "删除商品",
+        "code": "products.delete",
+        "page_code": "products_master",
+        "description": "删除没有受保护业务关联的商品。",
+    },
+    {
+        "name": "查看商品敏感资料",
+        "code": "products.view_sensitive",
+        "page_code": "products_master",
+        "description": "查看商品采购成本、参考售价和采购信息。",
+    },
+    {
+        "name": "修改商品敏感资料",
+        "code": "products.update_sensitive",
+        "page_code": "products_master",
+        "description": "修改商品采购成本、参考售价和采购信息。",
+    },
+    {
+        "name": "查看商品分类和标签",
+        "code": "products_taxonomy.view",
+        "page_code": "products_taxonomy",
+        "description": "查看商品分类和标签列表及详情。",
+    },
+    {
+        "name": "管理商品分类和标签",
+        "code": "products.manage_taxonomy",
+        "page_code": "products_taxonomy",
+        "description": "创建、修改和删除商品分类与标签。",
+    },
+    {
+        "name": "导入商品 Excel",
+        "code": "products.import_excel",
+        "page_code": "products_master",
+        "description": "下载商品模板并执行商品 Excel 导入。",
+    },
+    {
+        "name": "导出商品 Excel",
+        "code": "products.export_excel",
+        "page_code": "products_master",
+        "description": "按授权范围导出商品 Excel。",
+    },
+    {
+        "name": "查看商品附件",
+        "code": "products.view_attachments",
+        "page_code": "products_master",
+        "description": "查看商品附件元数据。",
+    },
+    {
+        "name": "访问商品附件",
+        "code": "products.access_attachments",
+        "page_code": "products_master",
+        "description": "下载私有附件或打开外部下载链接。",
+    },
+    {
+        "name": "管理商品附件",
+        "code": "products.manage_attachments",
+        "page_code": "products_master",
+        "description": "上传、修改和删除商品附件。",
+    },
 ]
 
 
@@ -238,6 +390,56 @@ class Command(BaseCommand):
             else:
                 page_updated_count += 1
 
+        product_directory_defaults = {
+            key: value
+            for key, value in PRODUCT_DIRECTORY.items()
+            if key != "code"
+        }
+        product_directory, directory_created = (
+            # 商品目录统一承载商品列表、分类标签和图片资源页面。
+            Page.objects.update_or_create(
+                code=PRODUCT_DIRECTORY["code"],
+                defaults={
+                    **product_directory_defaults,
+                    "parent": None,
+                },
+            )
+        )
+
+        if directory_created:
+            page_created_count += 1
+        else:
+            page_updated_count += 1
+
+        _rename_legacy_product_pages()
+
+        for page_data in PRODUCT_PAGES:
+            page_defaults = {
+                key: value
+                for key, value in page_data.items()
+                if key != "code"
+            }
+            page, created = Page.objects.update_or_create(
+                code=page_data["code"],
+                defaults={
+                    **page_defaults,
+                    "page_type": Page.Type.PAGE,
+                    "parent": product_directory,
+                    # 每个商品页面按自身前端交付状态决定菜单是否可见。
+                    "is_visible": page_data.get(
+                        "is_visible",
+                        True,
+                    ),
+                    "is_active": True,
+                },
+            )
+            pages[page.code] = page
+
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
+
         for permission_data in SYSTEM_PERMISSIONS:
             page = pages[permission_data["page_code"]]
 
@@ -268,3 +470,34 @@ class Command(BaseCommand):
                 f"更新{permission_updated_count}项。"
             )
         )
+
+
+def _rename_legacy_product_pages():
+    """迁移旧商品页面编码并保留角色和权限关系。"""
+    for legacy_code, current_code in LEGACY_PRODUCT_PAGE_CODES.items():
+        legacy_page = Page.objects.filter(code=legacy_code).first()
+        if legacy_page is None:
+            continue
+
+        current_page = Page.objects.filter(code=current_code).first()
+        if current_page is None:
+            legacy_page.code = current_code
+            legacy_page.save(update_fields=["code", "updated_at"])
+            continue
+
+        role_ids = RolePage.objects.filter(
+            page=legacy_page,
+        ).values_list("role_id", flat=True)
+        for role_id in role_ids:
+            RolePage.objects.get_or_create(
+                role_id=role_id,
+                page=current_page,
+            )
+
+        Permission.objects.filter(page=legacy_page).update(
+            page=current_page,
+        )
+        Page.objects.filter(parent=legacy_page).update(
+            parent=current_page,
+        )
+        legacy_page.delete()

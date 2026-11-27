@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : rbac_permission.py
 @Author: 61ackPink
-@Time  : 2026/11/04
+@Time  : 2026/11/22
 @Desc  : RBAC接口权限检查
 """
 
@@ -40,12 +40,26 @@ HIGH_RISK_PERMISSION_CODES = {
     "permissions.create",
     "permissions.update",
     "permissions.delete",
+    "assets.upload",
+    "assets.delete",
+    "products.create",
+    "products.update",
+    "products.change_status",
+    "products.delete",
+    "products.update_sensitive",
+    "products.manage_taxonomy",
+    "products.export_excel",
+    "products.access_attachments",
+    "products.manage_attachments",
 }
+# 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
+# 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。
 TARGET_CONFIG = {
     "users": ("user", "user_id"),
     "roles": ("role", "role_id"),
     "pages": ("page", "page_id"),
     "permissions": ("permission", "permission_id"),
+    "assets": ("image_asset", "image_asset_id"),
 }
 
 
@@ -69,11 +83,14 @@ class HasRBACPermission(BasePermission):
             "permission_map",
             {},
         )
-        permission_code = permission_map.get(
+        permission_config = permission_map.get(
             request.method,
         )
+        permission_codes = _normalize_permission_codes(
+            permission_config,
+        )
 
-        if not permission_code:
+        if not permission_codes:
             self.message = "接口没有配置操作权限。"
             return False
 
@@ -84,7 +101,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
             return False
 
@@ -93,12 +110,12 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
             return False
 
         has_permission = role.permissions.filter(
-            code=permission_code,
+            code__in=permission_codes,
             is_active=True,
         ).filter(
             Q(page__isnull=True)
@@ -110,7 +127,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_code,
+                permission_codes[0],
             )
 
         return has_permission
@@ -129,9 +146,22 @@ class HasRBACPermission(BasePermission):
             return
 
         module = permission_code.split(".", 1)[0]
-        target_type, target_kwarg = TARGET_CONFIG[module]
+        # 同一权限可能用于分类和标签等不同对象，视图可以显式声明审计目标。
+        target_type = getattr(view, "audit_target_type", "")
+        target_kwarg = getattr(view, "audit_target_kwarg", "")
+
+        if not target_type:
+            target_type, target_kwarg = TARGET_CONFIG.get(
+                module,
+                (module, ""),
+            )
+
         view_kwargs = getattr(view, "kwargs", {})
-        target_id = view_kwargs.get(target_kwarg, "")
+        target_id = (
+            view_kwargs.get(target_kwarg, "")
+            if target_kwarg
+            else ""
+        )
 
         try:
             create_operation_log(
@@ -139,9 +169,6 @@ class HasRBACPermission(BasePermission):
                 module="rbac",
                 action=permission_code,
                 action_name="接口权限拒绝",
-                summary=(
-                    f"尝试执行 {permission_code} 时被权限系统拒绝。"
-                ),
                 target_type=target_type,
                 target_id=target_id,
                 changes={
@@ -159,3 +186,20 @@ class HasRBACPermission(BasePermission):
                 permission_code,
                 request.user.pk,
             )
+
+
+def _normalize_permission_codes(value):
+    """把单个权限或任一满足的权限集合整理为稳定元组。"""
+    if isinstance(value, str):
+        normalized = value.strip()
+        return (normalized,) if normalized else ()
+
+    if not isinstance(value, (list, tuple)):
+        return ()
+
+    normalized_codes = tuple(
+        str(item).strip()
+        for item in value
+        if str(item).strip()
+    )
+    return tuple(dict.fromkeys(normalized_codes))

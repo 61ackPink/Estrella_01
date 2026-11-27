@@ -6,12 +6,13 @@
 @Desc  : 页面业务
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 
 from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PageManageError
 from apps.rbac.models import Page
+from common.database import is_unique_constraint_violation
 
 
 _PARENT_NOT_PROVIDED = object()
@@ -65,14 +66,13 @@ def create_page(
     )
 
     page.full_clean()
-    page.save()
+    _save_page(page)
 
     create_operation_log(
         operator=operator,
         module="rbac",
         action="pages.create",
         action_name="创建页面",
-        summary=f"创建页面 {page.name}。",
         target_type="page",
         target_id=page.pk,
         target_name=page.name,
@@ -182,7 +182,7 @@ def update_page(
     page.full_clean()
     changed_fields = list(update_fields)
     update_fields.append("updated_at")
-    page.save(update_fields=update_fields)
+    _save_page(page, update_fields=update_fields)
 
     new_snapshot = _build_page_snapshot(page)
     changes = {
@@ -198,7 +198,6 @@ def update_page(
         module="rbac",
         action="pages.update",
         action_name="修改页面",
-        summary=f"修改页面 {old_snapshot['name']}。",
         target_type="page",
         target_id=page.pk,
         target_name=page.name,
@@ -261,7 +260,6 @@ def delete_page(
         module="rbac",
         action="pages.delete",
         action_name="删除页面",
-        summary=f"删除页面 {page_snapshot['name']}。",
         target_type="page",
         target_id=page_id_snapshot,
         target_name=page_snapshot["name"],
@@ -298,6 +296,26 @@ def _build_page_snapshot(page):
         "is_visible": page.is_visible,
         "is_active": page.is_active,
     }
+
+
+def _save_page(page, **save_kwargs):
+    """保存页面，并转换能够确认来源的编码唯一冲突。"""
+    try:
+        with transaction.atomic():
+            page.save(**save_kwargs)
+    except IntegrityError as exc:
+        if not is_unique_constraint_violation(exc):
+            raise
+
+        if Page.objects.exclude(pk=page.pk).filter(
+            code__iexact=page.code,
+        ).exists():
+            raise PageManageError(
+                "这个页面编码已经被使用。",
+                code="page_code_conflict",
+            ) from exc
+
+        raise
 
 
 def build_page_tree(pages):

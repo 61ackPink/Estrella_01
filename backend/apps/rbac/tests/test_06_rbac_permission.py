@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_06_rbac_permission.py
 @Author: 61ackPink
-@Time  : 2026/11/04
+@Time  : 2026/11/22
 @Desc  : RBAC接口权限检查测试
 """
 
@@ -93,6 +93,19 @@ class HasRBACPermissionTests(TestCase):
     def test_user_with_permission_is_allowed(self):
         """角色拥有启用权限时允许访问。"""
         self.assertTrue(self.check_permission())
+
+    def test_user_with_any_configured_permission_is_allowed(self):
+        """读取接口可以声明任一满足的权限集合。"""
+        self.assertTrue(
+            self.check_permission(
+                mapping={
+                    "GET": (
+                        "products.view",
+                        "roles.view",
+                    )
+                },
+            )
+        )
 
     def test_user_without_role_is_denied(self):
         """没有角色的用户不能访问。"""

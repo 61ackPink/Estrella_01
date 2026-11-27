@@ -48,6 +48,28 @@ function findErrorMessage(value: unknown): string | null {
   return null
 }
 
+// ============ 获取 HTTP 状态和业务错误编码 ============
+export function getApiErrorStatus(error: unknown) {
+  if (!axios.isAxiosError<ApiErrorResponse>(error)) return null
+  return error.response?.status ?? null
+}
+
+export function getApiErrorCode(error: unknown) {
+  if (!axios.isAxiosError<ApiErrorResponse>(error)) return null
+
+  const code = error.response?.data.errors?.code
+  return typeof code === 'string' ? code : null
+}
+
+export function getApiErrorStringList(error: unknown, field: string) {
+  if (!axios.isAxiosError<ApiErrorResponse>(error)) return []
+
+  const value = error.response?.data.errors?.[field]
+  if (!Array.isArray(value)) return []
+
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
 // ============ 获取请求错误文字 ============
 export function getApiErrorMessage(error: unknown) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) {

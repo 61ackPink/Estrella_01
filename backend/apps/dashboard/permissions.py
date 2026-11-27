@@ -16,11 +16,17 @@ SYSTEM_VIEW_PERMISSIONS = {
     "permissions.view",
 }
 
+PRODUCT_VIEW_PERMISSIONS = {
+    "products.view",
+    "products_taxonomy.view",
+    "assets.view",
+}
 
-def get_dashboard_permission_codes(user):
-    """返回当前用户有效的系统管理查看权限。"""
+
+def get_dashboard_permission_codes(user, available_codes=SYSTEM_VIEW_PERMISSIONS):
+    """返回当前用户有效的仪表盘查看权限。"""
     if user.is_root:
-        return SYSTEM_VIEW_PERMISSIONS.copy()
+        return available_codes.copy()
 
     role = user.role
 
@@ -36,7 +42,7 @@ def get_dashboard_permission_codes(user):
 
     return set(
         role.permissions.filter(
-            code__in=SYSTEM_VIEW_PERMISSIONS,
+            code__in=available_codes,
             is_active=True,
         ).filter(
             Q(page__isnull=True)

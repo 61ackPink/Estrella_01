@@ -129,6 +129,13 @@ class OperationLog(models.Model):
         blank=True,
         default="",
     )
+    batch_id = models.UUIDField(
+        "批次编号",
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="关联同一次前端批量操作中的多条单项日志。",
+    )
     request_id = models.CharField(
         "请求标识",
         max_length=100,

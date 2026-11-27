@@ -9,6 +9,7 @@
 from rest_framework import serializers
 
 from apps.audit.services import (
+    build_operation_log_batch_summary,
     build_operation_log_presentation,
     get_operation_log_module_name,
 )
@@ -37,6 +38,16 @@ class OperationLogQuerySerializer(serializers.Serializer):
     action = serializers.CharField(
         max_length=100,
         required=False,
+    )
+    batch_id = serializers.UUIDField(
+        required=False,
+        error_messages={
+            "invalid": "批次编号格式不正确。",
+        },
+    )
+    collapse_batches = serializers.BooleanField(
+        required=False,
+        default=False,
     )
     result = serializers.ChoiceField(
         choices=["success", "failed"],
@@ -68,6 +79,15 @@ class OperationLogQuerySerializer(serializers.Serializer):
 
     def validate(self, attrs):
         """检查组合查询条件。"""
+        batch_id = attrs.get("batch_id")
+
+        if batch_id and batch_id.version != 4:
+            raise serializers.ValidationError(
+                {
+                    "batch_id": "批次编号必须是 UUID v4。",
+                }
+            )
+
         if (
             "relation" in self.initial_data
             and not attrs.get("related_user_id")
@@ -116,6 +136,10 @@ class OperationLogListSerializer(serializers.Serializer):
     result = serializers.CharField(read_only=True)
     failure_code = serializers.CharField(read_only=True)
     failure_message = serializers.CharField(read_only=True)
+    batch_id = serializers.UUIDField(
+        read_only=True,
+        allow_null=True,
+    )
     created_at = serializers.DateTimeField(read_only=True)
 
     def get_presentation(self, obj):
@@ -138,3 +162,81 @@ class OperationLogDetailSerializer(OperationLogListSerializer):
     request_method = serializers.CharField(read_only=True)
     request_path = serializers.CharField(read_only=True)
     request_id = serializers.CharField(read_only=True)
+
+
+class OperationLogBatchSummarySerializer(serializers.Serializer):
+    """折叠后的操作日志批次摘要。"""
+
+    record_type = serializers.CharField(read_only=True)
+    record_key = serializers.CharField(read_only=True)
+    latest_log_id = serializers.IntegerField(read_only=True)
+    batch_id = serializers.UUIDField(
+        source="latest_log.batch_id",
+        read_only=True,
+    )
+    operator_id_snapshot = serializers.CharField(
+        source="latest_log.operator_id_snapshot",
+        read_only=True,
+    )
+    operator_username = serializers.CharField(
+        source="latest_log.operator_username",
+        read_only=True,
+    )
+    operator_nickname = serializers.CharField(
+        source="latest_log.operator_nickname",
+        read_only=True,
+    )
+    operator_role_name = serializers.CharField(
+        source="latest_log.operator_role_name",
+        read_only=True,
+    )
+    operator_avatar = serializers.ImageField(
+        source="latest_log.operator.avatar",
+        read_only=True,
+        allow_null=True,
+    )
+    module = serializers.CharField(
+        source="latest_log.module",
+        read_only=True,
+    )
+    module_name = serializers.SerializerMethodField()
+    action = serializers.CharField(
+        source="latest_log.action",
+        read_only=True,
+    )
+    action_name = serializers.CharField(
+        source="latest_log.action_name",
+        read_only=True,
+    )
+    summary = serializers.SerializerMethodField()
+    batch_result = serializers.SerializerMethodField()
+    total_count = serializers.IntegerField(read_only=True)
+    success_count = serializers.IntegerField(read_only=True)
+    failed_count = serializers.IntegerField(read_only=True)
+    started_at = serializers.DateTimeField(read_only=True)
+    finished_at = serializers.DateTimeField(read_only=True)
+    created_at = serializers.DateTimeField(
+        source="finished_at",
+        read_only=True,
+    )
+
+    def get_module_name(self, obj):
+        """沿用单项日志的模块中文名称。"""
+        return get_operation_log_module_name(obj["latest_log"])
+
+    def get_summary(self, obj):
+        """根据实时聚合数量生成批次摘要。"""
+        return build_operation_log_batch_summary(
+            action_name=obj["latest_log"].action_name,
+            total_count=obj["total_count"],
+            success_count=obj["success_count"],
+            failed_count=obj["failed_count"],
+        )
+
+    def get_batch_result(self, obj):
+        """区分全部成功、全部失败和部分成功。"""
+        if obj["failed_count"] == 0:
+            return "success"
+        if obj["success_count"] == 0:
+            return "failed"
+        return "partial"

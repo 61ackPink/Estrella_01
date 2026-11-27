@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 全站共用的分段 Tab，统一字体、圆角、悬浮和切换动画
+// 全站共用的分段 Tab，滑块按激活按钮的真实尺寸定位，桌面与手机保持一致。
 
-import { computed } from 'vue'
+import { nextTick, onMounted, onUnmounted, ref, watch, type CSSProperties } from 'vue'
 
 export interface AppTabOption {
   label: string
@@ -22,15 +22,69 @@ const emit = defineEmits<{
   'update:modelValue': [value: string]
 }>()
 
-const activeIndex = computed(() => Math.max(
-  props.options.findIndex((item) => item.value === props.modelValue),
-  0,
-))
+const tabsRoot = ref<HTMLElement | null>(null)
+const indicatorReady = ref(false)
+const indicatorStyle = ref<CSSProperties>({
+  '--tab-indicator-x': '0px',
+  '--tab-indicator-width': '0px',
+})
+let resizeObserver: ResizeObserver | null = null
+let indicatorFrame = 0
+
+function updateIndicator() {
+  if (props.variant !== 'segmented') return
+
+  const root = tabsRoot.value
+  const activeButton = root?.querySelector<HTMLElement>('button[aria-selected="true"]')
+  if (!activeButton) return
+
+  indicatorStyle.value = {
+    '--tab-indicator-x': `${activeButton.offsetLeft}px`,
+    '--tab-indicator-width': `${activeButton.offsetWidth}px`,
+  }
+
+  // 首次只完成定位，避免滑块从容器左上角误滑入；后续切换才播放位移动画。
+  if (!indicatorReady.value) {
+    cancelAnimationFrame(indicatorFrame)
+    indicatorFrame = requestAnimationFrame(() => {
+      indicatorReady.value = true
+    })
+  }
+}
+
+function scheduleIndicatorUpdate() {
+  void nextTick(updateIndicator)
+}
+
+watch(
+  () => [
+    props.modelValue,
+    props.variant,
+    props.options.map((item) => `${item.value}:${item.label}`).join('|'),
+  ],
+  scheduleIndicatorUpdate,
+  { flush: 'post' },
+)
+
+onMounted(() => {
+  scheduleIndicatorUpdate()
+  if (tabsRoot.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(scheduleIndicatorUpdate)
+    resizeObserver.observe(tabsRoot.value)
+  }
+  window.addEventListener('resize', scheduleIndicatorUpdate)
+})
+
+onUnmounted(() => {
+  cancelAnimationFrame(indicatorFrame)
+  resizeObserver?.disconnect()
+  window.removeEventListener('resize', scheduleIndicatorUpdate)
+})
 </script>
 
 <template>
-  <div class="app-tabs" :class="`is-${variant}`" role="tablist" :aria-label="ariaLabel"
-    :style="{ '--tab-count': options.length, '--tab-index': activeIndex }">
+  <div ref="tabsRoot" class="app-tabs" :class="[`is-${variant}`, { 'has-ready-indicator': indicatorReady }]"
+    role="tablist" :aria-label="ariaLabel" :style="[{ '--tab-count': options.length }, indicatorStyle]">
     <span class="app-tabs-indicator" aria-hidden="true"></span>
     <button v-for="option in options" :key="option.value" type="button" role="tab"
       :aria-selected="modelValue === option.value" :class="{ 'is-active': modelValue === option.value }"
@@ -58,14 +112,23 @@ const activeIndex = computed(() => Math.max(
   position: absolute;
   z-index: 0;
   top: var(--space-1);
-  left: var(--space-1);
-  width: calc((100% - (var(--tab-count) * var(--space-1) + var(--space-1))) / var(--tab-count));
+  left: 0;
+  width: var(--tab-indicator-width);
   height: var(--control-height-small);
   border-radius: var(--radius-control);
   background: var(--color-tab-active-background);
   box-shadow: var(--shadow-navigation-active);
-  transform: translateX(calc(var(--tab-index) * (100% + 4px)));
-  transition: transform 300ms ease-in-out
+  opacity: 0;
+  transform: translate3d(var(--tab-indicator-x), 0, 0);
+  transition: none;
+  will-change: width, transform;
+}
+
+.app-tabs.has-ready-indicator .app-tabs-indicator {
+  opacity: 1;
+  transition:
+    width 180ms ease-in-out,
+    transform 180ms ease-in-out;
 }
 
 .app-tabs button {
@@ -151,18 +214,10 @@ const activeIndex = computed(() => Math.max(
     display: none
   }
 
-  .app-tabs-indicator {
-    display: none
-  }
-
   .app-tabs button {
     min-width: 88px;
     flex: 1 0 auto;
     padding-inline: var(--space-3)
-  }
-
-  .app-tabs button.is-active {
-    background: var(--color-tab-active-background)
   }
 
   .app-tabs.is-underline {
@@ -177,6 +232,14 @@ const activeIndex = computed(() => Math.max(
 
   .is-underline button.is-active {
     background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-tabs.has-ready-indicator .app-tabs-indicator,
+  .app-tabs button,
+  .is-underline button::after {
+    transition-duration: 0.01ms !important;
   }
 }
 </style>

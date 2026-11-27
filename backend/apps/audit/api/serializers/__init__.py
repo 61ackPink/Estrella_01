@@ -7,6 +7,7 @@
 """
 
 from apps.audit.api.serializers.operation_log import (
+    OperationLogBatchSummarySerializer,
     OperationLogDetailSerializer,
     OperationLogListSerializer,
     OperationLogQuerySerializer,
@@ -14,6 +15,7 @@ from apps.audit.api.serializers.operation_log import (
 
 
 __all__ = [
+    "OperationLogBatchSummarySerializer",
     "OperationLogDetailSerializer",
     "OperationLogListSerializer",
     "OperationLogQuerySerializer",

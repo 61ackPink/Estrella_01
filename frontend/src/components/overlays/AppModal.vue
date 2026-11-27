@@ -16,6 +16,8 @@ import {
   watch,
 } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+
 type ModalSize = 'small' | 'medium' | 'large' | 'wide'
 type ModalPlacement = 'center' | 'right'
 
@@ -28,6 +30,9 @@ interface Props {
   bodyScroll?: boolean
   closeDisabled?: boolean
   initialFocus?: string
+  keepMounted?: boolean
+  suspended?: boolean
+  handoff?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -38,15 +43,19 @@ const props = withDefaults(defineProps<Props>(), {
   bodyScroll: true,
   closeDisabled: false,
   initialFocus: '',
+  keepMounted: false,
+  suspended: false,
+  handoff: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   close: []
+  'after-leave': []
 }>()
 
 const modalId = Symbol('app-modal')
-const closeButton = ref<HTMLButtonElement | null>(null)
+const closeButton = ref<InstanceType<typeof AppIconButton> | null>(null)
 const modalPanel = ref<HTMLElement | null>(null)
 const isNested = ref(false)
 let isRegistered = false
@@ -134,7 +143,7 @@ function getFocusableElements() {
 function handleKeydown(event: KeyboardEvent) {
   const isTopModal = openModalStack.at(-1) === modalId
 
-  if (event.defaultPrevented || !props.modelValue || !isTopModal) return
+  if (event.defaultPrevented || !props.modelValue || props.suspended || !isTopModal) return
 
   if (event.key === 'Escape') {
     event.preventDefault()
@@ -194,21 +203,23 @@ onUnmounted(() => {
 
 <template>
   <Teleport to="body">
-    <Transition name="modal-fade">
-      <div v-if="modelValue" class="modal-overlay" :class="[`is-${placement}`, { 'is-nested': isNested }]"
+    <Transition name="modal-fade" @after-leave="emit('after-leave')">
+      <div v-if="modelValue || keepMounted" v-show="modelValue" class="modal-overlay"
+        :class="[`is-${placement}`, { 'is-nested': isNested, 'is-handoff': handoff }]"
         @mousedown.self="handleOverlayClick">
-        <section ref="modalPanel" class="modal-panel" :class="`modal-${size}`" role="dialog" aria-modal="true" tabindex="-1"
-          :aria-label="title || '弹出层'">
+        <Transition name="modal-panel-handoff">
+          <section v-show="!suspended" ref="modalPanel" class="modal-panel" :class="`modal-${size}`"
+            role="dialog" aria-modal="true" tabindex="-1" :aria-hidden="suspended || undefined"
+            :inert="suspended || undefined" :aria-label="title || '弹出层'">
           <!-- ============ 弹出层顶部 ============ -->
           <header class="modal-header">
             <slot name="header">
               <h2 v-if="title">{{ title }}</h2>
             </slot>
 
-            <button ref="closeButton" class="modal-close" type="button" aria-label="关闭弹出层"
-              :disabled="closeDisabled" @click="closeModal">
+            <AppIconButton ref="closeButton" label="关闭弹出层" :disabled="closeDisabled" @click="closeModal">
               <i class="bi bi-x-lg" aria-hidden="true"></i>
-            </button>
+            </AppIconButton>
           </header>
 
           <!-- ============ 弹出层内容 ============ -->
@@ -220,7 +231,8 @@ onUnmounted(() => {
           <footer v-if="$slots.footer" class="modal-footer">
             <slot name="footer"></slot>
           </footer>
-        </section>
+          </section>
+        </Transition>
       </div>
     </Transition>
   </Teleport>
@@ -248,6 +260,12 @@ onUnmounted(() => {
 /* 嵌套确认弹窗不重复模糊背景，避免两层滤镜造成掉帧。 */
 .modal-overlay.is-nested {
   background: rgb(15 23 42 / 18%);
+  backdrop-filter: none;
+}
+
+/* 弹窗交接复用父级遮罩，子级只负责自己的面板，避免背景叠加变暗。 */
+.modal-overlay.is-handoff {
+  background: transparent;
   backdrop-filter: none;
 }
 
@@ -332,35 +350,6 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 
-.modal-close {
-  display: grid;
-  flex: 0 0 auto;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.modal-close:hover:not(:disabled) {
-  color: var(--color-heading);
-  background: var(--color-surface-muted);
-}
-
-.modal-close:disabled {
-  cursor: not-allowed;
-  opacity: .45;
-}
-
-.modal-close:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
 /* ============ 弹出层内容和底部 ============ */
 .modal-body {
   min-height: 0;
@@ -394,14 +383,14 @@ onUnmounted(() => {
 /* ============ 打开和关闭动画 ============ */
 .modal-fade-enter-active,
 .modal-fade-leave-active {
-  transition: opacity 180ms ease-in-out;
+  transition: opacity var(--overlay-motion-duration) var(--overlay-motion-easing);
 }
 
 .modal-fade-enter-active .modal-panel,
 .modal-fade-leave-active .modal-panel {
   transition:
-    opacity 180ms ease-in-out,
-    transform 180ms ease-in-out;
+    opacity var(--overlay-motion-duration) var(--overlay-motion-easing),
+    transform var(--overlay-motion-duration) var(--overlay-motion-easing);
 }
 
 .modal-fade-enter-from,
@@ -412,7 +401,7 @@ onUnmounted(() => {
 .modal-fade-enter-from .modal-panel,
 .modal-fade-leave-to .modal-panel {
   opacity: 0;
-  transform: translateY(12px) scale(0.98);
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
 .modal-fade-enter-from.is-right .modal-panel,
@@ -431,6 +420,46 @@ onUnmounted(() => {
 .modal-fade-enter-from.is-nested .modal-panel,
 .modal-fade-leave-to.is-nested .modal-panel {
   transform: none;
+}
+
+/*
+ * 父子弹窗交接总时长仍为 180ms：旧面板先淡出，新面板从第 45ms 开始接入。
+ * 交接不缩放父面板，避免不同尺寸的弹窗在中心位置产生明显的几何跳变。
+ */
+.modal-panel-handoff-enter-active {
+  transition: opacity 135ms var(--overlay-motion-easing) 45ms;
+}
+
+.modal-panel-handoff-leave-active {
+  transition: opacity 90ms var(--overlay-motion-easing);
+}
+
+.modal-panel-handoff-enter-from,
+.modal-panel-handoff-leave-to {
+  opacity: 0;
+}
+
+/* 子级复用父级遮罩，仅面板参与同一段 180ms 交接。 */
+.modal-fade-enter-active.is-handoff,
+.modal-fade-leave-active.is-handoff {
+  transition: none;
+}
+
+.modal-fade-enter-active.is-handoff .modal-panel {
+  transition:
+    opacity 135ms var(--overlay-motion-easing) 45ms,
+    transform 135ms var(--overlay-motion-easing) 45ms;
+}
+
+.modal-fade-leave-active.is-handoff .modal-panel {
+  transition:
+    opacity 90ms var(--overlay-motion-easing),
+    transform 90ms var(--overlay-motion-easing);
+}
+
+.modal-fade-enter-from.is-handoff .modal-panel,
+.modal-fade-leave-to.is-handoff .modal-panel {
+  transform: translateY(var(--overlay-motion-offset)) scale(var(--overlay-motion-scale));
 }
 
 /* ============ 手机样式 ============ */

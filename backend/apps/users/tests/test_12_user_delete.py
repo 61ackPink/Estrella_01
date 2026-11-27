@@ -14,6 +14,7 @@ from apps.audit.models import OperationLog
 from apps.users.exceptions import UserManageError
 from apps.users.models import RegistrationAttempt, User
 from apps.users.services import delete_managed_user
+from common.storage import PendingStorageDeletion
 
 
 class UserDeleteTests(TestCase):
@@ -97,6 +98,39 @@ class UserDeleteTests(TestCase):
             operation_log.changes["user"]["before"]["status"],
             User.Status.REJECTED,
         )
+
+    def test_avatar_delete_failure_keeps_location_after_user_deleted(self):
+        """用户删除提交后头像清理失败时应登记稳定对象键。"""
+        user = self.create_user(
+            username="AvatarDeleteFailure",
+            user_status=User.Status.PENDING_REVIEW,
+        )
+        user.avatar = "users/avatars/delete-failure.png"
+        user.save(update_fields=["avatar"])
+        user_id = user.pk
+        avatar_name = user.avatar.name
+        avatar_storage = user.avatar.storage
+
+        with patch.object(
+            avatar_storage,
+            "delete",
+            side_effect=OSError("storage unavailable"),
+        ):
+            with self.assertLogs(
+                "common.storage.services",
+                level="ERROR",
+            ):
+                with self.captureOnCommitCallbacks(execute=True):
+                    delete_managed_user(
+                        user_id=user_id,
+                        operator=self.operator,
+                        audit_context={},
+                    )
+
+        self.assertFalse(User.objects.filter(pk=user_id).exists())
+        pending_deletion = PendingStorageDeletion.objects.get()
+        self.assertEqual(pending_deletion.storage_alias, "public_media")
+        self.assertEqual(pending_deletion.object_name, avatar_name)
 
     def test_active_user_cannot_be_deleted(self):
         """正常用户不能直接删除。"""

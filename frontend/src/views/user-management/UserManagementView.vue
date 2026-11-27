@@ -15,16 +15,20 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
@@ -132,7 +136,12 @@ const filters = reactive({
 })
 
 const pagination = reactive({ count: 0, totalPages: 1 })
-const stats = reactive({ total: 0, active: 0, pending: 0 })
+const stats = reactive<{ total: number | null; active: number | null; pending: number | null }>({ total: null, active: null, pending: null })
+const statItems = computed(() => [
+  { label: '总用户数', value: stats.total, icon: 'bi bi-people' },
+  { label: '正常账号', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '待审核', value: stats.pending, icon: 'bi bi-clock', variant: 'warning' as const },
+])
 
 const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
   { label: '全部用户', value: '' },
@@ -150,13 +159,6 @@ const pageSizeOptions = [
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
-
-const pageDescription = computed(() => {
-  if (pagination.count === 0) return '共 0 位用户'
-  const start = (filters.page - 1) * filters.pageSize + 1
-  const end = Math.min(filters.page * filters.pageSize, pagination.count)
-  return `显示 ${start}-${end}，共 ${pagination.count} 位用户`
-})
 
 const roleOptions = computed(() => [
   { label: '暂不分配角色', value: '' },
@@ -220,8 +222,13 @@ async function loadUsers() {
     }
   } catch (error) {
     if (requestId !== latestRequestId) return
-    users.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (isFirstLoad || !users.value.length) {
+      users.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -638,46 +645,36 @@ onUnmounted(() => {
   <section class="user-page">
     <!-- ============ 统计和搜索 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="总用户数" :value="stats.total" icon="bi bi-people" />
-        <AppStatCard label="正常账号" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="待审核" :value="stats.pending" icon="bi bi-clock" variant="warning" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="用户统计" :mobile-columns="3" />
 
       <AppSearchInput v-model="filters.keyword" placeholder="搜索昵称、用户名或邮箱" aria-label="搜索用户" @search="handleSearch" />
     </header>
 
     <!-- ============ 状态 Tab 和视图切换 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="filters.status" :options="statusTabs" aria-label="用户状态"
-        @update:model-value="selectStatus($event as UserStatus | '')" />
-
-      <div class="view-actions">
-        <span class="update-status" :class="{ 'is-visible': isUpdating }" aria-live="polite">
-          <i class="bi bi-arrow-repeat" aria-hidden="true"></i>
-          更新中
-        </span>
-
+    <AppResponsiveFilterBar class="management-toolbar" :mobile-filters="false">
+      <template #primary>
+        <AppTabs :model-value="filters.status" :options="statusTabs" aria-label="用户状态"
+          @update:model-value="selectStatus($event as UserStatus | '')" />
+      </template>
+      <template #filters>
         <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
-          @update:model-value="changePageSize" />
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
         <div class="view-controls">
           <AppRefreshButton label="刷新用户数据" :disabled="isLoading" :loading="isUpdating" @refresh="refreshData" />
-          <div class="view-switch" aria-label="列表显示方式">
-            <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-              @click="changeView('grid')"><i class="bi bi-grid" aria-hidden="true"></i></button>
-            <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-              @click="changeView('list')"><i class="bi bi-list-ul" aria-hidden="true"></i></button>
-          </div>
+          <AppViewSwitch :model-value="viewMode" @update:model-value="changeView" />
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
-    <!-- ============ 用户卡片和切换过渡 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="contentVersion" class="content-switch">
-        <Transition name="app-fade" mode="out-in">
-          <div v-if="!isLoading && !errorMessage && users.length" :key="viewMode" class="user-collection"
-            :class="`is-${viewMode}`">
+    <!-- ============ 稳定用户数据区 ============ -->
+    <AppDataRegion class="user-content" :loading="isLoading" :updating="isUpdating"
+      :error="users.length ? '' : errorMessage" :empty="!users.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载用户" loading-description="正在获取最新用户信息。" error-title="用户列表加载失败"
+      empty-title="没有符合条件的用户" empty-description="可以切换状态或调整搜索内容。" empty-icon="bi bi-person-x"
+      aria-label="用户列表数据区" @retry="loadUsers">
+      <div class="user-collection" :class="`is-${viewMode}`">
             <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
               @keydown.enter="openUserDetail(user)">
               <div class="card-top">
@@ -720,32 +717,13 @@ onUnmounted(() => {
                 <strong>查看详情 <i class="bi bi-arrow-right" aria-hidden="true"></i></strong>
               </footer>
             </article>
-          </div>
-
-          <!-- ============ 加载、错误和空数据 ============ -->
-          <AppDataState v-else-if="isLoading" title="正在加载用户" description="正在获取最新用户信息。" icon="bi bi-arrow-repeat"
-            variant="loading" />
-          <AppDataState v-else-if="errorMessage" title="用户列表加载失败" :description="errorMessage"
-            icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadUsers" />
-          <AppDataState v-else title="没有符合条件的用户" description="可以切换状态或调整搜索内容。" icon="bi bi-person-x" />
-        </Transition>
       </div>
-    </Transition>
-
-    <!-- ============ 分页 ============ -->
-    <footer class="pagination-bar">
-      <span>{{ pageDescription }}</span>
-      <div>
-        <button type="button" :disabled="filters.page <= 1 || isLoading" @click="changePage(filters.page - 1)">
-          <i class="bi bi-chevron-left" aria-hidden="true"></i>
-        </button>
-        <strong>{{ filters.page }} / {{ pagination.totalPages }}</strong>
-        <button type="button" :disabled="filters.page >= pagination.totalPages || isLoading"
-          @click="changePage(filters.page + 1)">
-          <i class="bi bi-chevron-right" aria-hidden="true"></i>
-        </button>
-      </div>
-    </footer>
+      <template #footer>
+        <AppPagination :current-page="filters.page" :total-pages="pagination.totalPages"
+          :total-items="pagination.count" :page-size="filters.pageSize" item-label="位用户"
+          :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="用户列表分页" @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 用户详情侧边弹出层 ============ -->
     <AppModal v-model="isDetailOpen" title="用户详情" size="medium">
@@ -813,28 +791,38 @@ onUnmounted(() => {
               <dd>{{ selectedUser.review_reason || '暂无说明' }}</dd>
             </div>
           </AppDetailFields>
-          <ObjectAuditLogList v-else key="audit" target-type="user" :target-id="selectedUser.id" />
+          <ObjectAuditLogList v-else key="audit" target-type="user" :target-id="selectedUser.id"
+            :target-name="selectedUser.username" />
         </Transition>
       </div>
 
       <template v-if="selectedUser" #footer>
-        <button v-if="canReviewUser(selectedUser)" class="app-button secondary-button" type="button"
-          @click="handleDetailAction('audit')">审核用户</button>
-        <button v-if="canAssignUserRole(selectedUser)" class="app-button secondary-button" type="button"
-          @click="handleDetailAction('assign-role')">分配角色</button>
-        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'"
-          class="app-button danger-button" type="button" @click="handleDetailAction('disable')">停用账号</button>
-        <button v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'"
-          class="app-button secondary-button" type="button" @click="handleDetailAction('restore')">恢复账号</button>
-        <button v-if="canDeleteUser(selectedUser)" class="app-button danger-button" type="button"
-          @click="handleDetailAction('delete')">删除用户</button>
+        <AppButton v-if="canReviewUser(selectedUser)" variant="secondary" @click="handleDetailAction('audit')">
+          审核用户
+        </AppButton>
+        <AppButton v-if="canAssignUserRole(selectedUser)" variant="secondary"
+          @click="handleDetailAction('assign-role')">
+          分配角色
+        </AppButton>
+        <AppButton v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'active'" variant="danger"
+          @click="handleDetailAction('disable')">
+          停用账号
+        </AppButton>
+        <AppButton v-if="canChangeUserStatus(selectedUser) && selectedUser.status === 'disabled'" variant="secondary"
+          @click="handleDetailAction('restore')">
+          恢复账号
+        </AppButton>
+        <AppButton v-if="canDeleteUser(selectedUser)" variant="danger" @click="handleDetailAction('delete')">
+          删除用户
+        </AppButton>
       </template>
     </AppModal>
 
     <!-- ============ 分配用户角色弹出层 ============ -->
     <AppModal :model-value="isRoleModalOpen" title="分配角色" size="small" :close-disabled="isRoleSubmitting"
       @update:model-value="handleRoleModelUpdate">
-      <div v-if="roleTarget" class="role-assignment">
+      <form v-if="roleTarget" id="role-assignment-form" class="role-assignment"
+        @submit.prevent="submitRoleAssignment">
         <div class="role-user">
           <img v-if="roleTarget.avatar" :src="getAvatarUrl(roleTarget.avatar)" alt="用户头像"
             @error="handleAvatarError(roleTarget)" />
@@ -858,17 +846,16 @@ onUnmounted(() => {
           {{ roleError }}
           <button v-if="!roles.length" type="button" @click="loadRoles">重新加载</button>
         </p>
-      </div>
+      </form>
 
       <template #footer>
-        <button class="app-button secondary-button" type="button" :disabled="isRoleSubmitting"
-          @click="requestCloseRoleModal">取消</button>
-        <button class="app-button primary-button" type="button"
-          :disabled="isRoleLoading || isRoleSubmitting || Boolean(roleError && !roles.length)"
-          @click="submitRoleAssignment">
-          <i v-if="isRoleSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isRoleSubmitting ? '正在保存' : '保存角色' }}
-        </button>
+        <AppButton variant="secondary" :disabled="isRoleSubmitting" @click="requestCloseRoleModal">
+          取消
+        </AppButton>
+        <AppButton type="submit" form="role-assignment-form" :loading="isRoleSubmitting" loading-text="正在保存"
+          :disabled="isRoleLoading || Boolean(roleError && !roles.length)">
+          保存角色
+        </AppButton>
       </template>
     </AppModal>
 
@@ -895,7 +882,7 @@ onUnmounted(() => {
     <!-- ============ 用户审核弹出层 ============ -->
     <AppModal :model-value="isReviewOpen" title="审核用户" size="small" :close-disabled="isReviewSubmitting"
       @update:model-value="handleReviewModelUpdate">
-      <div v-if="reviewTarget" class="review-content">
+      <form v-if="reviewTarget" id="user-review-form" class="review-content" @submit.prevent="submitReview">
         <div class="review-user">
           <img v-if="reviewTarget.avatar" :src="getAvatarUrl(reviewTarget.avatar)" alt="待审核用户头像"
             @error="handleAvatarError(reviewTarget)" />
@@ -930,15 +917,15 @@ onUnmounted(() => {
         </Transition>
 
         <p v-if="reviewError" class="review-error">{{ reviewError }}</p>
-      </div>
+      </form>
 
       <template #footer>
-        <button class="app-button secondary-button" type="button" :disabled="isReviewSubmitting"
-          @click="requestCloseReviewModal">取消</button>
-        <button class="app-button primary-button" type="button" :disabled="isReviewSubmitting" @click="submitReview">
-          <i v-if="isReviewSubmitting" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-          {{ isReviewSubmitting ? '正在提交' : '确认审核' }}
-        </button>
+        <AppButton variant="secondary" :disabled="isReviewSubmitting" @click="requestCloseReviewModal">
+          取消
+        </AppButton>
+        <AppButton type="submit" form="user-review-form" :loading="isReviewSubmitting" loading-text="正在提交">
+          确认审核
+        </AppButton>
       </template>
     </AppModal>
 
@@ -966,10 +953,8 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .stat-card {
@@ -1032,19 +1017,6 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.status-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(88px, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1);
-  overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .tab-indicator {
   position: absolute;
   z-index: 0;
@@ -1059,74 +1031,10 @@ onUnmounted(() => {
   transition: transform 300ms ease-in-out;
 }
 
-.status-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: #7a8597;
-  background: transparent;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  transition: color 220ms ease-in-out;
-}
-
-.status-tabs button:hover,
-.status-tabs button.is-active {
-  color: var(--color-primary);
-}
-
-.view-actions,
-.view-controls,
-.view-switch {
+.view-controls {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-
-.update-status {
-  display: inline-flex;
-  width: 54px;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  color: #7b8495;
-  font-size: 12px;
-  opacity: 0;
-  visibility: hidden;
-  transition: opacity 160ms ease-in-out, visibility 160ms ease-in-out;
-}
-
-.update-status.is-visible {
-  opacity: 1;
-  visibility: visible;
-}
-
-.update-status i {
-  color: var(--color-primary);
-  animation: loading-rotate 800ms linear infinite;
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: var(--radius-control);
-  color: #8a94a6;
-  background: transparent;
-  cursor: pointer;
-  place-items: center;
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  color: var(--color-primary);
-  background: white;
-  box-shadow: var(--shadow-card);
 }
 
 /* ============ 用户卡片 ============ */
@@ -1136,20 +1044,22 @@ onUnmounted(() => {
   gap: var(--space-4);
 }
 
-.content-switch {
+.user-content {
   min-height: 0;
+  flex: 1 1 auto;
 }
 
 .user-card {
   min-width: 0;
   padding: var(--space-5);
-  border: 1px solid transparent;
+  border: 1px solid rgb(226 232 240 / 75%);
   border-radius: var(--radius-card);
   outline: 0;
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: border-color 240ms ease-in-out, box-shadow 240ms ease-in-out, transform 240ms ease-in-out;
+  transform: none;
+  transition: var(--transition-hover);
 }
 
 .card-top {
@@ -1246,7 +1156,7 @@ onUnmounted(() => {
   align-items: center;
   margin-top: var(--space-3);
   padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: var(--font-size-caption);
   font-weight: 700;
 }
@@ -1298,7 +1208,7 @@ onUnmounted(() => {
   align-items: center;
   margin-top: 3px;
   padding: 0 8px;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: 12px;
   font-weight: 700;
 }
@@ -1390,11 +1300,15 @@ onUnmounted(() => {
   grid-row: 1;
 }
 
-.user-collection.is-grid .card-top>.app-select {
-  grid-column: 3;
+.user-collection.is-grid .card-top>.app-select,
+.is-list .card-top>.app-select {
   grid-row: 1;
   align-self: center;
   justify-self: center;
+}
+
+.user-collection.is-grid .card-top>.app-select {
+  grid-column: 3;
 }
 
 .user-collection.is-grid .user-info {
@@ -1419,7 +1333,7 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 60px minmax(190px, 1fr) minmax(0, 1.4fr) var(--control-height-default);
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--list-field-gap);
   padding: var(--space-3) var(--space-4);
 }
 
@@ -1441,9 +1355,6 @@ onUnmounted(() => {
 
 .is-list .card-top>.app-select {
   grid-column: 4;
-  grid-row: 1;
-  align-self: center;
-  justify-self: center;
 }
 
 .is-list .user-info {
@@ -1455,6 +1366,7 @@ onUnmounted(() => {
 .is-list .card-facts {
   grid-column: 3;
   grid-row: 1;
+  gap: var(--list-field-gap);
   margin: 0;
   padding: 0;
   border: 0;
@@ -1473,46 +1385,6 @@ onUnmounted(() => {
   to {
     transform: rotate(360deg);
   }
-}
-
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-top: auto;
-  padding: 20px 2px 0;
-  color: #7b8495;
-  font-size: 13px;
-}
-
-.pagination-bar>div {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.pagination-bar button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: var(--radius-control);
-  color: #596274;
-  background: white;
-  cursor: pointer;
-  place-items: center;
-}
-
-.pagination-bar button:disabled {
-  cursor: not-allowed;
-  opacity: .4;
-}
-
-.pagination-bar strong {
-  min-width: 58px;
-  color: #596274;
-  text-align: center;
 }
 
 /* ============ 用户详情弹出层 ============ */
@@ -1562,7 +1434,7 @@ onUnmounted(() => {
   display: inline-flex;
   margin-top: 7px;
   padding: 3px 8px;
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   color: #555bb2;
   background: #eeeeff;
   font-size: 12px;
@@ -1934,126 +1806,39 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .status-tabs {
-    overflow-x: auto;
-  }
-
   .view-actions {
     justify-content: space-between;
   }
 }
 
 @media (max-width:620px) {
-  .view-switch button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
   .stat-card {
     min-width: 0;
-  }
-
-  .status-tabs {
-    grid-template-columns: repeat(5, 100px);
   }
 
   .tab-indicator {
     display: none;
   }
 
-  .status-tabs button.is-active {
-    background: #eeeeff;
-  }
-
   .user-collection.is-grid {
     grid-template-columns: 1fr;
   }
 
-  .is-list .user-card {
-    display: block;
-  }
-
-  .is-list .card-top {
-    display: flex;
-  }
-
-  .is-list .avatar-wrap {
-    width: 54px;
-    height: 54px;
-  }
-
-  .is-list .avatar-wrap img,
-  .is-list .user-avatar {
-    width: 54px;
-    height: 54px;
-  }
-
-  .is-list .user-info {
-    margin-top: 14px;
-  }
-
-  .is-list .role-badge {
-    margin-top: 11px;
-  }
-
-  .is-list .card-facts {
-    display: grid;
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid #edf0f5;
-  }
-
-  .is-list .card-footer {
-    display: flex;
-  }
-
-  .pagination-bar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
 }
 
-/* ============ 手机端状态 Tab ============ */
 @media (max-width:620px) {
-  .status-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-    overflow: visible;
-  }
-
-  .status-tabs button {
-    min-width: 0;
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
-
   /* ============ 手机端紧凑列表视图 ============ */
   .user-collection.is-list {
     gap: 8px;
   }
 
   .is-list .user-card {
-    display: grid;
     grid-template-columns: 48px minmax(0, 1fr) var(--control-height-default);
     grid-template-rows: auto auto;
-    align-items: center;
-    gap: var(--space-1) var(--space-3);
     padding: var(--space-3);
-    border-radius: var(--radius-card);
-  }
-
-  .is-list .card-top {
-    display: contents;
   }
 
   .is-list .avatar-wrap {
-    grid-column: 1;
     grid-row: 1 / span 2;
     width: 44px;
     height: 44px;
@@ -2068,13 +1853,6 @@ onUnmounted(() => {
   .is-list .card-top>.app-select {
     grid-column: 3;
     grid-row: 1 / span 2;
-    align-self: center;
-  }
-
-  .is-list .user-info {
-    grid-column: 2;
-    grid-row: 1;
-    margin: 0;
   }
 
   .is-list .user-info h2 {
@@ -2097,7 +1875,7 @@ onUnmounted(() => {
     min-height: 24px;
     align-items: center;
     padding: 0 var(--space-2);
-    border-radius: var(--radius-round);
+    border-radius: var(--radius-small);
     font-size: var(--font-size-caption);
     font-weight: 700;
   }
@@ -2116,50 +1894,10 @@ onUnmounted(() => {
     font-size: var(--font-size-caption);
   }
 
-  .is-list .card-facts,
-  .is-list .card-footer {
+  .is-list .card-facts {
     display: none;
   }
 
-  /* ============ 手机端分页 ============ */
-  .pagination-bar {
-    width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    flex-direction: row;
-  }
-
-  .pagination-bar>span {
-    min-width: 0;
-    white-space: nowrap;
-  }
-
-  .pagination-bar>div {
-    flex: 0 0 auto;
-    gap: 6px;
-  }
-
-  .pagination-bar button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
-  .pagination-bar strong {
-    min-width: 44px;
-  }
-
-  /* ============ 手机端更新提示不占位置 ============ */
-  .view-actions {
-    position: relative;
-  }
-
-  .update-status {
-    position: absolute;
-    top: -22px;
-    right: 2px;
-    width: auto;
-  }
 }
 
 /* ============ 用户状态使用全站状态色 ============ */
@@ -2183,32 +1921,7 @@ onUnmounted(() => {
   background: var(--color-status-danger-background)
 }
 
-/* ============ 全站统一 Tab、状态和列表字段 ============ */
-.status-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab);
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
-.status-tabs button.is-active {
-  color: var(--color-primary)
-}
-
-.is-list .user-card {
-  gap: var(--list-field-gap)
-}
-
-.is-list .card-facts {
-  gap: var(--list-field-gap)
-}
-
+/* ============ 全站统一状态和列表字段 ============ */
 .card-facts small {
   color: var(--list-label-color);
   font-size: var(--list-label-size)
@@ -2253,27 +1966,17 @@ onUnmounted(() => {
 }
 
 /* ============ 用户列表统一等分字段 ============ */
-.user-card {
-  border-color: rgb(226 232 240 / 75%);
-  box-shadow: var(--shadow-card);
-  transform: none;
-  transition: var(--transition-hover);
-}
-
 @media (min-width:1001px) {
   .is-list .user-card {
     grid-template-columns: 60px minmax(0, 1fr) minmax(0, 3fr) var(--control-height-default)
   }
 
-  .is-list .card-facts {
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
 }
 
 /* ============ 手机端卡片身份信息放在头像右侧 ============ */
 @media (max-width:620px) {
   .user-collection.is-grid .user-card {
-    padding: 16px;
+    padding: var(--space-4);
   }
 
   .user-collection.is-grid .user-info h2 {
@@ -2284,42 +1987,14 @@ onUnmounted(() => {
     margin-top: 3px;
   }
 
-  .user-collection.is-grid .card-facts {
-    margin-top: 14px;
-    padding-top: 13px;
-  }
-
+  .user-collection.is-grid .card-facts,
   .user-collection.is-grid .card-footer {
-    margin-top: 12px;
-    padding-top: 11px;
+    margin-top: var(--space-3);
+    padding-top: var(--space-3);
   }
 }
 
 /* ============ 本阶段统一用户管理视觉规范 ============ */
-.pagination-bar {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.pagination-bar button {
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-surface);
-  transition: var(--transition-hover);
-}
-
-.pagination-bar button:hover:not(:disabled) {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.pagination-bar strong {
-  color: var(--color-text-secondary);
-}
-
 .user-info h2,
 .is-list .user-info h2 {
   font-size: var(--font-size-body);
@@ -2349,22 +2024,6 @@ onUnmounted(() => {
 .review-information dd {
   color: var(--color-text);
   font-size: var(--font-size-body);
-}
-
-@media (max-width:620px) {
-  .user-collection.is-grid .user-card {
-    padding: var(--space-4);
-  }
-
-  .user-collection.is-grid .card-facts {
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-  }
-
-  .user-collection.is-grid .card-footer {
-    margin-top: var(--space-3);
-    padding-top: var(--space-3);
-  }
 }
 
 /* ============ 统一数据项悬浮反馈 ============ */

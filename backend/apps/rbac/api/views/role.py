@@ -254,7 +254,6 @@ def _record_role_manage_failure(
         module="rbac",
         action=action,
         action_name=action_name,
-        summary=f"{action_name} {role.name} 失败。",
         target_type="role",
         target_id=role.pk,
         target_name=role.name,

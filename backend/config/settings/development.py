@@ -9,7 +9,10 @@
 import environ
 from datetime import timedelta
 
+from django.core.exceptions import ImproperlyConfigured
+
 from .base import *  # noqa: F403
+from .storage import build_local_storages, build_r2_storages
 
 from corsheaders.defaults import default_headers
 
@@ -36,6 +39,9 @@ CORS_ALLOWED_ORIGINS = [
 CORS_ALLOW_HEADERS = (
     *default_headers,
     "x-device-id",
+    # 每个请求使用独立 request_id；同一次批量操作额外共享 batch_id。
+    "x-request-id",
+    "x-batch-id",
 )
 
 DATABASES = {
@@ -74,3 +80,52 @@ JWT_CONFIG = {
         ),
     ),
 }
+
+# 文件存储。
+STORAGE_PROVIDER = env(
+    "STORAGE_PROVIDER",
+    default="local",
+).strip().lower()
+
+if STORAGE_PROVIDER == "local":
+    STORAGES = build_local_storages(
+        private_root=PRIVATE_MEDIA_ROOT,  # noqa: F405
+    )
+elif STORAGE_PROVIDER == "r2":
+    PRIVATE_STORAGE_URL_EXPIRE_SECONDS = env.int(
+        "PRIVATE_STORAGE_URL_EXPIRE_SECONDS",
+        default=300,
+    )
+    STORAGES = build_r2_storages(
+        access_key=env(
+            "R2_ACCESS_KEY_ID",
+            default="",
+        ),
+        secret_key=env(
+            "R2_SECRET_ACCESS_KEY",
+            default="",
+        ),
+        endpoint_url=env(
+            "R2_ENDPOINT_URL",
+            default="",
+        ),
+        bucket_name=env(
+            "PUBLIC_STORAGE_BUCKET",
+            default="",
+        ),
+        public_base_url=env(
+            "PUBLIC_STORAGE_BASE_URL",
+            default="",
+        ),
+        private_bucket_name=env(
+            "PRIVATE_STORAGE_BUCKET",
+            default="",
+        ),
+        private_url_expire=(
+            PRIVATE_STORAGE_URL_EXPIRE_SECONDS
+        ),
+    )
+else:
+    raise ImproperlyConfigured(
+        "STORAGE_PROVIDER 只支持 local 或 r2。"
+    )

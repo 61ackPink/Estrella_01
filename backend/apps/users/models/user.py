@@ -6,23 +6,25 @@
 @Desc  : 用户模型
 """
 
-from pathlib import Path
-from uuid import uuid4
-
 from django.contrib.auth.base_user import AbstractBaseUser
 from django.core.validators import RegexValidator
 from django.db import models
 from django.utils import timezone
+
+from common.storage import (
+    build_uuid_storage_path,
+    get_public_media_storage,
+)
 
 def user_upload_avatar_path(instance, filename):
     """
     生成用户头像的保存路径
     不直接上传用户上传的文件的原始文件名,避免重名和字符串等问题
     """
-    suffix = Path(filename).suffix.lower()
-    random_filename = f"{uuid4().hex}{suffix}"
-
-    return f"users/avatars/{random_filename}"
+    return build_uuid_storage_path(
+        "users/avatars",
+        filename,
+    )
 
 
 class User(AbstractBaseUser):
@@ -60,6 +62,7 @@ class User(AbstractBaseUser):
     avatar = models.ImageField(
         "头像",
         upload_to=user_upload_avatar_path,
+        storage=get_public_media_storage,
         blank=True,
         default="",
         help_text="用户头像文件路径。",

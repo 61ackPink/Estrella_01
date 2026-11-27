@@ -6,6 +6,8 @@
 @Desc  : 操作日志模型和写入服务测试
 """
 
+from uuid import UUID, uuid4
+
 from django.test import RequestFactory, TestCase
 
 from apps.audit.models import OperationLog
@@ -40,7 +42,6 @@ class OperationLogTests(TestCase):
             module="users",
             action="users.update",
             action_name="修改用户",
-            summary="修改用户 test-001 的状态。",
             target_type="user",
             target_id=12,
             target_name="test-001",
@@ -67,6 +68,10 @@ class OperationLogTests(TestCase):
         self.assertEqual(operation_log.target_type, "user")
         self.assertEqual(operation_log.target_id, "12")
         self.assertEqual(
+            operation_log.summary,
+            "将状态【正常】修改为【停用】",
+        )
+        self.assertEqual(
             operation_log.result,
             OperationLog.Result.SUCCESS,
         )
@@ -78,7 +83,6 @@ class OperationLogTests(TestCase):
             module="warehouses",
             action="credentials.update",
             action_name="修改接口凭证",
-            summary="修改接口凭证。",
             changes={
                 "api_key": {
                     "before": "old-key",
@@ -123,7 +127,6 @@ class OperationLogTests(TestCase):
             module="users",
             action="users.update",
             action_name="修改用户",
-            summary="修改用户。",
         )
         username = self.operator.username
 
@@ -138,10 +141,12 @@ class OperationLogTests(TestCase):
 
     def test_build_context_uses_safe_request_metadata(self):
         """请求上下文不应保存查询参数或伪造的转发地址。"""
+        batch_id = uuid4()
         request = RequestFactory().patch(
             "/api/users/12/?token=secret",
             HTTP_X_FORWARDED_FOR="203.0.113.10",
             HTTP_X_REQUEST_ID="request-001",
+            HTTP_X_BATCH_ID=str(batch_id).upper(),
             REMOTE_ADDR="127.0.0.1",
         )
 
@@ -151,3 +156,43 @@ class OperationLogTests(TestCase):
         self.assertEqual(context["request_method"], "PATCH")
         self.assertEqual(context["request_path"], "/api/users/12/")
         self.assertEqual(context["request_id"], "request-001")
+        self.assertEqual(context["batch_id"], str(batch_id))
+
+    def test_create_log_saves_batch_id_from_audit_context(self):
+        """同一批请求的日志应保存前端传入的批次编号。"""
+        batch_id = uuid4()
+        request = RequestFactory().post(
+            "/api/assets/images/",
+            HTTP_X_BATCH_ID=str(batch_id),
+        )
+
+        operation_log = create_operation_log(
+            operator=self.operator,
+            module="assets",
+            action="assets.upload",
+            action_name="上传图片资源",
+            audit_context=build_audit_context(request),
+        )
+        operation_log.refresh_from_db()
+
+        self.assertEqual(operation_log.batch_id, batch_id)
+        self.assertIsInstance(operation_log.batch_id, UUID)
+
+    def test_invalid_batch_id_is_not_saved(self):
+        """伪造或非 UUID v4 请求头不能污染批次分组。"""
+        invalid_values = [
+            "not-a-uuid",
+            str(UUID("12345678-1234-1234-1234-123456789abc")),
+            uuid4().hex,
+        ]
+
+        for value in invalid_values:
+            with self.subTest(value=value):
+                request = RequestFactory().post(
+                    "/api/assets/images/",
+                    HTTP_X_BATCH_ID=value,
+                )
+
+                context = build_audit_context(request)
+
+                self.assertIsNone(context["batch_id"])

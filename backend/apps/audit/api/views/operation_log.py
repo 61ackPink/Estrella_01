@@ -13,11 +13,13 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.audit.api.serializers import (
+    OperationLogBatchSummarySerializer,
     OperationLogDetailSerializer,
     OperationLogListSerializer,
     OperationLogQuerySerializer,
 )
 from apps.audit.models import OperationLog
+from apps.audit.services import build_collapsed_operation_log_groups
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -56,6 +58,7 @@ class OperationLogListView(APIView):
         for field in [
             "module",
             "action",
+            "batch_id",
             "result",
             "target_type",
             "target_id",
@@ -105,8 +108,16 @@ class OperationLogListView(APIView):
         if end_time:
             logs = logs.filter(created_at__lte=end_time)
 
-        logs = logs.order_by("-created_at", "-id")
         paginator = StandardPageNumberPagination()
+
+        if query["collapse_batches"]:
+            return self._get_collapsed_response(
+                logs=logs,
+                request=request,
+                paginator=paginator,
+            )
+
+        logs = logs.order_by("-created_at", "-id")
         page_logs = paginator.paginate_queryset(
             logs,
             request,
@@ -118,6 +129,71 @@ class OperationLogListView(APIView):
                 page_logs,
                 many=True,
             ).data,
+        )
+
+    def _get_collapsed_response(self, *, logs, request, paginator):
+        """返回批次摘要和普通日志组成的混合时间线。"""
+        groups = build_collapsed_operation_log_groups(logs)
+        page_groups = paginator.paginate_queryset(
+            groups,
+            request,
+            view=self,
+        )
+
+        # 分组查询只返回统计值。这里一次性取出每组最新日志，
+        # 用它补齐操作人和动作名称，避免逐组查询造成 N+1。
+        latest_logs = OperationLog.objects.select_related(
+            "operator",
+        ).filter(
+            id__in=[group["latest_log_id"] for group in page_groups],
+        )
+        latest_log_map = {
+            operation_log.pk: operation_log
+            for operation_log in latest_logs
+        }
+
+        results = []
+        for group in page_groups:
+            latest_log = latest_log_map[group["latest_log_id"]]
+
+            if latest_log.batch_id is None:
+                # 没有批次编号的历史日志仍使用原来的列表结构，
+                # 仅增加类型和稳定键供前端识别混合时间线。
+                item = dict(
+                    OperationLogListSerializer(latest_log).data,
+                )
+                item.update(
+                    {
+                        "record_type": "single",
+                        "record_key": f"single:{latest_log.pk}",
+                    }
+                )
+                results.append(item)
+                continue
+
+            batch_group = {
+                **group,
+                "record_type": "batch",
+                "record_key": self._build_batch_record_key(latest_log),
+                "latest_log": latest_log,
+            }
+            results.append(
+                OperationLogBatchSummarySerializer(batch_group).data,
+            )
+
+        return paginator.get_paginated_response(results)
+
+    @staticmethod
+    def _build_batch_record_key(operation_log):
+        """生成与数据库分组条件一致的前端稳定键。"""
+        return ":".join(
+            [
+                "batch",
+                str(operation_log.batch_id),
+                operation_log.operator_id_snapshot,
+                operation_log.module,
+                operation_log.action,
+            ]
         )
 
 

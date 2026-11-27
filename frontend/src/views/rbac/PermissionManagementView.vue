@@ -4,16 +4,22 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -42,19 +48,26 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const statusFilter = ref<StatusFilter>('all')
 const pageFilter = ref('')
+const activeSecondaryFilterCount = computed(() => pageFilter.value ? 1 : 0)
 const currentPage = ref(1)
 const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.permission-management.view-mode')
-const stats = reactive({ total: 0, active: 0, disabled: 0 })
+const stats = reactive<{ total: number | null; active: number | null; disabled: number | null }>({ total: null, active: null, disabled: null })
+const statItems = computed(() => [
+  { label: '权限总数', value: stats.total, icon: 'bi bi-shield-check' },
+  { label: '正常权限', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const canCreate = computed(() => permissionStore.hasPermission('permissions.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('permissions.update'))
 const canDelete = computed(() => permissionStore.hasPermission('permissions.delete'))
+const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 let latestRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
@@ -82,13 +95,6 @@ function getPermissionIcon(permission: PermissionItem) {
   const pageIcon = permission.page_id === null ? null : pageIconMap.value.get(permission.page_id)
   return resolveBootstrapIcon(pageIcon, 'bi-shield-check')
 }
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个操作权限'
-  const start = (currentPage.value - 1) * pageSize.value + 1
-  const end = Math.min(currentPage.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个操作权限`
-})
-
 // ============ 获取权限列表、统计和页面选项 ============
 async function loadPermissions() {
   const requestId = ++latestRequestId
@@ -113,8 +119,13 @@ async function loadPermissions() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    permissions.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !permissions.value.length) {
+      permissions.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -156,6 +167,11 @@ async function refreshData() {
 function resetAndLoad() {
   currentPage.value = 1
   loadPermissions()
+}
+
+function clearSecondaryFilters() {
+  pageFilter.value = ''
+  resetAndLoad()
 }
 
 function changePage(nextPage: number) {
@@ -254,7 +270,15 @@ function validateForm() {
 }
 
 async function submitForm() {
-  if (!validateForm() || isFormSubmitting.value) {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建操作权限的权限' : '当前账号没有修改操作权限的权限')
+    return
+  }
+
+  if (!validateForm()) {
     await focusFirstInvalidField(permissionFormElement.value)
     return
   }
@@ -331,6 +355,10 @@ function handleAction(action: string, permission: PermissionItem) {
 
 async function submitStatusChange() {
   if (!statusTarget.value || isStatusSubmitting.value) return
+  if (!canUpdate.value) {
+    message.warning('当前账号没有修改操作权限的权限')
+    return
+  }
   isStatusSubmitting.value = true
   try {
     const result = await updatePermission(statusTarget.value.id, { is_active: !statusTarget.value.is_active })
@@ -346,6 +374,10 @@ async function submitStatusChange() {
 
 async function submitDelete() {
   if (!deleteTarget.value || deleteTarget.value.is_system || deleteTarget.value.role_count > 0 || isDeleteSubmitting.value) return
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除操作权限的权限')
+    return
+  }
   isDeleteSubmitting.value = true
   try {
     const result = await deletePermission(deleteTarget.value.id)
@@ -371,41 +403,49 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   <section class="permission-page">
     <!-- ============ 顶部统计和搜索 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="权限总数" :value="stats.total" icon="bi bi-shield-check" />
-        <AppStatCard label="正常权限" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="权限统计" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
-            class="bi bi-plus-lg"></i>新建权限</button>
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建权限
+        </AppButton>
       </div>
     </header>
 
     <!-- ============ 筛选和显示方式 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态"
-        @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
-      <div class="toolbar-right">
-        <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
-          @update:model-value="pageFilter = String($event); resetAndLoad()" />
+    <AppResponsiveFilterBar class="management-toolbar" :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="权限筛选" :can-reset="activeSecondaryFilterCount > 0" @reset="clearSecondaryFilters">
+      <template #primary>
+        <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="权限状态"
+          @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
+      </template>
+      <template #filters>
+        <AppFilterField label="所属页面">
+          <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
+            @update:model-value="pageFilter = String($event); resetAndLoad()" />
+        </AppFilterField>
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
-          @update:model-value="pageSize = Number($event); resetAndLoad()" />
-        <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
-          @refresh="refreshData" />
-        <div class="view-switch"><button type="button" :class="{ 'is-active': viewMode === 'grid' }" aria-label="卡片视图"
-            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
-            :class="{ 'is-active': viewMode === 'list' }" aria-label="列表视图" @click="viewMode = 'list'"><i
-              class="bi bi-list-ul"></i></button></div>
-      </div>
-    </div>
+          data-desktop-filter-only @update:model-value="pageSize = Number($event); resetAndLoad()" />
+      </template>
+      <template #tools>
+        <div class="toolbar-actions">
+          <AppRefreshButton label="刷新权限数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
+          <AppViewSwitch v-model="viewMode" aria-label="权限显示方式" />
+        </div>
+      </template>
+    </AppResponsiveFilterBar>
 
-    <!-- ============ 权限卡片和列表 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="permission-content">
-        <div v-if="!isLoading && !errorMessage && permissions.length" class="permission-collection"
-          :class="`is-${viewMode}`">
+    <!-- ============ 稳定权限数据区 ============ -->
+    <AppDataRegion class="permission-content" :loading="isLoading" :updating="isUpdating"
+      :error="permissions.length ? '' : errorMessage" :empty="!permissions.length"
+      :content-key="`${contentVersion}-${viewMode}`" loading-title="正在加载操作权限"
+      loading-description="正在获取最新权限信息。" error-title="权限列表加载失败"
+      empty-title="没有符合条件的操作权限" empty-description="可以调整搜索或筛选条件。"
+      empty-icon="bi bi-shield-x" aria-label="权限列表数据区" @retry="loadPermissions">
+        <div class="permission-collection"
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card"
             :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
             @keydown.enter.self="openDetail(permission)">
@@ -440,20 +480,12 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             </AppSelect>
           </article>
         </div>
-        <AppDataState v-else-if="isLoading" title="正在加载操作权限" description="正在获取最新权限信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage" title="权限列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadPermissions" />
-        <AppDataState v-else title="没有符合条件的操作权限" description="可以调整搜索或筛选条件。" icon="bi bi-shield-x" />
-      </div>
-    </Transition>
-
-    <footer class="pagination"><span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button
-          type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i
-            class="bi bi-chevron-right"></i></button></div>
-    </footer>
+      <template #footer>
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个操作权限" :disabled="isLoading || isUpdating" :loading="isLoading"
+          aria-label="操作权限列表分页" @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 权限详情 ============ -->
     <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
@@ -487,7 +519,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             <dd>{{ detailTarget.description || '暂未填写权限说明' }}</dd>
           </div>
         </AppDetailFields>
-        <ObjectAuditLogList v-else key="audit" target-type="permission" :target-id="detailTarget.id" />
+        <ObjectAuditLogList v-else key="audit" target-type="permission" :target-id="detailTarget.id"
+          :target-name="detailTarget.name" />
         </Transition>
       </div>
     </AppModal>
@@ -496,38 +529,55 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     <AppModal :model-value="isFormOpen" :title="formMode === 'create' ? '新建权限' : '编辑权限'" size="medium"
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
-      <form ref="permissionFormElement" class="app-entity-form" @submit.prevent="submitForm"><label class="app-form-field"><span>权限名称
-            <em>*</em></span><small v-if="formErrors.name" id="permission-name-error" class="app-field-error-inline" role="alert"><i
-              class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name }}</small><input
-            v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户"
-            :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-            :aria-describedby="formErrors.name ? 'permission-name-error' : undefined"
-            data-modal-initial-focus @input="clearPermissionFieldError('name')" /></label><label class="app-form-field"><span>权限编码
-            <em>*</em></span><small v-if="formErrors.code" id="permission-code-error" class="app-field-error-inline" role="alert"><i
-              class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
-            v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view"
-            :disabled="formTarget?.is_system" :class="{ 'is-error': formErrors.code }"
-            :aria-invalid="Boolean(formErrors.code)"
-            :aria-describedby="formErrors.code ? 'permission-code-error permission-code-helper' : 'permission-code-helper'"
-            @input="clearPermissionFieldError('code')" /><small id="permission-code-helper" class="app-field-helper">{{ formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。'
-            }}</small></label><label class="app-form-field"><span>所属页面 <em>*</em></span><small v-if="formErrors.page_id"
-            id="permission-page-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
-              formErrors.page_id
-            }}</small>
-          <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.page_id }"
-            :model-value="permissionForm.pageId" :options="formPageOptions" :aria-invalid="Boolean(formErrors.page_id)"
-            :aria-describedby="formErrors.page_id ? 'permission-page-error' : undefined"
-            @update:model-value="updatePermissionPage" />
-        </label><label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
+      <form ref="permissionFormElement" class="app-entity-form" @submit.prevent="submitForm">
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="permission-name"
+          label="权限名称"
+          required
+          :error="formErrors.name"
+        >
+          <input id="permission-name" v-model="permissionForm.name" class="app-field-control" maxlength="50" placeholder="例如：查看用户"
+            :class="{ 'is-error': invalid }" :aria-invalid="invalid" :aria-describedby="describedBy"
+            data-modal-initial-focus @input="clearPermissionFieldError('name')" />
+        </AppFormField>
+
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="permission-code"
+          label="权限编码"
+          required
+          :error="formErrors.code"
+          :helper="formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。'"
+        >
+          <input id="permission-code" v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view"
+            :disabled="formTarget?.is_system" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+            :aria-describedby="describedBy" @input="clearPermissionFieldError('code')" />
+        </AppFormField>
+
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="permission-page"
+          label="所属页面"
+          required
+          :error="formErrors.page_id"
+        >
+          <AppSelect control-id="permission-page" class="app-field-control" :class="{ 'is-error': invalid }"
+            :model-value="permissionForm.pageId" :options="formPageOptions" :aria-invalid="invalid"
+            :aria-describedby="describedBy" @update:model-value="updatePermissionPage" />
+        </AppFormField>
+
+        <label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
             placeholder="说明这项权限允许执行什么操作"></textarea></label>
         <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ?
           '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" aria-label="立即启用"
             :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
             @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitForm">{{ isFormSubmitting ? '正在保存' : '保存权限' }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitForm">保存权限</AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃权限修改" heading="确定关闭权限表单？"
@@ -564,8 +614,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 .toolbar,
 .header-actions,
 .toolbar-right,
-.view-switch,
-.stats {
+.toolbar-actions {
   display: flex;
   align-items: center
 }
@@ -577,17 +626,12 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   padding-top: 6px
 }
 
-.stats {
-  flex-wrap: wrap;
-  gap: 12px
-}
-
 .header-actions {
   justify-content: flex-end;
   gap: 10px
 }
 
-.header-actions .primary-button {
+.header-actions .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -598,28 +642,13 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   margin-bottom: 18px
 }
 
+.management-toolbar {
+  margin-bottom: 18px;
+}
+
 .toolbar-right,
-.view-switch {
+.toolbar-actions {
   gap: 7px
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: transparent;
-  cursor: pointer;
-  place-items: center
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  color: var(--color-primary);
-  background: #fff;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
 .is-spinning {
@@ -633,7 +662,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 .permission-content {
-  min-height: 0
+  min-height: 0;
+  flex: 1 1 auto
 }
 
 .permission-collection.is-grid {
@@ -850,42 +880,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--list-value-size)
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 20px;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination button:disabled {
-  opacity: .4
-}
-
-.pagination strong {
-  min-width: 54px;
-  text-align: center
-}
-
 .detail-content {
   font-family: var(--font-family-base)
 }
@@ -1016,43 +1010,32 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media(max-width:620px) {
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
   }
 
   .toolbar-right {
-    display: flex;
-    flex-wrap: wrap
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr))
   }
 
   .toolbar-right .page-filter-select,
   .toolbar-right .page-size-select {
-    width: calc(50% - 4px);
+    width: 100%;
     min-width: 0;
-    flex: 0 0 calc(50% - 4px)
   }
 
-  .toolbar-right > :deep(.app-refresh-button) {
-    margin-left: auto
+  /* 手机端筛选和操作各占一行，避免按钮跟随可用宽度随机换位。 */
+  .toolbar-actions {
+    grid-column: 1/-1;
+    justify-self: end
   }
 
   .permission-collection.is-grid {
     grid-template-columns: 1fr
   }
 
-  .pagination {
-    gap: 12px
-  }
-
-  .pagination>span {
-    font-size: 12px
-  }
 }
 
 /* ============ 权限页面使用全站字体层级 ============ */
@@ -1179,10 +1162,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   padding-top: 0;
 }
 
-.stats {
-  gap: var(--space-3);
-}
-
 .header-actions {
   gap: var(--space-3);
 }
@@ -1192,18 +1171,8 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   margin-bottom: var(--space-5);
 }
 
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   gap: var(--space-2);
-}
-
-.view-switch button {
-  border-radius: var(--radius-control);
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  box-shadow: var(--shadow-card);
 }
 
 .permission-collection.is-grid {
@@ -1273,14 +1242,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   font-size: var(--font-size-body);
 }
 
-.pagination {
-  font-size: var(--font-size-secondary);
-}
-
-.pagination button {
-  border-radius: var(--radius-control);
-}
-
 .detail-content>header {
   gap: var(--space-3);
   padding-bottom: var(--space-4);
@@ -1300,12 +1261,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media (max-width: 620px) {
-  .view-switch button,
-  .pagination button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .permission-card {
     padding: var(--space-3);
   }
@@ -1377,5 +1332,37 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 @media (hover: none) {
   .permission-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.permission-collection.is-grid:not(.has-row-actions) .card-top {
+  padding-right: 0;
+}
+
+.permission-collection.is-grid:not(.has-row-actions) .badges > div:last-child {
+  margin-left: auto;
+}
+
+@media (min-width: 1351px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 951px) and (max-width: 1350px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 950px) {
+  .permission-collection.is-list:not(.has-row-actions) .permission-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .permission-collection.is-list:not(.has-row-actions) .badges {
+    justify-self: end;
+    justify-content: flex-end;
+  }
 }
 </style>

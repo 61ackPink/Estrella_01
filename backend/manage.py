@@ -7,9 +7,14 @@ import sys
 
 def main():
     """执行 Django 管理命令。"""
+    default_settings = (
+        "config.settings.test"
+        if "test" in sys.argv[1:]
+        else "config.settings.development"
+    )
     os.environ.setdefault(
         "DJANGO_SETTINGS_MODULE",
-        "config.settings.development",
+        default_settings,
     )
 
     try:

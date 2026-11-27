@@ -6,12 +6,13 @@
 @Desc  : 操作权限业务
 """
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 
 from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PermissionManageError
 from apps.rbac.models import Page, Permission
+from common.database import is_unique_constraint_violation
 
 
 _PAGE_NOT_PROVIDED = object()
@@ -57,14 +58,13 @@ def create_permission(
     )
 
     permission.full_clean()
-    permission.save()
+    _save_permission(permission)
 
     create_operation_log(
         operator=operator,
         module="rbac",
         action="permissions.create",
         action_name="创建操作权限",
-        summary=f"创建操作权限 {permission.name}。",
         target_type="permission",
         target_id=permission.pk,
         target_name=permission.name,
@@ -153,7 +153,7 @@ def update_permission(
     permission.full_clean()
     changed_fields = list(update_fields)
     update_fields.append("updated_at")
-    permission.save(update_fields=update_fields)
+    _save_permission(permission, update_fields=update_fields)
 
     new_snapshot = _build_permission_snapshot(permission)
     changes = {
@@ -169,7 +169,6 @@ def update_permission(
         module="rbac",
         action="permissions.update",
         action_name="修改操作权限",
-        summary=f"修改操作权限 {old_snapshot['name']}。",
         target_type="permission",
         target_id=permission.pk,
         target_name=permission.name,
@@ -226,7 +225,6 @@ def delete_permission(
         module="rbac",
         action="permissions.delete",
         action_name="删除操作权限",
-        summary=f"删除操作权限 {permission_snapshot['name']}。",
         target_type="permission",
         target_id=permission_id_snapshot,
         target_name=permission_snapshot["name"],
@@ -259,3 +257,23 @@ def _build_permission_snapshot(permission):
         "is_system": permission.is_system,
         "is_active": permission.is_active,
     }
+
+
+def _save_permission(permission, **save_kwargs):
+    """保存权限，并转换能够确认来源的编码唯一冲突。"""
+    try:
+        with transaction.atomic():
+            permission.save(**save_kwargs)
+    except IntegrityError as exc:
+        if not is_unique_constraint_violation(exc):
+            raise
+
+        if Permission.objects.exclude(pk=permission.pk).filter(
+            code__iexact=permission.code,
+        ).exists():
+            raise PermissionManageError(
+                "这个权限编码已经被使用。",
+                code="permission_code_conflict",
+            ) from exc
+
+        raise

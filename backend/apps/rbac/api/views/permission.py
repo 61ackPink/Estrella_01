@@ -270,7 +270,6 @@ def _record_permission_manage_failure(
         module="rbac",
         action=action,
         action_name=action_name,
-        summary=f"{action_name} {permission.name} 失败。",
         target_type="permission",
         target_id=permission.pk,
         target_name=permission.name,

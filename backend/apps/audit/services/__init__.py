@@ -10,6 +10,13 @@ from apps.audit.services.operation_log_service import (
     build_audit_context,
     create_operation_log,
 )
+from apps.audit.services.operation_log_group import (
+    build_collapsed_operation_log_groups,
+)
+from apps.audit.services.operation_log_summary import (
+    build_operation_log_batch_summary,
+    build_operation_log_summary,
+)
 from apps.audit.services.operation_log_presentation import (
     build_operation_log_presentation,
     get_operation_log_module_name,
@@ -18,7 +25,10 @@ from apps.audit.services.operation_log_presentation import (
 
 __all__ = [
     "build_audit_context",
+    "build_collapsed_operation_log_groups",
+    "build_operation_log_batch_summary",
     "build_operation_log_presentation",
+    "build_operation_log_summary",
     "create_operation_log",
     "get_operation_log_module_name",
 ]

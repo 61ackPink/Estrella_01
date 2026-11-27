@@ -40,9 +40,6 @@ def logout_user(*, user, audit_context=None):
         module="users",
         action="users.logout_all",
         action_name="退出全部登录状态",
-        summary=(
-            f"用户 {user.username} 退出了全部登录状态。"
-        ),
         target_type="user",
         target_id=user.pk,
         target_name=user.username,

@@ -14,16 +14,21 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -64,20 +69,18 @@ const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.role-management.view-mode')
-const stats = reactive({ total: 0, active: 0, disabled: 0 })
+const stats = reactive<{ total: number | null; active: number | null; disabled: number | null }>({ total: null, active: null, disabled: null })
+const statItems = computed(() => [
+  { label: '角色总数', value: stats.total, icon: 'bi bi-person-badge' },
+  { label: '正常角色', value: stats.active, icon: 'bi bi-check-circle', variant: 'success' as const },
+  { label: '已停用', value: stats.disabled, icon: 'bi bi-pause-circle', variant: 'neutral' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let latestRequestId = 0
-
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个角色'
-  const start = (page.value - 1) * pageSize.value + 1
-  const end = Math.min(page.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个角色`
-})
 
 const pageSizeOptions = [
   { label: '每页 8 条', value: '8' },
@@ -95,6 +98,7 @@ const canCreate = computed(() => permissionStore.hasPermission('roles.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('roles.update'))
 const canAuthorize = computed(() => permissionStore.hasPermission('roles.authorize'))
 const canDelete = computed(() => permissionStore.hasPermission('roles.delete'))
+const hasRowActions = computed(() => canUpdate.value || canAuthorize.value || canDelete.value)
 
 function canAuthorizeRole(role: RoleItem) {
   return canAuthorize.value && (
@@ -145,8 +149,13 @@ async function loadRoles() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    roles.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !roles.value.length) {
+      roles.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -261,7 +270,15 @@ function validateRoleForm() {
 }
 
 async function submitRoleForm() {
-  if (!validateRoleForm() || isFormSubmitting.value) {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建角色权限' : '当前账号没有修改角色权限')
+    return
+  }
+
+  if (!validateRoleForm()) {
     await focusFirstInvalidField(roleFormElement.value)
     return
   }
@@ -322,6 +339,10 @@ function openStatusModal(role: RoleItem) {
 
 async function submitStatusChange() {
   if (!statusTarget.value || isStatusSubmitting.value) return
+  if (!canUpdate.value) {
+    message.warning('当前账号没有修改角色权限')
+    return
+  }
   isStatusSubmitting.value = true
 
   try {
@@ -348,6 +369,10 @@ function openDeleteModal(role: RoleItem) {
 
 async function submitDeleteRole() {
   if (!deleteTarget.value || deleteTarget.value.is_system || isDeleteSubmitting.value) return
+  if (!canDelete.value) {
+    message.warning('当前账号没有删除角色权限')
+    return
+  }
   isDeleteSubmitting.value = true
 
   try {
@@ -449,8 +474,12 @@ const currentPermissions = computed(() => (
     permission.page_id === activePageId.value && permission.is_active
   ))
 ))
-const areAllCurrentPermissionsSelected = computed(() => (
-  currentPermissions.value.length > 0 && currentPermissions.value.every((permission) => (
+// 页面保持开放时，锁定的查看权限不计入批量操作范围。
+const editableCurrentPermissions = computed(() => (
+  currentPermissions.value.filter((permission) => !isRequiredViewPermission(permission))
+))
+const areAllEditablePermissionsSelected = computed(() => (
+  editableCurrentPermissions.value.length > 0 && editableCurrentPermissions.value.every((permission) => (
     selectedPermissionIds.value.has(permission.id)
   ))
 ))
@@ -461,8 +490,14 @@ const permissionGroupNames: Record<string, string> = {
   users: '用户管理',
 }
 const permissionGroups = computed(() => {
+  const page = currentPage.value
+  const permissions = currentPermissions.value
+
+  // 页面内按实际归属分组，即使查看和管理权限的编码前缀不同。
+  if (page) return [{ code: `page-${page.id}`, name: page.name, permissions }]
+
   const groups = new Map<string, PermissionItem[]>()
-  currentPermissions.value.forEach((permission) => {
+  permissions.forEach((permission) => {
     const groupCode = permission.code.split('.')[0] || 'other'
     const permissions = groups.get(groupCode) || []
     permissions.push(permission)
@@ -470,7 +505,7 @@ const permissionGroups = computed(() => {
   })
   return [...groups.entries()].map(([code, permissions]) => ({
     code,
-    name: permissionGroupNames[code] || currentPage.value?.name || '其他权限',
+    name: permissionGroupNames[code] || '其他权限',
     permissions,
   }))
 })
@@ -665,32 +700,12 @@ function togglePermission(permission: PermissionItem) {
   selectedPermissionIds.value = next
 }
 
-function selectAllCurrentPermissions() {
-  const next = new Set(selectedPermissionIds.value)
-  if (activePageId.value !== null) {
-    const pages = new Set(selectedPageIds.value)
-    if (!selectPageWithViewPermission(activePageId.value, pages, next)) return
-    selectedPageIds.value = pages
-  }
-  currentPermissions.value.forEach((permission) => next.add(permission.id))
-  selectedPermissionIds.value = next
-}
-
-function clearCurrentPermissions() {
-  const next = new Set(selectedPermissionIds.value)
-  currentPermissions.value.forEach((permission) => {
-    if (!isRequiredViewPermission(permission)) next.delete(permission.id)
-  })
-  selectedPermissionIds.value = next
-}
-
 function toggleAllCurrentPermissions() {
-  if (areAllCurrentPermissionsSelected.value) {
-    clearCurrentPermissions()
-    return
-  }
+  const permissions = editableCurrentPermissions.value
+  if (!permissions.length) return
 
-  selectAllCurrentPermissions()
+  if (areAllEditablePermissionsSelected.value) clearPermissionGroup(permissions)
+  else selectPermissionGroup(permissions)
 }
 
 function selectPermissionGroup(permissions: PermissionItem[]) {
@@ -756,6 +771,10 @@ async function openAuthorizationModal(role: RoleItem) {
 
 async function saveAuthorization() {
   if (!authorizationTarget.value || isAuthorizationSaving.value) return
+  if (!canAuthorizeRole(authorizationTarget.value)) {
+    message.warning('当前账号不能修改这个角色的权限')
+    return
+  }
   isAuthorizationSaving.value = true
 
   try {
@@ -800,21 +819,21 @@ function formatDateTime(value: string) {
 function getRoleCardStyle(role: RoleItem) {
   if (!role.is_active) {
     return {
-      '--role-accent': '#b46a79',
-      '--role-soft': '#fbeef1',
+      '--role-accent': 'var(--color-status-disabled)',
+      '--role-soft': 'var(--color-status-disabled-background)',
     }
   }
 
   if (role.is_system) {
     return {
-      '--role-accent': '#6366f1',
-      '--role-soft': '#eeeeff',
+      '--role-accent': 'var(--color-info)',
+      '--role-soft': 'var(--color-info-soft)',
     }
   }
 
   return {
-    '--role-accent': '#168667',
-    '--role-soft': '#eaf8f3',
+    '--role-accent': 'var(--color-success)',
+    '--role-soft': 'var(--color-success-soft)',
   }
 }
 
@@ -832,41 +851,43 @@ onUnmounted(() => {
   <section class="role-page">
     <!-- ============ 统计、搜索和新建角色 ============ -->
     <header class="role-page-header">
-      <div class="role-stats">
-        <AppStatCard label="角色总数" :value="stats.total" icon="bi bi-person-badge" />
-        <AppStatCard label="正常角色" :value="stats.active" icon="bi bi-check-circle" variant="success" />
-        <AppStatCard label="已停用" :value="stats.disabled" icon="bi bi-pause-circle" variant="neutral" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="角色统计" :mobile-columns="3" />
       <div class="role-header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索角色名称或编码" aria-label="搜索角色" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal">
-          <i class="bi bi-plus-lg" aria-hidden="true"></i>新建角色
-        </button>
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建角色
+        </AppButton>
       </div>
     </header>
 
     <!-- ============ 状态和视图切换 ============ -->
-    <div class="role-toolbar">
-      <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="角色状态"
-        @update:model-value="selectStatus($event as RoleStatusFilter)" />
-      <div class="toolbar-right">
+    <AppResponsiveFilterBar class="management-toolbar" :mobile-filters="false">
+      <template #primary>
+        <AppTabs :model-value="statusFilter" :options="statusTabs" aria-label="角色状态"
+          @update:model-value="selectStatus($event as RoleStatusFilter)" />
+      </template>
+      <template #filters>
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
-          @update:model-value="changePageSize" />
-        <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
-          @refresh="refreshData" />
-        <div class="view-switch" aria-label="角色显示方式">
-          <button type="button" aria-label="卡片视图" :class="{ 'is-active': viewMode === 'grid' }"
-            @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button>
-          <button type="button" aria-label="列表视图" :class="{ 'is-active': viewMode === 'list' }"
-            @click="viewMode = 'list'"><i class="bi bi-list-ul"></i></button>
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
+        <div class="toolbar-right">
+          <AppRefreshButton label="刷新角色数据" :disabled="isLoading" :loading="isUpdating"
+            @refresh="refreshData" />
+          <AppViewSwitch v-model="viewMode" aria-label="角色显示方式" />
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
-    <!-- ============ 角色卡片 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="role-content">
-        <div v-if="!isLoading && !errorMessage && roles.length" class="role-collection" :class="`is-${viewMode}`">
+    <!-- ============ 稳定角色数据区 ============ -->
+    <AppDataRegion class="role-content" :loading="isLoading" :updating="isUpdating"
+      :error="roles.length ? '' : errorMessage" :empty="!roles.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载角色" loading-description="正在获取最新角色信息。" error-title="角色列表加载失败"
+      empty-title="没有符合条件的角色" empty-description="可以调整搜索内容或状态筛选。"
+      empty-icon="bi bi-person-badge" aria-label="角色列表数据区" @retry="loadRoles">
+        <div class="role-collection"
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
           <article v-for="role in roles" :key="role.id" class="role-card"
             :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
             :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
@@ -904,24 +925,12 @@ onUnmounted(() => {
             </AppSelect>
           </article>
         </div>
-
-        <AppDataState v-else-if="isLoading" title="正在加载角色" description="正在获取最新角色信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage" title="角色列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadRoles" />
-        <AppDataState v-else title="没有符合条件的角色" description="可以调整搜索内容或状态筛选。"
-          icon="bi bi-person-badge" />
-      </div>
-    </Transition>
-
-    <!-- ============ 分页 ============ -->
-    <footer class="pagination-bar">
-      <span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="page <= 1" @click="changePage(page - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ page }} / {{ totalPages }}</strong><button type="button"
-          :disabled="page >= totalPages" @click="changePage(page + 1)"><i class="bi bi-chevron-right"></i></button>
-      </div>
-    </footer>
+      <template #footer>
+        <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个角色" :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="角色列表分页"
+          @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 查看角色详情 ============ -->
     <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
@@ -947,7 +956,8 @@ onUnmounted(() => {
               <div><dt>最近更新</dt><dd>{{ formatDateTime(detailTarget.updated_at) }}</dd></div>
             </AppDetailFields>
           </div>
-          <ObjectAuditLogList v-else key="audit" target-type="role" :target-id="detailTarget.id" />
+          <ObjectAuditLogList v-else key="audit" target-type="role" :target-id="detailTarget.id"
+            :target-name="detailTarget.name" />
         </Transition>
       </div>
     </AppModal>
@@ -957,20 +967,31 @@ onUnmounted(() => {
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
       <form ref="roleFormElement" class="app-entity-form" @submit.prevent="submitRoleForm">
-        <label class="app-form-field"><span>角色名称 <em>*</em></span><small v-if="formErrors.name"
-            id="role-name-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.name
-            }}</small><input v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
-            placeholder="例如：订单专员" :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-            :aria-describedby="formErrors.name ? 'role-name-error' : undefined"
-            data-modal-initial-focus @input="clearRoleFieldError('name')" /></label>
-        <label class="app-form-field"><span>角色编码 <em v-if="formMode === 'create'">*</em></span><small
-            v-if="formErrors.code" id="role-code-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle"
-              aria-hidden="true"></i>{{ formErrors.code
-            }}</small><input v-model="roleForm.code" class="app-field-control" type="text" maxlength="50"
-            placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': formErrors.code }"
-            :aria-invalid="Boolean(formErrors.code)" :aria-describedby="formErrors.code ? 'role-code-error role-code-helper' : 'role-code-helper'"
-            @input="clearRoleFieldError('code')" /><small id="role-code-helper" class="app-field-helper">{{ formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'
-            }}</small></label>
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="role-name"
+          label="角色名称"
+          required
+          :error="formErrors.name"
+        >
+          <input id="role-name" v-model="roleForm.name" class="app-field-control" type="text" maxlength="50"
+            placeholder="例如：订单专员" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+            :aria-describedby="describedBy" data-modal-initial-focus @input="clearRoleFieldError('name')" />
+        </AppFormField>
+
+        <AppFormField
+          v-slot="{ invalid, describedBy }"
+          control-id="role-code"
+          label="角色编码"
+          :required="formMode === 'create'"
+          :error="formErrors.code"
+          :helper="formMode === 'create' ? '只支持小写字母、数字和下划线，创建后不可修改。' : '角色编码参与权限识别，创建后不可修改。'"
+        >
+          <input id="role-code" v-model="roleForm.code" class="app-field-control" type="text" maxlength="50"
+            placeholder="例如：order_specialist" :disabled="formMode === 'edit'" :class="{ 'is-error': invalid }"
+            :aria-invalid="invalid" :aria-describedby="describedBy" @input="clearRoleFieldError('code')" />
+        </AppFormField>
+
         <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4"
             placeholder="说明职责范围及适用人员"></textarea></label>
         <div class="app-switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small
@@ -978,11 +999,12 @@ onUnmounted(() => {
             type="button" role="switch" aria-label="立即启用" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
             @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitRoleForm"><i v-if="isFormSubmitting"
-            class="bi bi-arrow-repeat loading-icon"></i>{{ isFormSubmitting ? '正在保存' : formMode === 'create' ? '创建角色' :
-          '保存修改' }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitRoleForm">
+          {{ formMode === 'create' ? '创建角色' : '保存修改' }}
+        </AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃角色修改" heading="确定关闭角色表单？"
@@ -1030,40 +1052,43 @@ onUnmounted(() => {
             class="bi bi-exclamation-circle"></i><span>{{ authorizationError }}</span></div>
         <div v-else class="authorization-layout">
           <nav class="page-tree" aria-label="页面权限">
-            <div class="page-search"><i class="bi bi-search"></i><input v-model="pageSearchKeyword" type="search"
-                placeholder="查找页面" /></div>
-            <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length
-                }}</span></div>
-            <TransitionGroup name="auth-tree" tag="div" class="page-tree-list">
-              <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button" class="app-navigation-item"
-                :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory', 'is-granted': selectedPageIds.has(pageItem.id) }"
-                :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
-                <span class="page-type-icon"><i
-                    :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
-                <span><strong>{{ pageItem.name }}</strong>
-                  <Transition name="status-text" mode="out-in"><small
-                      :key="selectedPageIds.has(pageItem.id) ? 'granted' : 'closed'">{{ selectedPageIds.has(pageItem.id)
-                      ?
-                      '已允许访问' : '未开放' }}</small></Transition>
-                </span>
-                <span v-if="pageItem.page_type === 'directory'" class="directory-collapse"
-                  :class="{ 'is-collapsed': collapsedAuthorizationDirectoryIds.has(pageItem.id) }" role="button"
-                  tabindex="0" :aria-label="collapsedAuthorizationDirectoryIds.has(pageItem.id) ? '展开目录' : '折叠目录'"
-                  @click.stop="toggleAuthorizationDirectory(pageItem.id)"
-                  @keydown.enter.stop.prevent="toggleAuthorizationDirectory(pageItem.id)">
-                  <i class="bi bi-chevron-down" aria-hidden="true"></i>
-                </span>
-                <span v-else class="page-count"
-                  :class="{ 'has-selected': selectedPermissionCountByPage(pageItem.id) > 0 }">
-                  {{ selectedPermissionCountByPage(pageItem.id) }}/{{ permissionCountByPage(pageItem.id) }}
-                </span>
-              </button>
-            </TransitionGroup>
-            <div v-if="hasBackendPermissions" class="tree-divider"><span>系统级权限</span></div>
-            <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }"
-              @click="activePageId = null"><span class="page-type-icon"><i
-                  class="bi bi-shield-check"></i></span><span><strong>通用操作权限</strong><small>不属于具体页面</small></span><span
-                class="page-granted is-backend">独立配置</span></button>
+            <div class="page-search">
+              <AppSearchInput v-model="pageSearchKeyword" placeholder="查找页面" aria-label="查找页面" />
+            </div>
+            <div class="page-tree-scroll">
+              <div class="page-tree-heading"><strong>页面访问权限</strong><span>{{ selectedPageIds.size }} / {{ flatPages.length
+                  }}</span></div>
+              <TransitionGroup name="auth-tree" tag="div" class="page-tree-list">
+                <button v-for="pageItem in filteredFlatPages" :key="pageItem.id" type="button" class="app-navigation-item"
+                  :class="{ 'is-active': activePageId === pageItem.id, 'is-directory': pageItem.page_type === 'directory', 'is-granted': selectedPageIds.has(pageItem.id) }"
+                  :style="{ '--depth': pageItem.depth }" @click="activePageId = pageItem.id">
+                  <span class="page-type-icon"><i
+                      :class="pageItem.page_type === 'directory' ? 'bi bi-folder' : 'bi bi-file-earmark'"></i></span>
+                  <span><strong>{{ pageItem.name }}</strong>
+                    <Transition name="status-text" mode="out-in"><small
+                        :key="selectedPageIds.has(pageItem.id) ? 'granted' : 'closed'">{{ selectedPageIds.has(pageItem.id)
+                        ?
+                        '已允许访问' : '未开放' }}</small></Transition>
+                  </span>
+                  <span v-if="pageItem.page_type === 'directory'" class="directory-collapse"
+                    :class="{ 'is-collapsed': collapsedAuthorizationDirectoryIds.has(pageItem.id) }" role="button"
+                    tabindex="0" :aria-label="collapsedAuthorizationDirectoryIds.has(pageItem.id) ? '展开目录' : '折叠目录'"
+                    @click.stop="toggleAuthorizationDirectory(pageItem.id)"
+                    @keydown.enter.stop.prevent="toggleAuthorizationDirectory(pageItem.id)">
+                    <i class="bi bi-chevron-down" aria-hidden="true"></i>
+                  </span>
+                  <span v-else class="page-count"
+                    :class="{ 'has-selected': selectedPermissionCountByPage(pageItem.id) > 0 }">
+                    {{ selectedPermissionCountByPage(pageItem.id) }}/{{ permissionCountByPage(pageItem.id) }}
+                  </span>
+                </button>
+              </TransitionGroup>
+              <div v-if="hasBackendPermissions" class="tree-divider"><span>系统级权限</span></div>
+              <button v-if="hasBackendPermissions" type="button" :class="{ 'is-active': activePageId === null }"
+                @click="activePageId = null"><span class="page-type-icon"><i
+                    class="bi bi-shield-check"></i></span><span><strong>通用操作权限</strong><small>不属于具体页面</small></span><span
+                  class="page-granted is-backend">独立配置</span></button>
+            </div>
           </nav>
           <section class="permission-panel">
             <Transition name="app-fade-slide" mode="out-in">
@@ -1084,10 +1109,10 @@ onUnmounted(() => {
                 </div>
                 <div class="permission-heading"><span><strong>操作权限</strong></span>
                   <div class="permission-quick"><button type="button"
-                      :class="{ 'is-clear': areAllCurrentPermissionsSelected }" :disabled="!currentPermissions.length"
+                      :class="{ 'is-clear': areAllEditablePermissionsSelected }" :disabled="!editableCurrentPermissions.length"
                       @click="toggleAllCurrentPermissions"><i
-                        :class="areAllCurrentPermissionsSelected ? 'bi bi-x-lg' : 'bi bi-check2-all'"
-                        aria-hidden="true"></i>{{ areAllCurrentPermissionsSelected ? '全部清空' : '全部选择' }}</button></div>
+                        :class="areAllEditablePermissionsSelected ? 'bi bi-x-lg' : 'bi bi-check2-all'"
+                        aria-hidden="true"></i>{{ areAllEditablePermissionsSelected ? '全部清空' : '全部选择' }}</button></div>
                 </div>
                 <div v-if="currentPermissions.length" class="permission-groups">
                   <section v-for="group in permissionGroups" :key="group.code" class="permission-group">
@@ -1114,13 +1139,17 @@ onUnmounted(() => {
           </section>
         </div>
       </div>
-      <template #footer><span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size
-            }}</strong> 个操作权限</span><span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span><button
-          class="app-button secondary-button" type="button" :disabled="isAuthorizationSaving"
-          @click="requestCloseAuthorization">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isAuthorizationLoading || isAuthorizationSaving || Boolean(authorizationError)"
-          @click="saveAuthorization"><i v-if="isAuthorizationSaving" class="bi bi-arrow-repeat loading-icon"></i>{{
-            isAuthorizationSaving ? '正在保存' : '保存授权' }}</button></template>
+      <template #footer>
+        <span class="authorization-footer-summary">当前已勾选 <strong>{{ selectedPermissionIds.size }}</strong> 个操作权限</span>
+        <span v-if="isAuthorizationDirty" class="unsaved-hint">有尚未保存的修改</span>
+        <AppButton variant="secondary" :disabled="isAuthorizationSaving" @click="requestCloseAuthorization">
+          取消
+        </AppButton>
+        <AppButton :loading="isAuthorizationSaving" loading-text="正在保存"
+          :disabled="isAuthorizationLoading || Boolean(authorizationError)" @click="saveAuthorization">
+          保存授权
+        </AppButton>
+      </template>
     </AppModal>
 
     <!-- ============ 放弃未保存的授权修改 ============ -->
@@ -1152,10 +1181,8 @@ onUnmounted(() => {
   padding-top: 6px
 }
 
-.role-stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .stat-icon {
@@ -1190,7 +1217,7 @@ onUnmounted(() => {
   gap: 10px
 }
 
-.role-header-actions .primary-button {
+.role-header-actions .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -1201,19 +1228,6 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 18px;
   margin-bottom: 18px
-}
-
-.status-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(88px, 1fr));
-  gap: 5px;
-  padding: 5px;
-  overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 15px;
-  background: #fff;
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%)
 }
 
 .tab-indicator {
@@ -1230,47 +1244,10 @@ onUnmounted(() => {
   transition: transform 300ms ease-in-out
 }
 
-.status-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 11px;
-  color: #7a8597;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600;
-  transition: color 220ms ease-in-out
-}
-
-.status-tabs button.is-active {
-  color: var(--color-primary)
-}
-
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   display: flex;
   align-items: center;
   gap: 7px
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: transparent;
-  place-items: center
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  color: var(--color-primary);
-  background: #fff;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
 .loading-icon {
@@ -1284,7 +1261,8 @@ onUnmounted(() => {
 }
 
 .role-content {
-  min-height: 0
+  min-height: 0;
+  flex: 1 1 auto
 }
 
 .role-collection.is-grid {
@@ -1552,43 +1530,6 @@ onUnmounted(() => {
   min-height: 24px
 }
 
-.pagination-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  margin-top: auto;
-  padding: 20px 2px 0;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination-bar>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination-bar button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination-bar button:disabled {
-  opacity: .4
-}
-
-.pagination-bar strong {
-  min-width: 54px;
-  text-align: center
-}
-
 /* ============ 角色详情 ============ */
 .role-card {
   cursor: pointer
@@ -1830,18 +1771,7 @@ onUnmounted(() => {
   border-top: 1px solid var(--color-border)
 }
 
-.page-tree {
-  padding: 16px 12px;
-  background: #fafbfc
-}
-
-.page-tree>p {
-  margin: 0 10px 10px;
-  color: #8a94a5;
-  font-size: 12px
-}
-
-.page-tree>button {
+.page-tree-scroll>button {
   display: grid;
   width: 100%;
   grid-template-columns: 28px minmax(0, 1fr) auto;
@@ -1856,13 +1786,13 @@ onUnmounted(() => {
   text-align: left
 }
 
-.page-tree>button.is-active {
+.page-tree-scroll>button.is-active {
   color: var(--color-primary);
   background: #eeeeff;
   box-shadow: inset 3px 0 0 var(--color-primary)
 }
 
-.page-tree>button>span:nth-child(2) {
+.page-tree-scroll>button>span:nth-child(2) {
   min-width: 0
 }
 
@@ -1893,7 +1823,7 @@ onUnmounted(() => {
   place-items: center
 }
 
-.page-tree>button.is-active .page-type-icon {
+.page-tree-scroll>button.is-active .page-type-icon {
   color: var(--color-primary);
   background: #fff
 }
@@ -1917,24 +1847,13 @@ onUnmounted(() => {
   background: #eeeeff
 }
 
-.permission-panel {
-  padding: 22px 24px
-}
-
-.permission-panel h3,
-.permission-panel>p {
+.permission-panel h3 {
   margin: 0
 }
 
 .permission-panel h3 {
   color: var(--color-heading);
   font-size: 19px
-}
-
-.permission-panel>p {
-  margin-top: 3px;
-  color: #7f899b;
-  font-size: 12px
 }
 
 .page-access {
@@ -2184,32 +2103,13 @@ onUnmounted(() => {
     margin-bottom: 18px
   }
 
-  .role-stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .role-header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
   }
 
-  .role-header-actions .primary-button {
-    padding-inline: 13px
-  }
-
   .role-toolbar {
     gap: 12px
-  }
-
-  .status-tabs {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
-  .status-tabs button {
-    min-width: 0;
-    padding-inline: 7px
   }
 
   .toolbar-right {
@@ -2284,11 +2184,6 @@ onUnmounted(() => {
     margin: 2px 0 0
   }
 
-  .pagination-bar {
-    align-items: center;
-    flex-direction: row
-  }
-
   .authorization>header {
     align-items: flex-start;
     flex-direction: column
@@ -2300,18 +2195,7 @@ onUnmounted(() => {
     flex-direction: column
   }
 
-  .page-tree {
-    display: flex;
-    gap: 7px;
-    padding: 10px 19px;
-    overflow-x: auto
-  }
-
-  .page-tree>p {
-    display: none
-  }
-
-  .page-tree>button {
+  .page-tree-scroll>button {
     width: auto;
     min-width: max-content;
     padding: 5px 10px;
@@ -2320,10 +2204,6 @@ onUnmounted(() => {
 
   .page-granted {
     display: none
-  }
-
-  .permission-panel {
-    padding: 17px 19px
   }
 
   .page-access {
@@ -2480,21 +2360,13 @@ onUnmounted(() => {
 
 @media(max-width:700px) {
   .toolbar-right {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 40px auto;
+    display: flex;
+    justify-content: flex-end;
     gap: 7px
   }
 
-  .toolbar-right>.app-select {
-    justify-self: start
-  }
-
   .toolbar-right :deep(.app-refresh-button) {
-    grid-column: 2
-  }
-
-  .view-switch {
-    grid-column: 3
+    flex: 0 0 auto
   }
 
   .is-list .role-card {
@@ -2590,49 +2462,9 @@ onUnmounted(() => {
   grid-template-columns: 280px minmax(0, 1fr)
 }
 
-.page-tree {
-  overflow-y: auto;
-  padding: 14px 11px
-}
-
-.page-tree>p {
-  margin: 0 11px 9px;
-  font-size: 12px;
-  font-weight: 600
-}
-
-.page-tree>button {
+.page-tree-scroll>button {
   position: relative;
   min-height: 58px
-}
-
-.page-tree>button[style*="--depth: 1"]::before {
-  position: absolute;
-  top: -8px;
-  bottom: 50%;
-  left: 17px;
-  width: 1px;
-  background: #dde3ec;
-  content: ''
-}
-
-.page-tree>button[style*="--depth: 1"]::after {
-  position: absolute;
-  top: 50%;
-  left: 17px;
-  width: 10px;
-  height: 1px;
-  background: #dde3ec;
-  content: ''
-}
-
-.page-tree>button.is-directory {
-  margin-top: 3px
-}
-
-.page-tree>button.is-directory .page-type-icon {
-  color: #5962c4;
-  background: #ededff
 }
 
 .tree-divider {
@@ -2649,11 +2481,6 @@ onUnmounted(() => {
   flex: 1;
   background: #e4e8ef;
   content: ''
-}
-
-.permission-panel {
-  overflow-y: auto;
-  padding: 22px 25px 28px
 }
 
 .permission-panel h3 {
@@ -2783,31 +2610,17 @@ onUnmounted(() => {
     flex-direction: column
   }
 
-  .page-tree {
-    display: flex;
-    max-width: 100%;
-    gap: 7px;
-    padding: 10px 17px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-bottom: 1px solid var(--color-border)
-  }
-
-  .page-tree>button {
+  .page-tree-scroll>button {
     min-height: 48px
   }
 
-  .page-tree>button::before,
-  .page-tree>button::after {
+  .page-tree-scroll>button::before,
+  .page-tree-scroll>button::after {
     display: none
   }
 
   .tree-divider {
     display: none
-  }
-
-  .permission-panel {
-    padding: 17px
   }
 
   .permission-panel h3 {
@@ -2869,19 +2682,11 @@ onUnmounted(() => {
   overflow: hidden
 }
 
-.page-tree,
+.page-tree-scroll,
 .permission-panel {
   min-height: 0;
   overscroll-behavior: contain;
-  scrollbar-gutter: stable
-}
-
-.page-tree {
-  overflow-x: hidden;
-  overflow-y: auto
-}
-
-.permission-panel {
+  scrollbar-gutter: stable;
   overflow-x: hidden;
   overflow-y: auto
 }
@@ -2902,15 +2707,6 @@ onUnmounted(() => {
 .page-tree-heading>span {
   display: flex;
   gap: 4px
-}
-
-.page-tree-heading button {
-  padding: 3px 6px;
-  border: 0;
-  border-radius: 6px;
-  color: #5d64b2;
-  background: #eeeeff;
-  font-size: 10px
 }
 
 .page-granted {
@@ -2938,13 +2734,6 @@ onUnmounted(() => {
     overflow: hidden
   }
 
-  .page-tree {
-    flex: 0 0 auto;
-    overflow-x: auto;
-    overflow-y: hidden;
-    scrollbar-gutter: auto
-  }
-
   .page-tree-heading {
     position: sticky;
     left: 0;
@@ -2960,14 +2749,8 @@ onUnmounted(() => {
     display: none
   }
 
-  .page-tree>button {
+  .page-tree-scroll>button {
     flex: 0 0 auto
-  }
-
-  .permission-panel {
-    min-height: 0;
-    flex: 1;
-    overflow-y: auto
   }
 
   .page-granted {
@@ -3058,60 +2841,6 @@ onUnmounted(() => {
   grid-template-columns: 300px minmax(0, 1fr)
 }
 
-.page-tree {
-  padding: 16px;
-  background: var(--color-surface-muted);
-  border-right: 1px solid var(--color-divider)
-}
-
-.page-search {
-  display: flex;
-  gap: 8px;
-  margin-bottom: 16px
-}
-
-.page-search {
-  position: relative
-}
-
-.page-search>i {
-  position: absolute;
-  top: 11px;
-  left: 12px;
-  color: var(--color-text-muted)
-}
-
-.page-search input {
-  min-width: 0;
-  height: 40px;
-  flex: 1;
-  padding: 0 10px 0 35px;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  outline: 0;
-  color: var(--color-text);
-  background: var(--color-surface);
-  font: inherit
-}
-
-.page-search input:focus {
-  border-color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-focus)
-}
-
-.page-search button {
-  height: 40px;
-  flex: 0 0 auto;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 13px;
-  color: #6269b0;
-  background: #eeeeff;
-  font-size: 10px;
-  font-weight: 700
-}
-
 .page-tree-heading {
   margin: 0 7px 9px
 }
@@ -3128,41 +2857,41 @@ onUnmounted(() => {
   font-weight: 700
 }
 
-.page-tree>button {
+.page-tree-scroll>button {
   min-height: 61px;
   margin-bottom: 7px;
   padding: 9px 11px 9px calc(11px + var(--depth, 0) * 14px);
   border-radius: 16px
 }
 
-.page-tree>button:hover {
+.page-tree-scroll>button:hover {
   background: #fff
 }
 
-.page-tree>button.is-active {
+.page-tree-scroll>button.is-active {
   color: var(--color-primary);
   background: #fff;
   box-shadow: 0 10px 26px rgb(99 102 241 / 12%)
 }
 
-.page-tree>button.is-active::before {
+.page-tree-scroll>button.is-active::before {
   display: none
 }
 
-.page-tree>button.is-active::after {
+.page-tree-scroll>button.is-active::after {
   display: none
 }
 
-.page-tree>button>span:nth-child(2) strong {
+.page-tree-scroll>button>span:nth-child(2) strong {
   color: #273449;
   font-size: 13px
 }
 
-.page-tree>button.is-active>span:nth-child(2) strong {
+.page-tree-scroll>button.is-active>span:nth-child(2) strong {
   color: var(--color-primary)
 }
 
-.page-tree>button>span:nth-child(2) small {
+.page-tree-scroll>button>span:nth-child(2) small {
   font-size: 10px
 }
 
@@ -3185,17 +2914,8 @@ onUnmounted(() => {
   place-items: center
 }
 
-.page-tree>button.is-active .page-count {
-  color: #5a61b1;
-  background: #eeeeff
-}
-
 .tree-divider {
   margin-top: 16px
-}
-
-.permission-panel {
-  padding: 22px 26px 28px
 }
 
 .permission-pane-head {
@@ -3350,16 +3070,6 @@ onUnmounted(() => {
     display: flex
   }
 
-  .page-tree {
-    display: block;
-    flex: 0 0 auto;
-    padding: 11px 12px;
-    overflow-x: auto;
-    overflow-y: hidden;
-    border-right: 0;
-    border-bottom: 1px solid #e8ecf3
-  }
-
   .page-search {
     display: none
   }
@@ -3374,11 +3084,7 @@ onUnmounted(() => {
     display: block
   }
 
-  .page-tree {
-    white-space: nowrap
-  }
-
-  .page-tree>button {
+  .page-tree-scroll>button {
     display: inline-grid;
     width: auto;
     min-width: max-content;
@@ -3387,7 +3093,7 @@ onUnmounted(() => {
     padding: 5px 10px
   }
 
-  .page-tree>button>span:nth-child(2) small,
+  .page-tree-scroll>button>span:nth-child(2) small,
   .page-count {
     display: none
   }
@@ -3399,10 +3105,6 @@ onUnmounted(() => {
 
   .tree-divider {
     display: none
-  }
-
-  .permission-panel {
-    padding: 17px 15px 22px
   }
 
   .permission-pane-head {
@@ -3428,30 +3130,7 @@ onUnmounted(() => {
   }
 }
 
-/* ============ Tab 鼠标悬浮状态 ============ */
-.status-tabs button {
-  cursor: pointer;
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: #555bb2;
-  background: rgb(99 102 241 / 6%)
-}
-
-/* ============ 全站统一 Tab 和列表字段 ============ */
-.status-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab)
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
+/* ============ 全站统一列表字段 ============ */
 .is-list .role-card {
   gap: var(--list-field-gap)
 }
@@ -3591,11 +3270,6 @@ onUnmounted(() => {
 }
 
 /* ============ 授权页面可以直接勾选访问权限 ============ */
-.page-search .is-clear {
-  color: #7b8799;
-  background: #f0f2f6
-}
-
 .page-item-actions {
   display: flex;
   align-items: center;
@@ -3693,30 +3367,23 @@ onUnmounted(() => {
 }
 
 .page-tree {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
   padding: 0;
+  overflow: hidden;
   border-right: 1px solid var(--color-border);
   background: #fff;
 }
 
+.page-tree-scroll {
+  flex: 1;
+}
+
 .page-search {
-  gap: 6px;
-  margin: 0;
-  padding: 14px;
+  flex: none;
+  padding: var(--space-4);
   border-bottom: 1px solid var(--color-border);
-}
-
-.page-search input {
-  height: 38px;
-  border: 1px solid var(--color-border);
-  border-radius: 7px;
-  background: #f9fafb;
-}
-
-.page-search button {
-  height: 38px;
-  padding-inline: 8px;
-  border-radius: 7px;
-  font-size: 10px;
 }
 
 .page-tree-heading {
@@ -3724,34 +3391,22 @@ onUnmounted(() => {
   padding: 12px 16px 6px;
 }
 
-.page-tree>button {
+.page-tree-scroll>button {
   min-height: 47px;
   margin: 2px 8px;
   padding: 7px 9px 7px calc(9px + var(--depth, 0) * 20px);
   border-radius: 7px;
 }
 
-.page-tree>button:hover {
+.page-tree-scroll>button:hover {
   background: #f9fafb;
   box-shadow: none
 }
 
-.page-tree>button.is-active {
+.page-tree-scroll>button.is-active {
   color: var(--color-primary);
   background: #eef2ff;
   box-shadow: none;
-}
-
-.page-tree>button.is-directory {
-  min-height: 38px;
-  margin-top: 7px;
-  color: #6b7280;
-  background: transparent;
-}
-
-.page-tree>button.is-directory .page-type-icon {
-  color: #d97706;
-  background: #fff7ed;
 }
 
 .page-type-icon {
@@ -3761,12 +3416,12 @@ onUnmounted(() => {
   font-size: 14px;
 }
 
-.page-tree>button>span:nth-child(2) strong {
+.page-tree-scroll>button>span:nth-child(2) strong {
   font-size: 13px;
   font-weight: 600
 }
 
-.page-tree>button>span:nth-child(2) small {
+.page-tree-scroll>button>span:nth-child(2) small {
   font-size: 10px
 }
 
@@ -3783,11 +3438,6 @@ onUnmounted(() => {
   width: 22px;
   height: 22px;
   border-radius: 6px
-}
-
-.permission-panel {
-  padding: 20px 24px 24px;
-  background: #fff
 }
 
 .permission-pane-head {
@@ -3927,33 +3577,19 @@ onUnmounted(() => {
     margin: 0 -19px -17px
   }
 
-  .page-tree {
-    padding: 9px 10px;
-    border-right: 0;
-    border-bottom: 1px solid var(--color-border)
-  }
-
   .page-tree-heading {
     padding: 0 4px 7px
   }
 
-  .page-tree>button {
+  .page-tree-scroll>button {
     min-height: 42px;
     margin: 0 5px 0 0;
     padding: 5px 8px
   }
 
-  .page-tree>button.is-directory {
-    display: none
-  }
-
   .page-type-icon {
     width: 29px;
     height: 29px
-  }
-
-  .permission-panel {
-    padding: 15px
   }
 
   .permission-pane-head {
@@ -4002,37 +3638,22 @@ onUnmounted(() => {
   font-weight: 500
 }
 
-.page-search {
-  padding: 16px
-}
-
-.page-search input {
-  height: 40px;
-  padding-left: 36px;
-  font-size: 13px
-}
-
 .page-tree-heading {
   padding: 14px 18px 7px;
   font-size: 12px
 }
 
-.page-tree>button {
+.page-tree-scroll>button {
   min-height: 50px;
   padding-block: 8px
 }
 
-.page-tree>button.is-directory {
-  min-height: 42px;
-  margin-top: 8px
-}
-
-.page-tree>button>span:nth-child(2) strong {
+.page-tree-scroll>button>span:nth-child(2) strong {
   font-size: 14px;
   font-weight: 600
 }
 
-.page-tree>button>span:nth-child(2) small {
+.page-tree-scroll>button>span:nth-child(2) small {
   margin-top: 2px;
   font-size: 12px
 }
@@ -4051,10 +3672,6 @@ onUnmounted(() => {
   border-color: #cfd2ff;
   color: var(--color-primary);
   background: #eef2ff
-}
-
-.permission-panel {
-  padding: 24px
 }
 
 .permission-pane-head {
@@ -4150,16 +3767,12 @@ onUnmounted(() => {
     font-size: 12px !important
   }
 
-  .page-tree>button>span:nth-child(2) strong {
+  .page-tree-scroll>button>span:nth-child(2) strong {
     font-size: 13px
   }
 
-  .page-tree>button>span:nth-child(2) small {
+  .page-tree-scroll>button>span:nth-child(2) small {
     display: none
-  }
-
-  .permission-panel {
-    padding: 17px
   }
 
   .permission-pane-head h3 {
@@ -4173,18 +3786,6 @@ onUnmounted(() => {
 }
 
 /* ============ 授权目录折叠和内容切换 ============ */
-.page-search {
-  position: relative
-}
-
-.page-search>i {
-  top: 50%;
-  left: 28px;
-  z-index: 1;
-  transform: translateY(-50%);
-  pointer-events: none;
-}
-
 .page-tree-list {
   display: grid;
   gap: 2px;
@@ -4247,10 +3848,7 @@ onUnmounted(() => {
 .page-tree-list>button small {
   margin-top: 2px;
   color: #7b8799;
-  font-size: 12px
-}
-
-.page-tree-list>button small {
+  font-size: 12px;
   font-weight: 600;
   transition: color 180ms ease
 }
@@ -4435,10 +4033,6 @@ onUnmounted(() => {
 }
 
 @media(max-width:700px) {
-  .page-search>i {
-    left: 24px
-  }
-
   .page-tree-list {
     display: flex;
     gap: 7px;
@@ -4512,10 +4106,6 @@ onUnmounted(() => {
   padding-top: 0;
 }
 
-.role-stats {
-  gap: var(--space-3);
-}
-
 .role-header-actions {
   gap: var(--space-3);
 }
@@ -4523,15 +4113,6 @@ onUnmounted(() => {
 .role-toolbar {
   gap: var(--space-4);
   margin-bottom: var(--space-5);
-}
-
-.status-tabs {
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
 .tab-indicator {
@@ -4542,23 +4123,8 @@ onUnmounted(() => {
   box-shadow: var(--shadow-navigation-active);
 }
 
-.status-tabs button {
-  border-radius: var(--radius-small);
-  font-size: var(--font-size-secondary);
-}
-
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   gap: var(--space-2);
-}
-
-.view-switch button {
-  border-radius: var(--radius-control);
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  box-shadow: var(--shadow-card);
 }
 
 .role-collection.is-grid {
@@ -4600,30 +4166,14 @@ onUnmounted(() => {
   font-size: var(--font-size-caption);
 }
 
-.pagination-bar button {
-  border-radius: var(--radius-control);
-}
-
-.pagination-bar {
-  gap: var(--space-4);
-  font-size: var(--font-size-secondary);
-}
-
 /* 授权弹窗左侧相当于页面内导航，使用统一导航反馈但不做位移。 */
 .authorization {
   font-size: var(--font-size-body);
 }
 
 .authorization-summary>div span {
-  border-radius: var(--radius-round) !important;
+  border-radius: var(--radius-small) !important;
   font-size: var(--font-size-caption) !important;
-}
-
-.page-search input,
-.page-search button {
-  height: var(--control-height-default);
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-body);
 }
 
 .page-tree-list {
@@ -4682,6 +4232,7 @@ onUnmounted(() => {
 
 .permission-panel {
   padding: var(--space-6);
+  background: #fff;
 }
 
 .permission-pane-head h3 {
@@ -4777,12 +4328,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 700px) {
-  .view-switch button,
-  .pagination-bar button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .role-actions {
     top: var(--space-4);
     right: var(--space-4);
@@ -4811,11 +4356,25 @@ onUnmounted(() => {
   }
 
   .page-tree {
+    display: block;
+    max-width: 100%;
+    flex: 0 0 auto;
+    gap: 7px;
     padding: var(--space-3) var(--space-4);
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-gutter: auto;
+    white-space: nowrap;
+    border-right: 0;
+    border-bottom: 1px solid var(--color-border);
   }
 
   .page-tree-heading {
     margin-bottom: var(--space-2);
+  }
+
+  .page-tree-scroll {
+    display: contents;
   }
 
   .page-tree-list>button {
@@ -4831,6 +4390,7 @@ onUnmounted(() => {
   }
 
   .permission-panel {
+    flex: 1;
     padding: var(--space-4) var(--space-4) calc(var(--space-8) + var(--space-6));
   }
 
@@ -4893,5 +4453,37 @@ onUnmounted(() => {
 
 @media (hover: none) {
   .role-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.role-collection.is-grid:not(.has-row-actions) .card-top {
+  padding-right: 0;
+}
+
+.role-collection.is-grid:not(.has-row-actions) .role-badges > div:last-child {
+  margin-left: auto;
+}
+
+@media (min-width: 1301px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 60px repeat(6, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 701px) and (max-width: 1300px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 60px repeat(5, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 700px) {
+  .role-collection.is-list:not(.has-row-actions) .role-card {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  .role-collection.is-list:not(.has-row-actions) .role-badges {
+    justify-self: end;
+    justify-content: flex-end;
+  }
 }
 </style>

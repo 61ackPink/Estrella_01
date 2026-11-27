@@ -148,7 +148,6 @@ def _record_role_authorization_failure(
         module="rbac",
         action="roles.authorize",
         action_name="配置角色授权",
-        summary=f"更新角色 {role.name} 的授权失败。",
         target_type="role",
         target_id=role.pk,
         target_name=role.name,

@@ -226,7 +226,6 @@ def _record_user_manage_failure(
         module="users",
         action=action,
         action_name=action_name,
-        summary=f"{action_name} {target_user.username} 失败。",
         target_type="user",
         target_id=target_user.pk,
         target_name=target_user.username,

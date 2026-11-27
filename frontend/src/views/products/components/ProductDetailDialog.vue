@@ -1,0 +1,573 @@
+<script setup lang="ts">
+// 这个组件负责：展示商品普通详情、独立授权敏感资料、商品图片和对象操作记录
+
+import { computed, onUnmounted, ref, watch } from 'vue'
+
+import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import { getImageThumbnailUrl } from '@/modules/assets/image'
+import { getProductDetail } from '@/modules/products/api'
+import { formatProductDate } from '@/modules/products/formatDate'
+import type {
+  ProductDetail,
+  ProductImageSummary,
+  ProductStatus,
+  ProductUserSummary,
+} from '@/modules/products/types'
+import { usePermissionStore } from '@/stores/permission'
+import ObjectAuditLogList from '@/views/audit-log/components/ObjectAuditLogList.vue'
+import ProductSensitiveInfoPanel from '@/views/products/components/ProductSensitiveInfoPanel.vue'
+
+type DetailTab = 'profile' | 'sensitive' | 'audit'
+
+const props = defineProps<{
+  modelValue: boolean
+  productId: number | null
+}>()
+
+const emit = defineEmits<{
+  'update:modelValue': [value: boolean]
+  'not-found': [productId: number]
+}>()
+
+const permissionStore = usePermissionStore()
+const product = ref<ProductDetail | null>(null)
+const isLoading = ref(false)
+const errorMessage = ref('')
+const detailTab = ref<DetailTab>('profile')
+const isImageViewerOpen = ref(false)
+const activeImageIndex = ref(0)
+let latestRequestId = 0
+
+const canOpenSensitiveInfo = computed(() => permissionStore.hasPermission('products.view_sensitive'))
+const detailTabOptions = computed(() => [
+  { label: '商品资料', value: 'profile' },
+  ...(canOpenSensitiveInfo.value
+    ? [{ label: '敏感资料', value: 'sensitive' }]
+    : []),
+  ...(permissionStore.hasPermission('audit_logs.view')
+    ? [{ label: '操作记录', value: 'audit' }]
+    : []),
+])
+const viewerImages = computed(() => (product.value?.images ?? []).map((image) => ({
+  key: image.id,
+  src: image.url,
+  alt: image.original_filename || product.value?.name_zh || product.value?.sku || '商品图片',
+  meta: `${image.image_format.toUpperCase()} · ${image.width} × ${image.height}`,
+})))
+
+// ============ 查询详情 ============
+async function loadDetail() {
+  const productId = props.productId
+  if (!props.modelValue || productId === null) return
+
+  const requestId = ++latestRequestId
+  product.value = null
+  errorMessage.value = ''
+  isLoading.value = true
+
+  try {
+    const result = await getProductDetail(productId)
+    if (requestId !== latestRequestId) return
+
+    product.value = result.data
+  } catch (error) {
+    if (requestId !== latestRequestId) return
+
+    if (getApiErrorStatus(error) === 404) {
+      emit('update:modelValue', false)
+      emit('not-found', productId)
+      return
+    }
+
+    errorMessage.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestRequestId) isLoading.value = false
+  }
+}
+
+watch([() => props.modelValue, () => props.productId], ([isOpen, productId]) => {
+  if (isOpen && productId !== null) {
+    detailTab.value = 'profile'
+    isImageViewerOpen.value = false
+    activeImageIndex.value = 0
+    void loadDetail()
+    return
+  }
+
+  latestRequestId += 1
+  product.value = null
+  errorMessage.value = ''
+  isLoading.value = false
+  isImageViewerOpen.value = false
+})
+
+function handleSensitiveProductNotFound(productId: number) {
+  emit('update:modelValue', false)
+  emit('not-found', productId)
+}
+
+// ============ 展示辅助 ============
+function getStatusVariant(status: ProductStatus) {
+  if (status === 'active') return 'success'
+  if (status === 'draft') return 'warning'
+  return 'neutral'
+}
+
+function getUserName(user: ProductUserSummary | null) {
+  if (!user) return '未记录或用户已删除'
+  return user.nickname || user.username
+}
+
+function formatMeasurement(value: string | null, unit: string) {
+  return value === null ? '未填写' : `${value} ${unit}`
+}
+
+function openImage(image: ProductImageSummary) {
+  const index = product.value?.images.findIndex((item) => item.id === image.id) ?? -1
+  if (index < 0) return
+
+  activeImageIndex.value = index
+  isImageViewerOpen.value = true
+}
+
+onUnmounted(() => {
+  latestRequestId += 1
+})
+</script>
+
+<template>
+  <AppModal
+    :model-value="modelValue"
+    title="商品详情"
+    size="wide"
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <AppDataState
+      v-if="isLoading"
+      title="正在加载商品详情"
+      description="正在获取商品资料和关系信息。"
+      icon="bi bi-arrow-repeat"
+      variant="loading"
+      embedded
+    />
+    <AppDataState
+      v-else-if="errorMessage"
+      title="商品详情加载失败"
+      :description="errorMessage"
+      icon="bi bi-exclamation-circle"
+      variant="error"
+      action-text="重新加载"
+      embedded
+      @action="loadDetail"
+    />
+    <div v-else-if="product" class="product-detail app-tabbed-detail">
+      <header class="detail-heading">
+        <div class="detail-image">
+          <img
+            v-if="product.primary_image"
+            :src="getImageThumbnailUrl(product.primary_image)"
+            :alt="product.primary_image.original_filename || product.name_zh || '商品主图'"
+          />
+          <i v-else class="bi bi-image" aria-hidden="true"></i>
+        </div>
+        <div class="detail-title">
+          <small>{{ product.sku || '暂无 SKU' }}</small>
+          <h3>{{ product.name_zh || '未填写中文名称' }}</h3>
+          <p v-if="product.name_en">{{ product.name_en }}</p>
+        </div>
+        <div class="detail-heading-actions">
+          <AppStatusBadge :variant="getStatusVariant(product.status)">
+            {{ product.status_label }}
+          </AppStatusBadge>
+        </div>
+      </header>
+
+      <AppTabs
+        v-model="detailTab"
+        :options="detailTabOptions"
+        variant="underline"
+        aria-label="商品详情切换"
+      />
+
+      <Transition name="app-fade-slide" mode="out-in">
+        <div v-if="detailTab === 'profile'" key="profile" class="detail-content">
+          <section class="detail-section">
+            <h4>基本资料</h4>
+            <AppDetailFields :columns="3">
+              <div>
+                <dt>SKU</dt>
+                <dd>{{ product.sku || '未分配' }}</dd>
+              </div>
+              <div>
+                <dt>商品状态</dt>
+                <dd>{{ product.status_label }}</dd>
+              </div>
+              <div>
+                <dt>主分类</dt>
+                <dd>{{ product.primary_category?.name || '未分类' }}</dd>
+              </div>
+              <div class="is-full">
+                <dt>中文描述</dt>
+                <dd class="multiline-value">{{ product.description_zh || '未填写' }}</dd>
+              </div>
+              <div class="is-full">
+                <dt>英文描述</dt>
+                <dd class="multiline-value">{{ product.description_en || '未填写' }}</dd>
+              </div>
+            </AppDetailFields>
+          </section>
+
+          <section class="detail-section">
+            <h4>规格信息</h4>
+            <AppDetailFields :columns="4">
+              <div>
+                <dt>长度</dt>
+                <dd>{{ formatMeasurement(product.length_cm, 'cm') }}</dd>
+              </div>
+              <div>
+                <dt>宽度</dt>
+                <dd>{{ formatMeasurement(product.width_cm, 'cm') }}</dd>
+              </div>
+              <div>
+                <dt>高度</dt>
+                <dd>{{ formatMeasurement(product.height_cm, 'cm') }}</dd>
+              </div>
+              <div>
+                <dt>重量</dt>
+                <dd>{{ formatMeasurement(product.weight_g, 'g') }}</dd>
+              </div>
+            </AppDetailFields>
+          </section>
+
+          <section class="detail-section">
+            <h4>分类与标签</h4>
+            <div class="relation-groups">
+              <div>
+                <span>商品分类</span>
+                <div v-if="product.categories.length" class="relation-list">
+                  <span
+                    v-for="category in product.categories"
+                    :key="category.id"
+                    class="category-badge-group"
+                  >
+                    <AppStatusBadge variant="info" compact>{{ category.name }}</AppStatusBadge>
+                    <AppStatusBadge v-if="category.is_primary" variant="neutral" compact>主分类</AppStatusBadge>
+                  </span>
+                </div>
+                <p v-else>暂无分类</p>
+              </div>
+              <div>
+                <span>商品标签</span>
+                <div v-if="product.tags.length" class="relation-list">
+                  <AppStatusBadge v-for="tag in product.tags" :key="tag.id" variant="info" compact>{{ tag.name }}</AppStatusBadge>
+                </div>
+                <p v-else>暂无标签</p>
+              </div>
+            </div>
+          </section>
+
+          <section class="detail-section">
+            <h4>商品图片</h4>
+            <div v-if="product.images.length" class="image-list">
+              <button
+                v-for="image in product.images"
+                :key="image.id"
+                type="button"
+                class="image-card"
+                :aria-label="`预览图片：${image.original_filename || product.name_zh}`"
+                @click="openImage(image)"
+              >
+                <img :src="getImageThumbnailUrl(image)" :alt="image.original_filename || product.name_zh" loading="lazy"
+                  decoding="async" fetchpriority="low" />
+                <em v-if="image.is_primary">主图</em>
+              </button>
+            </div>
+            <AppDataState
+              v-else
+              title="暂无商品图片"
+              description="当前商品还没有关联图片。"
+              icon="bi bi-images"
+              compact
+              embedded
+            />
+          </section>
+
+          <section class="detail-section">
+            <h4>记录信息</h4>
+            <AppDetailFields :columns="2">
+              <div>
+                <dt>创建人</dt>
+                <dd>{{ getUserName(product.created_by) }}</dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd><time :datetime="product.created_at">{{ formatProductDate(product.created_at, 'second') }}</time></dd>
+              </div>
+              <div>
+                <dt>最后修改人</dt>
+                <dd>{{ getUserName(product.updated_by) }}</dd>
+              </div>
+              <div>
+                <dt>最后更新时间</dt>
+                <dd><time :datetime="product.updated_at">{{ formatProductDate(product.updated_at, 'second') }}</time></dd>
+              </div>
+            </AppDetailFields>
+          </section>
+        </div>
+
+        <ProductSensitiveInfoPanel
+          v-else-if="detailTab === 'sensitive'"
+          key="sensitive"
+          :product="product"
+          @not-found="handleSensitiveProductNotFound"
+        />
+
+        <ObjectAuditLogList
+          v-else
+          key="audit"
+          target-type="product"
+          :target-id="product.id"
+          :target-name="product.name_zh || product.sku || `商品 #${product.id}`"
+        />
+      </Transition>
+    </div>
+  </AppModal>
+
+  <AppImageViewer
+    v-if="product"
+    v-model="isImageViewerOpen"
+    :images="viewerImages"
+    :active-index="activeImageIndex"
+    title="商品图片预览"
+    @change="activeImageIndex = $event"
+  />
+
+</template>
+
+<style scoped>
+.product-detail,
+.detail-content,
+.detail-section,
+.relation-groups {
+  display: grid;
+}
+
+.product-detail {
+  gap: var(--space-4);
+}
+
+.detail-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-4);
+}
+
+.detail-heading-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.detail-image {
+  display: grid;
+  width: 80px;
+  height: 80px;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  place-items: center;
+}
+
+.detail-image img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.detail-image i {
+  font-size: var(--font-size-section-title);
+}
+
+.detail-title {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.detail-title small,
+.detail-title p {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+}
+
+.detail-title h3,
+.detail-title p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-title h3 {
+  margin: var(--space-1) 0 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-section-title);
+}
+
+.detail-title p {
+  margin: var(--space-1) 0 0;
+}
+
+.detail-content {
+  gap: var(--space-5);
+}
+
+.detail-section {
+  gap: var(--space-2);
+}
+
+.detail-section h4 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.multiline-value {
+  font-weight: 400 !important;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+
+.relation-groups {
+  gap: var(--space-4);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.relation-groups > div {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-small);
+}
+
+.relation-groups > div > span,
+.relation-groups p {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
+}
+
+.relation-groups p {
+  margin: 0;
+}
+
+.relation-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.category-badge-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.image-list {
+  display: grid;
+  gap: var(--space-2);
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+}
+
+.image-card {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  color: var(--color-text);
+  background: var(--color-surface);
+  cursor: pointer;
+  font: inherit;
+  text-align: left;
+  transition: var(--transition-hover);
+}
+
+.image-card:hover,
+.image-card:focus-visible {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card);
+  outline: none;
+}
+
+.image-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: var(--color-surface-muted);
+}
+
+.image-card em {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--color-primary);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+  font-size: var(--font-size-caption);
+  font-style: normal;
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .image-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .relation-groups {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 520px) {
+  .detail-heading {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: var(--space-3);
+  }
+
+  .detail-heading-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .detail-image {
+    width: 64px;
+    height: 64px;
+  }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-card {
+    transition-duration: .01ms !important;
+  }
+}
+</style>

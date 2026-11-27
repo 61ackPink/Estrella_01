@@ -34,6 +34,21 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/audit-log/AuditLogManagementView.vue'),
     permissionCode: 'audit_logs.view',
   },
+  'asset-management': {
+    label: '图片资源',
+    component: () => import('@/views/assets/AssetManagementView.vue'),
+    permissionCode: 'assets.view',
+  },
+  'product-management': {
+    label: '商品管理',
+    component: () => import('@/views/products/ProductManagementView.vue'),
+    permissionCode: 'products.view',
+  },
+  'product-taxonomy-management': {
+    label: '商品分类与标签',
+    component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
+    permissionCode: 'products_taxonomy.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(

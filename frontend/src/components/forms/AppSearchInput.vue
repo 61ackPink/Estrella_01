@@ -3,6 +3,8 @@
 
 import { ref } from 'vue'
 
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+
 withDefaults(defineProps<{
   modelValue: string
   placeholder?: string
@@ -50,15 +52,18 @@ function clearSearch() {
       autocomplete="off"
       @input="updateValue"
     />
-    <button
-      v-if="modelValue"
-      type="button"
-      aria-label="清空搜索"
-      :disabled="disabled"
-      @click="clearSearch"
-    >
-      <i class="bi bi-x-lg" aria-hidden="true"></i>
-    </button>
+    <!-- 始终保留清空按钮的宽度，输入内容前后搜索框不会因为按钮出现而变长或缩短。 -->
+    <span class="search-clear-slot">
+      <AppIconButton
+        v-if="modelValue"
+        label="清空搜索"
+        size="small"
+        :disabled="disabled"
+        @click="clearSearch"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </AppIconButton>
+    </span>
   </form>
 </template>
 
@@ -126,27 +131,14 @@ function clearSearch() {
   color: var(--color-text-muted);
 }
 
-.app-search-input button {
+.search-clear-slot {
   display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius-round);
-  color: var(--color-text-muted);
-  background: transparent;
-  cursor: pointer;
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  flex: 0 0 var(--control-height-small);
   place-items: center;
-  transition: var(--transition-hover);
 }
 
-.app-search-input button:hover:not(:disabled) {
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-}
-
-.app-search-input button:disabled,
 .app-search-input input:disabled {
   cursor: not-allowed;
 }

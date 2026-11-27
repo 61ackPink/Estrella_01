@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // 全站共用的二次确认弹窗，统一确认提示的字体、颜色、间距和按钮样式
 
+import AppButton from '@/components/actions/AppButton.vue'
 import AppModal from './AppModal.vue'
 
 type ConfirmVariant = 'info' | 'success' | 'warning' | 'danger'
@@ -19,6 +20,8 @@ interface Props {
   loading?: boolean
   confirmDisabled?: boolean
   closeOnOverlay?: boolean
+  handoff?: boolean
+  keepMounted?: boolean
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -32,12 +35,15 @@ const props = withDefaults(defineProps<Props>(), {
   loading: false,
   confirmDisabled: false,
   closeOnOverlay: true,
+  handoff: false,
+  keepMounted: false,
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
   confirm: []
   cancel: []
+  'after-leave': []
 }>()
 
 const defaultIcons: Record<ConfirmVariant, string> = {
@@ -68,18 +74,18 @@ function submitConfirm() {
   emit('confirm')
 }
 
-function getConfirmButtonClass() {
-  if (props.variant === 'danger') return 'danger-button is-emphasis'
-  if (props.variant === 'success') return 'primary-button is-success'
-  if (props.variant === 'warning') return 'primary-button is-warning'
-  return 'primary-button'
+function getConfirmButtonVariant() {
+  if (props.variant === 'danger') return 'danger'
+  if (props.variant === 'success') return 'success'
+  if (props.variant === 'warning') return 'warning'
+  return 'primary'
 }
 </script>
 
 <template>
   <AppModal :model-value="modelValue" :title="title" size="small" :close-on-overlay="closeOnOverlay && !loading"
-    :close-disabled="loading"
-    @update:model-value="handleModelUpdate">
+    :close-disabled="loading" :handoff="handoff" :keep-mounted="keepMounted"
+    @update:model-value="handleModelUpdate" @after-leave="emit('after-leave')">
     <!-- ============ 确认提示内容 ============ -->
     <div class="confirm-modal-content" :class="`is-${variant}`">
       <span class="confirm-modal-icon">
@@ -93,14 +99,13 @@ function getConfirmButtonClass() {
 
     <!-- ============ 确认弹窗按钮 ============ -->
     <template #footer>
-      <button class="app-button secondary-button" type="button" :disabled="loading" @click="closeConfirm">
+      <AppButton variant="secondary" :disabled="loading" @click="closeConfirm">
         {{ cancelText }}
-      </button>
-      <button class="app-button" :class="getConfirmButtonClass()" type="button"
-        :disabled="loading || confirmDisabled" @click="submitConfirm">
-        <i v-if="loading" class="bi bi-arrow-repeat loading-icon" aria-hidden="true"></i>
-        {{ loading ? loadingText : confirmText }}
-      </button>
+      </AppButton>
+      <AppButton :variant="getConfirmButtonVariant()" :emphasis="variant === 'danger'" :loading="loading"
+        :loading-text="loadingText" :disabled="confirmDisabled" @click="submitConfirm">
+        {{ confirmText }}
+      </AppButton>
     </template>
   </AppModal>
 </template>
@@ -174,16 +179,6 @@ function getConfirmButtonClass() {
   font-size: var(--font-size-secondary);
   line-height: 1.6;
   overflow-wrap: anywhere;
-}
-
-.loading-icon {
-  animation: confirm-loading-rotate .8s linear infinite
-}
-
-@keyframes confirm-loading-rotate {
-  to {
-    transform: rotate(360deg)
-  }
 }
 
 @media(max-width:640px) {

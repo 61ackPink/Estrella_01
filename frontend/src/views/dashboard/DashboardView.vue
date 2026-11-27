@@ -5,6 +5,7 @@ import { computed, onMounted, ref } from 'vue'
 
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import DashboardAnnouncements from '@/views/dashboard/DashboardAnnouncements.vue'
 import FinanceDashboard from '@/views/dashboard/panels/FinanceDashboard.vue'
 import InventoryDashboard from '@/views/dashboard/panels/InventoryDashboard.vue'
 import OrderDashboard from '@/views/dashboard/panels/OrderDashboard.vue'
@@ -47,7 +48,9 @@ const activeComponent = computed(() => dashboardComponents[activeView.value])
 const activePanel = ref<{ refresh?: () => Promise<void> } | null>(null)
 const isRefreshing = ref(false)
 const isRefreshAnimating = ref(false)
-const canRefresh = computed(() => activeView.value === 'overview' || activeView.value === 'system')
+const canRefresh = computed(() => (
+  activeView.value === 'overview' || activeView.value === 'system' || activeView.value === 'product'
+))
 
 function changeDashboard(value: string) {
   const nextView = viewKeys.includes(value as DashboardViewKey)
@@ -86,8 +89,9 @@ onMounted(() => {
 
 <template>
   <section class="dashboard-page">
-    <!-- ============ 仪表盘标题和切换 ============ -->
+    <!-- ============ 公告与仪表盘切换 ============ -->
     <header class="dashboard-header">
+      <DashboardAnnouncements class="dashboard-announcement-bar" />
       <AppSelect
         class="dashboard-switcher"
         :model-value="activeView"
@@ -138,9 +142,29 @@ onMounted(() => {
   flex: 0 0 auto;
 }
 
+.dashboard-announcement-bar {
+  flex: 1;
+}
+
+.dashboard-page :deep(.dashboard-metrics-grid) {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-4);
+}
+
+@media (max-width: 1100px) {
+  .dashboard-page :deep(.dashboard-metrics-grid) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 620px) {
   .dashboard-header {
-    display: flex;
+    flex-wrap: wrap;
+  }
+
+  .dashboard-announcement-bar {
+    flex: 0 0 100%;
   }
 
   .dashboard-switcher {
@@ -149,5 +173,9 @@ onMounted(() => {
     flex: 1;
   }
 
+  .dashboard-page :deep(.dashboard-metrics-grid) {
+    grid-template-columns: 1fr;
+    gap: 11px;
+  }
 }
 </style>

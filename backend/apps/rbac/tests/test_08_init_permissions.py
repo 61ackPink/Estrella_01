@@ -2,7 +2,7 @@
 -*- coding: utf-8 -*-
 @File  : test_08_init_permissions.py
 @Author: 61ackPink
-@Time  : 2026/11/06
+@Time  : 2026/11/22
 @Desc  : RBAC系统页面和权限初始化测试
 """
 
@@ -11,7 +11,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from apps.rbac.models import Page, Permission
+from apps.rbac.models import Page, Permission, Role, RolePage
 
 
 class InitPermissionsTests(TestCase):
@@ -31,8 +31,8 @@ class InitPermissionsTests(TestCase):
         """空数据库可以一次创建系统页面和权限。"""
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 6)
-        self.assertEqual(Permission.objects.count(), 18)
+        self.assertEqual(Page.objects.count(), 10)
+        self.assertEqual(Permission.objects.count(), 35)
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -70,8 +70,104 @@ class InitPermissionsTests(TestCase):
                 self.assertTrue(page.is_visible)
                 self.assertTrue(page.is_active)
 
-        self.assertIn("页面新增6项", output)
-        self.assertIn("权限新增18项", output)
+        product_directory = Page.objects.get(code="products")
+        self.assertEqual(
+            product_directory.page_type,
+            Page.Type.DIRECTORY,
+        )
+        self.assertIsNone(product_directory.parent_id)
+        self.assertIsNone(product_directory.component_key)
+
+        product_page = Page.objects.get(code="products_master")
+        self.assertEqual(product_page.parent_id, product_directory.pk)
+        self.assertEqual(product_page.name, "商品主档")
+        self.assertEqual(product_page.route_path, "/products/master")
+        self.assertEqual(
+            product_page.component_key,
+            "product-management",
+        )
+        self.assertFalse(product_page.is_visible)
+        self.assertTrue(product_page.is_active)
+
+        taxonomy_page = Page.objects.get(code="products_taxonomy")
+        self.assertEqual(taxonomy_page.parent_id, product_directory.pk)
+        self.assertEqual(taxonomy_page.name, "分类与标签")
+        self.assertEqual(
+            taxonomy_page.route_path,
+            "/products/taxonomy",
+        )
+        self.assertEqual(
+            taxonomy_page.component_key,
+            "product-taxonomy-management",
+        )
+        self.assertFalse(taxonomy_page.is_visible)
+        self.assertTrue(taxonomy_page.is_active)
+
+        asset_page = Page.objects.get(code="products_asset")
+        self.assertEqual(asset_page.parent_id, product_directory.pk)
+        self.assertEqual(asset_page.route_path, "/products/assets")
+        self.assertEqual(
+            asset_page.component_key,
+            "asset-management",
+        )
+        self.assertTrue(asset_page.is_visible)
+
+        status_permission = Permission.objects.get(
+            code="products.change_status",
+        )
+        self.assertEqual(status_permission.name, "修改商品状态")
+        self.assertEqual(status_permission.page_id, product_page.pk)
+        self.assertTrue(status_permission.is_active)
+
+        sensitive_permissions = Permission.objects.filter(
+            code__in={
+                "products.view_sensitive",
+                "products.update_sensitive",
+            },
+            page=product_page,
+            is_active=True,
+        )
+        self.assertEqual(sensitive_permissions.count(), 2)
+
+        delete_permission = Permission.objects.get(code="products.delete")
+        self.assertEqual(delete_permission.name, "删除商品")
+        self.assertEqual(delete_permission.page_id, product_page.pk)
+
+        excel_permissions = Permission.objects.filter(
+            code__in={
+                "products.import_excel",
+                "products.export_excel",
+            },
+            page=product_page,
+            is_active=True,
+        )
+        self.assertEqual(excel_permissions.count(), 2)
+
+        attachment_permissions = Permission.objects.filter(
+            code__in={
+                "products.view_attachments",
+                "products.access_attachments",
+                "products.manage_attachments",
+            },
+            page=product_page,
+            is_active=True,
+        )
+        self.assertEqual(attachment_permissions.count(), 3)
+
+        taxonomy_permission = Permission.objects.get(
+            code="products.manage_taxonomy",
+        )
+        self.assertEqual(taxonomy_permission.page_id, taxonomy_page.pk)
+        taxonomy_view_permission = Permission.objects.get(
+            code="products_taxonomy.view",
+        )
+        self.assertEqual(
+            taxonomy_view_permission.page_id,
+            taxonomy_page.pk,
+        )
+
+        self.assertIn("页面新增10项", output)
+        self.assertIn("权限新增35项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -83,16 +179,19 @@ class InitPermissionsTests(TestCase):
             "pages": "system_page",
             "permissions": "system_permission",
             "audit_logs": "system_audit",
+            "assets": "products_asset",
+            "products": "products_master",
+            "products_taxonomy": "products_taxonomy",
         }
 
         for permission in Permission.objects.select_related("page"):
             module = permission.code.split(".", 1)[0]
 
             with self.subTest(permission_code=permission.code):
-                self.assertEqual(
-                    permission.page.code,
-                    expected_page_codes[module],
-                )
+                expected_page_code = expected_page_codes[module]
+                if permission.code == "products.manage_taxonomy":
+                    expected_page_code = "products_taxonomy"
+                self.assertEqual(permission.page.code, expected_page_code)
                 self.assertEqual(
                     permission.page.page_type,
                     Page.Type.PAGE,
@@ -115,14 +214,31 @@ class InitPermissionsTests(TestCase):
             is_system=False,
             is_active=False,
         )
+        legacy_product_page = Page.objects.create(
+            name="旧商品页",
+            code="product_management",
+            route_path="/products/list",
+            component_key="product-management",
+        )
+        legacy_asset_page = Page.objects.create(
+            name="旧图片资源页",
+            code="product_assets",
+            route_path="/products/assets",
+            component_key="asset-management",
+        )
+        role = Role.objects.create(
+            name="旧商品页面角色",
+            code="legacy_product_page_role",
+        )
+        RolePage.objects.create(role=role, page=legacy_product_page)
 
         output = self.run_command()
 
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
-        self.assertEqual(Page.objects.count(), 6)
-        self.assertEqual(Permission.objects.count(), 18)
+        self.assertEqual(Page.objects.count(), 10)
+        self.assertEqual(Permission.objects.count(), 35)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -137,15 +253,25 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(old_permission.page_id, old_page.pk)
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
-        self.assertIn("页面新增5项、更新1项", output)
-        self.assertIn("权限新增17项、更新1项", output)
+        legacy_product_page.refresh_from_db()
+        legacy_asset_page.refresh_from_db()
+        self.assertEqual(legacy_product_page.code, "products_master")
+        self.assertEqual(legacy_asset_page.code, "products_asset")
+        self.assertTrue(
+            RolePage.objects.filter(
+                role=role,
+                page=legacy_product_page,
+            ).exists()
+        )
+        self.assertIn("页面新增7项、更新3项", output)
+        self.assertIn("权限新增34项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
         self.run_command()
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 6)
-        self.assertEqual(Permission.objects.count(), 18)
-        self.assertIn("页面新增0项、更新6项", output)
-        self.assertIn("权限新增0项、更新18项", output)
+        self.assertEqual(Page.objects.count(), 10)
+        self.assertEqual(Permission.objects.count(), 35)
+        self.assertIn("页面新增0项、更新10项", output)
+        self.assertIn("权限新增0项、更新35项", output)

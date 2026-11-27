@@ -4,17 +4,23 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppIconPicker from '@/components/forms/AppIconPicker.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppStatCard from '@/components/data-display/AppStatCard.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
@@ -38,13 +44,19 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const typeFilter = ref<TypeFilter>('all')
 const statusFilter = ref<StatusFilter>('all')
+const activeSecondaryFilterCount = computed(() => statusFilter.value === 'all' ? 0 : 1)
 const viewMode = useStoredViewMode('estrella.page-management.view-mode')
 const currentPage = ref(1)
 const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
-const stats = reactive({ total: 0, directories: 0, pages: 0 })
+const stats = reactive<{ total: number | null; directories: number | null; pages: number | null }>({ total: null, directories: null, pages: null })
+const statItems = computed(() => [
+  { label: '页面总数', value: stats.total, icon: 'bi bi-window-stack' },
+  { label: '目录', value: stats.directories, icon: 'bi bi-folder', variant: 'warning' as const },
+  { label: '普通页面', value: stats.pages, icon: 'bi bi-file-earmark', variant: 'success' as const },
+])
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
@@ -54,6 +66,7 @@ let latestRequestId = 0
 const canCreate = computed(() => permissionStore.hasPermission('pages.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('pages.update'))
 const canDelete = computed(() => permissionStore.hasPermission('pages.delete'))
+const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 const typeTabs: Array<{ label: string; value: TypeFilter }> = [
   { label: '全部', value: 'all' },
@@ -70,13 +83,6 @@ const statusOptions = [
   { label: '正常', value: 'active' },
   { label: '已停用', value: 'disabled' },
 ]
-const pageDescription = computed(() => {
-  if (!count.value) return '共 0 个页面'
-  const start = (currentPage.value - 1) * pageSize.value + 1
-  const end = Math.min(currentPage.value * pageSize.value, count.value)
-  return `显示 ${start}-${end}，共 ${count.value} 个页面`
-})
-
 function flattenTree(nodes: PageNode[], depth = 0): Array<PageNode & { depth: number }> {
   return nodes.flatMap((node) => [{ ...node, depth }, ...flattenTree(node.children, depth + 1)])
 }
@@ -186,8 +192,13 @@ async function loadPages() {
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
-    pages.value = []
-    errorMessage.value = getApiErrorMessage(error)
+    const failureMessage = getApiErrorMessage(error)
+    if (firstLoad || !pages.value.length) {
+      pages.value = []
+      errorMessage.value = failureMessage
+    } else {
+      message.error(failureMessage)
+    }
   } finally {
     if (requestId === latestRequestId) {
       isLoading.value = false
@@ -220,6 +231,10 @@ function changePageSize(value: string | number) {
 }
 function changeStatus(value: string | number) {
   statusFilter.value = String(value) as StatusFilter
+  currentPage.value = 1
+}
+function clearSecondaryFilters() {
+  statusFilter.value = 'all'
   currentPage.value = 1
 }
 function changePage(value: number) {
@@ -339,6 +354,14 @@ function openEditModal(pageItem: PageItem) {
   isFormOpen.value = true
 }
 async function submitPageForm() {
+  if (isFormSubmitting.value) return
+
+  const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
+  if (!canSubmit) {
+    message.warning(formMode.value === 'create' ? '当前账号没有创建页面权限' : '当前账号没有修改页面权限')
+    return
+  }
+
   formErrors.value = {}
   if (!pageForm.name.trim() || !pageForm.code.trim() || (pageForm.page_type === 'page' && !pageForm.component_key)) {
     if (!pageForm.name.trim()) formErrors.value.name = '请填写页面名称'
@@ -452,46 +475,49 @@ onUnmounted(() => {
   <section class="page-management">
     <!-- ============ 页面统计、搜索和新建 ============ -->
     <header class="page-header">
-      <div class="stats">
-        <AppStatCard label="页面总数" :value="stats.total" icon="bi bi-window-stack" />
-        <AppStatCard label="目录" :value="stats.directories" icon="bi bi-folder" variant="warning" />
-        <AppStatCard label="普通页面" :value="stats.pages" icon="bi bi-file-earmark" variant="success" />
-      </div>
+      <AppStatGroup :items="statItems" aria-label="页面统计" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索页面名称或编码" aria-label="搜索页面" />
-        <button v-if="canCreate" class="app-button primary-button" type="button" @click="openCreateModal"><i
-            class="bi bi-plus-lg"></i>新建页面</button>
+        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新建页面
+        </AppButton>
       </div>
     </header>
 
     <!-- ============ 类型、状态和视图切换 ============ -->
-    <div class="toolbar">
-      <AppTabs :model-value="typeFilter" :options="typeTabs" aria-label="页面类型"
-        @update:model-value="changeType($event as TypeFilter)" />
-      <div class="toolbar-right">
-        <AppSelect :model-value="statusFilter" :options="statusOptions" aria-label="页面状态"
-          @update:model-value="changeStatus" />
+    <AppResponsiveFilterBar class="management-toolbar" :active-filter-count="activeSecondaryFilterCount"
+      mobile-filter-label="页面筛选" :can-reset="activeSecondaryFilterCount > 0" @reset="clearSecondaryFilters">
+      <template #primary>
+        <AppTabs :model-value="typeFilter" :options="typeTabs" aria-label="页面类型"
+          @update:model-value="changeType($event as TypeFilter)" />
+      </template>
+      <template #filters>
+        <AppFilterField label="页面状态">
+          <AppSelect :model-value="statusFilter" :options="statusOptions" aria-label="页面状态"
+            @update:model-value="changeStatus" />
+        </AppFilterField>
         <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
-          @update:model-value="changePageSize" />
+          data-desktop-filter-only @update:model-value="changePageSize" />
+      </template>
+      <template #tools>
         <div class="toolbar-actions">
           <AppRefreshButton label="刷新页面数据" :disabled="isLoading" :loading="isUpdating"
             @refresh="refreshData" />
-          <div class="view-switch" aria-label="页面显示方式"><button type="button" aria-label="卡片视图"
-              :aria-pressed="viewMode === 'grid'" :class="{ 'is-active': viewMode === 'grid' }"
-              @click="viewMode = 'grid'"><i class="bi bi-grid"></i></button><button type="button"
-              aria-label="列表视图" :aria-pressed="viewMode === 'list'"
-              :class="{ 'is-active': viewMode === 'list' }" @click="viewMode = 'list'"><i
-                class="bi bi-list-ul"></i></button></div>
+          <AppViewSwitch v-model="viewMode" aria-label="页面显示方式" />
         </div>
-      </div>
-    </div>
+      </template>
+    </AppResponsiveFilterBar>
 
-    <!-- ============ 页面卡片和列表 ============ -->
-    <Transition name="app-fade-slide" mode="out-in">
-      <div :key="`${contentVersion}-${viewMode}`" class="content">
-        <div v-if="!isLoading && !errorMessage && pages.length">
+    <!-- ============ 稳定页面数据区 ============ -->
+    <AppDataRegion class="content" :loading="isLoading" :updating="isUpdating"
+      :error="pages.length ? '' : errorMessage" :empty="!pages.length" :content-key="`${contentVersion}-${viewMode}`"
+      loading-title="正在加载页面" loading-description="正在获取最新页面信息。" error-title="页面列表加载失败"
+      empty-title="没有符合条件的页面" empty-description="可以调整筛选或创建新的页面。" empty-icon="bi bi-window-x"
+      aria-label="页面列表数据区" @retry="loadPages">
+        <div class="page-data-content">
           <!-- ============ 卡片式：一个目录是一组页面 ============ -->
-          <div v-if="viewMode === 'grid'" class="tree-card-grid">
+          <div v-if="viewMode === 'grid'" class="tree-card-grid" :class="{ 'has-row-actions': hasRowActions }">
             <article v-for="group in pageGroups" :key="group.root.id" class="tree-card"
               :class="{ 'is-disabled': !group.root.is_active }" tabindex="0" @click="openPageDetail(group.root)"
               @keydown.enter="openPageDetail(group.root)">
@@ -511,7 +537,7 @@ onUnmounted(() => {
                   @click.stop="openPageDetail(child)" @keydown.enter.stop="openPageDetail(child)">
                   <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code
         }}</code></span>
-                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{
+                  <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{
                     child.is_active ? '正常' :
                     '停用' }}</AppStatusBadge>
                   <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon"
@@ -526,8 +552,8 @@ onUnmounted(() => {
           </div>
 
           <!-- ============ 列表式：带表头的可折叠页面树 ============ -->
-          <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all' }">
-            <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span>操作</span></header>
+          <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all', 'has-row-actions': hasRowActions }">
+            <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span v-if="hasRowActions">操作</span></header>
             <section v-for="group in pageGroups" :key="group.root.id">
               <div class="tree-row is-root" tabindex="0" @click="openPageDetail(group.root)"
                 @keydown.enter="openPageDetail(group.root)">
@@ -544,9 +570,9 @@ onUnmounted(() => {
                 </div>
                 <code>{{ group.root.route_path || '—' }}</code>
                 <AppStatusBadge class="type-label"
-                  :variant="group.root.page_type === 'directory' ? 'directory' : 'info'">{{
+                  :variant="group.root.page_type === 'directory' ? 'directory' : 'info'" compact>{{
                     group.root.page_type_label }}</AppStatusBadge>
-                <AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'">{{
+                <AppStatusBadge class="status-label" :variant="group.root.is_active ? 'success' : 'warning'" compact>{{
                   group.root.is_active ? '正常' : '已停用' }}</AppStatusBadge>
                 <AppSelect v-if="getPageActions(group.root).length" model-value="" variant="icon"
                   :options="getPageActions(group.root)" aria-label="页面快捷操作" @click.stop
@@ -561,8 +587,8 @@ onUnmounted(() => {
                           class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code
                 }}</code></span></div>
                     <code>{{ child.route_path || '—' }}</code>
-                    <AppStatusBadge class="type-label" variant="info">{{ child.page_type_label }}</AppStatusBadge>
-                    <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'">{{
+                    <AppStatusBadge class="type-label" variant="info" compact>{{ child.page_type_label }}</AppStatusBadge>
+                    <AppStatusBadge class="status-label" :variant="child.is_active ? 'success' : 'warning'" compact>{{
                       child.is_active ?
                       '正常' : '已停用' }}</AppStatusBadge>
                     <AppSelect v-if="getPageActions(child).length" model-value="" variant="icon"
@@ -575,20 +601,12 @@ onUnmounted(() => {
             </section>
           </div>
         </div>
-        <AppDataState v-else-if="isLoading" title="正在加载页面" description="正在获取最新页面信息。"
-          icon="bi bi-arrow-repeat" variant="loading" />
-        <AppDataState v-else-if="errorMessage" title="页面列表加载失败" :description="errorMessage"
-          icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" @action="loadPages" />
-        <AppDataState v-else title="没有符合条件的页面" description="可以调整筛选或创建新的页面。" icon="bi bi-window-x" />
-      </div>
-    </Transition>
-
-    <footer class="pagination"><span>{{ pageDescription }}</span>
-      <div><button type="button" :disabled="currentPage <= 1" @click="changePage(currentPage - 1)"><i
-            class="bi bi-chevron-left"></i></button><strong>{{ currentPage }} / {{ totalPages }}</strong><button
-          type="button" :disabled="currentPage >= totalPages" @click="changePage(currentPage + 1)"><i
-            class="bi bi-chevron-right"></i></button></div>
-    </footer>
+      <template #footer>
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+          item-label="个页面" :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="页面列表分页"
+          @change="changePage" />
+      </template>
+    </AppDataRegion>
 
     <!-- ============ 页面详情 ============ -->
     <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
@@ -648,7 +666,8 @@ onUnmounted(() => {
             <dd>{{ formatDate(selectedPage.updated_at) }}</dd>
           </div>
         </AppDetailFields>
-        <ObjectAuditLogList v-else key="audit" target-type="page" :target-id="selectedPage.id" />
+        <ObjectAuditLogList v-else key="audit" target-type="page" :target-id="selectedPage.id"
+          :target-name="selectedPage.name" />
         </Transition>
       </div>
     </AppModal>
@@ -658,19 +677,31 @@ onUnmounted(() => {
       initial-focus="[data-modal-initial-focus]" :close-disabled="isFormSubmitting"
       @update:model-value="handleFormModelUpdate">
       <form ref="pageFormElement" class="app-entity-form" @submit.prevent="submitPageForm">
-        <div class="app-form-grid"><label class="app-form-field"><span>页面名称 <em>*</em></span><small v-if="formErrors.name"
-              id="page-name-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
-              formErrors.name
-              }}</small><input v-model="pageForm.name" class="app-field-control" maxlength="50" placeholder="例如：页面管理"
-              :class="{ 'is-error': formErrors.name }" :aria-invalid="Boolean(formErrors.name)"
-              :aria-describedby="formErrors.name ? 'page-name-error' : undefined"
-              data-modal-initial-focus @input="clearPageFieldError('name')" /></label><label class="app-form-field"><span>页面编码
-              <em>*</em></span><small v-if="formErrors.code" id="page-code-error" class="app-field-error-inline" role="alert"><i
-                class="bi bi-exclamation-circle" aria-hidden="true"></i>{{ formErrors.code }}</small><input
-              v-model="pageForm.code" class="app-field-control" maxlength="100" placeholder="例如：system_page"
-              :class="{ 'is-error': formErrors.code }" :aria-invalid="Boolean(formErrors.code)"
-              :aria-describedby="formErrors.code ? 'page-code-error' : undefined"
-              @input="clearPageFieldError('code')" /></label></div>
+        <div class="app-form-grid">
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-name"
+            label="页面名称"
+            required
+            :error="formErrors.name"
+          >
+            <input id="page-name" v-model="pageForm.name" class="app-field-control" maxlength="50"
+              placeholder="例如：页面管理" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+              :aria-describedby="describedBy" data-modal-initial-focus @input="clearPageFieldError('name')" />
+          </AppFormField>
+
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-code"
+            label="页面编码"
+            required
+            :error="formErrors.code"
+          >
+            <input id="page-code" v-model="pageForm.code" class="app-field-control" maxlength="100"
+              placeholder="例如：system_page" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+              :aria-describedby="describedBy" @input="clearPageFieldError('code')" />
+          </AppFormField>
+        </div>
         <div class="app-form-grid"><label><span>页面类型</span>
             <AppSelect :model-value="pageForm.page_type"
               :options="[{ label: '目录', value: 'directory' }, { label: '普通页面', value: 'page' }]"
@@ -681,17 +712,21 @@ onUnmounted(() => {
               @update:model-value="pageForm.parent_id = $event === '' ? null : Number($event)" />
           </label></div>
         <div class="app-form-grid"><label><span>路由路径</span><input v-model="pageForm.route_path" maxlength="255"
-              placeholder="/admin/pages" /></label><label class="app-form-field"><span>前端组件 <em
-                v-if="pageForm.page_type === 'page'">*</em></span><small v-if="formErrors.component_key"
-              id="page-component-error" class="app-field-error-inline" role="alert"><i class="bi bi-exclamation-circle" aria-hidden="true"></i>{{
-                formErrors.component_key }}</small>
-            <AppSelect class="app-field-control" :class="{ 'is-error': formErrors.component_key }"
+              placeholder="/admin/pages" /></label>
+          <AppFormField
+            v-slot="{ invalid, describedBy }"
+            control-id="page-component"
+            label="前端组件"
+            :required="pageForm.page_type === 'page'"
+            :error="formErrors.component_key"
+          >
+            <AppSelect control-id="page-component" class="app-field-control" :class="{ 'is-error': invalid }"
               :disabled="pageForm.page_type === 'directory'" :model-value="pageForm.component_key || ''"
-              :aria-invalid="Boolean(formErrors.component_key)"
-              :aria-describedby="formErrors.component_key ? 'page-component-error' : undefined"
-              :options="pageComponentOptions" :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
+              :aria-invalid="invalid" :aria-describedby="describedBy" :options="pageComponentOptions"
+              :placeholder="pageForm.page_type === 'directory' ? '目录不需要组件' : '选择前端组件'"
               @update:model-value="updatePageComponent" />
-          </label></div>
+          </AppFormField>
+        </div>
         <div class="app-form-grid"><label><span>页面图标</span>
             <AppIconPicker v-model="pageForm.icon" />
           </label><label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small
@@ -705,10 +740,10 @@ onUnmounted(() => {
               @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div>
         </div>
       </form>
-      <template #footer><button class="app-button secondary-button" type="button" :disabled="isFormSubmitting"
-          @click="requestCloseForm">取消</button><button class="app-button primary-button" type="button"
-          :disabled="isFormSubmitting" @click="submitPageForm">{{ isFormSubmitting ? '正在保存' : '保存页面'
-          }}</button></template>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
+        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitPageForm">保存页面</AppButton>
+      </template>
     </AppModal>
 
     <AppConfirmModal v-model="isFormDiscardOpen" title="放弃页面修改" heading="确定关闭页面表单？"
@@ -740,6 +775,18 @@ onUnmounted(() => {
   flex-direction: column
 }
 
+.content {
+  display: flex;
+  width: 100%;
+  min-height: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+}
+
+.page-data-content {
+  width: 100%;
+}
+
 .page-header {
   display: flex;
   align-items: center;
@@ -749,10 +796,8 @@ onUnmounted(() => {
   padding-top: 6px
 }
 
-.stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px
+.management-toolbar {
+  margin-bottom: var(--space-5);
 }
 
 .header-actions {
@@ -769,16 +814,6 @@ onUnmounted(() => {
   margin-bottom: 18px
 }
 
-.type-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(88px, 1fr));
-  gap: 5px;
-  padding: 5px;
-  border-radius: 15px;
-  background: #fff
-}
-
 .tab-indicator {
   position: absolute;
   top: 5px;
@@ -791,45 +826,11 @@ onUnmounted(() => {
   transition: transform .3s
 }
 
-.type-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  color: #7a8597;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600
-}
-
-.type-tabs button.is-active {
-  color: #6366f1
-}
-
 .toolbar-right,
-.toolbar-actions,
-.view-switch {
+.toolbar-actions {
   display: flex;
   align-items: center;
   gap: 7px
-}
-
-.view-switch button {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border: 0;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: transparent;
-  place-items: center
-}
-
-.view-switch button.is-active {
-  color: #6366f1;
-  background: #fff;
-  box-shadow: 0 7px 18px rgb(71 85 105 / 7%)
 }
 
 .loading-icon {
@@ -1094,46 +1095,6 @@ onUnmounted(() => {
   justify-self: center
 }
 
-.pagination {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
-  padding-top: 20px;
-  color: #7b8495;
-  font-size: 13px
-}
-
-.pagination>div {
-  display: flex;
-  align-items: center;
-  gap: 8px
-}
-
-.pagination button {
-  display: grid;
-  width: 36px;
-  height: 36px;
-  border: 1px solid #dfe4ee;
-  border-radius: 10px;
-  color: #596274;
-  background: #fff;
-  place-items: center
-}
-
-.pagination button:disabled {
-  opacity: .4
-}
-
-.pagination strong {
-  min-width: 54px;
-  text-align: center
-}
-
-.field-error {
-  color: #c44f66 !important
-}
-
 .confirm-box {
   text-align: center
 }
@@ -1205,18 +1166,9 @@ onUnmounted(() => {
 }
 
 @media(max-width:620px) {
-  .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
-  }
-
-  .primary-button {
-    padding-inline: 13px
   }
 
   .toolbar-right {
@@ -1274,13 +1226,6 @@ onUnmounted(() => {
     grid-row: 1/span 2
   }
 
-  .pagination {
-    gap: 10px
-  }
-
-  .pagination>span {
-    min-width: 0
-  }
 }
 
 /* ============ 与用户、角色页面统一基础排版 ============ */
@@ -1298,11 +1243,6 @@ onUnmounted(() => {
 
 .page-header {
   gap: 26px
-}
-
-.type-tabs {
-  border: 1px solid rgb(226 232 240 / 65%);
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%)
 }
 
 .page-card {
@@ -1473,7 +1413,7 @@ onUnmounted(() => {
   font-family: inherit
 }
 
-.header-actions>.primary-button {
+.header-actions>.create-button {
   flex: 0 0 auto;
   white-space: nowrap
 }
@@ -1602,34 +1542,18 @@ onUnmounted(() => {
     margin-bottom: 18px
   }
 
-  .stats {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .header-actions {
     width: 100%;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 8px
   }
 
-  .header-actions>.primary-button {
-    min-width: 104px;
-    padding-inline: 12px
+  .header-actions>.create-button {
+    min-width: 104px
   }
 
   .toolbar {
     gap: 12px
-  }
-
-  .type-tabs {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
-  .type-tabs button {
-    min-width: 0;
-    padding-inline: 8px
   }
 
   .toolbar-right {
@@ -1789,33 +1713,6 @@ onUnmounted(() => {
     align-self: center
   }
 
-  .pagination {
-    width: 100%;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px
-  }
-
-  .pagination>span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap
-  }
-
-  .pagination>div {
-    flex: 0 0 auto
-  }
-}
-
-/* ============ Tab 悬浮状态 ============ */
-.type-tabs button {
-  cursor: pointer;
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.type-tabs button:hover:not(.is-active) {
-  color: #555bb2;
-  background: rgb(99 102 241 / 6%)
 }
 
 /* ============ 卡片式页面树 ============ */
@@ -1911,9 +1808,7 @@ onUnmounted(() => {
   white-space: nowrap
 }
 
-.tree-card-meta>span:last-child,
-.tree-child>span:nth-child(2),
-.status-label {
+.tree-card-meta>span:last-child {
   display: inline-flex;
   min-height: 22px;
   align-items: center;
@@ -1925,15 +1820,13 @@ onUnmounted(() => {
 }
 
 .tree-card-meta .is-on,
-.tree-child .is-on,
-.status-label.is-on {
+.tree-child .is-on {
   color: #157b62;
   background: #eaf8f3
 }
 
 .tree-card-meta .is-off,
-.tree-child .is-off,
-.status-label.is-off {
+.tree-child .is-off {
   color: #a14d5e;
   background: #fbeef1
 }
@@ -2007,10 +1900,10 @@ onUnmounted(() => {
 /* ============ 列表式折叠页面树 ============ */
 .tree-table {
   overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 75%);
-  border-radius: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
   background: #fff;
-  box-shadow: 0 12px 32px rgb(71 85 105 / 6%)
+  box-shadow: var(--shadow-card);
 }
 
 .tree-table>header,
@@ -2018,15 +1911,15 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: minmax(280px, 2fr) minmax(180px, 1.2fr) 100px 100px 42px;
   align-items: center;
-  gap: 14px
 }
 
 .tree-table>header {
-  min-height: 43px;
-  padding: 0 20px;
-  color: #7f899b;
+  min-height: var(--control-height-large);
+  padding: 0 var(--space-5);
+  gap: var(--list-field-gap);
+  color: var(--list-label-color);
   background: #f7f8fa;
-  font-size: 11px;
+  font-size: var(--font-size-caption);
   font-weight: 700
 }
 
@@ -2040,8 +1933,9 @@ onUnmounted(() => {
 
 .tree-row {
   min-height: 64px;
-  padding: 9px 20px;
-  transition: background-color .18s
+  padding: var(--space-2) var(--space-5);
+  gap: var(--space-4);
+  transition: background-color 180ms ease;
 }
 
 .tree-row.is-child {
@@ -2131,19 +2025,6 @@ onUnmounted(() => {
   transform: translateY(-15px)
 }
 
-.type-label {
-  display: inline-flex;
-  width: max-content;
-  min-height: 23px;
-  align-items: center;
-  padding: 0 8px;
-  border-radius: 7px;
-  color: #555bb2;
-  background: #eeeeff;
-  font-size: 11px;
-  font-weight: 700
-}
-
 .tree-collapse {
   display: grid;
   grid-template-rows: 1fr;
@@ -2194,10 +2075,6 @@ onUnmounted(() => {
     padding-left: 15px
   }
 
-  .tree-table {
-    border-radius: 15px
-  }
-
   .tree-table>header {
     display: none
   }
@@ -2209,8 +2086,7 @@ onUnmounted(() => {
   .tree-row {
     grid-template-columns: minmax(0, 1fr) auto var(--control-height-default);
     min-height: 61px;
-    padding: 9px 11px;
-    gap: 8px
+    padding-inline: var(--space-3);
   }
 
   .tree-row>code,
@@ -2305,19 +2181,16 @@ onUnmounted(() => {
   content: ''
 }
 
-.tree-child>span:nth-child(2),
-.status-label {
+.tree-child>.status-label {
   min-width: 42px
 }
 
-.tree-child .is-on,
-.status-label.is-on {
+.tree-child .is-on {
   color: var(--color-status-success);
   background: var(--color-status-success-background)
 }
 
-.tree-child .is-off,
-.status-label.is-off {
+.tree-child .is-off {
   color: var(--color-status-warning);
   background: var(--color-status-warning-background)
 }
@@ -2332,11 +2205,6 @@ onUnmounted(() => {
   box-shadow: 0 0 0 2px rgb(217 119 6 / 12%)
 }
 
-.tree-row .type-label {
-  color: #555bb2;
-  background: #f1f1ff
-}
-
 /* ============ 收紧目录树中名称与路径的间距 ============ */
 .tree-child strong {
   line-height: 1.25
@@ -2347,29 +2215,7 @@ onUnmounted(() => {
   line-height: 1.25
 }
 
-/* ============ 全站统一 Tab 和列表字段 ============ */
-.type-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab)
-}
-
-.type-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
-.tree-table>header,
-.tree-row {
-  gap: var(--list-field-gap)
-}
-
-.tree-table>header {
-  color: var(--list-label-color);
-  font-size: var(--list-label-size)
-}
-
+/* ============ 全站统一列表字段 ============ */
 .tree-name strong,
 .tree-row>code {
   font-size: var(--list-value-size)
@@ -2381,10 +2227,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-card);
   transform: none;
   transition: var(--transition-hover);
-}
-
-.tree-row {
-  transition: background-color 180ms ease;
 }
 
 .tree-card-icon,
@@ -2423,16 +2265,6 @@ onUnmounted(() => {
   width: max-content;
   min-width: 0;
   justify-self: start;
-}
-
-.tree-row>.type-label.is-directory {
-  color: #b66b08;
-  background: #fff5df;
-}
-
-.tree-row>.type-label.is-info {
-  color: #5b61b5;
-  background: #f0f0ff;
 }
 
 @media (min-width:1201px) {
@@ -2688,18 +2520,6 @@ onUnmounted(() => {
   place-items: center;
 }
 
-@keyframes field-error-in {
-  from {
-    opacity: 0;
-    transform: translateY(-3px);
-  }
-
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-
 .tree-card-grid .tree-child strong {
   line-height: 1.35;
 }
@@ -2736,10 +2556,6 @@ onUnmounted(() => {
   padding-top: 0;
 }
 
-.stats {
-  gap: var(--space-3);
-}
-
 .header-actions {
   gap: var(--space-3);
 }
@@ -2747,15 +2563,6 @@ onUnmounted(() => {
 .toolbar {
   gap: var(--space-4);
   margin-bottom: var(--space-5);
-}
-
-.type-tabs {
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
 }
 
 .tab-indicator {
@@ -2766,23 +2573,8 @@ onUnmounted(() => {
   box-shadow: var(--shadow-navigation-active);
 }
 
-.type-tabs button {
-  border-radius: var(--radius-small);
-  font-size: var(--font-size-secondary);
-}
-
-.toolbar-right,
-.view-switch {
+.toolbar-right {
   gap: var(--space-2);
-}
-
-.view-switch button {
-  border-radius: var(--radius-control);
-}
-
-.view-switch button:hover,
-.view-switch button.is-active {
-  box-shadow: var(--shadow-card);
 }
 
 .page-collection.is-grid,
@@ -2832,15 +2624,10 @@ onUnmounted(() => {
   margin-top: var(--space-3);
 }
 
-.page-badges span,
-.tree-child>span:nth-child(2),
-.status-label,
-.type-label,
-.page-management :deep(.app-status-badge.status-label),
-.page-management :deep(.app-status-badge.type-label) {
+.page-badges span {
   min-height: 24px;
   padding: 0 var(--space-2);
-  border-radius: var(--radius-round);
+  border-radius: var(--radius-small);
   font-size: var(--font-size-caption);
   line-height: 24px;
 }
@@ -2852,23 +2639,6 @@ onUnmounted(() => {
 .is-list .page-card {
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
-}
-
-.tree-table {
-  border-color: var(--color-border);
-  border-radius: var(--radius-card);
-  box-shadow: var(--shadow-card);
-}
-
-.tree-table>header {
-  min-height: var(--control-height-large);
-  padding: 0 var(--space-5);
-  font-size: var(--font-size-caption);
-}
-
-.tree-row {
-  gap: var(--space-4);
-  padding: var(--space-2) var(--space-5);
 }
 
 .tree-name {
@@ -2951,15 +2721,6 @@ onUnmounted(() => {
   line-height: 1.6;
 }
 
-.pagination button {
-  border-radius: var(--radius-control);
-}
-
-.pagination {
-  gap: var(--space-4);
-  font-size: var(--font-size-secondary);
-}
-
 .page-detail>header {
   gap: var(--space-3);
   padding-bottom: var(--space-4);
@@ -2985,12 +2746,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 620px) {
-  .view-switch button,
-  .pagination button {
-    width: var(--control-height-large);
-    height: var(--control-height-large);
-  }
-
   .is-list .page-card {
     gap: var(--space-1) var(--space-3);
     padding: var(--space-3);
@@ -3010,10 +2765,6 @@ onUnmounted(() => {
   .tree-card,
   .page-card {
     padding: var(--space-4);
-  }
-
-  .tree-row {
-    padding-inline: var(--space-3);
   }
 
 }
@@ -3041,5 +2792,51 @@ onUnmounted(() => {
   .tree-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
   .tree-row:hover,
   .tree-child:hover { background: var(--color-surface); box-shadow: none; }
+}
+
+/* ============ 无行操作权限时移除空操作位 ============ */
+.tree-card-grid:not(.has-row-actions) .tree-card > header {
+  grid-template-columns: 40px minmax(0, 1fr);
+}
+
+.tree-card-grid:not(.has-row-actions) .tree-child {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+
+.tree-card-grid:not(.has-row-actions) .tree-child > .status-label {
+  justify-self: end;
+}
+
+.tree-table:not(.has-row-actions) > header span:last-child {
+  text-align: left;
+}
+
+@media (min-width: 1201px) {
+  .tree-table:not(.has-row-actions) > header,
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 621px) and (max-width: 1200px) {
+  .tree-table:not(.has-row-actions) > header,
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 620px) {
+  .tree-card-grid:not(.has-row-actions) .tree-child {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .tree-table:not(.has-row-actions) .tree-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .tree-table:not(.has-row-actions) .tree-row > .status-label {
+    justify-self: end;
+  }
+
 }
 </style>

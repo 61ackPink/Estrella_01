@@ -14,6 +14,10 @@ from apps.audit.services import create_operation_log
 from apps.rbac.models import Role
 from apps.users.exceptions import UserManageError
 from apps.users.models import User
+from common.storage import (
+    PUBLIC_MEDIA_STORAGE_ALIAS,
+    delete_storage_object_safely,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -110,31 +114,23 @@ def update_managed_user(
     )
 
     changes = {}
-    changed_names = []
-
     if "status" in update_fields:
         changes["status"] = {
             "before": old_status,
             "after": user.status,
         }
-        changed_names.append("账号状态")
 
     if "role" in update_fields:
         changes["role"] = {
             "before": _build_role_snapshot(old_role),
             "after": _build_role_snapshot(user.role),
         }
-        changed_names.append("角色")
 
     create_operation_log(
         operator=operator,
         module="users",
         action="users.update",
         action_name="修改用户",
-        summary=(
-            f"修改用户 {user.username} 的"
-            f"{'和'.join(changed_names)}。"
-        ),
         target_type="user",
         target_id=user.pk,
         target_name=user.username,
@@ -210,7 +206,6 @@ def delete_managed_user(
         "role": _build_role_snapshot(user.role),
     }
     avatar_name = user.avatar.name if user.avatar else ""
-    avatar_storage = user.avatar.storage if user.avatar else None
 
     user.delete()
 
@@ -219,7 +214,6 @@ def delete_managed_user(
         module="users",
         action="users.delete",
         action_name="删除用户",
-        summary=f"删除用户 {deleted_username}。",
         target_type="user",
         target_id=deleted_user_id,
         target_name=deleted_username,
@@ -231,9 +225,12 @@ def delete_managed_user(
         audit_context=audit_context,
     )
 
-    if avatar_name and avatar_storage:
+    if avatar_name:
         transaction.on_commit(
-            lambda: avatar_storage.delete(avatar_name)
+            lambda: delete_storage_object_safely(
+                PUBLIC_MEDIA_STORAGE_ALIAS,
+                avatar_name,
+            )
         )
 
     logger.info(

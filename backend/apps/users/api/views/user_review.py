@@ -60,9 +60,6 @@ class UserReviewView(APIView):
                     module="users",
                     action="users.review",
                     action_name="审核用户",
-                    summary=(
-                        f"审核用户 {target_user.username} 失败。"
-                    ),
                     target_type="user",
                     target_id=target_user.pk,
                     target_name=target_user.username,

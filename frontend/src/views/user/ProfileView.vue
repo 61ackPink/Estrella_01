@@ -14,6 +14,8 @@ import {
     getApiErrorMessage,
     getApiFieldErrors,
 } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
 import { clearTokens } from '@/modules/auth/token'
@@ -471,43 +473,36 @@ onUnmounted(() => {
                             </p>
                         </div>
 
-                        <div class="field">
-                            <label for="profile-nickname">昵称</label>
-
-                            <input id="profile-nickname" v-model="profileForm.nickname" type="text" maxlength="100"
-                                :aria-invalid="Boolean(profileErrors.nickname)
-                                    " :aria-describedby="profileErrors.nickname ? 'profile-nickname-error' : undefined"
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="profile-nickname"
+                            label="昵称"
+                            :error="profileErrors.nickname"
+                        >
+                            <input id="profile-nickname" v-model="profileForm.nickname" class="app-field-control"
+                                type="text" maxlength="100" :class="{ 'is-error': invalid }"
+                                :aria-invalid="invalid" :aria-describedby="describedBy"
                                 @input="clearProfileError('nickname')" />
+                        </AppFormField>
 
-                            <p v-if="profileErrors.nickname" id="profile-nickname-error" class="field-error">
-                                {{ profileErrors.nickname }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="profile-email">邮箱</label>
-
-                            <input id="profile-email" v-model="profileForm.email" type="email"
-                                :aria-invalid="Boolean(profileErrors.email)"
-                                :aria-describedby="profileErrors.email ? 'profile-email-error' : undefined"
-                                @input="clearProfileError('email')" />
-
-                            <p v-if="profileErrors.email" id="profile-email-error" class="field-error">
-                                {{ profileErrors.email }}
-                            </p>
-                        </div>
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="profile-email"
+                            label="邮箱"
+                            :error="profileErrors.email"
+                        >
+                            <input id="profile-email" v-model="profileForm.email" class="app-field-control"
+                                type="email" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                :aria-describedby="describedBy" @input="clearProfileError('email')" />
+                        </AppFormField>
 
                         <div class="form-actions">
-                            <button class="save-button" type="submit" :disabled="isProfileSaving">
-                                <i v-if="isProfileSaving" class="bi bi-arrow-repeat loading-icon"
-                                    aria-hidden="true"></i>
-
-                                {{
-                                    isProfileSaving
-                                        ? '正在保存'
-                                        : '保存个人资料'
-                                }}
-                            </button>
+                            <AppButton class="profile-submit-button" size="large" type="submit"
+                                :loading="isProfileSaving" loading-text="正在保存">
+                                保存个人资料
+                            </AppButton>
                         </div>
                     </form>
 
@@ -523,14 +518,19 @@ onUnmounted(() => {
                             </div>
                         </header>
 
-                        <div class="field">
-                            <label for="old-password">当前密码</label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="old-password"
+                            label="当前密码"
+                            :error="passwordErrors.oldPassword"
+                        >
                             <div class="password-input">
-                                <input id="old-password" v-model="passwordForm.oldPassword"
+                                <input id="old-password" v-model="passwordForm.oldPassword" class="app-field-control"
                                     :type="passwordVisibility.oldPassword ? 'text' : 'password'"
                                     autocomplete="current-password" placeholder="请输入当前密码"
-                                    :aria-invalid="Boolean(passwordErrors.oldPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('oldPassword')" />
 
                                 <button type="button" :aria-label="passwordVisibility.oldPassword ? '隐藏当前密码' : '显示当前密码'"
@@ -539,20 +539,21 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
+                        </AppFormField>
 
-                            <p v-if="passwordErrors.oldPassword" class="field-error">
-                                {{ passwordErrors.oldPassword }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="new-password">新密码</label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="new-password"
+                            label="新密码"
+                            :error="passwordErrors.newPassword"
+                        >
                             <div class="password-input">
-                                <input id="new-password" v-model="passwordForm.newPassword"
+                                <input id="new-password" v-model="passwordForm.newPassword" class="app-field-control"
                                     :type="passwordVisibility.newPassword ? 'text' : 'password'"
                                     autocomplete="new-password" placeholder="请输入新密码"
-                                    :aria-invalid="Boolean(passwordErrors.newPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('newPassword')" />
 
                                 <button type="button" :aria-label="passwordVisibility.newPassword ? '隐藏新密码' : '显示新密码'"
@@ -561,22 +562,22 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
+                        </AppFormField>
 
-                            <p v-if="passwordErrors.newPassword" class="field-error">
-                                {{ passwordErrors.newPassword }}
-                            </p>
-                        </div>
-
-                        <div class="field">
-                            <label for="confirm-password">
-                                确认新密码
-                            </label>
-
+                        <AppFormField
+                            v-slot="{ invalid, describedBy }"
+                            class="field"
+                            control-id="confirm-password"
+                            label="确认新密码"
+                            :error="passwordErrors.confirmPassword"
+                        >
                             <div class="password-input">
                                 <input id="confirm-password" v-model="passwordForm.confirmPassword"
+                                    class="app-field-control"
                                     :type="passwordVisibility.confirmPassword ? 'text' : 'password'"
                                     autocomplete="new-password" placeholder="请再次输入新密码"
-                                    :aria-invalid="Boolean(passwordErrors.confirmPassword)"
+                                    :class="{ 'is-error': invalid }" :aria-invalid="invalid"
+                                    :aria-describedby="describedBy"
                                     @input="clearPasswordError('confirmPassword')" />
 
                                 <button type="button"
@@ -587,11 +588,7 @@ onUnmounted(() => {
                                         aria-hidden="true"></i>
                                 </button>
                             </div>
-
-                            <p v-if="passwordErrors.confirmPassword" class="field-error">
-                                {{ passwordErrors.confirmPassword }}
-                            </p>
-                        </div>
+                        </AppFormField>
 
                         <div class="security-tip">
                             <i class="bi bi-info-circle" aria-hidden="true"></i>
@@ -599,16 +596,10 @@ onUnmounted(() => {
                         </div>
 
                         <div class="form-actions">
-                            <button class="save-button" type="submit" :disabled="isPasswordSaving">
-                                <i v-if="isPasswordSaving" class="bi bi-arrow-repeat loading-icon"
-                                    aria-hidden="true"></i>
-
-                                {{
-                                    isPasswordSaving
-                                        ? '正在修改'
-                                        : '修改密码'
-                                }}
-                            </button>
+                            <AppButton class="profile-submit-button" size="large" type="submit"
+                                :loading="isPasswordSaving" loading-text="正在修改">
+                                修改密码
+                            </AppButton>
                         </div>
                     </form>
                 </Transition>
@@ -896,42 +887,8 @@ onUnmounted(() => {
     padding-top: 10px;
 }
 
-.save-button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 132px;
-    min-height: 48px;
-    gap: 8px;
-    padding: 9px 18px;
-    border: 0;
-    border-radius: 12px;
-    color: white;
-    background: var(--color-primary);
-    box-shadow: 0 9px 20px rgb(99 102 241 / 22%);
-    cursor: pointer;
-    font-weight: 600;
-}
-
-.save-button:hover {
-    box-shadow: 0 15px 30px rgb(99 102 241 / 34%);
-    transform: translateY(-1px);
-}
-
-.save-button:disabled {
-    cursor: wait;
-    opacity: 0.7;
-    transform: none;
-}
-
-.loading-icon {
-    animation: loading-rotate 800ms linear infinite;
-}
-
-@keyframes loading-rotate {
-    to {
-        transform: rotate(360deg);
-    }
+.profile-submit-button {
+    min-width: 138px;
 }
 
 /* ============ 手机和平板样式 ============ */
@@ -981,7 +938,7 @@ onUnmounted(() => {
         max-width: none;
     }
 
-    .save-button {
+    .profile-submit-button {
         width: 100%;
     }
 }
@@ -1280,13 +1237,6 @@ onUnmounted(() => {
     padding-top: 4px;
 }
 
-.save-button {
-    min-width: 138px;
-    min-height: 46px;
-    border-radius: 11px;
-    box-shadow: 0 8px 18px rgb(99 102 241 / 20%);
-}
-
 /* ============ 小屏幕布局 ============ */
 @media (max-width: 920px) {
     .settings-shell {
@@ -1342,7 +1292,7 @@ onUnmounted(() => {
         padding-bottom: 20px;
     }
 
-    .save-button {
+    .profile-submit-button {
         width: 100%;
     }
 }
@@ -1543,20 +1493,6 @@ onUnmounted(() => {
     font-size: var(--font-size-secondary);
 }
 
-.save-button {
-    min-height: var(--control-height-large);
-    gap: var(--space-2);
-    padding: 0 var(--space-4);
-    border-radius: var(--radius-control);
-    box-shadow: var(--shadow-card);
-    font-size: var(--font-size-body);
-}
-
-.save-button:hover {
-    box-shadow: var(--shadow-card-hover);
-    transform: none;
-}
-
 @media (max-width: 920px) {
     .profile-summary {
         padding-inline: var(--space-5);
@@ -1590,8 +1526,5 @@ onUnmounted(() => {
         padding-bottom: var(--space-4);
     }
 
-    .save-button {
-        min-height: var(--control-height-large);
-    }
 }
 </style>

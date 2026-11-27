@@ -4,9 +4,11 @@
 import {
   computed,
   nextTick,
+  onBeforeUpdate,
   onMounted,
   onUnmounted,
   ref,
+  watch,
 } from 'vue'
 import type { CSSProperties } from 'vue'
 
@@ -20,12 +22,20 @@ export interface SelectOption {
 interface Props {
   modelValue: string
   options: SelectOption[]
+  controlId?: string
   placeholder?: string
   ariaLabel?: string
   ariaDescribedby?: string
   ariaInvalid?: boolean
   disabled?: boolean
   variant?: 'default' | 'icon'
+  remote?: boolean
+  searchValue?: string
+  searchPlaceholder?: string
+  loading?: boolean
+  hasMore?: boolean
+  emptyText?: string
+  loadingText?: string
 }
 
 const props = withDefaults(defineProps<Props>(), {
@@ -33,21 +43,34 @@ const props = withDefaults(defineProps<Props>(), {
   ariaLabel: '请选择',
   disabled: false,
   variant: 'default',
+  remote: false,
+  searchValue: '',
+  searchPlaceholder: '搜索选项',
+  loading: false,
+  hasMore: false,
+  emptyText: '没有匹配选项',
+  loadingText: '正在加载选项',
 })
 
 const emit = defineEmits<{
   'update:modelValue': [value: string]
+  'update:searchValue': [value: string]
   change: [value: string]
+  open: []
+  search: [value: string]
+  'load-more': []
 }>()
 
 const selectRoot = ref<HTMLElement | null>(null)
 const triggerButton = ref<HTMLButtonElement | null>(null)
 const menuRoot = ref<HTMLElement | null>(null)
+const searchInput = ref<HTMLInputElement | null>(null)
 const optionElements = ref<HTMLButtonElement[]>([])
 const isOpen = ref(false)
 const activeIndex = ref(-1)
 const opensUpward = ref(false)
 const menuStyle = ref<CSSProperties>({})
+let loadMoreRequested = false
 
 const selectedOption = computed(() => {
   return props.options.find((option) => option.value === props.modelValue)
@@ -61,8 +84,9 @@ function updateMenuPosition() {
   const renderedMenu = menuRoot.value?.getBoundingClientRect()
   const menuWidth = props.variant === 'icon'
     ? renderedMenu?.width || 120
-    : trigger.width
-  const menuHeight = renderedMenu?.height || props.options.length * 44 + 16
+    : Math.max(trigger.width, props.remote ? 240 : 0)
+  const menuHeight = renderedMenu?.height
+    || (props.remote ? 300 : props.options.length * 44 + 16)
   const spaceBelow = window.innerHeight - trigger.bottom - 12
   const spaceAbove = trigger.top - 12
 
@@ -91,14 +115,22 @@ function openSelect() {
 
   menuStyle.value = {}
   isOpen.value = true
-  activeIndex.value = Math.max(
-    props.options.findIndex((option) => option.value === props.modelValue),
-    0,
-  )
+  activeIndex.value = props.remote
+    ? -1
+    : Math.max(
+      props.options.findIndex((option) => option.value === props.modelValue),
+      0,
+    )
+  emit('open')
 
   nextTick(() => {
     updateMenuPosition()
-    optionElements.value[activeIndex.value]?.focus()
+
+    if (props.remote) {
+      searchInput.value?.focus()
+    } else {
+      optionElements.value[activeIndex.value]?.focus()
+    }
   })
 }
 
@@ -135,6 +167,8 @@ function moveActive(direction: 1 | -1) {
     return
   }
 
+  if (!props.options.length) return
+
   let nextIndex = activeIndex.value
 
   for (let count = 0; count < props.options.length; count += 1) {
@@ -146,6 +180,28 @@ function moveActive(direction: 1 | -1) {
       break
     }
   }
+}
+
+// ============ 远程搜索和分页加载 ============
+function handleRemoteSearch(event: Event) {
+  const value = (event.target as HTMLInputElement).value
+  activeIndex.value = -1
+  loadMoreRequested = false
+  emit('update:searchValue', value)
+  emit('search', value)
+}
+
+function handleOptionsScroll(event: Event) {
+  if (!props.remote || !props.hasMore || props.loading || loadMoreRequested) return
+
+  const viewport = event.currentTarget as HTMLElement
+  const distanceToBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight
+
+  if (distanceToBottom > 32) return
+
+  // 一次滚动只申请一页；等调用方结束加载后再允许申请下一页。
+  loadMoreRequested = true
+  emit('load-more')
 }
 
 function handleKeydown(event: KeyboardEvent) {
@@ -177,6 +233,24 @@ function handleViewportChange() {
   if (isOpen.value) updateMenuPosition()
 }
 
+onBeforeUpdate(() => {
+  optionElements.value = []
+})
+
+watch(
+  () => props.loading,
+  (loading, previousLoading) => {
+    if (previousLoading && !loading) loadMoreRequested = false
+  },
+)
+
+watch(
+  [() => props.options.length, () => props.loading],
+  () => {
+    if (isOpen.value) nextTick(updateMenuPosition)
+  },
+)
+
 onMounted(() => {
   document.addEventListener('mousedown', handleOutsideClick)
   document.addEventListener('scroll', handleViewportChange, true)
@@ -192,9 +266,10 @@ onUnmounted(() => {
 
 <template>
   <div ref="selectRoot" class="app-select"
-    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon' }" @keydown="handleKeydown">
+    :class="{ 'is-open': isOpen, 'is-disabled': disabled, 'is-icon': variant === 'icon', 'is-remote': remote }"
+    @keydown="handleKeydown">
     <!-- ============ 下拉框按钮 ============ -->
-    <button ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
+    <button :id="controlId" ref="triggerButton" class="select-trigger" type="button" :disabled="disabled" :aria-label="ariaLabel"
       :aria-describedby="ariaDescribedby" :aria-invalid="ariaInvalid || undefined" aria-haspopup="listbox"
       :aria-expanded="isOpen" @click="toggleSelect">
       <slot name="trigger" :selected-option="selectedOption">
@@ -209,17 +284,41 @@ onUnmounted(() => {
     <Teleport to="body">
       <Transition name="select-options">
         <div v-if="isOpen" ref="menuRoot" class="select-menu"
-          :class="{ 'opens-upward': opensUpward, 'is-icon-menu': variant === 'icon' }"
-          :style="menuStyle" role="listbox" :aria-label="ariaLabel" @keydown="handleKeydown">
-          <button v-for="(option, index) in options" :key="option.value"
-            :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
-            role="option" :disabled="option.disabled" :aria-disabled="option.disabled || option.unavailable || undefined"
-            :aria-selected="option.value === modelValue"
-            :class="{ 'is-selected': option.value === modelValue, 'is-unavailable': option.unavailable }"
-            @click="selectOption(option)">
-            <span>{{ option.label }}</span>
-            <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
-          </button>
+          :class="{ 'opens-upward': opensUpward, 'is-icon-menu': variant === 'icon', 'is-remote-menu': remote }"
+          :style="menuStyle" @keydown="handleKeydown">
+          <label v-if="remote" class="select-search">
+            <i class="bi bi-search" aria-hidden="true"></i>
+            <input ref="searchInput" type="search" :value="searchValue" :placeholder="searchPlaceholder"
+              :aria-label="searchPlaceholder" autocomplete="off" @input="handleRemoteSearch" />
+          </label>
+
+          <div class="select-options-viewport" role="listbox" :aria-label="ariaLabel" @scroll="handleOptionsScroll">
+            <div v-if="remote && loading && !options.length" class="select-state" role="status">
+              <i class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
+              <span>{{ loadingText }}</span>
+            </div>
+            <div v-else-if="remote && !options.length" class="select-state">
+              <i class="bi bi-inbox" aria-hidden="true"></i>
+              <span>{{ emptyText }}</span>
+            </div>
+            <template v-else>
+              <button v-for="(option, index) in options" :key="option.value"
+                :ref="(element) => { if (element) optionElements[index] = element as HTMLButtonElement }" type="button"
+                role="option" :disabled="option.disabled"
+                :aria-disabled="option.disabled || option.unavailable || undefined"
+                :aria-selected="option.value === modelValue"
+                :class="{ 'is-selected': option.value === modelValue, 'is-unavailable': option.unavailable }"
+                @click="selectOption(option)">
+                <span>{{ option.label }}</span>
+                <i v-if="option.value === modelValue" class="bi bi-check-lg" aria-hidden="true"></i>
+              </button>
+            </template>
+          </div>
+
+          <div v-if="remote && options.length && (loading || hasMore)" class="select-load-state" role="status">
+            <i v-if="loading" class="bi bi-arrow-repeat is-spinning" aria-hidden="true"></i>
+            <span>{{ loading ? '正在加载更多' : '向下滚动加载更多' }}</span>
+          </div>
         </div>
       </Transition>
     </Teleport>
@@ -336,6 +435,67 @@ onUnmounted(() => {
   transform-origin: bottom;
 }
 
+.select-menu.is-remote-menu {
+  gap: var(--space-2);
+  max-height: min(360px, calc(100dvh - 24px));
+  overflow: hidden;
+}
+
+.select-search {
+  display: flex;
+  min-height: var(--control-height-default);
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-small);
+  color: var(--color-text-muted);
+  background: var(--color-input-background);
+}
+
+.select-search:focus-within {
+  border-color: var(--color-hover-border);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-focus);
+}
+
+.select-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--color-text);
+  background: transparent;
+}
+
+.select-search input:focus,
+.select-search input:focus-visible {
+  /* 焦点反馈由搜索框外壳统一绘制，避免原生输入框在内部再出现一层光晕。 */
+  box-shadow: none;
+}
+
+.select-search input::placeholder {
+  color: var(--color-text-muted);
+}
+
+.select-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.select-options-viewport {
+  display: grid;
+  gap: var(--space-1);
+  overflow: visible;
+}
+
+.is-remote-menu .select-options-viewport {
+  min-height: 0;
+  max-height: 240px;
+  gap: var(--space-2);
+  overflow-y: auto;
+}
+
 .select-menu button {
   display: flex;
   align-items: center;
@@ -396,6 +556,41 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
+.select-state,
+.select-load-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-secondary);
+  text-align: center;
+}
+
+.select-state {
+  min-height: 96px;
+  flex-direction: column;
+}
+
+.select-state i {
+  font-size: 20px;
+}
+
+.select-load-state {
+  min-height: var(--control-height-small);
+  border-top: 1px solid var(--color-divider);
+}
+
+.is-spinning {
+  animation: select-loading-rotate .8s linear infinite;
+}
+
+@keyframes select-loading-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 /* ============ 展开动画 ============ */
 .select-options-enter-active,
 .select-options-leave-active {
@@ -416,8 +611,10 @@ onUnmounted(() => {
   .select-trigger,
   .select-trigger i,
   .select-options-enter-active,
-  .select-options-leave-active {
+  .select-options-leave-active,
+  .is-spinning {
     transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
   }
 }
 </style>

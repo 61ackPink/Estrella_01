@@ -9,6 +9,7 @@
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from apps.rbac.exceptions import RoleManageError
 from apps.rbac.models import Role
 from apps.rbac.services import (
     create_role,
@@ -89,6 +90,13 @@ class RoleCreateSerializer(serializers.Serializer):
         """调用角色服务创建角色。"""
         try:
             return create_role(**validated_data)
+        except RoleManageError as exc:
+            raise serializers.ValidationError(
+                {
+                    "code": exc.code,
+                    "message": exc.message,
+                }
+            ) from exc
         except DjangoValidationError as exc:
             if hasattr(exc, "message_dict"):
                 raise serializers.ValidationError(
