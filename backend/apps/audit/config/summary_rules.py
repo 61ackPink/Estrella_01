@@ -10,6 +10,12 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_providers.create": {
+        "template": "新增了海外仓服务商{target}",
+    },
+    "inventory_sites.create": {
+        "template": "新增了海外仓站点{target}",
+    },
     "roles.create": {
         "template": "新增了角色{target}",
     },
@@ -136,6 +142,8 @@ ACTION_SUMMARY_RULES = {
 }
 
 FIELD_NAMES = {
+    "country_code": "国家代码",
+    "provider_id": "服务商编号",
     "name": "名称",
     "nickname": "昵称",
     "email": "邮箱",

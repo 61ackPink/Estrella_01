@@ -1,0 +1,27 @@
+"""
+-*- coding: utf-8 -*-
+@File  : urls.py
+@Author: 61ackPink
+@Time  : 2026/11/27
+@Desc  : 库存模块路由
+"""
+
+from django.urls import path
+
+from apps.inventory.api.views import (
+    ProviderDetailView,
+    ProviderListView,
+    SiteDetailView,
+    SiteListView,
+)
+
+
+app_name = "inventory"
+urlpatterns = [
+    # 服务商列表、创建与详情维护。
+    path("providers/", ProviderListView.as_view(), name="provider-list"),
+    path("providers/<int:object_id>/", ProviderDetailView.as_view(), name="provider-detail"),
+    # 国家站点列表、创建与详情维护。
+    path("sites/", SiteListView.as_view(), name="site-list"),
+    path("sites/<int:object_id>/", SiteDetailView.as_view(), name="site-detail"),
+]

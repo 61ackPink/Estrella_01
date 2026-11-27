@@ -88,6 +88,8 @@ VALUE_NAMES = {
 }
 
 TARGET_MODULE_NAMES = {
+    "inventory_provider": "库存管理",
+    "inventory_site": "库存管理",
     "user": "用户管理",
     "role": "角色管理",
     "page": "页面管理",
@@ -100,6 +102,7 @@ TARGET_MODULE_NAMES = {
 }
 
 MODULE_NAMES = {
+    "inventory": "库存管理",
     "users": "用户管理",
     "rbac": "权限管理",
     "audit": "操作日志",
