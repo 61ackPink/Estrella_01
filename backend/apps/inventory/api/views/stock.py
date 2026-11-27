@@ -20,7 +20,7 @@ from apps.inventory.api.serializers.stock import (
 )
 from apps.inventory.api.views.base import StockReadView
 from apps.inventory.models import InventoryStockRecord
-from apps.inventory.services.manual_stock_refresh import refresh_stock_manually
+from apps.inventory.services.guarded_stock_refresh import refresh_stock_manually
 from apps.inventory.services.stock_query import (
     filter_stock_records,
     scoped_stock_snapshots,

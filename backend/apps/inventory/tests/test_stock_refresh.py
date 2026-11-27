@@ -8,10 +8,13 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from io import StringIO
 from unittest.mock import Mock, patch
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
+from django.core.management.base import CommandError
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -137,12 +140,66 @@ class StockRefreshTests(APITestCase):
     def test_manual_refresh_rolls_back_snapshot_if_audit_write_fails(self):
         self.authorize_refresh()
         self.adapter.read_warehouse_stock.return_value = [self.row(Decimal("2"))]
-        with patch("apps.inventory.services.manual_stock_refresh.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.inventory.services.guarded_stock_refresh.create_operation_log", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.client.post(self.refresh_url)
         self.assertFalse(InventoryStockSnapshot.objects.exists())
         self.source.refresh_from_db()
         self.assertIsNone(self.source.refresh_token)
+
+    def run_automatic_refresh(self, *arguments):
+        stdout, stderr = StringIO(), StringIO()
+        call_command("refresh_inventory_stock", *arguments, stdout=stdout, stderr=stderr)
+        return stdout.getvalue()
+
+    def test_automatic_refresh_preview_only_checks_source_visibility(self):
+        output = self.run_automatic_refresh("--source-id", str(self.source.pk), "--dry-run")
+        self.assertIn("来源已启用", output)
+        self.connection.is_active = False
+        self.connection.save(update_fields=["is_active"])
+        with self.assertRaisesMessage(CommandError, "部分来源不可刷新"):
+            self.run_automatic_refresh("--source-id", str(self.source.pk), "--dry-run")
+        self.adapter.read_warehouse_stock.assert_not_called()
+        self.assertFalse(OperationLog.objects.exists())
+        self.assertFalse(InventoryStockSnapshot.objects.exists())
+
+    def test_automatic_refresh_saves_snapshot_and_shares_manual_cooldown(self):
+        self.authorize_refresh()
+        self.adapter.read_warehouse_stock.return_value = [self.row(Decimal("2"))]
+        output = self.run_automatic_refresh("--source-id", str(self.source.pk), "--source-id", str(self.source.pk))
+        self.assertIn("成功 1，回退 0，失败 0，跳过 0", output)
+        self.assertEqual(InventoryStockSnapshot.objects.get().records.count(), 1)
+        log = OperationLog.objects.get(action="inventory_stock.auto_refresh")
+        self.assertIsNone(log.operator_id)
+        self.assertTrue(log.summary.startswith("自动刷新了仓库"))
+        self.assertEqual(self.client.post(self.refresh_url).status_code, 429)
+        self.adapter.read_warehouse_stock.assert_called_once_with(warehouse_code="WH-1")
+
+    def test_automatic_refresh_skips_in_progress_source_and_continues_after_fallback(self):
+        second = InventoryStockSource.objects.create(connection=self.connection, warehouse_code="WH-2")
+        third = InventoryStockSource.objects.create(
+            connection=self.connection, warehouse_code="WH-3",
+            refresh_token=uuid4(), refresh_blocked_until=timezone.now() + timedelta(minutes=1),
+        )
+        self.adapter.read_warehouse_stock.return_value = [self.row(Decimal("2"))]
+        snapshot = self.refresh().snapshot
+        self.adapter.read_warehouse_stock.reset_mock()
+
+        def read(*, warehouse_code):
+            if warehouse_code == "WH-1":
+                raise ERPConnectionError("erp_timeout", "超时", status_code=504)
+            return ()
+
+        self.adapter.read_warehouse_stock.side_effect = read
+        with self.assertRaisesMessage(CommandError, "成功 1，回退 1，失败 0，跳过 1"):
+            self.run_automatic_refresh(
+                "--source-id", str(self.source.pk), "--source-id", str(second.pk), "--source-id", str(third.pk),
+            )
+        snapshot.refresh_from_db()
+        self.assertEqual(snapshot.last_fallback_code, "erp_timeout")
+        self.assertEqual(InventoryStockSnapshot.objects.count(), 2)
+        self.assertEqual(self.adapter.read_warehouse_stock.call_count, 2)
+        self.assertEqual(OperationLog.objects.filter(action="inventory_stock.auto_refresh").count(), 2)
 
     def test_success_keeps_order_and_empty_result_can_replace_old_data(self):
         self.adapter.read_warehouse_stock.return_value = [

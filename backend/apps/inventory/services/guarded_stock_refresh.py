@@ -1,9 +1,9 @@
 """
 -*- coding: utf-8 -*-
-@File  : manual_stock_refresh.py
+@File  : guarded_stock_refresh.py
 @Author: 61ackPink
 @Time  : 2026/11/27
-@Desc  : 处理手动刷新、重复请求和操作日志
+@Desc  : 手动及自动刷新共用的重复保护和操作日志
 """
 
 from datetime import timedelta
@@ -25,6 +25,10 @@ from apps.inventory.services.stock_refresh import refresh_warehouse_stock
 
 REFRESH_WINDOW = timedelta(minutes=15)
 REFRESH_COOLDOWN = timedelta(seconds=30)
+REFRESH_BUSY_CODES = frozenset({
+    "inventory_stock_refresh_in_progress",
+    "inventory_stock_refresh_cooldown",
+})
 logger = logging.getLogger(__name__)
 
 
@@ -51,11 +55,25 @@ def _claim_source(source_id, token):
 
 
 def refresh_stock_manually(*, source_id, operator, audit_context):
+    return _refresh_with_guard(
+        source_id=source_id, operator=operator, audit_context=audit_context,
+        action="inventory_stock.refresh", action_name="手动刷新仓库库存",
+    )
+
+
+def refresh_stock_automatically(*, source_id):
+    return _refresh_with_guard(
+        source_id=source_id, operator=None, audit_context=None,
+        action="inventory_stock.auto_refresh", action_name="自动刷新仓库库存",
+    )
+
+
+def _refresh_with_guard(*, source_id, operator, audit_context, action, action_name):
     token = uuid4()
     source = _claim_source(source_id, token)
     log = {
-        "operator": operator, "module": "inventory", "action": "inventory_stock.refresh",
-        "action_name": "手动刷新仓库库存", "target_type": "inventory_stock_source",
+        "operator": operator, "module": "inventory", "action": action,
+        "action_name": action_name, "target_type": "inventory_stock_source",
         "target_id": source.pk, "target_name": source.warehouse_code,
         "audit_context": audit_context,
     }

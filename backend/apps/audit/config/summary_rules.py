@@ -10,6 +10,10 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_stock.auto_refresh": {
+        "template": "自动刷新了仓库{target}的库存",
+        "failed_template": "自动刷新仓库{target}的库存",
+    },
     "inventory_stock.refresh": {
         "template": "刷新了仓库{target}的库存",
         "failed_template": "刷新仓库{target}的库存",
