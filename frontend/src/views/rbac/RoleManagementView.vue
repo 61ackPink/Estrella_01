@@ -1237,19 +1237,6 @@ onUnmounted(() => {
   margin-bottom: 18px
 }
 
-.status-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(88px, 1fr));
-  gap: 5px;
-  padding: 5px;
-  overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: 15px;
-  background: #fff;
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%)
-}
-
 .tab-indicator {
   position: absolute;
   z-index: 0;
@@ -1262,24 +1249,6 @@ onUnmounted(() => {
   box-shadow: 0 6px 15px rgb(99 102 241 / 10%);
   transform: translateX(calc(var(--tab-index) * (100% + 5px)));
   transition: transform 300ms ease-in-out
-}
-
-.status-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: 11px;
-  color: #7a8597;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600;
-  transition: color 220ms ease-in-out
-}
-
-.status-tabs button.is-active {
-  color: var(--color-primary)
 }
 
 .toolbar-right {
@@ -2170,16 +2139,6 @@ onUnmounted(() => {
 
   .role-toolbar {
     gap: 12px
-  }
-
-  .status-tabs {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
-  .status-tabs button {
-    min-width: 0;
-    padding-inline: 7px
   }
 
   .toolbar-right {
@@ -3385,30 +3344,7 @@ onUnmounted(() => {
   }
 }
 
-/* ============ Tab 鼠标悬浮状态 ============ */
-.status-tabs button {
-  cursor: pointer;
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: #555bb2;
-  background: rgb(99 102 241 / 6%)
-}
-
-/* ============ 全站统一 Tab 和列表字段 ============ */
-.status-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab)
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
+/* ============ 全站统一列表字段 ============ */
 .is-list .role-card {
   gap: var(--list-field-gap)
 }
@@ -4478,26 +4414,12 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.status-tabs {
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .tab-indicator {
   top: var(--space-1);
   left: var(--space-1);
   border-radius: var(--radius-small);
   background: var(--color-primary-soft);
   box-shadow: var(--shadow-navigation-active);
-}
-
-.status-tabs button {
-  border-radius: var(--radius-small);
-  font-size: var(--font-size-secondary);
 }
 
 .toolbar-right {

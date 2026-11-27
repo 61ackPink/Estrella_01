@@ -814,16 +814,6 @@ onUnmounted(() => {
   margin-bottom: 18px
 }
 
-.type-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(88px, 1fr));
-  gap: 5px;
-  padding: 5px;
-  border-radius: 15px;
-  background: #fff
-}
-
 .tab-indicator {
   position: absolute;
   top: 5px;
@@ -834,22 +824,6 @@ onUnmounted(() => {
   background: #eeeeff;
   transform: translateX(calc(var(--tab-index)*(100% + 5px)));
   transition: transform .3s
-}
-
-.type-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  color: #7a8597;
-  background: transparent;
-  font-size: 13px;
-  font-weight: 600
-}
-
-.type-tabs button.is-active {
-  color: #6366f1
 }
 
 .toolbar-right,
@@ -1271,11 +1245,6 @@ onUnmounted(() => {
   gap: 26px
 }
 
-.type-tabs {
-  border: 1px solid rgb(226 232 240 / 65%);
-  box-shadow: 0 8px 22px rgb(71 85 105 / 5%)
-}
-
 .page-card {
   font-family: inherit
 }
@@ -1587,16 +1556,6 @@ onUnmounted(() => {
     gap: 12px
   }
 
-  .type-tabs {
-    width: 100%;
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
-  .type-tabs button {
-    min-width: 0;
-    padding-inline: 8px
-  }
-
   .toolbar-right {
     display: grid;
     width: 100%;
@@ -1754,17 +1713,6 @@ onUnmounted(() => {
     align-self: center
   }
 
-}
-
-/* ============ Tab 悬浮状态 ============ */
-.type-tabs button {
-  cursor: pointer;
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.type-tabs button:hover:not(.is-active) {
-  color: #555bb2;
-  background: rgb(99 102 241 / 6%)
 }
 
 /* ============ 卡片式页面树 ============ */
@@ -2271,19 +2219,7 @@ onUnmounted(() => {
   line-height: 1.25
 }
 
-/* ============ 全站统一 Tab 和列表字段 ============ */
-.type-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab)
-}
-
-.type-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
+/* ============ 全站统一列表字段 ============ */
 .tree-table>header,
 .tree-row {
   gap: var(--list-field-gap)
@@ -2647,26 +2583,12 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.type-tabs {
-  gap: var(--space-1);
-  padding: var(--space-1);
-  border-color: var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .tab-indicator {
   top: var(--space-1);
   left: var(--space-1);
   border-radius: var(--radius-small);
   background: var(--color-primary-soft);
   box-shadow: var(--shadow-navigation-active);
-}
-
-.type-tabs button {
-  border-radius: var(--radius-small);
-  font-size: var(--font-size-secondary);
 }
 
 .toolbar-right {

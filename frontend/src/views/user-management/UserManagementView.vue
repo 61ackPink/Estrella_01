@@ -1017,19 +1017,6 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.status-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(88px, 1fr));
-  gap: var(--space-1);
-  padding: var(--space-1);
-  overflow: hidden;
-  border: 1px solid rgb(226 232 240 / 65%);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
 .tab-indicator {
   position: absolute;
   z-index: 0;
@@ -1042,26 +1029,6 @@ onUnmounted(() => {
   box-shadow: var(--shadow-navigation-active);
   transform: translateX(calc(var(--tab-index) * (100% + 5px)));
   transition: transform 300ms ease-in-out;
-}
-
-.status-tabs button {
-  position: relative;
-  z-index: 1;
-  min-height: 36px;
-  padding: 0 14px;
-  border: 0;
-  border-radius: var(--radius-small);
-  color: #7a8597;
-  background: transparent;
-  cursor: pointer;
-  font-size: 13px;
-  font-weight: 600;
-  transition: color 220ms ease-in-out;
-}
-
-.status-tabs button:hover,
-.status-tabs button.is-active {
-  color: var(--color-primary);
 }
 
 .view-controls {
@@ -1836,10 +1803,6 @@ onUnmounted(() => {
     flex-direction: column;
   }
 
-  .status-tabs {
-    overflow-x: auto;
-  }
-
   .view-actions {
     justify-content: space-between;
   }
@@ -1850,16 +1813,8 @@ onUnmounted(() => {
     min-width: 0;
   }
 
-  .status-tabs {
-    grid-template-columns: repeat(5, 100px);
-  }
-
   .tab-indicator {
     display: none;
-  }
-
-  .status-tabs button.is-active {
-    background: #eeeeff;
   }
 
   .user-collection.is-grid {
@@ -1908,18 +1863,6 @@ onUnmounted(() => {
 
 /* ============ 手机端状态 Tab ============ */
 @media (max-width:620px) {
-  .status-tabs {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    width: 100%;
-    overflow: visible;
-  }
-
-  .status-tabs button {
-    min-width: 0;
-    padding-inline: 8px;
-    white-space: nowrap;
-  }
-
   /* ============ 手机端紧凑列表视图 ============ */
   .user-collection.is-list {
     gap: 8px;
@@ -2031,24 +1974,7 @@ onUnmounted(() => {
   background: var(--color-status-danger-background)
 }
 
-/* ============ 全站统一 Tab、状态和列表字段 ============ */
-.status-tabs button {
-  color: var(--color-tab-text);
-  font-family: inherit;
-  font-size: var(--font-size-tab);
-  font-weight: var(--font-weight-tab);
-  transition: color 180ms ease-in-out, background-color 180ms ease-in-out
-}
-
-.status-tabs button:hover:not(.is-active) {
-  color: var(--color-tab-hover);
-  background: var(--color-tab-hover-background)
-}
-
-.status-tabs button.is-active {
-  color: var(--color-primary)
-}
-
+/* ============ 全站统一状态和列表字段 ============ */
 .is-list .user-card {
   gap: var(--list-field-gap)
 }
