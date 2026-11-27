@@ -1,13 +1,39 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import type { LocationQueryRaw } from 'vue-router'
+
+import { usePermissionStore } from '@/stores/permission'
+
 // 商品与系统面板共用同一套统计卡片结构，状态明细由各面板提供。
-withDefaults(defineProps<{
+const props = withDefaults(defineProps<{
   label: string
   icon: string
   total?: number
   unit: string
   tone?: 'primary' | 'success' | 'warning'
+  shortcut?: {
+    pageCode: string
+    permission: string
+    query?: LocationQueryRaw
+  }
 }>(), {
   tone: 'primary',
+})
+
+const router = useRouter()
+const permissionStore = usePermissionStore()
+const shortcutRoute = computed(() => {
+  const shortcut = props.shortcut
+  if (!shortcut) return undefined
+
+  const { pageCode, permission, query } = shortcut
+  const name = `managed-page-${pageCode}`
+  if (!permissionStore.hasPage(pageCode) || !permissionStore.hasPermission(permission) || !router.hasRoute(name)) {
+    return undefined
+  }
+
+  return { name, query }
 })
 </script>
 
@@ -16,6 +42,10 @@ withDefaults(defineProps<{
     <header>
       <span class="metric-icon" :class="`is-${tone}`"><i :class="icon" aria-hidden="true"></i></span>
       <strong>{{ label }}</strong>
+      <RouterLink v-if="shortcutRoute" :to="shortcutRoute" class="metric-shortcut"
+        :aria-label="`前往${label}`" :title="`前往${label}`">
+        <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+      </RouterLink>
     </header>
     <div class="main-number">{{ total ?? '—' }}<small>{{ unit }}</small></div>
     <footer><slot /></footer>
@@ -41,6 +71,30 @@ header {
 header strong {
   color: var(--color-heading);
   font-size: var(--font-size-body);
+}
+
+.metric-shortcut {
+  display: grid;
+  width: var(--control-height-small);
+  height: var(--control-height-small);
+  flex: none;
+  margin-inline-start: auto;
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  text-decoration: none;
+  place-items: center;
+  transition: var(--transition-hover);
+}
+
+.metric-shortcut:hover,
+.metric-shortcut:focus-visible {
+  color: var(--color-primary);
+  background: var(--color-icon-button-hover-background);
+}
+
+.metric-shortcut:focus-visible {
+  outline: none;
+  box-shadow: var(--shadow-focus);
 }
 
 .metric-icon {

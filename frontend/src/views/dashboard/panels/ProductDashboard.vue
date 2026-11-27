@@ -46,23 +46,29 @@ onMounted(loadSummary)
     />
     <div v-else class="dashboard-metrics-grid">
       <DashboardMetricCard v-if="!summary || summary.products" label="商品主档" icon="bi bi-box-seam"
-        :total="summary?.products?.total" unit="件商品">
+        :total="summary?.products?.total" unit="件商品"
+        :shortcut="{ pageCode: 'products_master', permission: 'products.view' }">
         <AppStatusBadge variant="success" compact>正常 {{ summary?.products?.active ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="warning" compact>草稿 {{ summary?.products?.draft ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary?.products?.disabled ?? '—' }}</AppStatusBadge>
       </DashboardMetricCard>
       <DashboardMetricCard v-if="!summary || summary.categories" label="商品分类" icon="bi bi-diagram-3"
-        tone="success" :total="summary?.categories?.total" unit="个分类">
+        tone="success" :total="summary?.categories?.total"
+        :shortcut="{ pageCode: 'products_taxonomy', permission: 'products_taxonomy.view', query: { tab: 'category' } }"
+        unit="个分类">
         <AppStatusBadge variant="success" compact>正常 {{ summary?.categories?.active ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary?.categories?.disabled ?? '—' }}</AppStatusBadge>
       </DashboardMetricCard>
       <DashboardMetricCard v-if="!summary || summary.tags" label="商品标签" icon="bi bi-tags"
-        tone="warning" :total="summary?.tags?.total" unit="个标签">
+        tone="warning" :total="summary?.tags?.total"
+        :shortcut="{ pageCode: 'products_taxonomy', permission: 'products_taxonomy.view', query: { tab: 'tag' } }"
+        unit="个标签">
         <AppStatusBadge variant="success" compact>正常 {{ summary?.tags?.active ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary?.tags?.disabled ?? '—' }}</AppStatusBadge>
       </DashboardMetricCard>
       <DashboardMetricCard v-if="!summary || summary.images" label="图片资源" icon="bi bi-images"
-        :total="summary?.images?.total" unit="张图片">
+        :total="summary?.images?.total" unit="张图片"
+        :shortcut="{ pageCode: 'products_asset', permission: 'assets.view' }">
         <AppStatusBadge variant="warning" compact>JPEG {{ summary?.images?.jpeg ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="success" compact>PNG {{ summary?.images?.png ?? '—' }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>WebP {{ summary?.images?.webp ?? '—' }}</AppStatusBadge>

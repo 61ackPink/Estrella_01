@@ -50,24 +50,28 @@ onMounted(loadSystemSummary)
 
     <!-- ============ 系统统计卡片 ============ -->
     <div v-else-if="summary" class="dashboard-metrics-grid">
-      <DashboardMetricCard v-if="summary.users" label="用户" icon="bi bi-people" :total="summary.users.total" unit="位用户">
+      <DashboardMetricCard v-if="summary.users" label="用户" icon="bi bi-people" :total="summary.users.total" unit="位用户"
+        :shortcut="{ pageCode: 'system_user', permission: 'users.view' }">
         <AppStatusBadge variant="success" compact>正常 {{ summary.users.active }}</AppStatusBadge>
         <AppStatusBadge variant="warning" compact>待审核 {{ summary.users.pending }}</AppStatusBadge>
         <AppStatusBadge variant="danger" compact>拒绝 {{ summary.users.rejected }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary.users.disabled }}</AppStatusBadge>
       </DashboardMetricCard>
 
-      <DashboardMetricCard v-if="summary.roles" label="角色" icon="bi bi-person-badge" tone="success" :total="summary.roles.total" unit="个角色">
+      <DashboardMetricCard v-if="summary.roles" label="角色" icon="bi bi-person-badge" tone="success" :total="summary.roles.total" unit="个角色"
+        :shortcut="{ pageCode: 'system_role', permission: 'roles.view' }">
         <AppStatusBadge variant="success" compact>正常 {{ summary.roles.active }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary.roles.disabled }}</AppStatusBadge>
       </DashboardMetricCard>
 
-      <DashboardMetricCard v-if="summary.pages" label="页面" icon="bi bi-files" tone="warning" :total="summary.pages.total" unit="个节点">
+      <DashboardMetricCard v-if="summary.pages" label="页面" icon="bi bi-files" tone="warning" :total="summary.pages.total" unit="个节点"
+        :shortcut="{ pageCode: 'system_page', permission: 'pages.view' }">
         <AppStatusBadge variant="directory" compact>目录 {{ summary.pages.directories }}</AppStatusBadge>
         <AppStatusBadge variant="info" compact>页面 {{ summary.pages.pages }}</AppStatusBadge>
       </DashboardMetricCard>
 
-      <DashboardMetricCard v-if="summary.permissions" label="操作权限" icon="bi bi-shield-check" :total="summary.permissions.total" unit="项权限">
+      <DashboardMetricCard v-if="summary.permissions" label="操作权限" icon="bi bi-shield-check" :total="summary.permissions.total" unit="项权限"
+        :shortcut="{ pageCode: 'system_permission', permission: 'permissions.view' }">
         <AppStatusBadge variant="success" compact>正常 {{ summary.permissions.active }}</AppStatusBadge>
         <AppStatusBadge variant="neutral" compact>停用 {{ summary.permissions.disabled }}</AppStatusBadge>
       </DashboardMetricCard>

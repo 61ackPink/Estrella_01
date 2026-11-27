@@ -2,6 +2,7 @@
 // 这个页面负责：查询、创建、修改和删除商品分类与标签
 
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
@@ -51,8 +52,10 @@ type TaxonomyItem = ProductCategoryListItem | ProductTagListItem
 type FormMode = 'create' | 'edit'
 type DetailTab = 'profile' | 'audit'
 
+const route = useRoute()
 const items = ref<TaxonomyItem[]>([])
-const taxonomyMode = ref<TaxonomyMode>('category')
+// 仪表盘可以直接打开标签页签，其他入口仍默认显示分类。
+const taxonomyMode = ref<TaxonomyMode>(route.query.tab === 'tag' ? 'tag' : 'category')
 const statusFilter = ref<StatusFilter>('all')
 const keyword = ref('')
 const currentPage = ref(1)
