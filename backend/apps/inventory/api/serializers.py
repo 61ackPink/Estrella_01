@@ -9,6 +9,7 @@
 from rest_framework import serializers
 
 from apps.inventory.models import (
+    InventoryConnection,
     InventoryProvider,
     InventorySite,
     code_validator,
@@ -77,3 +78,31 @@ class SiteQuerySerializer(ProviderQuerySerializer):
     country_code = serializers.CharField(
         max_length=2, validators=[country_code_validator], required=False,
     )
+
+
+class ConnectionInfoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = InventoryConnection
+        fields = (
+            "id", "provider_id", "code", "name", "adapter", "credential_profile",
+            "is_active", "created_at", "updated_at",
+        )
+
+
+class ConnectionCreateSerializer(ProviderCreateSerializer):
+    provider_id = serializers.PrimaryKeyRelatedField(
+        source="provider", queryset=InventoryProvider.objects.all(),
+    )
+    adapter = serializers.ChoiceField(choices=InventoryConnection.Adapter.values)
+    credential_profile = serializers.CharField(max_length=32, validators=[code_validator])
+
+
+class ConnectionUpdateSerializer(ProviderUpdateSerializer):
+    credential_profile = serializers.CharField(
+        max_length=32, validators=[code_validator], required=False,
+    )
+
+
+class ConnectionQuerySerializer(ProviderQuerySerializer):
+    provider_id = serializers.IntegerField(min_value=1, required=False)
+    adapter = serializers.ChoiceField(choices=InventoryConnection.Adapter.values, required=False)

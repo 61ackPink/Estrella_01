@@ -88,6 +88,7 @@ VALUE_NAMES = {
 }
 
 TARGET_MODULE_NAMES = {
+    "inventory_connection": "库存管理",
     "inventory_provider": "库存管理",
     "inventory_site": "库存管理",
     "user": "用户管理",

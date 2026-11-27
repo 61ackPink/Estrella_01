@@ -1,0 +1,179 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_erp_connections.py
+@Author: 61ackPink
+@Time  : 2026/11/27
+@Desc  : 检查连接配置权限、元仓请求和失败提示
+"""
+
+import json
+import os
+from unittest.mock import MagicMock, patch
+from urllib.error import URLError
+
+from django.contrib.auth import get_user_model
+from django.test import SimpleTestCase
+from rest_framework.test import APITestCase
+
+from apps.audit.models import OperationLog
+from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.erp.yuancang import LOGIN_PATH, WAREHOUSE_PATH, YuanCangAdapter
+from apps.inventory.models import InventoryConnection, InventoryProvider
+from apps.rbac.models import Permission, Role
+
+
+YUANCANG_SETTINGS = {
+    "YUANCANG_THAILAND_API_BASE_URL": "https://example.invalid",
+    "YUANCANG_THAILAND_APP_KEY": "fake-key",
+    "YUANCANG_THAILAND_APP_SECRET": "fake-secret",
+}
+LOGIN_RESPONSE = {"state": "000001", "data": {"tokenType": "Bearer", "token": "fake-token"}}
+
+
+class YuanCangAdapterTests(SimpleTestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, YUANCANG_SETTINGS)
+        self.env.start()
+        self.addCleanup(self.env.stop)
+        self.adapter = YuanCangAdapter("thailand")
+
+    def respond(self, *results):
+        responses = []
+        for result in results:
+            response = MagicMock()
+            response.__enter__.return_value.read.return_value = json.dumps(result).encode()
+            responses.append(response)
+        self.adapter.opener.open = MagicMock(side_effect=responses)
+        return self.adapter.opener.open
+
+    def test_connection_logs_in_then_queries_warehouses(self):
+        send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": [{"code": "WH-1"}]})
+        self.assertEqual(self.adapter.check_connection(), 1)
+        login, warehouse = [call.args[0] for call in send.call_args_list]
+        self.assertEqual(login.full_url, f"https://example.invalid{LOGIN_PATH}")
+        self.assertEqual(json.loads(login.data), {"appKey": "fake-key", "appSecret": "fake-secret"})
+        self.assertEqual(warehouse.full_url, f"https://example.invalid{WAREHOUSE_PATH}")
+        self.assertEqual(json.loads(warehouse.data), {})
+        self.assertEqual(warehouse.get_header("Authorization"), "Bearer fake-token")
+
+    def test_empty_warehouse_list_is_successful(self):
+        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": []})
+        self.assertEqual(self.adapter.check_connection(), 0)
+
+    def test_error_message_does_not_repeat_vendor_text(self):
+        self.respond({"state": "000401", "msg": "fake-secret"})
+        with self.assertRaises(ERPConnectionError) as result:
+            self.adapter.check_connection()
+        self.assertEqual(result.exception.code, "erp_authentication_failed")
+        self.assertNotIn("fake-secret", str(result.exception))
+
+    def test_warehouse_failure_and_bad_response_are_distinct(self):
+        for payload, code in [
+            ({"state": "000401"}, "erp_warehouse_access_denied"),
+            ({"state": "000001", "data": {}}, "erp_invalid_response"),
+        ]:
+            with self.subTest(code=code):
+                self.respond(LOGIN_RESPONSE, payload)
+                with self.assertRaises(ERPConnectionError) as result:
+                    self.adapter.check_connection()
+                self.assertEqual(result.exception.code, code)
+
+    def test_missing_settings_and_timeout(self):
+        with patch.dict(os.environ, {}, clear=True):
+            with self.assertRaises(ERPConnectionError) as result:
+                YuanCangAdapter("thailand")
+            self.assertEqual(result.exception.code, "erp_configuration_missing")
+        self.adapter.opener.open = MagicMock(side_effect=URLError(TimeoutError()))
+        with self.assertRaises(ERPConnectionError) as result:
+            self.adapter.check_connection()
+        self.assertEqual(result.exception.status_code, 504)
+
+
+class InventoryConnectionApiTests(APITestCase):
+    list_url = "/api/inventory/connections/"
+
+    def setUp(self):
+        user_model = get_user_model()
+        self.role = Role.objects.create(code="connection_operator", name="连接管理员")
+        self.user = user_model.objects.create(
+            username="connection_operator", status=user_model.Status.ACTIVE, role=self.role,
+        )
+        self.permissions = {
+            action: Permission.objects.create(code=code, name=action)
+            for action, code in (
+                ("view", "inventory_settings.view"),
+                ("manage", "inventory.manage_connections"),
+                ("test", "inventory.test_connections"),
+            )
+        }
+        self.role.permissions.set(self.permissions.values())
+        self.client.force_authenticate(self.user)
+        self.provider = InventoryProvider.objects.create(code="yuancang", name="元仓")
+        self.connection = InventoryConnection.objects.create(
+            provider=self.provider, code="main", name="元仓主账号",
+            adapter="yuancang", credential_profile="thailand",
+        )
+        self.detail_url = f"{self.list_url}{self.connection.pk}/"
+        self.test_url = f"{self.detail_url}test/"
+
+    def test_create_and_update_use_a_reference_only(self):
+        response = self.client.post(self.list_url, {
+            "provider_id": self.provider.pk, "code": "secondary", "name": "备用连接",
+            "adapter": "yuancang", "credential_profile": "default",
+        }, format="json")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()["data"]["credential_profile"], "default")
+        self.assertEqual(
+            self.client.post(self.list_url, {
+                "provider_id": self.provider.pk, "code": "secondary", "name": "重复",
+                "adapter": "yuancang", "credential_profile": "default",
+            }, format="json").status_code,
+            400,
+        )
+        response = self.client.patch(self.detail_url, {"credential_profile": "secondary"}, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.client.get(self.detail_url).json()["data"]["credential_profile"], "secondary")
+        self.assertEqual(
+            OperationLog.objects.get(action="inventory_connections.update").changes,
+            {"credential_profile_changed": True},
+        )
+        self.assertEqual(
+            self.client.patch(self.detail_url, {"app_secret": "should-not-save"}, format="json").status_code,
+            400,
+        )
+
+    @patch("apps.inventory.services.get_adapter")
+    def test_test_permission_is_separate_and_empty_result_is_audited(self, get_adapter):
+        self.role.permissions.set([self.permissions["manage"]])
+        self.assertEqual(self.client.post(self.test_url).status_code, 403)
+        get_adapter.assert_not_called()
+        self.role.permissions.set([self.permissions["test"]])
+        get_adapter.return_value.check_connection.return_value = 0
+        response = self.client.post(self.test_url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"], {"warehouse_count": 0})
+        self.assertEqual(self.client.get(self.detail_url).status_code, 403)
+        self.assertEqual(
+            OperationLog.objects.get(action="inventory_connections.test").changes,
+            {"warehouse_count": 0},
+        )
+
+    @patch("apps.inventory.services.get_adapter")
+    def test_disabled_provider_stops_request_and_external_failure_is_audited(self, get_adapter):
+        self.provider.is_active = False
+        self.provider.save(update_fields=["is_active"])
+        response = self.client.post(self.test_url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "erp_connection_disabled")
+        get_adapter.assert_not_called()
+        self.provider.is_active = True
+        self.provider.save(update_fields=["is_active"])
+        get_adapter.return_value.check_connection.side_effect = ERPConnectionError(
+            "erp_timeout", "元仓接口请求超时。", status_code=504,
+        )
+        response = self.client.post(self.test_url)
+        self.assertEqual(response.status_code, 504)
+        self.assertTrue(OperationLog.objects.filter(
+            action="inventory_connections.test", result=OperationLog.Result.FAILED,
+            failure_code="erp_timeout",
+        ).exists())

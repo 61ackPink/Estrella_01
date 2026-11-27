@@ -9,6 +9,9 @@
 from django.urls import path
 
 from apps.inventory.api.views import (
+    ConnectionDetailView,
+    ConnectionListView,
+    ConnectionTestView,
     ProviderDetailView,
     ProviderListView,
     SiteDetailView,
@@ -24,4 +27,8 @@ urlpatterns = [
     # 国家站点列表、创建与详情维护。
     path("sites/", SiteListView.as_view(), name="site-list"),
     path("sites/<int:object_id>/", SiteDetailView.as_view(), name="site-detail"),
+    # 连接配置与只读连接测试。
+    path("connections/", ConnectionListView.as_view(), name="connection-list"),
+    path("connections/<int:object_id>/", ConnectionDetailView.as_view(), name="connection-detail"),
+    path("connections/<int:object_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
 ]
