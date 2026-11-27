@@ -8,6 +8,7 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { getSystemDashboard } from '@/modules/dashboard/api'
 import type { SystemDashboardSummary } from '@/modules/dashboard/types'
+import DashboardMetricCard from '@/views/dashboard/DashboardMetricCard.vue'
 
 const isLoading = ref(true)
 const errorMessage = ref('')
@@ -36,7 +37,7 @@ onMounted(loadSystemSummary)
 <template>
   <section class="system-dashboard">
     <!-- ============ 系统数据加载状态 ============ -->
-    <div v-if="isLoading" class="system-grid is-loading">
+    <div v-if="isLoading" class="dashboard-metrics-grid is-loading">
       <span></span><span></span><span></span><span></span>
     </div>
 
@@ -48,35 +49,28 @@ onMounted(loadSystemSummary)
     </div>
 
     <!-- ============ 系统统计卡片 ============ -->
-    <div v-else-if="summary" class="system-grid">
-      <article v-if="summary.users">
-        <header><span class="is-user"><i class="bi bi-people"></i></span><strong>用户</strong></header>
-        <div class="main-number">{{ summary.users.total }}<small>位用户</small></div>
-        <footer>
-          <AppStatusBadge variant="success" compact>正常 {{ summary.users.active }}</AppStatusBadge>
-          <AppStatusBadge variant="warning" compact>待审核 {{ summary.users.pending }}</AppStatusBadge>
-          <AppStatusBadge variant="danger" compact>拒绝 {{ summary.users.rejected }}</AppStatusBadge>
-          <AppStatusBadge variant="neutral" compact>停用 {{ summary.users.disabled }}</AppStatusBadge>
-        </footer>
-      </article>
+    <div v-else-if="summary" class="dashboard-metrics-grid">
+      <DashboardMetricCard v-if="summary.users" label="用户" icon="bi bi-people" :total="summary.users.total" unit="位用户">
+        <AppStatusBadge variant="success" compact>正常 {{ summary.users.active }}</AppStatusBadge>
+        <AppStatusBadge variant="warning" compact>待审核 {{ summary.users.pending }}</AppStatusBadge>
+        <AppStatusBadge variant="danger" compact>拒绝 {{ summary.users.rejected }}</AppStatusBadge>
+        <AppStatusBadge variant="neutral" compact>停用 {{ summary.users.disabled }}</AppStatusBadge>
+      </DashboardMetricCard>
 
-      <article v-if="summary.roles">
-        <header><span class="is-role"><i class="bi bi-person-badge"></i></span><strong>角色</strong></header>
-        <div class="main-number">{{ summary.roles.total }}<small>个角色</small></div>
-        <footer><AppStatusBadge variant="success" compact>正常 {{ summary.roles.active }}</AppStatusBadge><AppStatusBadge variant="neutral" compact>停用 {{ summary.roles.disabled }}</AppStatusBadge></footer>
-      </article>
+      <DashboardMetricCard v-if="summary.roles" label="角色" icon="bi bi-person-badge" tone="success" :total="summary.roles.total" unit="个角色">
+        <AppStatusBadge variant="success" compact>正常 {{ summary.roles.active }}</AppStatusBadge>
+        <AppStatusBadge variant="neutral" compact>停用 {{ summary.roles.disabled }}</AppStatusBadge>
+      </DashboardMetricCard>
 
-      <article v-if="summary.pages">
-        <header><span class="is-page"><i class="bi bi-files"></i></span><strong>页面</strong></header>
-        <div class="main-number">{{ summary.pages.total }}<small>个节点</small></div>
-        <footer><AppStatusBadge variant="directory" compact>目录 {{ summary.pages.directories }}</AppStatusBadge><AppStatusBadge variant="info" compact>页面 {{ summary.pages.pages }}</AppStatusBadge></footer>
-      </article>
+      <DashboardMetricCard v-if="summary.pages" label="页面" icon="bi bi-files" tone="warning" :total="summary.pages.total" unit="个节点">
+        <AppStatusBadge variant="directory" compact>目录 {{ summary.pages.directories }}</AppStatusBadge>
+        <AppStatusBadge variant="info" compact>页面 {{ summary.pages.pages }}</AppStatusBadge>
+      </DashboardMetricCard>
 
-      <article v-if="summary.permissions">
-        <header><span class="is-permission"><i class="bi bi-shield-check"></i></span><strong>操作权限</strong></header>
-        <div class="main-number">{{ summary.permissions.total }}<small>项权限</small></div>
-        <footer><AppStatusBadge variant="success" compact>正常 {{ summary.permissions.active }}</AppStatusBadge><AppStatusBadge variant="neutral" compact>停用 {{ summary.permissions.disabled }}</AppStatusBadge></footer>
-      </article>
+      <DashboardMetricCard v-if="summary.permissions" label="操作权限" icon="bi bi-shield-check" :total="summary.permissions.total" unit="项权限">
+        <AppStatusBadge variant="success" compact>正常 {{ summary.permissions.active }}</AppStatusBadge>
+        <AppStatusBadge variant="neutral" compact>停用 {{ summary.permissions.disabled }}</AppStatusBadge>
+      </DashboardMetricCard>
     </div>
 
     <div v-else class="system-state">
@@ -95,81 +89,7 @@ onMounted(loadSystemSummary)
   font-size: var(--font-size-body);
 }
 
-.system-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.system-grid article {
-  min-width: 0;
-  padding: var(--space-5);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.system-grid header {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.system-grid header > span {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  border-radius: var(--radius-control);
-  font-size: var(--font-size-section-title);
-  place-items: center;
-}
-
-.system-grid header strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.is-user,
-.is-permission {
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-
-.is-role {
-  color: var(--color-success);
-  background: var(--color-success-soft);
-}
-
-.is-page {
-  color: var(--color-warning);
-  background: var(--color-warning-soft);
-}
-
-.main-number {
-  display: flex;
-  align-items: baseline;
-  gap: 7px;
-  margin: 25px 0 19px;
-  color: var(--color-heading);
-  font-size: var(--font-size-metric);
-  font-weight: 750;
-  line-height: 1;
-}
-
-.main-number small {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-  font-weight: 500;
-}
-
-.system-grid footer {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.system-grid.is-loading span {
+.is-loading > span {
   height: 190px;
   border-radius: var(--radius-card);
   background: linear-gradient(100deg, var(--color-surface-muted) 30%, var(--color-surface) 50%, var(--color-surface-muted) 70%);
@@ -214,11 +134,4 @@ onMounted(loadSystemSummary)
   margin-top: var(--space-1);
 }
 
-@media (max-width: 1100px) {
-  .system-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-
-@media (max-width: 620px) {
-  .system-grid { grid-template-columns: 1fr; gap: 11px; }
-}
 </style>
