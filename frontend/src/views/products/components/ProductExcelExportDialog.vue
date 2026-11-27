@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import { downloadBlob } from '@/api/file'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
@@ -189,15 +190,6 @@ function clearFields() {
   selectedFieldCodes.value = new Set()
 }
 
-function saveBlob(blob: Blob, filename: string) {
-  const objectUrl = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = objectUrl
-  link.download = filename
-  link.click()
-  URL.revokeObjectURL(objectUrl)
-}
-
 async function submitExport() {
   if (!canExport.value) return
 
@@ -214,7 +206,7 @@ async function submitExport() {
 
   try {
     const result = await exportProductExcel(payload)
-    saveBlob(result.blob, result.filename)
+    downloadBlob(result.blob, result.filename)
     emit('update:modelValue', false)
     message.success(`已导出 ${result.exportedCount ?? currentScopeCount.value} 件商品`)
   } catch (error) {

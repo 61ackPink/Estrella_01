@@ -2,6 +2,7 @@
 
 import axios from 'axios'
 
+import { getDownloadFilename } from '@/api/file'
 import request from '@/api/request'
 import type {
   ProductAttachment,
@@ -47,7 +48,7 @@ import type {
 } from '@/modules/products/types'
 import type { ApiResponse } from '@/types/api'
 
-export type ProductAttachmentAccessDelivery =
+type ProductAttachmentAccessDelivery =
   | {
       kind: 'url'
       data: ProductAttachmentAccessData
@@ -58,24 +59,9 @@ export type ProductAttachmentAccessDelivery =
       filename: string
     }
 
-export interface ProductFileDownload {
+interface ProductFileDownload {
   blob: Blob
   filename: string
-}
-
-function getDownloadFilename(contentDisposition: unknown, fallback: string) {
-  if (typeof contentDisposition !== 'string') return fallback
-
-  const encodedMatch = contentDisposition.match(/filename\*=UTF-8''([^;]+)/i)
-  if (encodedMatch?.[1]) {
-    try {
-      return decodeURIComponent(encodedMatch[1])
-    } catch {
-      return encodedMatch[1]
-    }
-  }
-
-  return contentDisposition.match(/filename="?([^";]+)"?/i)?.[1] || fallback
 }
 
 async function normalizeBlobApiError(error: unknown): Promise<never> {
@@ -169,14 +155,6 @@ export async function getProductAttachmentList(
   const response = await request.get<ApiResponse<ProductAttachmentListData>>(
     `/products/${productId}/attachments/`,
     { params },
-  )
-
-  return response.data
-}
-
-export async function getProductAttachmentDetail(productId: number, attachmentId: number) {
-  const response = await request.get<ApiResponse<ProductAttachment>>(
-    `/products/${productId}/attachments/${attachmentId}/`,
   )
 
   return response.data

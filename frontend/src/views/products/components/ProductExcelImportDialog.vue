@@ -4,6 +4,7 @@
 import { computed, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import { downloadBlob } from '@/api/file'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
@@ -112,15 +113,6 @@ function setTemplateType(value: string) {
   resetFileState()
 }
 
-function saveBlob(blob: Blob, filename: string) {
-  const objectUrl = URL.createObjectURL(blob)
-  const anchor = document.createElement('a')
-  anchor.href = objectUrl
-  anchor.download = filename
-  anchor.click()
-  URL.revokeObjectURL(objectUrl)
-}
-
 async function downloadTemplate() {
   if (isDownloading.value) return
   isDownloading.value = true
@@ -128,7 +120,7 @@ async function downloadTemplate() {
 
   try {
     const result = await downloadProductExcelTemplate(templateType.value)
-    saveBlob(result.blob, result.filename)
+    downloadBlob(result.blob, result.filename)
   } catch (error) {
     errorMessage.value = getApiErrorMessage(error)
   } finally {

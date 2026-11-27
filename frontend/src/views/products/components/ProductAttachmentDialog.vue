@@ -4,6 +4,7 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import { downloadBlob } from '@/api/file'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
@@ -242,17 +243,6 @@ async function submitDelete() {
   }
 }
 
-function triggerBlobDownload(blob: Blob, filename: string) {
-  const url = URL.createObjectURL(blob)
-  const link = document.createElement('a')
-  link.href = url
-  link.download = filename
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 30_000)
-}
-
 function openAuthorizedUrl(url: string, preparedWindow: Window | null) {
   if (preparedWindow) {
     preparedWindow.location.replace(url)
@@ -286,7 +276,7 @@ async function accessAttachment(attachment: ProductAttachment) {
       openAuthorizedUrl(delivery.data.url, preparedWindow)
     } else {
       preparedWindow?.close()
-      triggerBlobDownload(delivery.blob, delivery.filename || attachment.original_filename)
+      downloadBlob(delivery.blob, delivery.filename || attachment.original_filename)
     }
   } catch (error) {
     preparedWindow?.close()

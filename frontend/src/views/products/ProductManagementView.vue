@@ -1461,11 +1461,8 @@ onUnmounted(() => {
 }
 
 .header-actions {
-  gap: var(--space-2);
-}
-
-.header-actions {
   min-width: 0;
+  gap: var(--space-2);
   justify-content: flex-end;
 }
 
