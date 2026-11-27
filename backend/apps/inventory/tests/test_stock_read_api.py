@@ -8,10 +8,12 @@
 
 from datetime import timedelta
 from decimal import Decimal
+from io import BytesIO
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
@@ -71,6 +73,58 @@ class StockReadApiTests(APITestCase):
 
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
+
+    def test_detail_export_uses_pinned_snapshot_and_same_filters_as_list(self):
+        self.grant_settings_permission("inventory.export_excel")
+        previous = self.snapshot(fetched_at=timezone.now() - timedelta(hours=1))
+        previous.last_fallback_at = timezone.now()
+        previous.last_fallback_code = "erp_timeout"
+        previous.save(update_fields=["last_fallback_at", "last_fallback_code"])
+        selected = self.row(previous, sku="=SKU-1", available=Decimal("0.00000001"))
+        self.row(previous, position=1, sku="SKU-2", available=Decimal("0"))
+        self.row(self.snapshot(), sku="SKU-NEW", available=Decimal("1"))
+        filters = {"snapshot_id": previous.pk, "availability": "low", "low_stock_threshold": "1"}
+        listing = self.client.get(self.stock_url, filters).json()["data"]
+        response = self.client.post(f"{self.stock_url}export/", filters, format="json")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["X-Export-Version"], "inventory-stock-detail-export-v1")
+        self.assertIn(f"inventory-stock-{self.source.pk}-{previous.pk}.xlsx", response["Content-Disposition"])
+        workbook = load_workbook(BytesIO(response.content))
+        try:
+            sheet = workbook["单仓库存明细"]
+            self.assertEqual(sheet.max_row, 2)
+            self.assertEqual(sheet["A2"].value, str(selected.pk))
+            self.assertEqual(sheet["C2"].value, "=SKU-1")
+            self.assertEqual(sheet["C2"].data_type, "s")
+            self.assertIsNone(sheet["E2"].value)
+            self.assertEqual(sheet["F2"].value, listing["results"][0]["available"])
+            self.assertEqual(sheet["J2"].value, "low_stock")
+            self.assertEqual(workbook["快照信息"]["B4"].value, str(previous.pk))
+            self.assertEqual(workbook["快照信息"]["B7"].value, "erp_timeout")
+        finally:
+            workbook.close()
+        log = OperationLog.objects.get(action="inventory_stock.export_excel")
+        self.assertEqual(log.changes, {"snapshot_id": previous.pk, "exported_record_count": 1})
+        self.adapter.read_warehouse_stock.assert_not_called()
+
+    def test_detail_export_requires_both_permissions_and_a_current_scope_snapshot(self):
+        valid = self.snapshot()
+        self.row(valid)
+        outside_scope = self.snapshot(account="other-account")
+        url = f"{self.stock_url}export/"
+        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk}).status_code, 403)
+        self.grant_settings_permission("inventory.export_excel")
+        self.role.permissions.remove(self.permission)
+        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk}).status_code, 403)
+        self.role.permissions.add(self.permission)
+        self.assertEqual(self.client.post(url, {}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk, "page": 2}).status_code, 400)
+        self.assertEqual(self.client.post(url, {"snapshot_id": outside_scope.pk}).status_code, 404)
+        with patch("apps.inventory.services.stock_detail_export.MAX_EXPORT_RECORDS", 0):
+            response = self.client.post(url, {"snapshot_id": valid.pk})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_too_large")
+        self.assertFalse(OperationLog.objects.filter(action="inventory_stock.export_excel").exists())
 
     def test_low_stock_threshold_and_snapshot_fallback_are_visible_in_query(self):
         snapshot = self.snapshot()

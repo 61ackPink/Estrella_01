@@ -27,6 +27,7 @@ from apps.inventory.api.views.stock import (
     StockSourceListView,
 )
 from apps.inventory.api.views.stock_summary import StockSummaryView
+from apps.inventory.api.views.stock_export import StockDetailExportView
 from apps.inventory.api.views.stock_source import (
     StockSourceRefreshScheduleView,
     StockSourceSettingsDetailView,
@@ -50,6 +51,7 @@ __all__ = [
     "SiteDetailView",
     "SiteListView",
     "StockRecordDetailView",
+    "StockDetailExportView",
     "StockRecordListView",
     "StockRefreshView",
     "StockSourceListView",

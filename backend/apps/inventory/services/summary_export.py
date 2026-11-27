@@ -7,11 +7,9 @@
 """
 
 from openpyxl import Workbook
-from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
-from openpyxl.styles import Font
-from openpyxl.utils import get_column_letter
 
 from apps.audit.services import create_operation_log
+from apps.inventory.services.stock_export_workbook import write_export_table
 from apps.inventory.services.stock_status import summary_availability_status
 from apps.inventory.services.summary_dataset import get_summary_dataset
 from common.excel import serialize_workbook
@@ -64,29 +62,10 @@ def _build_workbook(dataset):
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "跨仓库存汇总"
-    sheet.append([label for _, label, _ in EXPORT_COLUMNS])
-    sheet.freeze_panes = "A2"
-    for index, (_, _, width) in enumerate(EXPORT_COLUMNS, start=1):
-        sheet.column_dimensions[get_column_letter(index)].width = width
-        sheet.cell(row=1, column=index).font = Font(bold=True)
+    write_export_table(
+        sheet, [(label, width) for _, label, width in EXPORT_COLUMNS], _export_rows(dataset.rows),
+    )
 
-    for row_number, row in enumerate(dataset.rows, start=2):
-        if "availability_status" not in row:
-            row = {**row, "availability_status": summary_availability_status(row)}
-        for column_number, (field, _, _) in enumerate(EXPORT_COLUMNS, start=1):
-            parent, _, child = field.partition(".")
-            value = row[parent][child] if child else row.get(parent)
-            if field == "product_id":
-                value = str(value)
-            if isinstance(value, str):
-                # Excel 会改写长数字，也会把等号开头的商品名当公式。明确按文本保存。
-                cell = sheet.cell(row=row_number, column=column_number)
-                cell.value = ILLEGAL_CHARACTERS_RE.sub("", value)
-                cell.data_type = "s"
-            elif value is not None:
-                sheet.cell(row=row_number, column=column_number, value=value)
-
-    sheet.auto_filter.ref = sheet.dimensions
     info = workbook.create_sheet("数据集信息")
     info.column_dimensions["A"].width = 22
     info.column_dimensions["B"].width = 76
@@ -98,3 +77,15 @@ def _build_workbook(dataset):
     info.append(["读取时间", "记录仓库数据读取时间，含时区。"])
     info.append(["回退快照仓数", "汇总中最近曾因刷新失败而回退的仓库数。空白表示生成时未记录。"])
     return serialize_workbook(workbook)
+
+
+def _export_rows(rows):
+    for row in rows:
+        if "availability_status" not in row:
+            row = {**row, "availability_status": summary_availability_status(row)}
+        values = []
+        for field, _, _ in EXPORT_COLUMNS:
+            parent, _, child = field.partition(".")
+            value = row[parent][child] if child else row.get(parent)
+            values.append(str(value) if field == "product_id" else value)
+        yield values

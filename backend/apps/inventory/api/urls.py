@@ -18,6 +18,7 @@ from apps.inventory.api.views import (
     ProviderListView,
     SiteDetailView,
     SiteListView,
+    StockDetailExportView,
     StockRecordDetailView,
     StockRecordListView,
     StockRefreshView,
@@ -77,6 +78,7 @@ urlpatterns = [
     path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
     path("stock-sources/<int:source_id>/refresh/", StockRefreshView.as_view(), name="stock-refresh"),
     path("stock-sources/<int:source_id>/stock/", StockRecordListView.as_view(), name="stock-record-list"),
+    path("stock-sources/<int:source_id>/stock/export/", StockDetailExportView.as_view(), name="stock-detail-export"),
     path(
         "stock-sources/<int:source_id>/stock/<int:record_id>/",
         StockRecordDetailView.as_view(),

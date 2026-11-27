@@ -10,6 +10,9 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_stock.export_excel": {
+        "template": "导出了仓库{target}的库存明细 Excel",
+    },
     "inventory_stock.schedule_update": {
         "template": "修改了仓库{target}的刷新计划",
     },
@@ -223,6 +226,7 @@ FIELD_NAMES = {
     "affected_product_count": "受影响商品数量",
     "export_scope": "导出范围",
     "exported_count": "导出商品数量",
+    "exported_record_count": "导出库存明细条数",
     "exported_fields": "导出字段",
     "includes_sensitive_fields": "是否包含敏感字段",
     "requested_product_count": "请求商品数量",
