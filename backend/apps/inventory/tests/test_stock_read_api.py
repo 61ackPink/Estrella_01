@@ -14,6 +14,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from rest_framework.test import APIClient, APITestCase
 
+from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.models import (
     InventoryConnection,
@@ -29,6 +30,7 @@ from apps.rbac.models import Permission, Role
 
 class StockReadApiTests(APITestCase):
     url = "/api/inventory/stock-sources/"
+    settings_url = "/api/inventory/stock-source-settings/"
 
     def setUp(self):
         user_model = get_user_model()
@@ -66,6 +68,101 @@ class StockReadApiTests(APITestCase):
         return InventoryStockRecord.objects.create(
             snapshot=snapshot, position=position, external_sku=sku, available=available,
         )
+
+    def grant_settings_permission(self, code):
+        self.role.permissions.add(Permission.objects.create(code=code, name=code))
+
+    def test_settings_create_and_filter_sources_with_inactive_connections(self):
+        self.grant_settings_permission("inventory_settings.view")
+        self.grant_settings_permission("inventory.manage_connections")
+        connection = InventoryConnection.objects.create(
+            provider=self.provider, code="secondary", name="备用账号", adapter="yuancang",
+            credential_profile="default", is_active=False,
+        )
+        payload = {"connection_id": connection.pk, "warehouse_code": " WH-1 "}
+        response = self.client.post(self.settings_url, payload, format="json")
+        self.assertEqual(response.status_code, 201, response.json())
+        source = response.json()["data"]
+        self.assertEqual(source["warehouse_code"], "WH-1")
+        self.assertIsNone(source["site_id"])
+        self.assertEqual(source["external_site_code"], "")
+        listed = self.client.get(self.settings_url, {
+            "connection_id": connection.pk, "provider_id": self.provider.pk, "keyword": "wh-1",
+        }).json()["data"]
+        self.assertEqual(listed["results"], [source])
+        self.assertEqual(self.client.get(f"{self.settings_url}{source['id']}/").json()["data"], source)
+        self.assertEqual(self.client.get(self.url).json()["data"]["count"], 1)
+        duplicate = self.client.post(self.settings_url, payload, format="json")
+        self.assertEqual(duplicate.status_code, 409)
+        self.assertEqual(duplicate.json()["errors"]["code"], "inventory_stock_source_conflict")
+        log = OperationLog.objects.get(action="inventory_stock_sources.create")
+        self.assertEqual(log.target_id, str(source["id"]))
+        self.assertEqual(log.changes["connection_id"], connection.pk)
+        self.assertIn("登记了仓库来源", log.summary)
+        self.get_adapter.assert_not_called()
+
+    def test_settings_binding_hides_previous_scope_without_deleting_snapshots(self):
+        self.grant_settings_permission("inventory.manage_connections")
+        site = InventorySite.objects.create(
+            provider=self.provider, code="th", name="泰国站", country_code="TH",
+        )
+        old = self.snapshot()
+        self.row(old)
+        url = f"{self.settings_url}{self.source.pk}/"
+        response = self.client.patch(url, {"site_id": site.pk}, format="json")
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual(response.json()["data"]["site_id"], site.pk)
+        self.assertEqual(response.json()["data"]["external_site_code"], "TH")
+        self.assertEqual(self.client.get(self.stock_url).json()["data"]["stock_status"], "not_synced")
+        self.assertEqual(self.client.get(self.stock_url, {"snapshot_id": old.pk}).status_code, 404)
+        self.assertTrue(old.records.exists())
+        log = OperationLog.objects.get(action="inventory_stock_sources.update")
+        self.assertEqual(log.changes, {"site_id": {"before": None, "after": site.pk}})
+        self.assertEqual(self.client.patch(url, {"site_id": site.pk}, format="json").status_code, 400)
+        self.assertEqual(
+            self.client.patch(url, {"site_id": None, "external_site_code": ""}, format="json").status_code,
+            200,
+        )
+
+    def test_settings_validate_site_and_permissions_without_changing_source(self):
+        url = f"{self.settings_url}{self.source.pk}/"
+        self.assertEqual(APIClient().get(self.settings_url).status_code, 401)
+        self.assertEqual(self.client.get(self.settings_url).status_code, 403)
+        self.grant_settings_permission("inventory_settings.view")
+        self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.client.patch(url, {"site_id": None}, format="json").status_code, 403)
+        log = OperationLog.objects.get(action="inventory.manage_connections")
+        self.assertEqual(log.target_type, "inventory_stock_source")
+        self.assertEqual(log.target_id, str(self.source.pk))
+        self.grant_settings_permission("inventory.manage_connections")
+        other = InventoryProvider.objects.create(code="other", name="其他")
+        foreign_site = InventorySite.objects.create(
+            provider=other, code="th", name="其他泰国站", country_code="TH",
+        )
+        response = self.client.patch(url, {"site_id": foreign_site.pk}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_stock_source_invalid_site")
+        self.assertEqual(self.client.patch(url, {"warehouse_code": "WH-2"}, format="json").status_code, 400)
+        self.assertEqual(self.client.patch(url, {"connection_id": self.connection.pk}, format="json").status_code, 400)
+        self.assertEqual(self.client.post(self.settings_url, {
+            "connection_id": 999999, "warehouse_code": "WH-2",
+        }, format="json").status_code, 400)
+        self.assertFalse(OperationLog.objects.filter(action="inventory_stock_sources.update").exists())
+
+    def test_settings_roll_back_writes_when_audit_fails(self):
+        self.grant_settings_permission("inventory.manage_connections")
+        with patch("apps.inventory.services.stock_source.create_operation_log", side_effect=RuntimeError):
+            with self.assertRaises(RuntimeError):
+                self.client.post(self.settings_url, {
+                    "connection_id": self.connection.pk, "warehouse_code": "WH-2",
+                }, format="json")
+            with self.assertRaises(RuntimeError):
+                self.client.patch(f"{self.settings_url}{self.source.pk}/", {
+                    "external_site_code": "MY",
+                }, format="json")
+        self.assertFalse(InventoryStockSource.objects.filter(warehouse_code="WH-2").exists())
+        self.source.refresh_from_db()
+        self.assertEqual(self.source.external_site_code, "TH")
 
     def test_list_sources_hides_disabled_or_misbound_sources_and_omits_connection(self):
         site = InventorySite.objects.create(

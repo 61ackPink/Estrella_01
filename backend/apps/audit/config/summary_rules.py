@@ -10,6 +10,12 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_stock_sources.create": {
+        "template": "登记了仓库来源{target}",
+    },
+    "inventory_stock_sources.update": {
+        "template": "修改了仓库来源{target}的站点绑定",
+    },
     "inventory.export_excel": {
         "template": "导出了跨仓库存 Excel",
         "failed_template": "导出跨仓库存 Excel",
@@ -211,6 +217,10 @@ FIELD_NAMES = {
     "requested_product_count": "请求商品数量",
     "filter_fields": "筛选字段",
     "product_id": "商品编号",
+    "connection_id": "海外仓连接编号",
+    "warehouse_code": "ERP 仓库编码",
+    "site_id": "平台站点编号",
+    "external_site_code": "ERP 站点编码",
     "source_type": "附件来源",
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",

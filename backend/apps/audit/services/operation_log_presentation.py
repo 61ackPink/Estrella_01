@@ -90,6 +90,7 @@ VALUE_NAMES = {
 TARGET_MODULE_NAMES = {
     "inventory_product_mapping": "库存管理",
     "inventory_summary_dataset": "库存管理",
+    "inventory_stock_source": "库存管理",
     "inventory_connection": "库存管理",
     "inventory_provider": "库存管理",
     "inventory_site": "库存管理",

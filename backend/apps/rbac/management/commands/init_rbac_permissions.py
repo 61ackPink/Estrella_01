@@ -383,7 +383,7 @@ SYSTEM_PERMISSIONS = [
         "name": "管理海外仓连接配置",
         "code": "inventory.manage_connections",
         "page_code": "inventory_settings",
-        "description": "维护海外仓连接配置和凭据。",
+        "description": "维护海外仓连接配置、凭据引用和仓库来源绑定。",
     },
     {
         "name": "测试海外仓连接",
