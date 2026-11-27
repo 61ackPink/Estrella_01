@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : mapping_views.py
+@File  : product_mapping.py
 @Author: 61ackPink
 @Time  : 2026/11/27
 @Desc  : 提供库存 SKU 映射查询和维护接口
@@ -8,45 +8,24 @@
 
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers, status
+from rest_framework import status
 
 from apps.audit.services import build_audit_context
-from apps.inventory.api.serializers import ConfigurationWriteSerializer
-from apps.inventory.api.stock_views import StockReadView
+from apps.inventory.api.serializers.product_mapping import (
+    MappingCreateSerializer,
+    MappingInfoSerializer,
+    MappingQuerySerializer,
+    MappingUpdateSerializer,
+)
+from apps.inventory.api.views.base import StockReadView
 from apps.inventory.models import InventoryProductMapping
-from apps.inventory.product_mapping import (
+from apps.inventory.services.product_mapping import (
     ProductMappingError,
     create_product_mapping,
     delete_product_mapping,
     update_product_mapping,
 )
 from common.api.responses import CustomResponse
-
-
-class MappingInfoSerializer(serializers.ModelSerializer):
-    product_sku = serializers.CharField(source="product.sku", allow_null=True, read_only=True)
-    product_name = serializers.CharField(source="product.name_zh", read_only=True)
-
-    class Meta:
-        model = InventoryProductMapping
-        fields = (
-            "id", "site_id", "connection_id", "external_sku", "product_id",
-            "product_sku", "product_name", "created_at", "updated_at",
-        )
-
-
-class MappingQuerySerializer(serializers.Serializer):
-    site_id = serializers.IntegerField(min_value=1, required=False)
-    keyword = serializers.CharField(max_length=200, required=False, allow_blank=True)
-
-
-class MappingUpdateSerializer(ConfigurationWriteSerializer):
-    product_id = serializers.IntegerField(min_value=1)
-
-
-class MappingCreateSerializer(MappingUpdateSerializer):
-    source_id = serializers.IntegerField(min_value=1)
-    record_id = serializers.IntegerField(min_value=1)
 
 
 class MappingView(StockReadView):

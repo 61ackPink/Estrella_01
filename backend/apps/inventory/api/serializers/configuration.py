@@ -1,20 +1,20 @@
 """
 -*- coding: utf-8 -*-
-@File  : serializers.py
+@File  : configuration.py
 @Author: 61ackPink
 @Time  : 2026/11/27
-@Desc  : 校验服务商和站点请求并输出配置资料
+@Desc  : 检查服务商、站点和连接配置的字段
 """
 
 from rest_framework import serializers
 
+from apps.inventory.api.serializers.base import ConfigurationWriteSerializer
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
-    code_validator,
-    country_code_validator,
 )
+from apps.inventory.models.validators import code_validator, country_code_validator
 
 
 class ProviderInfoSerializer(serializers.ModelSerializer):
@@ -30,18 +30,6 @@ class SiteInfoSerializer(serializers.ModelSerializer):
             "id", "provider_id", "code", "name", "country_code",
             "is_active", "created_at", "updated_at",
         )
-
-
-class ConfigurationWriteSerializer(serializers.Serializer):
-    def validate(self, attrs):
-        unsupported = set(self.initial_data) - self.fields.keys()
-        if unsupported:
-            raise serializers.ValidationError({
-                field: ["该字段不支持写入。"] for field in sorted(unsupported)
-            })
-        if not attrs:
-            raise serializers.ValidationError("请至少提交一个可修改字段。")
-        return attrs
 
 
 class ProviderCreateSerializer(ConfigurationWriteSerializer):

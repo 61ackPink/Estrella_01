@@ -1,0 +1,162 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_stock_summary_api.py
+@Author: 61ackPink
+@Time  : 2026/11/27
+@Desc  : 检查跨仓库存的合计、缺失值和来源覆盖情况
+"""
+
+from datetime import timedelta
+from decimal import Decimal
+from hashlib import sha256
+from unittest.mock import Mock, patch
+
+from django.contrib.auth import get_user_model
+from django.utils import timezone
+from rest_framework.test import APIClient, APITestCase
+
+from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.models import (
+    InventoryConnection,
+    InventoryProductMapping,
+    InventoryProvider,
+    InventorySite,
+    InventoryStockRecord,
+    InventoryStockSnapshot,
+    InventoryStockSource,
+)
+from apps.inventory.services.stock_scope import stock_scope_fingerprint
+from apps.products.models import Product
+from apps.rbac.models import Permission, Role
+
+
+class StockSummaryApiTests(APITestCase):
+    url = "/api/inventory/stock-summary/"
+
+    def setUp(self):
+        self.role = Role.objects.create(code="inventory_summary", name="库存查询")
+        user_model = get_user_model()
+        user = user_model.objects.create(
+            username="inventory_summary", status=user_model.Status.ACTIVE, role=self.role,
+        )
+        self.role.permissions.add(Permission.objects.create(code="inventory.view", name="查看库存"))
+        self.client.force_authenticate(user)
+        self.provider = InventoryProvider.objects.create(code="yuancang", name="元仓")
+        self.site = self.create_site("th", "TH")
+        self.connection = self.create_connection("main")
+        self.product = Product.objects.create(sku="INTERNAL", name_zh="内部商品", status=Product.Status.ACTIVE)
+        self.map_product(self.site, self.connection, "SKU-A")
+        self.first = self.create_source("WH-1")
+        self.second = self.create_source("WH-2")
+        self.adapter = Mock(account_fingerprint="current-account")
+        adapter_patch = patch("apps.inventory.services.stock_summary.get_adapter", return_value=self.adapter)
+        self.get_adapter = adapter_patch.start()
+        self.addCleanup(adapter_patch.stop)
+
+    def create_site(self, code, country_code):
+        return InventorySite.objects.create(
+            provider=self.provider, code=code, name=code, country_code=country_code,
+        )
+
+    def create_connection(self, code):
+        return InventoryConnection.objects.create(
+            provider=self.provider, code=code, name=code, adapter="yuancang", credential_profile="default",
+        )
+
+    def map_product(self, site, connection, sku, product=None):
+        return InventoryProductMapping.objects.create(
+            site=site, connection=connection, product=product or self.product,
+            account_fingerprint="current-account", external_sku=sku,
+            external_sku_key=sha256(sku.encode()).hexdigest(),
+        )
+
+    def create_source(self, warehouse, *, site=None, connection=None):
+        return InventoryStockSource.objects.create(
+            connection=connection or self.connection, site=site or self.site, warehouse_code=warehouse,
+        )
+
+    def snapshot(self, source, *, account="current-account", fetched_at=None):
+        return InventoryStockSnapshot.objects.create(
+            source=source, fetched_at=fetched_at or timezone.now(),
+            account_fingerprint=stock_scope_fingerprint(source, account),
+        )
+
+    def add_row(self, snapshot, *, sku="SKU-A", position=0, total="5", available="0", waiting="2"):
+        return InventoryStockRecord.objects.create(
+            snapshot=snapshot, external_sku=sku, position=position,
+            total=Decimal(total) if total is not None else None,
+            available=Decimal(available) if available is not None else None,
+            waiting_for_shelf=Decimal(waiting) if waiting is not None else None,
+        )
+
+    def summary(self, **filters):
+        response = self.client.get(self.url, filters)
+        self.assertEqual(response.status_code, 200)
+        return response.json()["data"]["results"][0]
+
+    def test_sums_latest_scoped_snapshots_and_reports_time_range(self):
+        earlier = timezone.now() - timedelta(hours=2)
+        self.add_row(self.snapshot(self.first, fetched_at=earlier - timedelta(hours=1)), total="99")
+        self.add_row(self.snapshot(self.first, fetched_at=earlier), total="5.25")
+        self.add_row(self.snapshot(self.second, fetched_at=earlier + timedelta(hours=1)), total="7.75")
+        self.add_row(self.snapshot(self.second, account="other-account"), total="500")
+        result = self.summary(keyword="sku-a", site_id=self.site.pk, provider_id=self.provider.pk)
+        self.assertEqual(result["data_status"], "complete")
+        self.assertEqual(result["totals"], {
+            "total": "13.00000000", "available": "0.00000000", "waiting_for_shelf": "4.00000000",
+        })
+        self.assertEqual(result["metric_source_counts"], {
+            "total": 2, "available": 2, "waiting_for_shelf": 2,
+        })
+        self.assertEqual(result["matched_source_count"], 2)
+        self.assertNotEqual(result["oldest_fetched_at"], result["newest_fetched_at"])
+        self.get_adapter.assert_called_once()
+        self.adapter.read_warehouse_stock.assert_not_called()
+
+    def test_missing_metrics_and_missing_warehouse_are_not_zero(self):
+        saved = self.snapshot(self.first)
+        self.add_row(saved, total=None, waiting=None)
+        self.add_row(self.snapshot(self.second), sku="sku-a", total="20")
+        result = self.summary()
+        self.assertEqual(result["data_status"], "partial")
+        self.assertEqual(result["expected_source_count"], 2)
+        self.assertEqual(result["matched_source_count"], 1)
+        self.assertEqual(result["totals"], {
+            "total": None, "available": "0.00000000", "waiting_for_shelf": None,
+        })
+
+    def test_duplicate_rows_and_duplicated_same_account_warehouse_are_excluded(self):
+        saved = self.snapshot(self.first)
+        self.add_row(saved, total="10")
+        self.add_row(saved, position=1, total="20")
+        self.add_row(self.snapshot(self.second), total="3")
+        summary = self.summary()
+        self.assertEqual(summary["data_status"], "partial")
+        self.assertEqual(summary["ambiguous_source_count"], 1)
+        self.assertEqual(summary["totals"]["total"], "3.00000000")
+
+        site = self.create_site("my", "MY")
+        another_connection = self.create_connection("duplicate")
+        self.map_product(site, another_connection, "SKU-B")
+        duplicate = self.create_source("WH-2", site=site, connection=another_connection)
+        self.add_row(self.snapshot(duplicate), sku="SKU-B", total="3")
+        summary = self.summary()
+        self.assertEqual(summary["data_status"], "no_data")
+        self.assertEqual(summary["ambiguous_source_count"], 3)
+        self.assertIsNone(summary["totals"]["total"])
+
+    def test_reconfigured_account_or_missing_credentials_produces_no_data(self):
+        self.add_row(self.snapshot(self.first))
+        self.adapter.account_fingerprint = "switched-account"
+        self.add_row(self.snapshot(self.first), total="50")
+        self.assertEqual(self.summary()["data_status"], "no_data")
+        self.get_adapter.side_effect = ERPConnectionError("erp_configuration_missing", "未配置")
+        self.assertIsNone(self.summary()["totals"]["available"])
+
+    def test_permission_and_product_pagination(self):
+        another = Product.objects.create(sku="Z-SKU", name_zh="其他商品")
+        self.map_product(self.site, self.connection, "SKU-Z", another)
+        self.assertEqual(self.summary(page=2, page_size=1)["product_id"], another.pk)
+        self.assertEqual(APIClient().get(self.url).status_code, 401)
+        self.role.permissions.clear()
+        self.assertEqual(self.client.get(self.url).status_code, 403)

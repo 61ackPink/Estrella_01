@@ -23,7 +23,7 @@ from apps.inventory.models import (
     InventoryStockSnapshot,
     InventoryStockSource,
 )
-from apps.inventory.stock_scope import stock_scope_fingerprint
+from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.products.models import Product
 from apps.rbac.models import Permission, Role
 
@@ -55,8 +55,8 @@ class ProductMappingApiTests(APITestCase):
         )
         self.adapter = Mock(account_fingerprint="test-account")
         for path in (
-            "apps.inventory.product_mapping.get_adapter",
-            "apps.inventory.stock_refresh.get_adapter",
+            "apps.inventory.services.product_mapping.get_adapter",
+            "apps.inventory.services.stock_refresh.get_adapter",
         ):
             adapter_patch = patch(path, return_value=self.adapter)
             adapter_patch.start()
@@ -144,7 +144,7 @@ class ProductMappingApiTests(APITestCase):
         ).exists())
 
     def test_failed_audit_rolls_back_mapping_creation(self):
-        with patch("apps.inventory.product_mapping.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.inventory.services.product_mapping.create_operation_log", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.create_mapping()
         self.assertFalse(InventoryProductMapping.objects.exists())

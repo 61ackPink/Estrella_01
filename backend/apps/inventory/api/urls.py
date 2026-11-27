@@ -8,27 +8,27 @@
 
 from django.urls import path
 
-from apps.inventory.api.mapping_views import MappingDetailView, MappingListView
-
-from apps.inventory.api.stock_views import (
-    StockRecordDetailView,
-    StockRecordListView,
-    StockSourceListView,
-)
-
 from apps.inventory.api.views import (
     ConnectionDetailView,
     ConnectionListView,
     ConnectionTestView,
+    MappingDetailView,
+    MappingListView,
     ProviderDetailView,
     ProviderListView,
     SiteDetailView,
     SiteListView,
+    StockRecordDetailView,
+    StockRecordListView,
+    StockSourceListView,
+    StockSummaryView,
 )
 
 
 app_name = "inventory"
 urlpatterns = [
+    # 按内部商品查看跨仓库存。
+    path("stock-summary/", StockSummaryView.as_view(), name="stock-summary"),
     # 外部 SKU 与内部商品的人工映射。
     path("product-mappings/", MappingListView.as_view(), name="product-mapping-list"),
     path("product-mappings/<int:mapping_id>/", MappingDetailView.as_view(), name="product-mapping-detail"),

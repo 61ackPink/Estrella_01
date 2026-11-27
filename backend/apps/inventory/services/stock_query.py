@@ -10,7 +10,7 @@ from django.db.models import F, Q
 
 from apps.inventory.erp.registry import get_adapter
 from apps.inventory.models import InventoryStockSource
-from apps.inventory.stock_scope import stock_scope_fingerprint
+from apps.inventory.services.stock_scope import stock_scope_fingerprint
 
 
 def visible_stock_sources():

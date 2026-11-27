@@ -1,75 +1,28 @@
 """
 -*- coding: utf-8 -*-
-@File  : stock_views.py
+@File  : stock.py
 @Author: 61ackPink
 @Time  : 2026/11/27
 @Desc  : 提供仓库来源和库存快照的只读接口
 """
 
 from django.shortcuts import get_object_or_404
-from rest_framework import serializers
-from rest_framework.permissions import IsAuthenticated
-from rest_framework.views import APIView
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot, InventoryStockSource
-from apps.inventory.stock_query import filter_stock_records, scoped_stock_snapshots, visible_stock_sources
-from apps.rbac.permissions import HasRBACPermission
-from common.api.pagination import StandardPageNumberPagination
+from apps.inventory.api.serializers.stock import (
+    StockRecordQuerySerializer,
+    StockRecordSerializer,
+    StockSnapshotSerializer,
+    StockSourceQuerySerializer,
+    StockSourceSerializer,
+)
+from apps.inventory.api.views.base import StockReadView
+from apps.inventory.models import InventoryStockRecord
+from apps.inventory.services.stock_query import (
+    filter_stock_records,
+    scoped_stock_snapshots,
+    visible_stock_sources,
+)
 from common.api.responses import CustomResponse
-
-
-class StockSourceQuerySerializer(serializers.Serializer):
-    provider_id = serializers.IntegerField(min_value=1, required=False)
-    site_id = serializers.IntegerField(min_value=1, required=False)
-
-
-class StockRecordQuerySerializer(serializers.Serializer):
-    snapshot_id = serializers.IntegerField(min_value=1, required=False)
-    keyword = serializers.CharField(max_length=200, required=False, allow_blank=True)
-    availability = serializers.ChoiceField(
-        choices=("positive", "zero", "negative", "unknown"), required=False,
-    )
-
-
-class StockSourceSerializer(serializers.ModelSerializer):
-    provider_id = serializers.IntegerField(source="connection.provider_id")
-
-    class Meta:
-        model = InventoryStockSource
-        fields = ("id", "provider_id", "site_id", "warehouse_code", "external_site_code")
-
-
-class StockSnapshotSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = InventoryStockSnapshot
-        fields = ("id", "fetched_at")
-
-
-class StockRecordSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = InventoryStockRecord
-        fields = (
-            "id", "position", "external_sku", "external_site_code",
-            "total", "available", "waiting_for_shelf", "preparing", "transferring",
-        )
-
-
-class StockReadView(APIView):
-    permission_classes = [IsAuthenticated, HasRBACPermission]
-    permission_map = {"GET": "inventory.view"}
-
-    def paginated_response(self, request, queryset, serializer):
-        paginator = StandardPageNumberPagination()
-        page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(serializer(page, many=True).data)
-
-    def handle_exception(self, exc):
-        if isinstance(exc, ERPConnectionError):
-            return CustomResponse(
-                data={"code": exc.code}, message=str(exc), status=exc.status_code,
-            )
-        return super().handle_exception(exc)
 
 
 class StockSourceListView(StockReadView):

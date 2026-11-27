@@ -19,7 +19,7 @@ from apps.inventory.models import (
     InventoryStockSnapshot,
     InventoryStockSource,
 )
-from apps.inventory.stock_refresh import refresh_warehouse_stock
+from apps.inventory.services.stock_refresh import refresh_warehouse_stock
 
 
 class StockRefreshTests(TestCase):
@@ -33,7 +33,7 @@ class StockRefreshTests(TestCase):
             connection=self.connection, warehouse_code="WH-1", external_site_code="TH",
         )
         self.adapter = Mock(account_fingerprint="test-account")
-        adapter_patch = patch("apps.inventory.stock_refresh.get_adapter", return_value=self.adapter)
+        adapter_patch = patch("apps.inventory.services.stock_refresh.get_adapter", return_value=self.adapter)
         adapter_patch.start()
         self.addCleanup(adapter_patch.stop)
 
@@ -107,7 +107,7 @@ class StockRefreshTests(TestCase):
 
     def test_database_failure_rolls_back_created_snapshot(self):
         self.adapter.read_warehouse_stock.return_value = [self.row(Decimal("2"))]
-        with patch("apps.inventory.stock_refresh.InventoryStockRecord.objects.bulk_create", side_effect=RuntimeError):
+        with patch("apps.inventory.services.stock_refresh.InventoryStockRecord.objects.bulk_create", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.refresh()
         self.assertFalse(InventoryStockSnapshot.objects.exists())

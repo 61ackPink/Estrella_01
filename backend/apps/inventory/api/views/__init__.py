@@ -1,0 +1,45 @@
+"""
+-*- coding: utf-8 -*-
+@File  : __init__.py
+@Author: 61ackPink
+@Time  : 2026/11/27
+@Desc  : 集中导出库存路由使用的视图
+"""
+
+from apps.inventory.api.views.connection import (
+    ConnectionDetailView,
+    ConnectionListView,
+    ConnectionTestView,
+)
+from apps.inventory.api.views.provider import (
+    ProviderDetailView,
+    ProviderListView,
+)
+from apps.inventory.api.views.site import (
+    SiteDetailView,
+    SiteListView,
+)
+from apps.inventory.api.views.product_mapping import MappingDetailView, MappingListView
+from apps.inventory.api.views.stock import (
+    StockRecordDetailView,
+    StockRecordListView,
+    StockSourceListView,
+)
+from apps.inventory.api.views.stock_summary import StockSummaryView
+
+
+__all__ = [
+    "ConnectionDetailView",
+    "ConnectionListView",
+    "ConnectionTestView",
+    "MappingDetailView",
+    "MappingListView",
+    "ProviderDetailView",
+    "ProviderListView",
+    "SiteDetailView",
+    "SiteListView",
+    "StockRecordDetailView",
+    "StockRecordListView",
+    "StockSourceListView",
+    "StockSummaryView",
+]

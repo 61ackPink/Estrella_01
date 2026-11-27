@@ -23,7 +23,7 @@ from apps.inventory.models import (
     InventoryStockSnapshot,
     InventoryStockSource,
 )
-from apps.inventory.stock_scope import stock_scope_fingerprint
+from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.rbac.models import Permission, Role
 
 
@@ -50,7 +50,7 @@ class StockReadApiTests(APITestCase):
         )
         self.stock_url = f"{self.url}{self.source.pk}/stock/"
         self.adapter = Mock(account_fingerprint="test-account")
-        adapter_patch = patch("apps.inventory.stock_query.get_adapter", return_value=self.adapter)
+        adapter_patch = patch("apps.inventory.services.stock_query.get_adapter", return_value=self.adapter)
         self.get_adapter = adapter_patch.start()
         self.addCleanup(adapter_patch.stop)
 
