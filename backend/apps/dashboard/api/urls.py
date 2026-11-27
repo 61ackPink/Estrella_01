@@ -10,6 +10,7 @@ from django.urls import path
 
 from apps.dashboard.api.views import (
     DashboardOverviewView,
+    ProductDashboardView,
     SystemDashboardView,
 )
 
@@ -23,4 +24,6 @@ urlpatterns = [
     # 查看系统仪表盘
     path("system/", SystemDashboardView.as_view(), name="system"),
 
+    # 查看商品仪表盘
+    path("products/", ProductDashboardView.as_view(), name="products"),
 ]
