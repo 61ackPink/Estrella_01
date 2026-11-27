@@ -8,6 +8,7 @@
 
 import json
 import os
+from decimal import Decimal
 from unittest.mock import MagicMock, patch
 from urllib.error import URLError
 
@@ -17,7 +18,12 @@ from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.yuancang import LOGIN_PATH, WAREHOUSE_PATH, YuanCangAdapter
+from apps.inventory.erp.yuancang import (
+    LOGIN_PATH,
+    STOCK_PATH,
+    WAREHOUSE_PATH,
+    YuanCangAdapter,
+)
 from apps.inventory.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
 
@@ -87,6 +93,80 @@ class YuanCangAdapterTests(SimpleTestCase):
         with self.assertRaises(ERPConnectionError) as result:
             self.adapter.check_connection()
         self.assertEqual(result.exception.status_code, 504)
+
+    def test_stock_page_uses_warehouse_skus_and_page_and_preserves_each_row(self):
+        send = self.respond(LOGIN_RESPONSE, {
+            "state": "000001",
+            "data": {"list": [
+                {
+                    "warehouseCode": "WH-1", "siteCode": "TH", "customerSku": "SKU-1",
+                    "inventory": 0, "available": "1.25", "prepare": 2, "transfer": 3,
+                },
+                {"customerSku": "SKU-1", "waitShelf": 4.5},
+            ]},
+        })
+        first, second = self.adapter.read_stock_page(
+            warehouse_code="WH-1", external_skus=["SKU-1", "SKU-1"],
+            page=2, page_size=25,
+        )
+        request = send.call_args.args[0]
+        self.assertEqual(request.full_url, f"https://example.invalid{STOCK_PATH}")
+        self.assertEqual(request.get_header("Authorization"), "Bearer fake-token")
+        self.assertEqual(json.loads(request.data), {
+            "warehouseCode": "WH-1", "customerSku": ["SKU-1"], "page": 2, "prePage": 25,
+        })
+        self.assertEqual((first.warehouse_code, first.site_code, first.external_sku), ("WH-1", "TH", "SKU-1"))
+        self.assertEqual(first.total, Decimal("0"))
+        self.assertIsNone(first.waiting_for_shelf)
+        self.assertEqual(first.available, Decimal("1.25"))
+        self.assertEqual((first.preparing, first.transferring), (Decimal("2"), Decimal("3")))
+        self.assertEqual(second.waiting_for_shelf, Decimal("4.5"))
+        self.assertIsNone(second.total)
+
+    def test_stock_page_can_be_empty(self):
+        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {"list": []}})
+        self.assertEqual(self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"]), ())
+
+    def test_invalid_stock_input_stops_before_sending_a_request(self):
+        send = self.respond()
+        for arguments in ({"external_skus": []}, {"page": 0}, {"page_size": 101}):
+            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
+                self.adapter.read_stock_page(**{
+                    "warehouse_code": "WH-1", "external_skus": ["SKU-1"], **arguments,
+                })
+        send.assert_not_called()
+
+    def test_stock_page_rejects_bad_rows_instead_of_silently_skipping_them(self):
+        for item in (
+            {"customerSku": "wrong-sku"},
+            {"customerSku": "SKU-1", "warehouseCode": "wrong-warehouse"},
+            {"customerSku": "SKU-1", "available": True},
+            {"customerSku": "SKU-1", "available": "NaN"},
+        ):
+            with self.subTest(item=item):
+                self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {"list": [item]}})
+                with self.assertRaises(ERPConnectionError) as error:
+                    self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                self.assertEqual(error.exception.code, "erp_invalid_response")
+
+    def test_stock_page_retries_expired_authorization_only_once(self):
+        for result in (
+            {"state": "000001", "data": {"list": []}},
+            {"state": "000401", "msg": "上游原始信息"},
+        ):
+            with self.subTest(state=result["state"]):
+                send = self.respond(LOGIN_RESPONSE, {"state": "000401"}, {
+                    "state": "000001", "data": {"tokenType": "Bearer", "token": "new-token"},
+                }, result)
+                if result["state"] == "000001":
+                    self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                else:
+                    with self.assertRaises(ERPConnectionError) as error:
+                        self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                    self.assertEqual(error.exception.code, "erp_stock_access_denied")
+                    self.assertNotIn("上游原始信息", str(error.exception))
+                self.assertEqual(send.call_count, 4)
+                self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer new-token")
 
 
 class InventoryConnectionApiTests(APITestCase):
