@@ -15,6 +15,27 @@ class StockSummaryQuerySerializer(serializers.Serializer):
     keyword = serializers.CharField(max_length=200, required=False, allow_blank=True)
 
 
+class StockSummaryDatasetCreateSerializer(StockSummaryQuerySerializer):
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - self.fields.keys()
+        if unknown:
+            raise serializers.ValidationError({
+                name: ["该字段不是数据集筛选条件。"] for name in sorted(unknown)
+            })
+        return attrs
+
+
+class StockSummaryDatasetInfoSerializer(serializers.Serializer):
+    dataset_id = serializers.UUIDField(source="id")
+    filters = serializers.DictField()
+    created_at = serializers.DateTimeField()
+    expires_at = serializers.DateTimeField()
+    count = serializers.SerializerMethodField()
+
+    def get_count(self, dataset):
+        return len(dataset.rows)
+
+
 class StockSummaryInfoSerializer(serializers.Serializer):
     product_id = serializers.IntegerField()
     product_sku = serializers.CharField(allow_null=True)

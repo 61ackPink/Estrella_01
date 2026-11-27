@@ -22,6 +22,8 @@ from apps.inventory.api.views import (
     StockRecordListView,
     StockSourceListView,
     StockSummaryView,
+    SummaryDatasetCreateView,
+    SummaryDatasetDetailView,
 )
 
 
@@ -29,6 +31,13 @@ app_name = "inventory"
 urlpatterns = [
     # 按内部商品查看跨仓库存。
     path("stock-summary/", StockSummaryView.as_view(), name="stock-summary"),
+    # 保存一次汇总，之后按同一份数据翻页。
+    path("stock-summary/datasets/", SummaryDatasetCreateView.as_view(), name="summary-dataset-create"),
+    path(
+        "stock-summary/datasets/<uuid:dataset_id>/",
+        SummaryDatasetDetailView.as_view(),
+        name="summary-dataset-detail",
+    ),
     # 外部 SKU 与内部商品的人工映射。
     path("product-mappings/", MappingListView.as_view(), name="product-mapping-list"),
     path("product-mappings/<int:mapping_id>/", MappingDetailView.as_view(), name="product-mapping-detail"),

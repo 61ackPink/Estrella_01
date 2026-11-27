@@ -15,6 +15,7 @@ from apps.inventory.models.stock import (
     InventoryStockSnapshot,
     InventoryStockSource,
 )
+from apps.inventory.models.summary_dataset import InventorySummaryDataset
 
 
 __all__ = [
@@ -25,4 +26,5 @@ __all__ = [
     "InventoryStockRecord",
     "InventoryStockSnapshot",
     "InventoryStockSource",
+    "InventorySummaryDataset",
 ]

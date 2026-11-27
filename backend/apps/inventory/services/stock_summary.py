@@ -7,6 +7,7 @@
 """
 
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from decimal import Decimal, localcontext
 from itertools import batched
 
@@ -27,6 +28,16 @@ from apps.products.models import Product
 
 
 QUANTITIES = ("total", "available", "waiting_for_shelf")
+
+
+class SummarySourceLimitExceeded(Exception):
+    """筛选范围内需要查询的仓库太多。"""
+
+
+@dataclass(frozen=True)
+class StockSummaryCapture:
+    rows: list
+    source_versions: list
 
 
 def summary_products(*, provider_id=None, site_id=None, keyword=""):
@@ -130,7 +141,13 @@ def _matching_rows(snapshots, wanted):
 
 
 def build_stock_summaries(products):
+    return capture_stock_summaries(products).rows
+
+
+def capture_stock_summaries(products, *, source_limit=None):
     sources_by_group = _warehouse_sources(products)
+    if source_limit is not None and sum(map(len, sources_by_group.values())) > source_limit:
+        raise SummarySourceLimitExceeded
     accounts = _current_accounts(sources_by_group)
     requested = {}
     source_scopes = {}
@@ -157,10 +174,15 @@ def build_stock_summaries(products):
         if source.pk in snapshots and account == mapping.account_fingerprint
     }
     rows = _matching_rows(snapshots, wanted)
-    return [
+    summaries = [
         _summarize_product(product, *requested[product.pk], snapshots, rows)
         for product in products
     ]
+    # 只记录这次选中的快照，后续仓库刷新不会改掉这份版本。
+    return StockSummaryCapture(rows=summaries, source_versions=[
+        {"source_id": source_id, "snapshot_id": snapshot.pk, "scope": source_scopes[source_id]}
+        for source_id, snapshot in sorted(snapshots.items())
+    ])
 
 
 def _summarize_product(product, sources, unconfigured, snapshots, rows):

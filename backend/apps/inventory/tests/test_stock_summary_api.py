@@ -24,6 +24,7 @@ from apps.inventory.models import (
     InventoryStockRecord,
     InventoryStockSnapshot,
     InventoryStockSource,
+    InventorySummaryDataset,
 )
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.products.models import Product
@@ -32,15 +33,16 @@ from apps.rbac.models import Permission, Role
 
 class StockSummaryApiTests(APITestCase):
     url = "/api/inventory/stock-summary/"
+    datasets_url = f"{url}datasets/"
 
     def setUp(self):
         self.role = Role.objects.create(code="inventory_summary", name="库存查询")
         user_model = get_user_model()
-        user = user_model.objects.create(
+        self.user = user_model.objects.create(
             username="inventory_summary", status=user_model.Status.ACTIVE, role=self.role,
         )
         self.role.permissions.add(Permission.objects.create(code="inventory.view", name="查看库存"))
-        self.client.force_authenticate(user)
+        self.client.force_authenticate(self.user)
         self.provider = InventoryProvider.objects.create(code="yuancang", name="元仓")
         self.site = self.create_site("th", "TH")
         self.connection = self.create_connection("main")
@@ -52,6 +54,11 @@ class StockSummaryApiTests(APITestCase):
         adapter_patch = patch("apps.inventory.services.stock_summary.get_adapter", return_value=self.adapter)
         self.get_adapter = adapter_patch.start()
         self.addCleanup(adapter_patch.stop)
+        dataset_adapter_patch = patch(
+            "apps.inventory.services.summary_dataset.get_adapter", return_value=self.adapter,
+        )
+        dataset_adapter_patch.start()
+        self.addCleanup(dataset_adapter_patch.stop)
 
     def create_site(self, code, country_code):
         return InventorySite.objects.create(
@@ -160,3 +167,81 @@ class StockSummaryApiTests(APITestCase):
         self.assertEqual(APIClient().get(self.url).status_code, 401)
         self.role.permissions.clear()
         self.assertEqual(self.client.get(self.url).status_code, 403)
+
+    def create_dataset(self, filters=None):
+        response = self.client.post(self.datasets_url, filters or {}, format="json")
+        self.assertEqual(response.status_code, 201)
+        return response.json()["data"]
+
+    def test_dataset_freezes_snapshot_mapping_and_product_details_between_pages(self):
+        old_snapshot = self.snapshot(self.first)
+        self.add_row(old_snapshot, total="6")
+        another = Product.objects.create(sku="Z-SKU", name_zh="第二个商品")
+        old_mapping = self.map_product(self.site, self.connection, "SKU-Z", another)
+        self.add_row(old_snapshot, sku="SKU-Z", position=1, total="3")
+        metadata = self.create_dataset({"site_id": self.site.pk})
+        self.assertEqual(metadata["count"], 2)
+        dataset_url = f"{self.datasets_url}{metadata['dataset_id']}/"
+        response = self.client.get(dataset_url, {"page_size": 1})
+        self.assertEqual(response.status_code, 200, response.json())
+        first = response.json()["data"]
+        self.assertEqual(first["dataset"], metadata)
+        self.assertEqual(first["results"][0]["totals"]["total"], "6.00000000")
+
+        self.add_row(self.snapshot(self.first), total="500")
+        old_mapping.delete()
+        another.name_zh = "改名后的商品"
+        another.save(update_fields=["name_zh"])
+        second = self.client.get(dataset_url, {"page": 2, "page_size": 1}).json()["data"]
+        self.assertEqual(second["results"][0]["product_name"], "第二个商品")
+        self.assertEqual(second["results"][0]["totals"]["total"], "3.00000000")
+        self.assertEqual(self.summary()["totals"]["total"], "500.00000000")
+
+        dataset = InventorySummaryDataset.objects.get(pk=metadata["dataset_id"])
+        self.assertEqual(dataset.source_versions[0]["snapshot_id"], old_snapshot.pk)
+        self.assertEqual([row["external_sku"] for row in dataset.mapping_versions], ["SKU-A", "SKU-Z"])
+        self.assertNotIn("source_versions", second["dataset"])
+        self.adapter.read_warehouse_stock.assert_not_called()
+
+    def test_dataset_requires_owner_current_permission_and_non_expired_record(self):
+        metadata = self.create_dataset()
+        url = f"{self.datasets_url}{metadata['dataset_id']}/"
+        user_model = get_user_model()
+        other = user_model.objects.create(
+            username="other_reader", status=user_model.Status.ACTIVE, role=self.role,
+        )
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.client.force_authenticate(self.user)
+        self.role.permissions.clear()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.client.post(self.datasets_url, {}, format="json").status_code, 403)
+        self.role.permissions.add(Permission.objects.get(code="inventory.view"))
+        InventorySummaryDataset.objects.filter(pk=metadata["dataset_id"]).update(
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.create_dataset()
+        self.assertFalse(InventorySummaryDataset.objects.filter(pk=metadata["dataset_id"]).exists())
+
+    def test_dataset_stops_serving_after_account_changes(self):
+        self.add_row(self.snapshot(self.first))
+        metadata = self.create_dataset()
+        self.adapter.account_fingerprint = "new-account"
+        response = self.client.get(f"{self.datasets_url}{metadata['dataset_id']}/")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_dataset_scope_changed")
+        self.assertIsNone(response.json()["data"])
+
+    def test_dataset_rejects_unsupported_filters_and_enforces_limits(self):
+        self.assertEqual(
+            self.client.post(self.datasets_url, {"page": 1}, format="json").status_code, 400,
+        )
+        with patch("apps.inventory.services.summary_dataset.MAX_PRODUCTS", 0):
+            self.assertEqual(self.client.post(self.datasets_url, {}, format="json").status_code, 400)
+        with patch("apps.inventory.services.summary_dataset.MAX_SOURCES", 1):
+            self.assertEqual(self.client.post(self.datasets_url, {}, format="json").status_code, 400)
+        self.assertFalse(InventorySummaryDataset.objects.exists())
+        self.create_dataset()
+        with patch("apps.inventory.services.summary_dataset.MAX_ACTIVE_DATASETS", 1):
+            self.assertEqual(self.client.post(self.datasets_url, {}, format="json").status_code, 429)
