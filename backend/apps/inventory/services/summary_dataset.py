@@ -96,7 +96,7 @@ def create_summary_dataset(*, owner, filters):
 
 
 def get_summary_dataset(*, owner, dataset_id):
-    """翻页和后来导出共用这个入口，先核对身份及仓库范围。"""
+    """翻页和导出共用这个入口，先核对身份及仓库范围。"""
     dataset = get_object_or_404(
         InventorySummaryDataset, pk=dataset_id, owner=owner, expires_at__gt=timezone.now(),
     )

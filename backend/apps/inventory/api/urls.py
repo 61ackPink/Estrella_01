@@ -24,6 +24,7 @@ from apps.inventory.api.views import (
     StockSummaryView,
     SummaryDatasetCreateView,
     SummaryDatasetDetailView,
+    SummaryDatasetExportView,
 )
 
 
@@ -37,6 +38,11 @@ urlpatterns = [
         "stock-summary/datasets/<uuid:dataset_id>/",
         SummaryDatasetDetailView.as_view(),
         name="summary-dataset-detail",
+    ),
+    path(
+        "stock-summary/datasets/<uuid:dataset_id>/export/",
+        SummaryDatasetExportView.as_view(),
+        name="summary-dataset-export",
     ),
     # 外部 SKU 与内部商品的人工映射。
     path("product-mappings/", MappingListView.as_view(), name="product-mapping-list"),

@@ -26,7 +26,11 @@ from apps.inventory.api.views.stock import (
     StockSourceListView,
 )
 from apps.inventory.api.views.stock_summary import StockSummaryView
-from apps.inventory.api.views.summary_dataset import SummaryDatasetCreateView, SummaryDatasetDetailView
+from apps.inventory.api.views.summary_dataset import (
+    SummaryDatasetCreateView,
+    SummaryDatasetDetailView,
+    SummaryDatasetExportView,
+)
 
 
 __all__ = [
@@ -45,4 +49,5 @@ __all__ = [
     "StockSummaryView",
     "SummaryDatasetCreateView",
     "SummaryDatasetDetailView",
+    "SummaryDatasetExportView",
 ]

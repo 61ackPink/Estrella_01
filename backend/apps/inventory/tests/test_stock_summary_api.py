@@ -9,12 +9,15 @@
 from datetime import timedelta
 from decimal import Decimal
 from hashlib import sha256
+from io import BytesIO
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
 from django.utils import timezone
+from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
+from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.models import (
     InventoryConnection,
@@ -245,3 +248,91 @@ class StockSummaryApiTests(APITestCase):
         self.create_dataset()
         with patch("apps.inventory.services.summary_dataset.MAX_ACTIVE_DATASETS", 1):
             self.assertEqual(self.client.post(self.datasets_url, {}, format="json").status_code, 429)
+
+    def grant_export_permission(self):
+        permission = Permission.objects.create(code="inventory.export_excel", name="导出库存 Excel")
+        self.role.permissions.add(permission)
+
+    def test_export_keeps_saved_order_values_and_times_in_readable_xlsx(self):
+        self.grant_export_permission()
+        self.product.name_zh = "=1+1"
+        self.product.save(update_fields=["name_zh"])
+        second_product = Product.objects.create(sku="Z-SKU", name_zh="第二个商品")
+        self.map_product(self.site, self.connection, "SKU-Z", second_product)
+        saved = self.snapshot(self.first)
+        self.add_row(saved, total="1234567890.12345678", waiting=None)
+        self.add_row(saved, sku="SKU-Z", position=1, total="3")
+        metadata = self.create_dataset()
+        dataset_url = f"{self.datasets_url}{metadata['dataset_id']}/"
+        first_page = self.client.get(dataset_url, {"page_size": 1}).json()["data"]["results"][0]
+        self.add_row(self.snapshot(self.first), total="500")
+        self.product.name_zh = "改名后的商品"
+        self.product.save(update_fields=["name_zh"])
+
+        response = self.client.post(f"{dataset_url}export/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response["Content-Type"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        )
+        self.assertIn(f"inventory-summary-{metadata['dataset_id']}.xlsx", response["Content-Disposition"])
+        self.assertEqual(response["X-Export-Version"], "inventory-summary-export-v1")
+        workbook = load_workbook(BytesIO(response.content))
+        try:
+            sheet = workbook["跨仓库存汇总"]
+            self.assertEqual(sheet.max_row, 3)
+            self.assertEqual(sheet["B2"].value, first_page["product_sku"])
+            self.assertEqual(sheet["C2"].value, "=1+1")
+            self.assertEqual(sheet["C2"].data_type, "s")
+            self.assertEqual(sheet["F2"].value, first_page["totals"]["total"])
+            self.assertEqual(sheet["G2"].value, "0.00000000")
+            self.assertIsNone(sheet["H2"].value)
+            self.assertEqual(sheet["P2"].value, first_page["oldest_fetched_at"])
+            self.assertEqual(sheet["B3"].value, "Z-SKU")
+            self.assertEqual(workbook["数据集信息"]["B2"].value, metadata["dataset_id"])
+        finally:
+            workbook.close()
+        log = OperationLog.objects.get(module="inventory", action="inventory.export_excel")
+        self.assertEqual(log.summary, "导出了跨仓库存 Excel")
+        self.assertEqual(log.target_id, metadata["dataset_id"])
+        self.assertEqual(log.changes, {"exported_count": 2})
+        self.adapter.read_warehouse_stock.assert_not_called()
+
+    def test_export_checks_both_permissions_and_dataset_owner(self):
+        metadata = self.create_dataset()
+        url = f"{self.datasets_url}{metadata['dataset_id']}/export/"
+        self.assertEqual(APIClient().post(url).status_code, 401)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        log = OperationLog.objects.get(module="rbac", action="inventory.export_excel")
+        self.assertEqual(log.target_id, metadata["dataset_id"])
+        self.assertEqual(log.failure_code, "rbac_permission_denied")
+
+        self.grant_export_permission()
+        view_permission = Permission.objects.get(code="inventory.view")
+        self.role.permissions.remove(view_permission)
+        self.assertEqual(self.client.post(url).status_code, 403)
+        self.role.permissions.add(view_permission)
+        user_model = get_user_model()
+        other = user_model.objects.create(
+            username="other_exporter", status=user_model.Status.ACTIVE, role=self.role,
+        )
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertFalse(OperationLog.objects.filter(module="inventory", action="inventory.export_excel").exists())
+
+    def test_export_rejects_changed_scope_and_expired_dataset(self):
+        self.grant_export_permission()
+        self.add_row(self.snapshot(self.first))
+        metadata = self.create_dataset()
+        url = f"{self.datasets_url}{metadata['dataset_id']}/export/"
+        self.adapter.account_fingerprint = "new-account"
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_dataset_scope_changed")
+
+        InventorySummaryDataset.objects.filter(pk=metadata["dataset_id"]).update(
+            expires_at=timezone.now() - timedelta(seconds=1),
+        )
+        self.assertEqual(self.client.post(url).status_code, 404)
+        self.assertFalse(OperationLog.objects.filter(module="inventory", action="inventory.export_excel").exists())

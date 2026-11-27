@@ -10,6 +10,10 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory.export_excel": {
+        "template": "导出了跨仓库存 Excel",
+        "failed_template": "导出跨仓库存 Excel",
+    },
     "inventory_mappings.create": {
         "template": "关联了库存商品{target}",
     },
