@@ -76,6 +76,9 @@ MIDDLEWARE = [
 
 ROOT_URLCONF = "config.urls"
 
+# 前端跨域下载时需要读取文件名和导出格式版本。
+CORS_EXPOSE_HEADERS = ["Content-Disposition", "X-Export-Version"]
+
 # 当前项目是前后端分离的 API 服务，暂不使用 Django 模板。
 TEMPLATES = []
 

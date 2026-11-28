@@ -12,6 +12,7 @@ from io import BytesIO
 from unittest.mock import Mock, patch
 
 from django.contrib.auth import get_user_model
+from django.test import override_settings
 from django.utils import timezone
 from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
@@ -74,6 +75,7 @@ class StockReadApiTests(APITestCase):
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
 
+    @override_settings(CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5173"])
     def test_detail_export_uses_pinned_snapshot_and_same_filters_as_list(self):
         self.grant_settings_permission("inventory.export_excel")
         previous = self.snapshot(fetched_at=timezone.now() - timedelta(hours=1))
@@ -85,10 +87,16 @@ class StockReadApiTests(APITestCase):
         self.row(self.snapshot(), sku="SKU-NEW", available=Decimal("1"))
         filters = {"snapshot_id": previous.pk, "availability": "low", "low_stock_threshold": "1"}
         listing = self.client.get(self.stock_url, filters).json()["data"]
-        response = self.client.post(f"{self.stock_url}export/", filters, format="json")
+        response = self.client.post(
+            f"{self.stock_url}export/", filters, format="json", HTTP_ORIGIN="http://127.0.0.1:5173",
+        )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response["X-Export-Version"], "inventory-stock-detail-export-v1")
         self.assertIn(f"inventory-stock-{self.source.pk}-{previous.pk}.xlsx", response["Content-Disposition"])
+        self.assertEqual(response["Access-Control-Allow-Origin"], "http://127.0.0.1:5173")
+        exposed_headers = {header.strip().lower() for header in response["Access-Control-Expose-Headers"].split(",")}
+        self.assertIn("content-disposition", exposed_headers)
+        self.assertIn("x-export-version", exposed_headers)
         workbook = load_workbook(BytesIO(response.content))
         try:
             sheet = workbook["单仓库存明细"]
