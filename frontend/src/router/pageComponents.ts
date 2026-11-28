@@ -49,8 +49,19 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
     permissionCode: 'products_taxonomy.view',
   },
+  'inventory-management': {
+    label: '库存查询',
+    component: () => import('@/views/inventory/InventoryManagementView.vue'),
+    permissionCode: 'inventory.view',
+  },
+  'inventory-settings-management': {
+    label: '库存设置',
+    component: () => import('@/views/inventory/InventorySettingsView.vue'),
+    permissionCode: 'inventory_settings.view',
+  },
 }
 
-export const pageComponentOptions = Object.entries(pageComponentRegistry).map(
-  ([value, item]) => ({ label: `${item.label}（${value}）`, value }),
-)
+export const pageComponentOptions = Object.entries(pageComponentRegistry).map(([value, item]) => ({
+  label: `${item.label}（${value}）`,
+  value,
+}))
