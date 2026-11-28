@@ -20,8 +20,10 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import { useMessage } from '@/composables/useMessage'
+import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   createInventorySummaryDataset,
   deleteInventoryProductMapping,
@@ -57,6 +59,7 @@ const message = useMessage()
 const permissionStore = usePermissionStore()
 
 const activeTab = ref<PageTab>('stock')
+const viewMode = useStoredViewMode('estrella.inventory-management.view-mode', 'list')
 const sources = ref<InventoryStockSource[]>([])
 const isLoadingMappingSources = ref(false)
 const selectedSourceId = ref('')
@@ -720,6 +723,7 @@ watch(summaryAvailability, () => {
         <AppBatchModeButton
           v-if="activeTab !== 'mapping' && canExport"
           :active="isSelectionMode"
+          class="inventory-batch-toggle"
           :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
           @click="toggleSelectionMode"
         />
@@ -818,6 +822,7 @@ watch(summaryAvailability, () => {
         />
       </template>
       <template #tools>
+        <AppViewSwitch v-model="viewMode" aria-label="库存显示方式" />
         <AppRefreshButton
           label="刷新当前库存视图"
           :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
@@ -833,7 +838,7 @@ watch(summaryAvailability, () => {
       :updating="isUpdating"
       :error="errorMessage && !currentRows.length ? errorMessage : ''"
       :empty="!currentRows.length"
-      :content-key="`${activeTab}-${contentVersion}`"
+      :content-key="`${activeTab}-${viewMode}-${contentVersion}`"
       loading-title="正在加载库存"
       loading-description="正在读取已保存库存和当前权限范围。"
       error-title="库存加载失败"
@@ -857,7 +862,19 @@ watch(summaryAvailability, () => {
       aria-label="库存数据列表"
       @retry="refreshCurrent"
     >
-      <div v-if="activeTab === 'stock'" class="data-list stock-list">
+      <div
+        v-if="activeTab === 'stock'"
+        class="data-list stock-list"
+        :class="[`is-${viewMode}`, { 'can-select': canExport }]"
+      >
+        <div v-if="viewMode === 'list'" class="inventory-columns" aria-hidden="true">
+          <span>外部 SKU</span>
+          <span>可用库存</span>
+          <span>总库存</span>
+          <span class="secondary-metric">待上架</span>
+          <span class="secondary-metric">备货 / 调拨</span>
+          <span>状态</span>
+        </div>
         <article
           v-for="record in stockRows"
           :key="record.id"
@@ -869,11 +886,11 @@ watch(summaryAvailability, () => {
             <strong>{{ record.external_sku }}</strong
             ><span>ERP 站点 {{ record.external_site_code || '—' }}</span>
           </div>
-          <div class="metric">
-            <span>总库存</span><strong>{{ formatQuantity(record.total) }}</strong>
-          </div>
-          <div class="metric">
+          <div class="metric available-metric">
             <span>可用</span><strong>{{ formatQuantity(record.available) }}</strong>
+          </div>
+          <div class="metric total-metric">
+            <span>总库存</span><strong>{{ formatQuantity(record.total) }}</strong>
           </div>
           <div class="metric secondary-metric">
             <span>待上架</span><strong>{{ formatQuantity(record.waiting_for_shelf) }}</strong>
@@ -885,14 +902,42 @@ watch(summaryAvailability, () => {
               {{ formatQuantity(record.transferring) }}</strong
             >
           </div>
-          <AppStatusBadge :variant="availabilityVariant(record.availability_status)">{{
-            availabilityLabel(record.availability_status)
-          }}</AppStatusBadge>
-          <AppSelectionIndicator v-if="isSelectionMode" :selected="selectedIds.has(record.id)" />
+          <div class="row-state">
+            <AppStatusBadge :variant="availabilityVariant(record.availability_status)">{{
+              availabilityLabel(record.availability_status)
+            }}</AppStatusBadge>
+            <div v-if="canExport" class="selection-slot">
+              <AppIconButton
+                v-if="isSelectionMode"
+                class="selection-button"
+                size="compact"
+                :label="`选择 ${record.external_sku}`"
+                :aria-pressed="selectedIds.has(record.id)"
+                @click.stop="toggleRow(record.id)"
+              >
+                <AppSelectionIndicator
+                  class="row-selection"
+                  :selected="selectedIds.has(record.id)"
+                />
+              </AppIconButton>
+            </div>
+          </div>
         </article>
       </div>
 
-      <div v-else-if="activeTab === 'summary'" class="data-list summary-list">
+      <div
+        v-else-if="activeTab === 'summary'"
+        class="data-list summary-list"
+        :class="[`is-${viewMode}`, { 'can-select': canExport }]"
+      >
+        <div v-if="viewMode === 'list'" class="inventory-columns" aria-hidden="true">
+          <span>商品</span>
+          <span>可用库存</span>
+          <span>总库存</span>
+          <span class="secondary-metric">待上架</span>
+          <span class="coverage">仓库覆盖</span>
+          <span>状态</span>
+        </div>
         <article
           v-for="row in summaryRows"
           :key="row.product_id"
@@ -907,11 +952,11 @@ watch(summaryAvailability, () => {
             <strong>{{ row.product_name }}</strong
             ><span>{{ row.product_sku || '无内部 SKU' }}</span>
           </div>
-          <div class="metric">
-            <span>总库存</span><strong>{{ formatQuantity(row.totals.total) }}</strong>
-          </div>
-          <div class="metric">
+          <div class="metric available-metric">
             <span>可用</span><strong>{{ formatQuantity(row.totals.available) }}</strong>
+          </div>
+          <div class="metric total-metric">
+            <span>总库存</span><strong>{{ formatQuantity(row.totals.total) }}</strong>
           </div>
           <div class="metric secondary-metric">
             <span>待上架</span><strong>{{ formatQuantity(row.totals.waiting_for_shelf) }}</strong>
@@ -920,38 +965,58 @@ watch(summaryAvailability, () => {
             <span>{{ row.matched_source_count }} / {{ row.expected_source_count }} 仓</span
             ><span v-if="row.fallback_source_count">{{ row.fallback_source_count }} 个回退</span>
           </div>
-          <AppStatusBadge
-            :variant="
-              row.data_status === 'complete'
-                ? 'success'
-                : row.data_status === 'partial'
-                  ? 'warning'
-                  : 'neutral'
-            "
-          >
-            {{
-              row.data_status === 'complete'
-                ? '完整'
-                : row.data_status === 'partial'
-                  ? '部分数据'
-                  : '无数据'
-            }}
-          </AppStatusBadge>
-          <AppSelectionIndicator
-            v-if="isSelectionMode"
-            :selected="selectedIds.has(row.product_id)"
-          />
+          <div class="row-state">
+            <AppStatusBadge
+              :variant="
+                row.data_status === 'complete'
+                  ? 'success'
+                  : row.data_status === 'partial'
+                    ? 'warning'
+                    : 'neutral'
+              "
+            >
+              {{
+                row.data_status === 'complete'
+                  ? '完整'
+                  : row.data_status === 'partial'
+                    ? '部分数据'
+                    : '无数据'
+              }}
+            </AppStatusBadge>
+            <div v-if="canExport" class="selection-slot">
+              <AppIconButton
+                v-if="isSelectionMode"
+                class="selection-button"
+                size="compact"
+                :label="`选择 ${row.product_sku || row.product_name}`"
+                :aria-pressed="selectedIds.has(row.product_id)"
+                @click.stop="toggleRow(row.product_id)"
+              >
+                <AppSelectionIndicator
+                  class="row-selection"
+                  :selected="selectedIds.has(row.product_id)"
+                />
+              </AppIconButton>
+            </div>
+          </div>
         </article>
       </div>
 
-      <div v-else class="data-list mapping-list">
+      <div
+        v-else
+        class="data-list mapping-list"
+        :class="[`is-${viewMode}`, { 'has-actions': canManageMappings }]"
+      >
+        <div v-if="viewMode === 'list'" class="inventory-columns" aria-hidden="true">
+          <span>外部 SKU</span><span>内部商品</span><span class="mapping-time">更新时间</span>
+          <span v-if="canManageMappings">操作</span>
+        </div>
         <article v-for="mapping in mappings" :key="mapping.id" class="data-row">
           <div class="row-identity">
             <strong>{{ mapping.external_sku }}</strong
             ><span>站点编号 {{ mapping.site_id }}</span>
           </div>
-          <i class="bi bi-arrow-left-right mapping-arrow" aria-hidden="true"></i>
-          <div class="row-identity product-identity">
+          <div class="row-identity">
             <strong>{{ mapping.product_name }}</strong
             ><span>{{ mapping.product_sku }}</span>
           </div>
@@ -994,19 +1059,44 @@ watch(summaryAvailability, () => {
         :item-label="currentItemLabel"
         aria-label="库存批量操作"
       >
-        <AppButton variant="secondary" :disabled="!currentRows.length" @click="toggleAllPage">{{
-          selectedAllPage ? '取消全选' : '全选本页'
-        }}</AppButton>
-        <AppButton
-          variant="secondary"
-          :disabled="!selectedIds.size"
-          @click="selectedIds = new Set()"
-          >清空选择</AppButton
-        >
-        <AppButton :disabled="!selectedIds.size" @click="openExport"
-          ><template #icon><i class="bi bi-download" aria-hidden="true"></i></template
-          >导出所选</AppButton
-        >
+        <div class="inventory-batch-actions">
+          <AppButton variant="secondary" :disabled="!currentRows.length" @click="toggleAllPage">{{
+            selectedAllPage ? '取消全选' : '全选本页'
+          }}</AppButton>
+          <AppButton
+            variant="secondary"
+            :disabled="!selectedIds.size"
+            @click="selectedIds = new Set()"
+          >
+            清空选择
+          </AppButton>
+          <AppButton :disabled="!selectedIds.size" @click="openExport">
+            <template #icon><i class="bi bi-download" aria-hidden="true"></i></template>
+            导出所选
+          </AppButton>
+        </div>
+        <div class="inventory-batch-actions-mobile">
+          <AppIconButton
+            :label="selectedAllPage ? '取消全选' : '全选本页'"
+            :disabled="!currentRows.length"
+            @click="toggleAllPage"
+          >
+            <i
+              :class="selectedAllPage ? 'bi bi-square' : 'bi bi-check2-all'"
+              aria-hidden="true"
+            ></i>
+          </AppIconButton>
+          <AppIconButton
+            label="清空选择"
+            :disabled="!selectedIds.size"
+            @click="selectedIds = new Set()"
+          >
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+          </AppIconButton>
+          <AppIconButton label="导出所选" :disabled="!selectedIds.size" @click="openExport">
+            <i class="bi bi-download" aria-hidden="true"></i>
+          </AppIconButton>
+        </div>
       </AppBatchActionBar>
     </Transition>
 
@@ -1154,6 +1244,151 @@ watch(summaryAvailability, () => {
 .data-list {
   display: grid;
   gap: var(--space-2);
+  --inventory-status-width: calc(var(--space-10) + var(--space-5));
+}
+
+.data-list.can-select {
+  --inventory-status-width: calc(
+    var(--space-10) + var(--space-5) + var(--control-height-small) - var(--space-1)
+  );
+}
+
+.stock-list.is-list,
+.summary-list.is-list {
+  --inventory-columns: minmax(0, 1.7fr) repeat(4, minmax(0, 1fr))
+    minmax(var(--inventory-status-width), 1fr);
+}
+
+.mapping-list.is-list {
+  --inventory-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.data-list.is-list {
+  gap: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-card);
+}
+
+.data-list.is-list .data-row,
+.inventory-columns {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: var(--inventory-columns);
+  align-items: center;
+  column-gap: var(--space-3);
+  padding-inline: var(--space-4);
+}
+
+.inventory-columns {
+  min-height: var(--control-height-small);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+  font-weight: 600;
+}
+
+.data-list.is-list .data-row {
+  min-height: calc(var(--control-height-default) + var(--space-2));
+  padding-block: var(--space-2);
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.data-list.is-list .data-row:last-child {
+  border-end-start-radius: var(--radius-card);
+  border-end-end-radius: var(--radius-card);
+}
+
+.data-list.is-list .metric > span,
+.data-list.is-list .mapping-time > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.data-list.is-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+  gap: var(--space-3);
+}
+
+.data-list.is-grid .data-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+  align-items: start;
+  gap: var(--space-3);
+}
+
+.data-list.is-grid .row-identity,
+.data-list.is-grid .row-state {
+  grid-column: 1 / -1;
+}
+
+.mapping-list.is-grid .data-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.mapping-list.is-grid .data-row > .row-identity:first-child {
+  grid-column: 1;
+}
+
+.mapping-list.is-grid .mapping-time {
+  grid-column: 1 / -1;
+}
+
+.mapping-list.is-grid .row-actions {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.mapping-list.is-list .inventory-columns > :last-child,
+.mapping-list.is-list .row-actions {
+  justify-self: start;
+}
+
+.mapping-list.is-list.has-actions {
+  --inventory-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr)
+    calc(2 * var(--control-height-default) + var(--space-1));
+}
+
+.row-state {
+  display: flex;
+  width: max-content;
+  max-width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.data-list.is-grid .row-state {
+  width: 100%;
+}
+
+.selection-slot {
+  display: grid;
+  min-width: calc(var(--control-height-small) - var(--space-2));
+  min-height: calc(var(--control-height-small) - var(--space-2));
+  flex: none;
+  place-items: center;
+}
+
+.selection-slot .row-selection {
+  position: static;
+}
+
+.inventory-batch-actions {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.inventory-batch-actions-mobile {
+  display: none;
 }
 
 .data-row {
@@ -1227,10 +1462,6 @@ watch(summaryAvailability, () => {
   font-size: var(--font-size-caption);
 }
 
-.mapping-arrow {
-  color: var(--color-primary);
-}
-
 .mapping-time {
   flex: 0 0 160px;
 }
@@ -1259,6 +1490,16 @@ watch(summaryAvailability, () => {
   .secondary-metric {
     display: none;
   }
+
+  .stock-list.is-list {
+    --inventory-columns: minmax(0, 1.6fr) repeat(2, minmax(0, 1fr))
+      minmax(var(--inventory-status-width), 1fr);
+  }
+
+  .summary-list.is-list {
+    --inventory-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr))
+      minmax(var(--inventory-status-width), 1fr);
+  }
 }
 
 @media (max-width: 640px) {
@@ -1268,7 +1509,7 @@ watch(summaryAvailability, () => {
 
   .header-actions {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .inventory-search {
@@ -1276,7 +1517,7 @@ watch(summaryAvailability, () => {
     max-width: none;
   }
 
-  .header-actions :deep(.app-batch-mode-button) {
+  .inventory-batch-toggle {
     grid-column: 1 / -1;
   }
 
@@ -1285,42 +1526,50 @@ watch(summaryAvailability, () => {
     width: 100%;
   }
 
-  .data-row {
-    min-height: 88px;
-    flex-wrap: wrap;
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
+  .data-list.is-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
   }
 
-  .row-identity {
-    flex: 1 1 calc(100% - 100px);
+  .data-list.is-grid .data-row {
+    padding: var(--space-2);
+    gap: var(--space-2);
   }
 
-  .metric {
-    flex: 1 1 72px;
+  .stock-list.is-list,
+  .summary-list.is-list {
+    --inventory-columns: minmax(0, 1.8fr) minmax(0, 0.85fr) minmax(0, 0.75fr)
+      var(--inventory-status-width);
   }
 
-  .data-row > :deep(.app-status-badge) {
-    margin-left: auto;
-  }
-
-  .mapping-list .data-row {
-    display: grid;
-    grid-template-columns: 1fr auto;
-  }
-
-  .mapping-list .product-identity,
-  .mapping-list .mapping-time {
-    grid-column: 1 / -1;
-  }
-
-  .mapping-arrow {
+  .summary-list.is-list .coverage {
     display: none;
   }
 
-  .row-actions {
-    grid-column: 2;
-    grid-row: 1;
+  .mapping-list.is-list {
+    --inventory-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .mapping-list.is-list.has-actions {
+    --inventory-columns: repeat(2, minmax(0, 1fr))
+      calc(2 * var(--control-height-default) + var(--space-1));
+  }
+
+  .mapping-list.is-list .mapping-time,
+  .data-list.is-list .row-identity > span,
+  .inventory-batch-actions {
+    display: none;
+  }
+
+  .data-list.is-list .data-row,
+  .inventory-columns {
+    gap: var(--space-2);
+    padding-inline: var(--space-2);
+  }
+
+  .inventory-batch-actions-mobile {
+    display: flex;
+    gap: var(--space-1);
   }
 }
 </style>

@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 
 import { flushPromises, shallowMount } from '@vue/test-utils'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
+import AppIconButton from '@/components/actions/AppIconButton.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import type * as InventoryApi from '@/modules/inventory/api'
-import type { InventoryNavigationOption } from '@/modules/inventory/types'
+import type { InventoryNavigationOption, InventoryStockRecord } from '@/modules/inventory/types'
 import type * as ProductApi from '@/modules/products/api'
 import InventoryManagementView from '@/views/inventory/InventoryManagementView.vue'
 import InventoryStockNavigation from '@/views/inventory/components/InventoryStockNavigation.vue'
@@ -36,7 +40,8 @@ vi.mock('@/modules/products/api', () => ({
 }))
 vi.mock('@/stores/permission', () => ({
   usePermissionStore: () => ({
-    hasPermission: (permission: string) => permission === 'inventory.view',
+    hasPermission: (permission: string) =>
+      ['inventory.view', 'inventory.export_excel'].includes(permission),
   }),
 }))
 vi.mock('@/composables/useMessage', () => ({
@@ -44,7 +49,20 @@ vi.mock('@/composables/useMessage', () => ({
 }))
 
 const snapshot = { id: 5, fetched_at: '2026-11-28T08:41:00+08:00', last_fallback_at: null }
-const stock = { data: { snapshot, results: [], count: 0, total_pages: 1 } }
+const stockRecord: InventoryStockRecord = {
+  id: 16,
+  position: 1,
+  external_sku: 'ITEM-001',
+  external_site_code: 'TH',
+  total: '26',
+  available: '24',
+  waiting_for_shelf: '2',
+  preparing: '0',
+  transferring: '0',
+  availability_status: 'available',
+}
+const stock = { data: { snapshot, results: [stockRecord], count: 1, total_pages: 1 } }
+const storedValues = new Map<string, string>()
 
 function scopeSelect(view: ReturnType<typeof mountInventoryPage>, label: string) {
   return view
@@ -57,7 +75,9 @@ function mountInventoryPage() {
     global: {
       stubs: {
         InventoryStockNavigation: false,
-        AppResponsiveFilterBar: defineComponent({ template: '<div><slot name="primary" /></div>' }),
+        AppResponsiveFilterBar: defineComponent({
+          template: '<div><slot name="primary" /><slot name="tools" /></div>',
+        }),
       },
       renderStubDefaultSlot: true,
     },
@@ -66,6 +86,11 @@ function mountInventoryPage() {
 
 beforeEach(() => {
   vi.resetAllMocks()
+  storedValues.clear()
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => storedValues.get(key) ?? null,
+    setItem: (key: string, value: string) => storedValues.set(key, value),
+  })
   api.getInventoryStockNavigation.mockImplementation(
     (params?: { provider_id: number; site_id?: number }) => {
       if (!params)
@@ -103,7 +128,18 @@ beforeEach(() => {
   api.getInventoryStock.mockResolvedValue(stock)
 })
 
+afterAll(() => vi.unstubAllGlobals())
+
 describe('库存逐级查询', () => {
+  function mockSingleWarehouse() {
+    api.getInventoryStockNavigation
+      .mockResolvedValueOnce({ data: { level: 'provider', options: [{ id: 2, name: '元仓' }] } })
+      .mockResolvedValueOnce({
+        data: { level: 'site', options: [{ id: 3, name: '泰国' }], unbound_warehouse_count: 1 },
+      })
+      .mockResolvedValueOnce({ data: { level: 'warehouse', options: [{ id: 2, name: '055' }] } })
+  }
+
   it('只通过查询接口逐级选仓，并在切换服务商时清除快照和晚到的库存结果', async () => {
     const page = mountInventoryPage()
     const choose = (label: string, value: string) =>
@@ -179,12 +215,7 @@ describe('库存逐级查询', () => {
   })
 
   it('自动读取唯一仓库的快照并保留三个可用下拉框', async () => {
-    api.getInventoryStockNavigation
-      .mockResolvedValueOnce({ data: { level: 'provider', options: [{ id: 2, name: '元仓' }] } })
-      .mockResolvedValueOnce({
-        data: { level: 'site', options: [{ id: 3, name: '泰国' }], unbound_warehouse_count: 1 },
-      })
-      .mockResolvedValueOnce({ data: { level: 'warehouse', options: [{ id: 2, name: '055' }] } })
+    mockSingleWarehouse()
     const page = mountInventoryPage()
     expect(page.getComponent(AppDataRegion).props('loading')).toBe(true)
     await flushPromises()
@@ -211,6 +242,34 @@ describe('库存逐级查询', () => {
     )
     expect(page.text()).toContain('快照 5')
     expect(api.refreshInventoryStock).not.toHaveBeenCalled()
+    page.unmount()
+  })
+
+  it('切换卡片和列表时保留勾选，状态徽章和勾选按钮各自占位', async () => {
+    mockSingleWarehouse()
+    const page = mountInventoryPage()
+    await flushPromises()
+    const requests = api.getInventoryStock.mock.calls.length
+    expect(page.get('.stock-list').classes()).toContain('is-list')
+    expect(page.get('.inventory-columns').text()).toContain('可用库存')
+
+    page.getComponent(AppBatchModeButton).vm.$emit('click')
+    await flushPromises()
+    const selection = page.getComponent(AppIconButton)
+    expect(page.get('.selection-slot').element.contains(selection.element)).toBe(true)
+    expect(
+      page.get('.selection-slot').element.contains(page.getComponent(AppStatusBadge).element),
+    ).toBe(false)
+    await selection.trigger('click')
+    expect(selection.attributes('aria-pressed')).toBe('true')
+
+    page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
+    await flushPromises()
+    expect(page.get('.stock-list').classes()).toContain('is-grid')
+    expect(page.find('.inventory-columns').exists()).toBe(false)
+    expect(page.getComponent(AppIconButton).attributes('aria-pressed')).toBe('true')
+    expect(window.localStorage.getItem('estrella.inventory-management.view-mode')).toBe('grid')
+    expect(api.getInventoryStock).toHaveBeenCalledTimes(requests)
     page.unmount()
   })
 })
