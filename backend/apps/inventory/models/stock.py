@@ -26,6 +26,7 @@ class InventoryStockSource(models.Model):
     )
     warehouse_code = models.CharField("ERP 仓库编码", max_length=100)
     external_site_code = models.CharField("ERP 站点编码", max_length=100, blank=True)
+    is_active = models.BooleanField("启用状态", default=True)
     refresh_token = models.UUIDField("刷新标记", null=True, editable=False)
     refresh_blocked_until = models.DateTimeField("刷新保护截止时间", null=True, editable=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)

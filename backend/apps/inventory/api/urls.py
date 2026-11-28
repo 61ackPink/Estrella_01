@@ -30,6 +30,7 @@ from apps.inventory.api.views import (
     SummaryDatasetCreateView,
     SummaryDatasetDetailView,
     SummaryDatasetExportView,
+    WarehouseSyncConfirmView,
     WarehouseSyncPreviewView,
 )
 
@@ -67,6 +68,11 @@ urlpatterns = [
         "connections/<int:object_id>/warehouse-sync/preview/",
         WarehouseSyncPreviewView.as_view(),
         name="warehouse-sync-preview",
+    ),
+    path(
+        "connections/<int:object_id>/warehouse-sync/confirm/",
+        WarehouseSyncConfirmView.as_view(),
+        name="warehouse-sync-confirm",
     ),
     # 仓库来源设置和库存查询分别用各自的权限。
     path("stock-source-settings/", StockSourceSettingsListView.as_view(), name="stock-source-settings-list"),

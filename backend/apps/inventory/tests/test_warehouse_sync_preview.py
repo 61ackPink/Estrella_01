@@ -9,12 +9,13 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.erp.warehouse import WarehouseRecord
-from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSource
+from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSnapshot, InventoryStockSource
 from apps.rbac.models import Permission, Role
 
 
@@ -35,6 +36,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         self.user = user_model.objects.create(username="warehouse_preview", status=user_model.Status.ACTIVE, role=role)
         self.client.force_authenticate(self.user)
         self.url = f"/api/inventory/connections/{self.connection.pk}/warehouse-sync/preview/"
+        self.confirm_url = self.url.replace("/preview/", "/confirm/")
 
     def source(self, code, *, external_site_code="", site=None):
         return InventoryStockSource.objects.create(
@@ -59,6 +61,7 @@ class WarehouseSyncPreviewTests(APITestCase):
             WarehouseRecord("UNBOUND", "TH", "旧仓"), WarehouseRecord("SAME", "TH", "同站点仓"),
             WarehouseRecord("case", "TH", "需核对编码"),
         )
+        get_adapter.return_value.account_fingerprint = "test-account"
 
         response = self.client.post(self.url)
 
@@ -66,7 +69,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         data = response.json()["data"]
         self.assertEqual(data["summary"], {
             "new": 1, "missing": 1, "site_changed": 1,
-            "site_unbound": 1, "code_mismatch": 1, "unchanged": 1,
+            "site_unbound": 1, "code_mismatch": 1, "unchanged": 1, "inactive": 0,
         })
         rows = {row["status"]: row for row in data["warehouses"]}
         self.assertEqual(rows["new"]["group_site_code"], "PH")
@@ -117,3 +120,70 @@ class WarehouseSyncPreviewTests(APITestCase):
         self.connection.save(update_fields=["is_active"])
         self.assertEqual(self.client.post(self.url).status_code, 409)
         get_adapter.assert_not_called()
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_confirm_applies_explicit_changes_and_keeps_old_stock(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        adapter.list_warehouses.return_value = (WarehouseRecord("055", "MY", "新仓"), WarehouseRecord("MOVE", "MY", "改绑仓"))
+        old = self.source("OLD", external_site_code="TH", site=self.site)
+        moved = self.source("MOVE", external_site_code="TH", site=self.site)
+        past = InventoryStockSnapshot.objects.create(source=old, fetched_at=timezone.now())
+        target_site = InventorySite.objects.create(provider=self.provider, code="my", name="马来站", country_code="MY")
+        token = self.client.post(self.url).json()["data"]["preview_token"]
+        payload = {"preview_token": token, "actions": [
+            {"warehouse_code": "055", "action": "register", "site_id": target_site.pk},
+            {"warehouse_code": "OLD", "action": "disable"},
+            {"warehouse_code": "MOVE", "action": "bind_site", "site_id": target_site.pk},
+        ]}
+        response = self.client.post(self.confirm_url, payload, format="json")
+        self.assertEqual(response.status_code, 200, response.json())
+        self.assertEqual([row["action"] for row in response.json()["data"]["applied"]], ["register", "disable", "bind_site"])
+        old.refresh_from_db()
+        moved.refresh_from_db()
+        self.assertFalse(old.is_active)
+        self.assertTrue(InventoryStockSnapshot.objects.filter(pk=past.pk).exists())
+        self.assertEqual((moved.site_id, moved.external_site_code), (target_site.pk, "MY"))
+        self.assertEqual(InventoryStockSource.objects.get(warehouse_code="055").external_site_code, "MY")
+        self.assertEqual(OperationLog.objects.filter(
+            action="inventory_connections.warehouse_sync_confirm", result=OperationLog.Result.SUCCESS,
+        ).count(), 3)
+        self.assertEqual(self.client.post(self.confirm_url, payload, format="json").status_code, 409)
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_confirm_rejects_stale_erp_data_and_rolls_back_invalid_batch(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        adapter.list_warehouses.return_value = (WarehouseRecord("055", "TH", "新仓"),)
+        token = self.client.post(self.url).json()["data"]["preview_token"]
+        original = {"warehouse_code": "055", "action": "register", "site_id": self.site.pk}
+        response = self.client.post(self.confirm_url, {"preview_token": token, "actions": [
+            original, {"warehouse_code": "UNKNOWN", "action": "disable"},
+        ]}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(InventoryStockSource.objects.exists())
+        adapter.list_warehouses.return_value = (WarehouseRecord("055", "MY", "新仓"),)
+        response = self.client.post(self.confirm_url, {"preview_token": token, "actions": [original]}, format="json")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_warehouse_sync_stale_preview")
+        self.assertFalse(InventoryStockSource.objects.exists())
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_confirm_rejects_another_user_and_reenables_returned_warehouse(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        adapter.list_warehouses.return_value = (WarehouseRecord("055", "TH", "原仓"),)
+        source = self.source("055", external_site_code="TH", site=self.site)
+        source.is_active = False
+        source.save(update_fields=["is_active"])
+        data = self.client.post(self.url).json()["data"]
+        self.assertEqual(data["warehouses"][0]["status"], "inactive")
+        payload = {"preview_token": data["preview_token"], "actions": [{"warehouse_code": "055", "action": "enable"}]}
+        user_model = get_user_model()
+        other = user_model.objects.create(username="warehouse_second", status=user_model.Status.ACTIVE, role=self.user.role)
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.post(self.confirm_url, payload, format="json").status_code, 409)
+        self.client.force_authenticate(self.user)
+        self.assertEqual(self.client.post(self.confirm_url, payload, format="json").status_code, 200)
+        source.refresh_from_db()
+        self.assertTrue(source.is_active)

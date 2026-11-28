@@ -16,7 +16,7 @@ from apps.inventory.models import InventoryRefreshSchedule
 class StockSourceSettingsSerializer(StockSourceSerializer):
     class Meta(StockSourceSerializer.Meta):
         fields = (
-            *StockSourceSerializer.Meta.fields, "connection_id", "created_at", "updated_at",
+            *StockSourceSerializer.Meta.fields, "connection_id", "is_active", "created_at", "updated_at",
         )
 
 

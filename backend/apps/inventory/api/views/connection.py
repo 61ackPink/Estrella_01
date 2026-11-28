@@ -9,14 +9,15 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.exceptions import ValidationError
 
-from apps.audit.services import build_audit_context
+from apps.audit.models import OperationLog
+from apps.audit.services import build_audit_context, create_operation_log
 from apps.inventory.api.serializers.configuration import (
     ConnectionCreateSerializer,
     ConnectionInfoSerializer,
     ConnectionQuerySerializer,
     ConnectionUpdateSerializer,
 )
-from apps.inventory.api.serializers.warehouse_sync import WarehouseSyncPreviewSerializer
+from apps.inventory.api.serializers.warehouse_sync import WarehouseSyncConfirmSerializer, WarehouseSyncPreviewSerializer
 from apps.inventory.api.views.configuration import (
     ConfigurationDetailView,
     ConfigurationListView,
@@ -25,7 +26,7 @@ from apps.inventory.api.views.configuration import (
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.models import InventoryConnection
 from apps.inventory.services.connection import check_erp_connection
-from apps.inventory.services.warehouse_sync import preview_warehouse_sync
+from apps.inventory.services.warehouse_sync import confirm_warehouse_sync, preview_warehouse_sync
 from common.api.responses import CustomResponse
 
 
@@ -89,3 +90,27 @@ class WarehouseSyncPreviewView(ConfigurationView):
         return CustomResponse(
             data=WarehouseSyncPreviewSerializer(preview).data, message="仓库同步预览已生成。",
         )
+
+
+class WarehouseSyncConfirmView(ConfigurationView):
+    permission_map = {"POST": "inventory.manage_connections"}
+    audit_target_type = "inventory_connection"
+
+    def post(self, request, object_id):
+        payload = WarehouseSyncConfirmSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
+        connection = get_object_or_404(InventoryConnection.objects.select_related("provider"), pk=object_id)
+        audit_context = build_audit_context(request)
+        try:
+            result = confirm_warehouse_sync(
+                connection, operator=request.user, audit_context=audit_context, **payload.validated_data,
+            )
+        except ERPConnectionError as exc:
+            create_operation_log(
+                operator=request.user, module="inventory", action="inventory_connections.warehouse_sync_confirm",
+                action_name="确认仓库同步", target_type="inventory_connection", target_id=connection.pk,
+                target_name=connection.name, result=OperationLog.Result.FAILED,
+                failure_code=exc.code, failure_message=str(exc), audit_context=audit_context,
+            )
+            return CustomResponse(data={"code": exc.code}, message=str(exc), status=exc.status_code)
+        return CustomResponse(data=result, message="仓库同步操作已确认。")

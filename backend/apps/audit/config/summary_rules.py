@@ -10,6 +10,10 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "inventory_connections.warehouse_sync_confirm": {
+        "template": "确认了仓库{target}的同步变更",
+        "failed_template": "确认连接{target}的仓库同步变更",
+    },
     "inventory_connections.warehouse_sync_preview": {
         "template": "预览了连接{target}的仓库同步差异",
         "failed_template": "预览连接{target}的仓库同步差异",
@@ -246,6 +250,7 @@ FIELD_NAMES = {
     "interval_minutes": "刷新间隔（分钟）",
     "erp_warehouse_count": "ERP 仓库数量",
     "preview_counts": "仓库差异项数",
+    "warehouse_sync_action": "仓库同步操作",
     "is_enabled": "是否启用刷新计划",
     "source_type": "附件来源",
     "attachment_type": "附件类型",

@@ -86,9 +86,9 @@ def refresh_warehouse_stock(source_id: int, *, on_complete=None) -> StockRefresh
 
 
 def _check_source(source, provider, site):
-    if not source.connection.is_active or not provider.is_active or (site and not site.is_active):
+    if not source.is_active or not source.connection.is_active or not provider.is_active or (site and not site.is_active):
         raise ERPConnectionError(
-            "erp_stock_source_disabled", "站点、服务商或连接已停用。", status_code=409,
+            "erp_stock_source_disabled", "仓库、站点、服务商或连接已停用。", status_code=409,
         )
     if not source.warehouse_code.strip() or (site and site.provider_id != provider.pk):
         raise ERPConnectionError("erp_stock_source_invalid", "库存来源配置不正确。", status_code=409)

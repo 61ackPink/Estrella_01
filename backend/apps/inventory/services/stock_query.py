@@ -16,6 +16,7 @@ from apps.inventory.services.stock_scope import stock_scope_fingerprint
 def visible_stock_sources():
     """停用的来源和绑错服务商的站点不进入库存查询。"""
     return InventoryStockSource.objects.filter(
+        is_active=True,
         connection__is_active=True,
         connection__provider__is_active=True,
     ).filter(
