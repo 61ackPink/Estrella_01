@@ -11,6 +11,7 @@ import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
+import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
@@ -713,8 +714,10 @@ onUnmounted(() => {
                 : `查看图片详情：${imageAsset.original_filename}`
                 " :aria-pressed="isSelectionMode ? selectedImageIds.has(imageAsset.id) : undefined"
                 :aria-haspopup="isSelectionMode ? undefined : 'dialog'" @click="handleImageCardClick(imageAsset.id)">
-                <Transition name="app-fade-slide">
-                  <AppSelectionIndicator v-if="isSelectionMode" :selected="selectedImageIds.has(imageAsset.id)" />
+                <Transition name="app-fade">
+                  <AppItemActionSlot v-if="isSelectionMode" view-mode="grid">
+                    <AppSelectionIndicator :selected="selectedImageIds.has(imageAsset.id)" inline />
+                  </AppItemActionSlot>
                 </Transition>
                 <span v-if="
                   !loadedImageIds.has(imageAsset.id) && !failedImageIds.has(imageAsset.id)

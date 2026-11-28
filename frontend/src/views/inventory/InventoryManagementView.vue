@@ -9,6 +9,7 @@ import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
+import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -834,7 +835,7 @@ watch(summaryAvailability, () => {
     </AppResponsiveFilterBar>
 
     <AppDataRegion
-      class="inventory-content"
+      scrollable
       :loading="isLoading || (activeTab === 'stock' && isLoadingStockOptions)"
       :updating="isUpdating"
       :error="errorMessage && !currentRows.length ? errorMessage : ''"
@@ -883,10 +884,12 @@ watch(summaryAvailability, () => {
           :class="{ 'is-selected': selectedIds.has(record.id), 'is-selecting': isSelectionMode }"
           @click="toggleRow(record.id)"
         >
-          <InventoryStockThumbnail v-if="viewMode === 'grid'" :url="record.image_url" />
-          <div class="row-identity">
-            <strong :title="record.external_sku">{{ record.external_sku }}</strong
-            ><span>ERP 站点 {{ record.external_site_code || '—' }}</span>
+          <div class="stock-product">
+            <InventoryStockThumbnail :url="record.image_url" />
+            <div class="row-identity">
+              <strong :title="record.external_sku">{{ record.external_sku }}</strong
+              ><span>ERP 站点 {{ record.external_site_code || '—' }}</span>
+            </div>
           </div>
           <div class="metric available-metric">
             <span>可用</span><strong>{{ formatQuantity(record.available) }}</strong>
@@ -904,26 +907,28 @@ watch(summaryAvailability, () => {
               {{ formatQuantity(record.transferring) }}</strong
             >
           </div>
-          <div class="row-state">
+          <div v-if="viewMode === 'list'" class="row-state">
             <AppStatusBadge :variant="availabilityVariant(record.availability_status)">{{
               availabilityLabel(record.availability_status)
             }}</AppStatusBadge>
-            <div v-if="canExport" class="selection-slot">
-              <AppIconButton
-                v-if="isSelectionMode"
-                class="selection-button"
-                size="compact"
-                :label="`选择 ${record.external_sku}`"
-                :aria-pressed="selectedIds.has(record.id)"
-                @click.stop="toggleRow(record.id)"
-              >
-                <AppSelectionIndicator
-                  class="row-selection"
-                  :selected="selectedIds.has(record.id)"
-                />
-              </AppIconButton>
-            </div>
           </div>
+          <Transition name="app-fade">
+            <AppItemActionSlot v-if="viewMode === 'grid' || isSelectionMode" :view-mode="viewMode">
+              <Transition name="app-fade" mode="out-in">
+                <AppIconButton
+                  v-if="isSelectionMode"
+                  :label="`选择 ${record.external_sku}`"
+                  :aria-pressed="selectedIds.has(record.id)"
+                  @click.stop="toggleRow(record.id)"
+                >
+                  <AppSelectionIndicator :selected="selectedIds.has(record.id)" inline />
+                </AppIconButton>
+                <AppStatusBadge v-else :variant="availabilityVariant(record.availability_status)">
+                  {{ availabilityLabel(record.availability_status) }}
+                </AppStatusBadge>
+              </Transition>
+            </AppItemActionSlot>
+          </Transition>
         </article>
       </div>
 
@@ -985,22 +990,18 @@ watch(summaryAvailability, () => {
                     : '无数据'
               }}
             </AppStatusBadge>
-            <div v-if="canExport" class="selection-slot">
+          </div>
+          <Transition name="app-fade">
+            <AppItemActionSlot v-if="isSelectionMode" :view-mode="viewMode">
               <AppIconButton
-                v-if="isSelectionMode"
-                class="selection-button"
-                size="compact"
                 :label="`选择 ${row.product_sku || row.product_name}`"
                 :aria-pressed="selectedIds.has(row.product_id)"
                 @click.stop="toggleRow(row.product_id)"
               >
-                <AppSelectionIndicator
-                  class="row-selection"
-                  :selected="selectedIds.has(row.product_id)"
-                />
+                <AppSelectionIndicator :selected="selectedIds.has(row.product_id)" inline />
               </AppIconButton>
-            </div>
-          </div>
+            </AppItemActionSlot>
+          </Transition>
         </article>
       </div>
 
@@ -1141,9 +1142,17 @@ watch(summaryAvailability, () => {
 <style scoped>
 .inventory-page {
   display: flex;
-  min-height: 100%;
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
+}
+
+@media (max-width: 760px) {
+  .inventory-page {
+    height: auto;
+    min-height: var(--admin-page-min-height);
+  }
 }
 
 .page-header,
@@ -1239,10 +1248,6 @@ watch(summaryAvailability, () => {
   background: var(--color-warning-soft);
 }
 
-.inventory-content {
-  min-height: 360px;
-}
-
 .data-list {
   display: grid;
   gap: var(--space-2);
@@ -1250,9 +1255,7 @@ watch(summaryAvailability, () => {
 }
 
 .data-list.can-select {
-  --inventory-status-width: calc(
-    var(--space-10) + var(--space-5) + var(--control-height-small) - var(--space-1)
-  );
+  --inventory-action-clearance: calc(var(--control-height-default) + var(--space-4));
 }
 
 .stock-list.is-list,
@@ -1281,6 +1284,11 @@ watch(summaryAvailability, () => {
   align-items: center;
   column-gap: var(--space-3);
   padding-inline: var(--space-4);
+}
+
+.data-list.is-list.can-select .data-row,
+.data-list.is-list.can-select .inventory-columns {
+  padding-inline-end: var(--inventory-action-clearance);
 }
 
 .inventory-columns {
@@ -1372,37 +1380,46 @@ watch(summaryAvailability, () => {
   width: 100%;
 }
 
+.summary-list.is-grid.can-select .row-identity {
+  padding-inline-end: calc(var(--control-height-default) + var(--space-2));
+}
+
+.stock-product {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.stock-product .row-identity {
+  flex: 1;
+  gap: 0;
+}
+
+.stock-product .stock-thumbnail {
+  width: var(--stock-thumbnail-size, var(--control-height-small));
+  flex: none;
+}
+
 .stock-list.is-grid .data-row {
   --stock-thumbnail-size: 3.25rem;
-  grid-template-columns: var(--stock-thumbnail-size) minmax(0, 1fr) minmax(0, 1fr) max-content;
   grid-template-areas:
-    'image identity identity state'
-    'available available total total'
-    'waiting waiting movement movement';
+    'product product'
+    'available total'
+    'waiting movement';
   gap: var(--space-2) var(--space-3);
   padding: var(--space-3);
 }
 
-.stock-list.is-grid .stock-thumbnail {
-  grid-area: image;
-}
-
-.stock-list.is-grid .row-identity {
-  grid-area: identity;
-  gap: 0;
+.stock-list.is-grid .stock-product {
+  min-height: calc(var(--control-height-default) + var(--space-1));
+  grid-area: product;
+  padding-inline-end: calc(var(--control-height-default) + var(--space-4));
 }
 
 .stock-list.is-grid .row-identity strong {
   overflow-wrap: anywhere;
   white-space: normal;
-}
-
-.stock-list.is-grid .row-state {
-  display: grid;
-  width: auto;
-  grid-area: state;
-  justify-items: end;
-  gap: 0;
 }
 
 .stock-list.is-grid .available-metric {
@@ -1443,18 +1460,6 @@ watch(summaryAvailability, () => {
 .stock-list.is-grid .secondary-metric {
   padding-inline: var(--space-2);
   gap: 0;
-}
-
-.selection-slot {
-  display: grid;
-  min-width: calc(var(--control-height-small) - var(--space-2));
-  min-height: calc(var(--control-height-small) - var(--space-2));
-  flex: none;
-  place-items: center;
-}
-
-.selection-slot .row-selection {
-  position: static;
 }
 
 .inventory-batch-actions {
@@ -1552,6 +1557,25 @@ watch(summaryAvailability, () => {
   gap: var(--space-1);
 }
 
+@media (min-width: 761px) {
+  .stock-list.is-grid {
+    height: 100%;
+    grid-auto-rows: minmax(calc((100% - 2 * var(--space-3)) / 3), max-content);
+    align-content: start;
+  }
+
+  .stock-list.is-grid .data-row {
+    align-content: space-between;
+    row-gap: var(--space-1);
+    padding-block: var(--space-2);
+  }
+
+  .stock-list.is-grid .available-metric,
+  .stock-list.is-grid .total-metric {
+    padding-block: var(--space-1);
+  }
+}
+
 @media (max-width: 1100px) {
   .page-header {
     align-items: stretch;
@@ -1617,7 +1641,21 @@ watch(summaryAvailability, () => {
     column-gap: var(--space-1);
   }
 
-  .stock-list.is-list,
+  .stock-list.is-list {
+    --stock-thumbnail-size: 1.75rem;
+    --inventory-columns: minmax(0, 1.8fr) minmax(0, 0.85fr) minmax(0, 0.75fr)
+      var(--inventory-status-width);
+  }
+
+  .stock-product {
+    gap: var(--space-1);
+  }
+
+  .stock-list.is-list .row-identity strong {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
   .summary-list.is-list {
     --inventory-columns: minmax(0, 1.8fr) minmax(0, 0.85fr) minmax(0, 0.75fr)
       var(--inventory-status-width);

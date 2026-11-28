@@ -19,6 +19,7 @@ import {
 } from '@/api/error'
 import AppBatchActionBar from '@/components/actions/AppBatchActionBar.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
+import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppButton from '@/components/actions/AppButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -1226,34 +1227,30 @@ onUnmounted(() => {
       @retry="loadProducts"
     >
       <div class="product-list" :class="`is-${viewMode}`">
-        <article
-          v-for="product in products"
-          :key="product.id"
-          class="product-row"
-          :class="{
-            'has-actions': !isSelectionMode && getProductActionOptions(product).length > 0,
-          }"
-        >
+        <article v-for="product in products" :key="product.id" class="product-row">
           <ProductListItemCard :product="product" :view-mode="viewMode" :selection-mode="isSelectionMode"
             :selected="selectedProductIds.has(product.id)" :disabled="isBatchSubmitting"
-            :has-actions="!isSelectionMode && getProductActionOptions(product).length > 0"
+            :has-actions="canBatchManage || getProductActionOptions(product).length > 0"
             @activate="handleProductCardClick(product)" />
 
           <Transition name="app-fade">
-            <AppSelect
+            <AppItemActionSlot
               v-if="!isSelectionMode && getProductActionOptions(product).length"
-              class="product-actions"
-              model-value=""
-              variant="icon"
-              :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
-              :options="getProductActionOptions(product)"
-              :disabled="actionLoadingProductId === product.id"
-              @update:model-value="handleProductAction($event, product)"
+              :view-mode="viewMode"
             >
-              <template #trigger>
-                <i class="bi bi-three-dots" aria-hidden="true"></i>
-              </template>
-            </AppSelect>
+              <AppSelect
+                model-value=""
+                variant="icon"
+                :aria-label="`操作商品：${product.name_zh || product.sku || product.id}`"
+                :options="getProductActionOptions(product)"
+                :disabled="actionLoadingProductId === product.id"
+                @update:model-value="handleProductAction($event, product)"
+              >
+                <template #trigger>
+                  <i class="bi bi-three-dots" aria-hidden="true"></i>
+                </template>
+              </AppSelect>
+            </AppItemActionSlot>
           </Transition>
         </article>
       </div>
@@ -1511,19 +1508,6 @@ onUnmounted(() => {
 .product-row {
   position: relative;
   min-width: 0;
-}
-
-.product-actions {
-  position: absolute;
-  z-index: 2;
-  top: 50%;
-  right: var(--space-3);
-  transform: translateY(-50%);
-}
-
-.product-list.is-grid .product-actions {
-  top: var(--space-3);
-  transform: none;
 }
 
 .desktop-batch-actions,

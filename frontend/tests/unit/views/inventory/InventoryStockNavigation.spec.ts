@@ -7,6 +7,7 @@ import { defineComponent } from 'vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
+import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
@@ -219,6 +220,7 @@ describe('库存逐级查询', () => {
     mockSingleWarehouse()
     const page = mountInventoryPage()
     expect(page.getComponent(AppDataRegion).props('loading')).toBe(true)
+    expect(page.getComponent(AppDataRegion).props('scrollable')).toBe(true)
     await flushPromises()
 
     expect(api.getInventoryStockNavigation.mock.calls).toEqual([
@@ -246,35 +248,47 @@ describe('库存逐级查询', () => {
     page.unmount()
   })
 
-  it('切换卡片和列表时保留勾选，状态徽章和勾选按钮各自占位', async () => {
+  it('切换视图时保留勾选，卡片在同一操作位切换状态和勾选', async () => {
     mockSingleWarehouse()
     const page = mountInventoryPage()
     await flushPromises()
     const requests = api.getInventoryStock.mock.calls.length
     expect(page.get('.stock-list').classes()).toContain('is-list')
     expect(page.get('.inventory-columns').text()).toContain('可用库存')
+    const columns = page.get('.inventory-columns').element.childElementCount
+    expect(page.findComponent(AppItemActionSlot).exists()).toBe(false)
 
     page.getComponent(AppBatchModeButton).vm.$emit('click')
     await flushPromises()
     const selection = page.getComponent(AppIconButton)
-    expect(page.get('.selection-slot').element.contains(selection.element)).toBe(true)
-    expect(
-      page.get('.selection-slot').element.contains(page.getComponent(AppStatusBadge).element),
-    ).toBe(false)
+    const actionSlot = page.getComponent(AppItemActionSlot)
+    expect(actionSlot.props('viewMode')).toBe('list')
+    expect(actionSlot.element.contains(selection.element)).toBe(true)
+    expect(actionSlot.element.contains(page.getComponent(AppStatusBadge).element)).toBe(false)
+    expect(page.get('.inventory-columns').element.childElementCount).toBe(columns)
     await selection.trigger('click')
     expect(selection.attributes('aria-pressed')).toBe('true')
 
     page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
     await flushPromises()
     expect(page.get('.stock-list').classes()).toContain('is-grid')
+    const cardSlot = page.getComponent(AppItemActionSlot)
+    expect(cardSlot.props('viewMode')).toBe('grid')
+    expect(page.findComponent(AppStatusBadge).exists()).toBe(false)
     expect(page.find('.inventory-columns').exists()).toBe(false)
     expect(page.getComponent(AppIconButton).attributes('aria-pressed')).toBe('true')
     expect(window.localStorage.getItem('estrella.inventory-management.view-mode')).toBe('grid')
     expect(api.getInventoryStock).toHaveBeenCalledTimes(requests)
+
+    page.getComponent(AppBatchModeButton).vm.$emit('click')
+    await flushPromises()
+    expect(page.getComponent(AppItemActionSlot).element).toBe(cardSlot.element)
+    expect(cardSlot.element.contains(page.getComponent(AppStatusBadge).element)).toBe(true)
+    expect(cardSlot.findComponent(AppIconButton).exists()).toBe(false)
     page.unmount()
   })
 
-  it('只在卡片展示库存缩略图，缺图或图片加载失败时显示占位', async () => {
+  it('列表和卡片均展示库存缩略图，缺图或加载失败时显示占位', async () => {
     mockSingleWarehouse()
     const imageUrl = '/media/stock/item-001.webp'
     api.getInventoryStock.mockResolvedValueOnce({
@@ -289,7 +303,7 @@ describe('库存逐级查询', () => {
     })
     const page = mountInventoryPage()
     await flushPromises()
-    expect(page.find('.stock-thumbnail').exists()).toBe(false)
+    expect(page.get('.stock-product .stock-thumbnail img').attributes('src')).toBe(imageUrl)
 
     page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
     await flushPromises()
