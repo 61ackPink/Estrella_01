@@ -126,6 +126,58 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_too_large")
         self.assertFalse(OperationLog.objects.filter(action="inventory_stock.export_excel").exists())
 
+    def test_detail_export_selects_rows_and_columns_in_request_order(self):
+        self.grant_settings_permission("inventory.export_excel")
+        saved = self.snapshot()
+        first = self.row(saved, sku="SKU-1")
+        second = self.row(saved, position=1, sku="SKU-2", available=Decimal("0"))
+        url = f"{self.stock_url}export/"
+        response = self.client.post(url, {
+            "snapshot_id": saved.pk, "record_ids": [second.pk, first.pk],
+            "fields": ["external_sku", "available"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content))
+        try:
+            self.assertEqual(list(workbook["单仓库存明细"].values), [
+                ("ERP SKU", "可用库存"), ("SKU-2", "0.00000000"), ("SKU-1", None),
+            ])
+        finally:
+            workbook.close()
+        audit = OperationLog.objects.get(action="inventory_stock.export_excel")
+        self.assertEqual(audit.changes["exported_fields"], ["external_sku", "available"])
+        self.assertTrue(audit.changes["selected_only"])
+        self.assertEqual(audit.changes["exported_record_count"], 2)
+
+        response = self.client.post(url, {"snapshot_id": saved.pk, "fields": ["total"]}, format="json")
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content))
+        try:
+            self.assertEqual(list(workbook["单仓库存明细"].values), [("总库存",), (None,), (None,)])
+        finally:
+            workbook.close()
+
+    def test_detail_export_rejects_partial_selection_and_invalid_lists(self):
+        self.grant_settings_permission("inventory.export_excel")
+        saved = self.snapshot()
+        record = self.row(saved, sku="SKU-1")
+        other = self.row(self.snapshot(), sku="SKU-2")
+        url = f"{self.stock_url}export/"
+        for options in (
+            {"record_ids": [record.pk, other.pk]},
+            {"record_ids": [record.pk], "keyword": "not-found"},
+        ):
+            with self.subTest(options=options):
+                response = self.client.post(url, {"snapshot_id": saved.pk, **options}, format="json")
+                self.assertEqual(response.status_code, 400)
+                self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_selection_unavailable")
+        for options in ({"record_ids": [record.pk, record.pk]}, {"fields": ["total", "total"]}, {"fields": []}):
+            with self.subTest(options=options):
+                self.assertEqual(
+                    self.client.post(url, {"snapshot_id": saved.pk, **options}, format="json").status_code, 400,
+                )
+        self.assertFalse(OperationLog.objects.filter(action="inventory_stock.export_excel").exists())
+
     def test_low_stock_threshold_and_snapshot_fallback_are_visible_in_query(self):
         snapshot = self.snapshot()
         snapshot.last_fallback_at = timezone.now()

@@ -11,6 +11,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.services.stock_export_selection import StockExportSelectionUnavailable
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
@@ -41,6 +42,12 @@ class StockReadView(APIView):
         return paginator.get_paginated_response(serializer(page, many=True, **serializer_options).data)
 
     def handle_exception(self, exc):
+        if isinstance(exc, StockExportSelectionUnavailable):
+            return CustomResponse(
+                data={"code": "inventory_stock_export_selection_unavailable"},
+                message="部分所选记录不在当前导出范围，请重新选择。",
+                status=400,
+            )
         if isinstance(exc, ERPConnectionError):
             return CustomResponse(
                 data={"code": exc.code}, message=str(exc), status=exc.status_code,

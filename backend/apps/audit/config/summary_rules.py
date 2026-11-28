@@ -227,6 +227,7 @@ FIELD_NAMES = {
     "export_scope": "导出范围",
     "exported_count": "导出商品数量",
     "exported_record_count": "导出库存明细条数",
+    "selected_only": "仅导出所选记录",
     "exported_fields": "导出字段",
     "includes_sensitive_fields": "是否包含敏感字段",
     "requested_product_count": "请求商品数量",

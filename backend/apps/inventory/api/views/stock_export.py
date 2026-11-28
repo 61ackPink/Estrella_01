@@ -7,7 +7,7 @@
 """
 
 from apps.audit.services import build_audit_context
-from apps.inventory.api.serializers.stock import StockDetailExportSerializer
+from apps.inventory.api.serializers.stock_export import StockDetailExportSerializer
 from apps.inventory.api.views.base import CanViewStockForExport, StockReadView, stock_excel_response
 from apps.inventory.services.stock_detail_export import (
     EXPORT_VERSION,
@@ -28,9 +28,12 @@ class StockDetailExportView(StockReadView):
         payload.is_valid(raise_exception=True)
         filters = dict(payload.validated_data)
         snapshot_id = filters.pop("snapshot_id")
+        record_ids = filters.pop("record_ids", None)
+        fields = filters.pop("fields", None)
         try:
             content = export_stock_details(
                 source_id=source_id, snapshot_id=snapshot_id, filters=filters,
+                record_ids=record_ids, fields=fields,
                 operator=request.user, audit_context=build_audit_context(request),
             )
         except StockDetailExportTooLarge:

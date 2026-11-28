@@ -38,18 +38,6 @@ class StockRecordQuerySerializer(StockStatusQuerySerializer):
         return attrs
 
 
-class StockDetailExportSerializer(StockRecordQuerySerializer):
-    snapshot_id = serializers.IntegerField(min_value=1)
-
-    def validate(self, attrs):
-        unknown = set(self.initial_data) - self.fields.keys()
-        if unknown:
-            raise serializers.ValidationError({
-                field: ["该字段不支持导出。"] for field in sorted(unknown)
-            })
-        return super().validate(attrs)
-
-
 class StockSourceSerializer(serializers.ModelSerializer):
     provider_id = serializers.IntegerField(source="connection.provider_id")
 

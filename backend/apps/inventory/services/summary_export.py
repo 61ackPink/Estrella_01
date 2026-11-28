@@ -9,6 +9,7 @@
 from openpyxl import Workbook
 
 from apps.audit.services import create_operation_log
+from apps.inventory.services.stock_export_selection import select_export_rows
 from apps.inventory.services.stock_export_workbook import write_export_table
 from apps.inventory.services.stock_status import summary_availability_status
 from apps.inventory.services.summary_dataset import get_summary_dataset
@@ -39,12 +40,21 @@ EXPORT_COLUMNS = (
     ("availability_status", "可用库存状态", 22),
     ("fallback_source_count", "回退快照仓数", 20),
 )
+EXPORT_COLUMNS_BY_CODE = {code: (label, width) for code, label, width in EXPORT_COLUMNS}
 
 
-def export_summary_dataset(*, owner, dataset_id, audit_context):
+def export_summary_dataset(*, owner, dataset_id, audit_context, product_ids=None, fields=None):
     """跟翻页使用同一份数据。文件生成成功后先记日志，再交给调用方。"""
     dataset = get_summary_dataset(owner=owner, dataset_id=dataset_id)
-    content = _build_workbook(dataset)
+    rows = dataset.rows
+    if product_ids is not None:
+        rows = select_export_rows({row["product_id"]: row for row in rows}, product_ids)
+    content = _build_workbook(dataset, rows, fields=fields, selected=product_ids is not None)
+    changes = {"exported_count": len(rows)}
+    if product_ids is not None:
+        changes["selected_only"] = True
+    if fields is not None:
+        changes["exported_fields"] = fields
     create_operation_log(
         operator=owner,
         module="inventory",
@@ -52,39 +62,42 @@ def export_summary_dataset(*, owner, dataset_id, audit_context):
         action_name="导出跨仓库存 Excel",
         target_type="inventory_summary_dataset",
         target_id=dataset.pk,
-        changes={"exported_count": len(dataset.rows)},
+        changes=changes,
         audit_context=audit_context,
     )
     return content
 
 
-def _build_workbook(dataset):
+def _build_workbook(dataset, rows, *, fields, selected):
     workbook = Workbook()
     sheet = workbook.active
     sheet.title = "跨仓库存汇总"
-    write_export_table(
-        sheet, [(label, width) for _, label, width in EXPORT_COLUMNS], _export_rows(dataset.rows),
-    )
+    codes = fields if fields is not None else EXPORT_COLUMNS_BY_CODE
+    write_export_table(sheet, [EXPORT_COLUMNS_BY_CODE[code] for code in codes], _export_rows(rows, codes))
 
     info = workbook.create_sheet("数据集信息")
     info.column_dimensions["A"].width = 22
     info.column_dimensions["B"].width = 76
     info.append(["导出版本", EXPORT_VERSION])
     info.append(["数据集编号", str(dataset.pk)])
-    info.append(["商品数量", len(dataset.rows)])
+    info.append(["商品数量", len(rows)])
     info.append(["库存数量", "按文本保留原始精度，空白表示数量未知。"])
     info.append(["覆盖状态", "complete：完整，partial：部分，no_data：无数据。"])
     info.append(["读取时间", "记录仓库数据读取时间，含时区。"])
     info.append(["回退快照仓数", "汇总中最近曾因刷新失败而回退的仓库数。空白表示生成时未记录。"])
+    if selected:
+        info.append(["导出范围", "选中商品"])
+    if fields is not None:
+        info.append(["导出字段", "、".join(fields)])
     return serialize_workbook(workbook)
 
 
-def _export_rows(rows):
+def _export_rows(rows, codes):
     for row in rows:
         if "availability_status" not in row:
             row = {**row, "availability_status": summary_availability_status(row)}
         values = []
-        for field, _, _ in EXPORT_COLUMNS:
+        for field in codes:
             parent, _, child = field.partition(".")
             value = row[parent][child] if child else row.get(parent)
             values.append(str(value) if field == "product_id" else value)

@@ -349,6 +349,39 @@ class StockSummaryApiTests(APITestCase):
         self.assertEqual(self.client.post(url).status_code, 404)
         self.assertFalse(OperationLog.objects.filter(module="inventory", action="inventory.export_excel").exists())
 
+    def test_summary_export_selects_saved_products_and_custom_columns(self):
+        self.grant_export_permission()
+        other = Product.objects.create(sku="Z-SKU", name_zh="第二个商品")
+        self.map_product(self.site, self.connection, "SKU-Z", other)
+        snapshot = self.snapshot(self.first)
+        self.add_row(snapshot, total="6")
+        self.add_row(snapshot, sku="SKU-Z", total="3", position=1)
+        metadata = self.create_dataset()
+        url = f"{self.datasets_url}{metadata['dataset_id']}/export/"
+        self.add_row(self.snapshot(self.first), total="500")
+        response = self.client.post(url, {
+            "product_ids": [other.pk, self.product.pk], "fields": ["totals.total", "product_sku"],
+        }, format="json")
+        self.assertEqual(response.status_code, 200)
+        workbook = load_workbook(BytesIO(response.content))
+        try:
+            self.assertEqual(list(workbook["跨仓库存汇总"].values), [
+                ("总库存", "内部 SKU"), ("3.00000000", "Z-SKU"), ("6.00000000", "INTERNAL"),
+            ])
+        finally:
+            workbook.close()
+        log = OperationLog.objects.get(action="inventory.export_excel", target_id=metadata["dataset_id"])
+        self.assertEqual(log.changes, {
+            "exported_count": 2, "selected_only": True, "exported_fields": ["totals.total", "product_sku"],
+        })
+
+        missing = Product.objects.create(sku="OUTSIDE", name_zh="不在数据集")
+        response = self.client.post(url, {"product_ids": [self.product.pk, missing.pk]}, format="json")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_selection_unavailable")
+        self.assertEqual(self.client.post(url, {"fields": ["unknown_column"]}, format="json").status_code, 400)
+        self.assertEqual(self.client.post(url, {"product_ids": []}, format="json").status_code, 400)
+
     def test_export_rejects_changed_scope_and_expired_dataset(self):
         self.grant_export_permission()
         self.add_row(self.snapshot(self.first))

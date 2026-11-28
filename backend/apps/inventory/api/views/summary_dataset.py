@@ -10,6 +10,7 @@ from rest_framework import status
 
 from apps.audit.services import build_audit_context
 
+from apps.inventory.api.serializers.stock_export import StockSummaryExportSerializer
 from apps.inventory.api.serializers.stock_summary import (
     StockSummaryDatasetCreateSerializer,
     StockSummaryDatasetInfoSerializer,
@@ -67,8 +68,11 @@ class SummaryDatasetExportView(SummaryDatasetView):
     audit_target_kwarg = "dataset_id"
 
     def post(self, request, dataset_id):
+        payload = StockSummaryExportSerializer(data=request.data)
+        payload.is_valid(raise_exception=True)
         content = export_summary_dataset(
             owner=request.user, dataset_id=dataset_id, audit_context=build_audit_context(request),
+            **payload.validated_data,
         )
         return stock_excel_response(
             content, filename=f"inventory-summary-{dataset_id}.xlsx", version=EXPORT_VERSION,

@@ -12,6 +12,9 @@ from openpyxl.utils import get_column_letter
 
 
 def write_export_row(sheet, row_number, values):
+    if all(value is None for value in values):
+        # 只选了值全为空的列时，也要让 Excel 保留这一条明细的空白行。
+        sheet.cell(row=row_number, column=1).number_format = "@"
     for column_number, value in enumerate(values, start=1):
         if value is None:
             continue
