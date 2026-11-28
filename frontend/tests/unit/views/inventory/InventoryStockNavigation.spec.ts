@@ -75,6 +75,7 @@ function mountInventoryPage() {
     global: {
       stubs: {
         InventoryStockNavigation: false,
+        InventoryStockThumbnail: false,
         AppResponsiveFilterBar: defineComponent({
           template: '<div><slot name="primary" /><slot name="tools" /></div>',
         }),
@@ -270,6 +271,36 @@ describe('库存逐级查询', () => {
     expect(page.getComponent(AppIconButton).attributes('aria-pressed')).toBe('true')
     expect(window.localStorage.getItem('estrella.inventory-management.view-mode')).toBe('grid')
     expect(api.getInventoryStock).toHaveBeenCalledTimes(requests)
+    page.unmount()
+  })
+
+  it('只在卡片展示库存缩略图，缺图或图片加载失败时显示占位', async () => {
+    mockSingleWarehouse()
+    const imageUrl = '/media/stock/item-001.webp'
+    api.getInventoryStock.mockResolvedValueOnce({
+      data: {
+        ...stock.data,
+        results: [
+          { ...stockRecord, image_url: imageUrl },
+          { ...stockRecord, id: 17, external_sku: 'ITEM-002' },
+        ],
+        count: 2,
+      },
+    })
+    const page = mountInventoryPage()
+    await flushPromises()
+    expect(page.find('.stock-thumbnail').exists()).toBe(false)
+
+    page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
+    await flushPromises()
+    const [withImage, noImage] = page.findAll('.stock-thumbnail')
+    const image = withImage!.get('img')
+    expect(image.attributes('src')).toBe(imageUrl)
+    expect(noImage!.find('img').exists()).toBe(false)
+    expect(noImage!.find('.bi-image').exists()).toBe(true)
+    await image.trigger('error')
+    expect(withImage!.find('img').exists()).toBe(false)
+    expect(withImage!.find('.bi-image').exists()).toBe(true)
     page.unmount()
   })
 })

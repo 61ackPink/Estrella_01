@@ -52,6 +52,7 @@ import InventoryExportDialog, {
 } from './components/InventoryExportDialog.vue'
 import InventoryMappingDialog from './components/InventoryMappingDialog.vue'
 import InventoryStockNavigation from './components/InventoryStockNavigation.vue'
+import InventoryStockThumbnail from './components/InventoryStockThumbnail.vue'
 
 type PageTab = 'stock' | 'summary' | 'mapping'
 
@@ -882,8 +883,9 @@ watch(summaryAvailability, () => {
           :class="{ 'is-selected': selectedIds.has(record.id), 'is-selecting': isSelectionMode }"
           @click="toggleRow(record.id)"
         >
+          <InventoryStockThumbnail v-if="viewMode === 'grid'" :url="record.image_url" />
           <div class="row-identity">
-            <strong>{{ record.external_sku }}</strong
+            <strong :title="record.external_sku">{{ record.external_sku }}</strong
             ><span>ERP 站点 {{ record.external_site_code || '—' }}</span>
           </div>
           <div class="metric available-metric">
@@ -892,10 +894,10 @@ watch(summaryAvailability, () => {
           <div class="metric total-metric">
             <span>总库存</span><strong>{{ formatQuantity(record.total) }}</strong>
           </div>
-          <div class="metric secondary-metric">
+          <div class="metric secondary-metric waiting-metric">
             <span>待上架</span><strong>{{ formatQuantity(record.waiting_for_shelf) }}</strong>
           </div>
-          <div class="metric secondary-metric">
+          <div class="metric secondary-metric movement-metric">
             <span>备货 / 调拨</span
             ><strong
               >{{ formatQuantity(record.preparing) }} /
@@ -1370,6 +1372,79 @@ watch(summaryAvailability, () => {
   width: 100%;
 }
 
+.stock-list.is-grid .data-row {
+  --stock-thumbnail-size: 3.25rem;
+  grid-template-columns: var(--stock-thumbnail-size) minmax(0, 1fr) minmax(0, 1fr) max-content;
+  grid-template-areas:
+    'image identity identity state'
+    'available available total total'
+    'waiting waiting movement movement';
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+}
+
+.stock-list.is-grid .stock-thumbnail {
+  grid-area: image;
+}
+
+.stock-list.is-grid .row-identity {
+  grid-area: identity;
+  gap: 0;
+}
+
+.stock-list.is-grid .row-identity strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.stock-list.is-grid .row-state {
+  display: grid;
+  width: auto;
+  grid-area: state;
+  justify-items: end;
+  gap: 0;
+}
+
+.stock-list.is-grid .available-metric {
+  grid-area: available;
+}
+
+.stock-list.is-grid .total-metric {
+  grid-area: total;
+}
+
+.stock-list.is-grid .waiting-metric {
+  grid-area: waiting;
+}
+
+.stock-list.is-grid .movement-metric {
+  grid-area: movement;
+}
+
+.stock-list.is-grid .available-metric,
+.stock-list.is-grid .total-metric {
+  align-self: stretch;
+  align-content: start;
+  gap: 0;
+  padding: var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--color-surface-muted);
+}
+
+.stock-list.is-grid .available-metric strong {
+  font-size: var(--font-size-card-title);
+}
+
+.stock-list.is-grid .metric strong {
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stock-list.is-grid .secondary-metric {
+  padding-inline: var(--space-2);
+  gap: 0;
+}
+
 .selection-slot {
   display: grid;
   min-width: calc(var(--control-height-small) - var(--space-2));
@@ -1487,7 +1562,8 @@ watch(summaryAvailability, () => {
     justify-content: flex-start;
   }
 
-  .secondary-metric {
+  .is-list .secondary-metric,
+  .summary-list.is-grid .secondary-metric {
     display: none;
   }
 
@@ -1534,6 +1610,11 @@ watch(summaryAvailability, () => {
   .data-list.is-grid .data-row {
     padding: var(--space-2);
     gap: var(--space-2);
+  }
+
+  .stock-list.is-grid .data-row {
+    --stock-thumbnail-size: 2rem;
+    column-gap: var(--space-1);
   }
 
   .stock-list.is-list,

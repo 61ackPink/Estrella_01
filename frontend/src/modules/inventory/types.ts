@@ -59,6 +59,7 @@ export interface InventoryStockRecord {
   position: number
   external_sku: string
   external_site_code: string
+  image_url?: string | null
   total: string | null
   available: string | null
   waiting_for_shelf: string | null
