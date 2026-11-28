@@ -1,0 +1,119 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_warehouse_sync_preview.py
+@Author: 61ackPink
+@Time  : 2026/11/28
+@Desc  : 检查仓库同步预览和账号边界
+"""
+
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from rest_framework.test import APITestCase
+
+from apps.audit.models import OperationLog
+from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.erp.warehouse import WarehouseRecord
+from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSource
+from apps.rbac.models import Permission, Role
+
+
+class WarehouseSyncPreviewTests(APITestCase):
+    def setUp(self):
+        self.provider = InventoryProvider.objects.create(code="yuancang", name="元仓")
+        self.connection = InventoryConnection.objects.create(
+            provider=self.provider, code="main", name="主账号",
+            adapter="yuancang", credential_profile="default",
+        )
+        self.site = InventorySite.objects.create(
+            provider=self.provider, code="th", name="泰国站", country_code="TH",
+        )
+        role = Role.objects.create(code="warehouse_preview", name="仓库预览")
+        self.permission = Permission.objects.create(code="inventory.manage_connections", name="管理连接")
+        role.permissions.add(self.permission)
+        user_model = get_user_model()
+        self.user = user_model.objects.create(username="warehouse_preview", status=user_model.Status.ACTIVE, role=role)
+        self.client.force_authenticate(self.user)
+        self.url = f"/api/inventory/connections/{self.connection.pk}/warehouse-sync/preview/"
+
+    def source(self, code, *, external_site_code="", site=None):
+        return InventoryStockSource.objects.create(
+            connection=self.connection, warehouse_code=code, site=site,
+            external_site_code=external_site_code,
+        )
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_preview_compares_only_selected_connection_and_does_not_write_sources(self, get_adapter):
+        missing = self.source("OLD", external_site_code="TH", site=self.site)
+        changed = self.source("MOVE", external_site_code="TH", site=self.site)
+        self.source("UNBOUND")
+        self.source("SAME", external_site_code="TH", site=self.site)
+        self.source("CASE", external_site_code="TH", site=self.site)
+        another_connection = InventoryConnection.objects.create(
+            provider=self.provider, code="other", name="另一账号",
+            adapter="yuancang", credential_profile="second",
+        )
+        InventoryStockSource.objects.create(connection=another_connection, warehouse_code="055")
+        get_adapter.return_value.list_warehouses.return_value = (
+            WarehouseRecord("055", "PH", "新仓"), WarehouseRecord("MOVE", "MY", "改绑仓"),
+            WarehouseRecord("UNBOUND", "TH", "旧仓"), WarehouseRecord("SAME", "TH", "同站点仓"),
+            WarehouseRecord("case", "TH", "需核对编码"),
+        )
+
+        response = self.client.post(self.url)
+
+        self.assertEqual(response.status_code, 200, response.json())
+        data = response.json()["data"]
+        self.assertEqual(data["summary"], {
+            "new": 1, "missing": 1, "site_changed": 1,
+            "site_unbound": 1, "code_mismatch": 1, "unchanged": 1,
+        })
+        rows = {row["status"]: row for row in data["warehouses"]}
+        self.assertEqual(rows["new"]["group_site_code"], "PH")
+        self.assertIsNone(rows["new"]["source_id"])
+        self.assertEqual(rows["missing"]["source_id"], missing.pk)
+        self.assertIsNone(rows["missing"]["erp_site_code"])
+        self.assertEqual(rows["site_changed"]["source_id"], changed.pk)
+        self.assertEqual(rows["site_changed"]["current_external_site_code"], "TH")
+        self.assertEqual(rows["site_changed"]["erp_site_code"], "MY")
+        self.assertEqual(rows["code_mismatch"]["current_warehouse_code"], "CASE")
+        changed.refresh_from_db()
+        self.assertEqual(changed.external_site_code, "TH")
+        self.assertEqual(InventoryStockSource.objects.count(), 6)
+        get_adapter.return_value.list_warehouses.assert_called_once_with()
+        log = OperationLog.objects.get(action="inventory_connections.warehouse_sync_preview")
+        self.assertEqual(log.changes, {"erp_warehouse_count": 5, "preview_counts": data["summary"]})
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_erp_failure_and_connection_change_do_not_return_a_preview(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.list_warehouses.side_effect = ERPConnectionError("erp_invalid_response", "ERP 数据不完整。")
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 502)
+        self.assertIsNone(response.json()["data"])
+
+        def change_connection():
+            InventoryConnection.objects.filter(pk=self.connection.pk).update(credential_profile="another")
+            return ()
+
+        adapter.list_warehouses.side_effect = change_connection
+        response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "inventory_warehouse_preview_connection_changed")
+        self.assertEqual(
+            set(OperationLog.objects.filter(action="inventory_connections.warehouse_sync_preview").values_list(
+                "result", flat=True,
+            )),
+            {OperationLog.Result.FAILED},
+        )
+
+    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    def test_requires_manage_permission_and_enabled_connection(self, get_adapter):
+        self.user.role.permissions.remove(self.permission)
+        self.assertEqual(self.client.post(self.url).status_code, 403)
+        self.user.role.permissions.add(self.permission)
+        self.assertEqual(self.client.post(self.url, {"provider_id": 1}).status_code, 400)
+        self.connection.is_active = False
+        self.connection.save(update_fields=["is_active"])
+        self.assertEqual(self.client.post(self.url).status_code, 409)
+        get_adapter.assert_not_called()

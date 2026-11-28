@@ -10,6 +10,7 @@ from apps.inventory.api.views.connection import (
     ConnectionDetailView,
     ConnectionListView,
     ConnectionTestView,
+    WarehouseSyncPreviewView,
 )
 from apps.inventory.api.views.provider import (
     ProviderDetailView,
@@ -44,6 +45,7 @@ __all__ = [
     "ConnectionDetailView",
     "ConnectionListView",
     "ConnectionTestView",
+    "WarehouseSyncPreviewView",
     "MappingDetailView",
     "MappingListView",
     "ProviderDetailView",

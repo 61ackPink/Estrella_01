@@ -16,6 +16,7 @@ from apps.inventory.api.serializers.configuration import (
     ConnectionQuerySerializer,
     ConnectionUpdateSerializer,
 )
+from apps.inventory.api.serializers.warehouse_sync import WarehouseSyncPreviewSerializer
 from apps.inventory.api.views.configuration import (
     ConfigurationDetailView,
     ConfigurationListView,
@@ -24,6 +25,7 @@ from apps.inventory.api.views.configuration import (
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.models import InventoryConnection
 from apps.inventory.services.connection import check_erp_connection
+from apps.inventory.services.warehouse_sync import preview_warehouse_sync
 from common.api.responses import CustomResponse
 
 
@@ -68,3 +70,22 @@ class ConnectionTestView(ConfigurationView):
             )
         message = "连接成功，已读取可用仓库。" if count else "连接成功，该账号暂无可用仓库。"
         return CustomResponse(data={"warehouse_count": count}, message=message)
+
+
+class WarehouseSyncPreviewView(ConfigurationView):
+    permission_map = {"POST": "inventory.manage_connections"}
+    audit_target_type = "inventory_connection"
+
+    def post(self, request, object_id):
+        if request.data:
+            raise ValidationError({"non_field_errors": ["仓库同步预览无需提交参数。"]})
+        connection = get_object_or_404(InventoryConnection.objects.select_related("provider"), pk=object_id)
+        try:
+            preview = preview_warehouse_sync(
+                connection, operator=request.user, audit_context=build_audit_context(request),
+            )
+        except ERPConnectionError as exc:
+            return CustomResponse(data={"code": exc.code}, message=str(exc), status=exc.status_code)
+        return CustomResponse(
+            data=WarehouseSyncPreviewSerializer(preview).data, message="仓库同步预览已生成。",
+        )
