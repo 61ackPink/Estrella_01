@@ -18,11 +18,12 @@ from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.yuancang import (
+from apps.inventory.erp.warehouse import WarehouseRecord
+from apps.inventory.erp.yc import YuanCangAdapter
+from apps.inventory.erp.yc.client import (
     LOGIN_PATH,
     STOCK_PATH,
     WAREHOUSE_PATH,
-    YuanCangAdapter,
 )
 from apps.inventory.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
@@ -49,8 +50,8 @@ class YuanCangAdapterTests(SimpleTestCase):
             response = MagicMock()
             response.__enter__.return_value.read.return_value = json.dumps(result).encode()
             responses.append(response)
-        self.adapter.opener.open = MagicMock(side_effect=responses)
-        return self.adapter.opener.open
+        self.adapter.client.opener.open = MagicMock(side_effect=responses)
+        return self.adapter.client.opener.open
 
     def test_connection_logs_in_then_queries_warehouses(self):
         send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": [{"code": "WH-1"}]})
@@ -65,6 +66,33 @@ class YuanCangAdapterTests(SimpleTestCase):
     def test_empty_warehouse_list_is_successful(self):
         self.respond(LOGIN_RESPONSE, {"state": "000001", "data": []})
         self.assertEqual(self.adapter.check_connection(), 0)
+
+    def test_warehouse_list_normalizes_open_warehouses_and_keeps_leading_zeroes(self):
+        send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": [
+            {"code": "055", "siteCode": "TH", "name": "泰国测试仓", "contacts": "不进入清单"},
+            {"code": "006", "siteCode": "MY"},
+        ]})
+        self.assertEqual(self.adapter.list_warehouses(), (
+            WarehouseRecord(warehouse_code="055", site_code="TH", name="泰国测试仓"),
+            WarehouseRecord(warehouse_code="006", site_code="MY", name=""),
+        ))
+        self.assertEqual(send.call_args.args[0].full_url, f"https://example.invalid{WAREHOUSE_PATH}")
+        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": []})
+        self.assertEqual(self.adapter.list_warehouses(), ())
+
+    def test_incomplete_or_duplicate_warehouse_list_never_returns_partial_results(self):
+        first = {"code": "WH-1", "siteCode": "TH"}
+        for invalid in (
+            {"code": "WH-2"},
+            {"code": 55, "siteCode": "MY"},
+            {"code": "WH-2", "siteCode": ""},
+            {"code": "wh-1", "siteCode": "PH"},
+        ):
+            with self.subTest(invalid=invalid):
+                self.respond(LOGIN_RESPONSE, {"state": "000001", "data": [first, invalid]})
+                with self.assertRaises(ERPConnectionError) as error:
+                    self.adapter.list_warehouses()
+                self.assertEqual(error.exception.code, "erp_invalid_response")
 
     def test_error_message_does_not_repeat_vendor_text(self):
         self.respond({"state": "000401", "msg": "fake-secret"})
@@ -89,7 +117,7 @@ class YuanCangAdapterTests(SimpleTestCase):
             with self.assertRaises(ERPConnectionError) as result:
                 YuanCangAdapter("thailand")
             self.assertEqual(result.exception.code, "erp_configuration_missing")
-        self.adapter.opener.open = MagicMock(side_effect=URLError(TimeoutError()))
+        self.adapter.client.opener.open = MagicMock(side_effect=URLError(TimeoutError()))
         with self.assertRaises(ERPConnectionError) as result:
             self.adapter.check_connection()
         self.assertEqual(result.exception.status_code, 504)
@@ -177,7 +205,7 @@ class YuanCangAdapterTests(SimpleTestCase):
         send.assert_not_called()
 
     @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
-    @patch("apps.inventory.erp.yuancang.MAX_STOCK_PAGE_SIZE", 1)
+    @patch("apps.inventory.erp.yc.adapter.MAX_STOCK_PAGE_SIZE", 1)
     def test_warehouse_checks_each_page_and_reuses_login(self):
         def page(number, sku, total=2):
             return {"state": "000001", "data": {

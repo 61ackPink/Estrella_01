@@ -1,94 +1,69 @@
 """
 -*- coding: utf-8 -*-
-@File  : yuancang.py
+@File  : adapter.py
 @Author: 61ackPink
-@Time  : 2026/11/27
-@Desc  : 连接元仓开放平台并读取仓库和库存
+@Time  : 2026/11/28
+@Desc  : 把元仓仓库和库存转换成库存模块的统一字段
 """
 
 import json
-import os
-from hashlib import sha256
 from decimal import Decimal, InvalidOperation
-from http.client import HTTPException
-from urllib.error import HTTPError, URLError
-from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
-
-from django.utils.crypto import salted_hmac
+from hashlib import sha256
 
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.erp.stock import StockRecord
+from apps.inventory.erp.warehouse import WarehouseRecord
+
+from .client import STOCK_PATH, WAREHOUSE_PATH, YuanCangClient, invalid_response
+from .config import load_config, warehouse_refresh_enabled
 
 
-LOGIN_PATH = "/api/openPlatform/authorization/login"
-WAREHOUSE_PATH = "/api/openPlatform/baseData/customerWarehouse"
-STOCK_PATH = "/api/openPlatform/stock/list"
 MAX_STOCK_PAGE_SIZE = 100
 # 整仓刷新先限制在 100 页，避免一次读取占用太多时间和内存。
 MAX_WAREHOUSE_PAGES = 100
-REQUEST_TIMEOUT = 15
-MAX_RESPONSE_BYTES = 1024 * 1024
 
 
-class NoRedirectHandler(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        # 跳转地址可能属于别的网站，带账号资料的请求直接停止。
-        return None
+def _required_code(value):
+    if not isinstance(value, str) or not value.strip() or len(value.strip()) > 100 or not value.isprintable():
+        raise invalid_response()
+    return value.strip()
 
 
 class YuanCangAdapter:
     """只跟元仓打交道，库存页面不需要认识元仓的字段和错误码。"""
 
     def __init__(self, credential_profile):
-        # default 沿用旧项目的变量名。多个账号各用一组带名字的变量。
-        prefix = "YUANCANG" if credential_profile == "default" else f"YUANCANG_{credential_profile.upper()}"
-        self.base_url = os.getenv(f"{prefix}_API_BASE_URL", "").strip().rstrip("/")
-        self.app_key = os.getenv(f"{prefix}_APP_KEY", "").strip()
-        self.app_secret = os.getenv(f"{prefix}_APP_SECRET", "").strip()
-
-        try:
-            url = urlsplit(self.base_url)
-            valid_url = (
-                url.scheme == "https" and url.hostname
-                and (url.port is None or 1 <= url.port <= 65535)
-                and url.username is None and url.password is None
-                and not (url.query or url.fragment)
-            )
-        except ValueError:
-            valid_url = False
-        if not valid_url or not self.app_key or not self.app_secret:
-            raise ERPConnectionError(
-                "erp_configuration_missing", "元仓部署配置缺失或地址无效，请检查对应环境变量。",
-                status_code=503,
-            )
-        self.opener = build_opener(NoRedirectHandler())
+        self.config = load_config(credential_profile)
+        self.client = YuanCangClient(self.config)
 
     @property
     def account_fingerprint(self):
-        # 用账号配置做一个不可直接看出凭据的标记，换账号后就不会拿错旧库存。
-        identity = json.dumps([self.base_url, self.app_key, self.app_secret])
-        return salted_hmac(
-            "inventory.yuancang.account", identity, algorithm="sha256",
-        ).hexdigest()
-
-    def _login(self):
-        login = self._post(LOGIN_PATH, {"appKey": self.app_key, "appSecret": self.app_secret})
-        if login.get("state") != "000001":
-            raise ERPConnectionError("erp_authentication_failed", "元仓登录失败，请核对账号凭据。")
-
-        data = login.get("data")
-        if not isinstance(data, dict):
-            raise self._invalid_response()
-        token = data.get("token")
-        token_type = data.get("tokenType")
-        if not all(self._valid_header_part(value) for value in (token_type, token)):
-            raise self._invalid_response()
-        return f"{token_type} {token}"
+        return self.config.account_fingerprint
 
     def check_connection(self):
-        # 每次都重新登录，确保测到的是当前填好的凭据。
-        response = self._post(WAREHOUSE_PATH, {}, authorization=self._login())
+        # 连接测试只检查账号是否可访问仓库列表，返回条数供现有接口使用。
+        return len(self._read_warehouse_items())
+
+    def list_warehouses(self) -> tuple[WarehouseRecord, ...]:
+        """给仓库同步用的清单。发现坏行时整份报错，避免后续误判为仓库消失。"""
+        records = []
+        seen_codes = set()
+        for item in self._read_warehouse_items():
+            code = _required_code(item.get("code"))
+            site_code = _required_code(item.get("siteCode"))
+            name = item.get("name")
+            if name is not None and not isinstance(name, str):
+                raise invalid_response()
+            # 同一账号下仓库编码要唯一。比较时忽略大小写，返回时保留原编码和前导零。
+            key = code.casefold()
+            if key in seen_codes:
+                raise invalid_response()
+            seen_codes.add(key)
+            records.append(WarehouseRecord(warehouse_code=code, site_code=site_code, name=(name or "").strip()))
+        return tuple(records)
+
+    def _read_warehouse_items(self):
+        response = self.client.post(WAREHOUSE_PATH, {}, authorization=self.client.login())
         if response.get("state") != "000001":
             if response.get("state") == "000401":
                 raise ERPConnectionError("erp_warehouse_access_denied", "元仓拒绝读取仓库，请检查账号权限。")
@@ -96,9 +71,8 @@ class YuanCangAdapter:
 
         warehouses = response.get("data")
         if not isinstance(warehouses, list) or not all(isinstance(item, dict) for item in warehouses):
-            raise self._invalid_response()
-        # 空列表也是成功，只表示这个账号目前没有可用仓库。
-        return len(warehouses)
+            raise invalid_response()
+        return warehouses
 
     def read_stock_page(
         self, *, warehouse_code: str, external_skus: list[str],
@@ -123,20 +97,20 @@ class YuanCangAdapter:
             "page": page,
             "prePage": page_size,
         }
-        data, _ = self._stock_data(payload, self._login())
+        data, _ = self._stock_data(payload, self.client.login())
         expected_skus = set(skus)
         # 留下元仓返回的每一行，方便后续核对同一 SKU 的多条库存。
         return tuple(self._stock_record(item, warehouse_code, expected_skus) for item in data["list"])
 
     def read_warehouse_stock(self, *, warehouse_code: str) -> tuple[StockRecord, ...]:
         """查完整仓库。元仓测试环境核对通过后，再在部署配置中开启。"""
-        if os.getenv("YUANCANG_ENABLE_WAREHOUSE_REFRESH", "").strip().lower() != "true":
+        if not warehouse_refresh_enabled():
             raise ERPConnectionError(
                 "erp_warehouse_refresh_unverified",
                 "请先确认元仓支持省略 SKU 的整仓查询，再开启仓库刷新。",
                 status_code=503,
             )
-        authorization = self._login()
+        authorization = self.client.login()
         records = []
         seen_pages = set()
         total = None
@@ -177,11 +151,11 @@ class YuanCangAdapter:
         return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
 
     def _stock_data(self, payload, authorization):
-        response = self._post(STOCK_PATH, payload, authorization=authorization)
+        response = self.client.post(STOCK_PATH, payload, authorization=authorization)
         if response.get("state") == "000401":
             # 元仓说登录凭证失效时，再登录试一次，避免一直重复查。
-            authorization = self._login()
-            response = self._post(STOCK_PATH, payload, authorization=authorization)
+            authorization = self.client.login()
+            response = self.client.post(STOCK_PATH, payload, authorization=authorization)
         if response.get("state") in ("000401", "000403"):
             raise ERPConnectionError("erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。")
         if response.get("state") == "000429":
@@ -192,12 +166,12 @@ class YuanCangAdapter:
         data = response.get("data")
         items = data.get("list") if isinstance(data, dict) else None
         if not isinstance(items, list):
-            raise self._invalid_response()
+            raise invalid_response()
         return data, authorization
 
     def _stock_record(self, item, warehouse_code, expected_skus):
         if not isinstance(item, dict):
-            raise self._invalid_response()
+            raise invalid_response()
         sku = item.get("customerSku")
         returned_warehouse = item.get("warehouseCode")
         site_code = item.get("siteCode")
@@ -210,7 +184,7 @@ class YuanCangAdapter:
             ))
             or (site_code is not None and not isinstance(site_code, str))
         ):
-            raise self._invalid_response()
+            raise invalid_response()
         return StockRecord(
             warehouse_code=warehouse_code,
             site_code=site_code,
@@ -227,64 +201,11 @@ class YuanCangAdapter:
         if value is None:
             return None
         if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
-            raise self._invalid_response()
+            raise invalid_response()
         try:
             quantity = Decimal(value)
         except InvalidOperation:
-            raise self._invalid_response() from None
+            raise invalid_response() from None
         if not quantity.is_finite():
-            raise self._invalid_response()
+            raise invalid_response()
         return quantity
-
-    @staticmethod
-    def _valid_header_part(value):
-        return isinstance(value, str) and bool(value) and all("!" <= char <= "~" for char in value)
-
-    @staticmethod
-    def _invalid_response():
-        return ERPConnectionError("erp_invalid_response", "元仓返回的数据格式不符合预期。")
-
-    def _post(self, path, data, *, authorization=None):
-        headers = {"Content-Type": "application/json", "Accept": "application/json"}
-        if authorization:
-            headers["Authorization"] = authorization
-        try:
-            request = Request(
-                self.base_url + path, data=json.dumps(data).encode("utf-8"),
-                headers=headers, method="POST",
-            )
-            with self.opener.open(request, timeout=REQUEST_TIMEOUT) as response:
-                body = response.read(MAX_RESPONSE_BYTES + 1)
-        except HTTPError as exc:
-            exc.close()
-            if exc.code in (401, 403):
-                if path == STOCK_PATH:
-                    raise ERPConnectionError(
-                        "erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。",
-                    ) from None
-                if authorization:
-                    raise ERPConnectionError(
-                        "erp_warehouse_access_denied", "元仓拒绝读取仓库，请检查账号权限。",
-                    ) from None
-                raise ERPConnectionError(
-                    "erp_authentication_failed", "元仓登录失败，请核对账号凭据。",
-                ) from None
-            raise ERPConnectionError("erp_request_failed", "元仓接口请求失败。") from None
-        except TimeoutError:
-            raise ERPConnectionError("erp_timeout", "元仓接口请求超时。", status_code=504) from None
-        except URLError as exc:
-            if isinstance(exc.reason, TimeoutError):
-                raise ERPConnectionError("erp_timeout", "元仓接口请求超时。", status_code=504) from None
-            raise ERPConnectionError("erp_unreachable", "暂时无法连接元仓接口。") from None
-        except (OSError, ValueError, HTTPException):
-            raise ERPConnectionError("erp_unreachable", "暂时无法连接元仓接口。") from None
-
-        if len(body) > MAX_RESPONSE_BYTES:
-            raise self._invalid_response()
-        try:
-            result = json.loads(body, parse_float=Decimal)
-        except (ValueError, RecursionError):
-            raise self._invalid_response() from None
-        if not isinstance(result, dict):
-            raise self._invalid_response()
-        return result

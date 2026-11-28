@@ -7,7 +7,7 @@
 """
 
 from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.yuancang import YuanCangAdapter
+from apps.inventory.erp.yc import YuanCangAdapter
 from apps.inventory.models import InventoryConnection
 
 
