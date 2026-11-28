@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 这个页面负责：查询单仓快照、跨仓固定数据集和商品映射，并提供刷新与 Excel 导出。
 
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 
 import { downloadBlob } from '@/api/file'
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
@@ -49,6 +49,7 @@ import InventoryExportDialog, {
   type InventoryExportFieldOption,
 } from './components/InventoryExportDialog.vue'
 import InventoryMappingDialog from './components/InventoryMappingDialog.vue'
+import InventoryStockNavigation from './components/InventoryStockNavigation.vue'
 
 type PageTab = 'stock' | 'summary' | 'mapping'
 
@@ -57,7 +58,9 @@ const permissionStore = usePermissionStore()
 
 const activeTab = ref<PageTab>('stock')
 const sources = ref<InventoryStockSource[]>([])
+const isLoadingMappingSources = ref(false)
 const selectedSourceId = ref('')
+const isLoadingStockOptions = ref(true)
 const stockKeyword = ref('')
 const availability = ref<InventoryAvailabilityFilter>('')
 const lowStockThreshold = ref('10')
@@ -66,6 +69,8 @@ const pageSize = ref(20)
 const stockData = ref<InventoryStockListData | null>(null)
 const stockRows = ref<InventoryStockRecord[]>([])
 const stockStats = ref({ positive: 0, low: 0, zero: 0 })
+let stockRequest = 0
+let stockScopeVersion = 0
 
 const summaryKeyword = ref('')
 const summaryAvailability = ref<'' | InventoryAvailabilityStatus>('')
@@ -159,12 +164,6 @@ const pageSizeOptions = [20, 50, 100].map((value) => ({
   value: String(value),
 }))
 
-const sourceOptions = computed(() =>
-  sources.value.map((source) => ({
-    label: `仓库 ${source.warehouse_code}${source.external_site_code ? ` · ${source.external_site_code}` : ''}`,
-    value: String(source.id),
-  })),
-)
 const statItems = computed(() => {
   if (activeTab.value === 'stock')
     return [
@@ -307,13 +306,6 @@ function availabilityVariant(status: string): 'success' | 'warning' | 'danger' |
   return 'neutral'
 }
 
-async function loadSources() {
-  const response = await listInventoryStockSources({ page_size: 100 })
-  sources.value = response.data.results
-  if (!selectedSourceId.value && sources.value[0])
-    selectedSourceId.value = String(sources.value[0].id)
-}
-
 function stockParams(page = stockPage.value) {
   return {
     snapshot_id: stockData.value?.snapshot?.id,
@@ -325,37 +317,40 @@ function stockParams(page = stockPage.value) {
   }
 }
 
-async function loadStock(background = false) {
+async function loadStock(background = false, snapshotId = stockData.value?.snapshot?.id) {
   const sourceId = Number(selectedSourceId.value)
-  if (!sourceId) {
-    stockRows.value = []
-    stockData.value = null
-    return
-  }
-  if (background) isUpdating.value = true
-  else isLoading.value = true
+  if (!sourceId || activeTab.value !== 'stock') return
+  const request = ++stockRequest
+  isUpdating.value = background && Boolean(stockData.value)
+  isLoading.value = !isUpdating.value
   errorMessage.value = ''
   try {
-    const response = await getInventoryStock(sourceId, stockParams())
+    const response = await getInventoryStock(sourceId, {
+      ...stockParams(),
+      snapshot_id: snapshotId,
+    })
+    if (request !== stockRequest) return
     stockData.value = response.data
     stockRows.value = response.data.results
     contentVersion.value += 1
     selectedIds.value = new Set(
       [...selectedIds.value].filter((id) => stockRows.value.some((row) => row.id === id)),
     )
-    void loadStockStats(response.data.snapshot?.id)
+    void loadStockStats(request, sourceId, response.data.snapshot?.id)
   } catch (error) {
+    if (request !== stockRequest) return
     errorMessage.value = getApiErrorMessage(error)
     if (!stockRows.value.length) stockData.value = null
   } finally {
-    isLoading.value = false
-    isUpdating.value = false
+    if (request === stockRequest) {
+      isLoading.value = false
+      isUpdating.value = false
+    }
   }
 }
 
-async function loadStockStats(snapshotId?: number) {
-  const sourceId = Number(selectedSourceId.value)
-  if (!sourceId || !snapshotId) return
+async function loadStockStats(request: number, sourceId: number, snapshotId?: number) {
+  if (!snapshotId) return
   try {
     const shared = { snapshot_id: snapshotId, page: 1, page_size: 1 }
     const [positive, low, zero] = await Promise.all([
@@ -367,7 +362,13 @@ async function loadStockStats(snapshotId?: number) {
       }),
       getInventoryStock(sourceId, { ...shared, availability: 'zero' }),
     ])
-    stockStats.value = { positive: positive.data.count, low: low.data.count, zero: zero.data.count }
+    if (request === stockRequest) {
+      stockStats.value = {
+        positive: positive.data.count,
+        low: low.data.count,
+        zero: zero.data.count,
+      }
+    }
   } catch {
     // 统计失败不覆盖主列表；主查询仍可继续使用。
   }
@@ -376,20 +377,25 @@ async function loadStockStats(snapshotId?: number) {
 async function refreshStock() {
   const sourceId = Number(selectedSourceId.value)
   if (!sourceId || isRefreshing.value) return
+  const scopeVersion = stockScopeVersion
   isRefreshing.value = true
   try {
     const response = await refreshInventoryStock(sourceId)
-    stockData.value = null
-    await loadStock(true)
+    if (scopeVersion !== stockScopeVersion) return
+    selectedIds.value = new Set()
+    stockPage.value = 1
+    await loadStock(true, response.data.snapshot.id)
+    if (scopeVersion !== stockScopeVersion) return
     if (response.data.is_stale)
       message.warning(`刷新失败，已回退到旧快照（${response.data.failure_code || '未知原因'}）`)
     else message.success('库存刷新成功')
   } catch (error) {
+    if (scopeVersion !== stockScopeVersion) return
     const code = getApiErrorCode(error)
     if (code === 'inventory_stock_refresh_cooldown') message.warning('该仓库刚完成刷新，请稍后再试')
     else message.error(getApiErrorMessage(error))
   } finally {
-    isRefreshing.value = false
+    if (scopeVersion === stockScopeVersion) isRefreshing.value = false
   }
 }
 
@@ -467,6 +473,14 @@ async function loadMappings(background = false) {
 }
 
 function changeTab(value: string) {
+  if (activeTab.value === value) return
+  if (activeTab.value === 'stock') {
+    stockRequest += 1
+    stockScopeVersion += 1
+    isRefreshing.value = false
+    isLoading.value = false
+    isUpdating.value = false
+  }
   activeTab.value = value as PageTab
   isSelectionMode.value = false
   selectedIds.value = new Set()
@@ -479,9 +493,6 @@ function changeTab(value: string) {
 function submitSearch() {
   if (activeTab.value === 'stock') {
     stockPage.value = 1
-    stockData.value = stockData.value
-      ? { ...stockData.value, snapshot: stockData.value.snapshot }
-      : null
     void loadStock(true)
   } else if (activeTab.value === 'summary') void buildSummary(true)
   else {
@@ -490,11 +501,24 @@ function submitSearch() {
   }
 }
 
-function changeSource() {
+function changeSource(value: string) {
+  if (value === selectedSourceId.value) return
+  selectedSourceId.value = value
+  stockRequest += 1
+  stockScopeVersion += 1
   stockPage.value = 1
   stockData.value = null
+  stockRows.value = []
+  stockStats.value = { positive: 0, low: 0, zero: 0 }
   selectedIds.value = new Set()
-  void loadStock()
+  isSelectionMode.value = false
+  isExportOpen.value = false
+  isLoading.value = false
+  isUpdating.value = false
+  isRefreshing.value = false
+  errorMessage.value = ''
+  contentVersion.value += 1
+  if (value) void loadStock()
 }
 
 function changePageSize(value: string) {
@@ -590,9 +614,20 @@ async function submitExport(payload: { scope: 'all' | 'selected'; fields: string
   }
 }
 
-function openCreateMapping() {
-  mappingToEdit.value = null
-  isMappingOpen.value = true
+async function openCreateMapping() {
+  if (isLoadingMappingSources.value) return
+  isLoadingMappingSources.value = true
+  try {
+    const response = await listInventoryStockSources({ page_size: 100 })
+    if (activeTab.value !== 'mapping') return
+    sources.value = response.data.results
+    mappingToEdit.value = null
+    isMappingOpen.value = true
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isLoadingMappingSources.value = false
+  }
 }
 
 function openEditMapping(mapping: InventoryProductMapping) {
@@ -629,18 +664,6 @@ watch(availability, () => {
 watch(summaryAvailability, () => {
   if (activeTab.value === 'summary') void buildSummary(true)
 })
-
-onMounted(async () => {
-  isLoading.value = true
-  try {
-    await loadSources()
-    await loadStock()
-  } catch (error) {
-    errorMessage.value = getApiErrorMessage(error)
-  } finally {
-    isLoading.value = false
-  }
-})
 </script>
 
 <template>
@@ -649,6 +672,7 @@ onMounted(async () => {
       <AppStatGroup :items="statItems" aria-label="库存统计" />
       <div class="header-actions">
         <AppSearchInput
+          class="inventory-search"
           :model-value="
             activeTab === 'stock'
               ? stockKeyword
@@ -696,10 +720,14 @@ onMounted(async () => {
         <AppBatchModeButton
           v-if="activeTab !== 'mapping' && canExport"
           :active="isSelectionMode"
-          :disabled="isLoading"
+          :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
           @click="toggleSelectionMode"
         />
-        <AppButton v-if="activeTab === 'mapping' && canManageMappings" @click="openCreateMapping">
+        <AppButton
+          v-if="activeTab === 'mapping' && canManageMappings"
+          :loading="isLoadingMappingSources"
+          @click="openCreateMapping"
+        >
           <template #icon><i class="bi bi-link-45deg" aria-hidden="true"></i></template>
           新建映射
         </AppButton>
@@ -713,25 +741,47 @@ onMounted(async () => {
       @reset="resetFilters"
     >
       <template #primary>
-        <AppTabs
-          :model-value="activeTab"
-          :options="tabOptions"
-          aria-label="库存视图切换"
-          @update:model-value="changeTab"
-        />
+        <div class="inventory-tools-primary">
+          <AppTabs
+            :model-value="activeTab"
+            :options="tabOptions"
+            aria-label="库存视图切换"
+            @update:model-value="changeTab"
+          />
+          <div v-show="activeTab === 'stock'" class="stock-context">
+            <InventoryStockNavigation
+              :source-id="selectedSourceId"
+              @update:source-id="changeSource"
+              @update:loading="isLoadingStockOptions = $event"
+            />
+            <div
+              v-if="activeTab === 'stock' && stockData?.snapshot"
+              class="snapshot-banner"
+              :class="{ 'is-stale': Boolean(stockData.snapshot.last_fallback_at) }"
+            >
+              <i
+                :class="
+                  stockData.snapshot.last_fallback_at
+                    ? 'bi bi-exclamation-triangle'
+                    : 'bi bi-clock-history'
+                "
+                aria-hidden="true"
+              ></i>
+              <span
+                >快照 {{ stockData.snapshot.id }} ·
+                {{ formatDateTime(stockData.snapshot.fetched_at) }}</span
+              >
+              <span v-if="stockData.snapshot.last_fallback_at">
+                最近回退 {{ formatDateTime(stockData.snapshot.last_fallback_at) }}（{{
+                  stockData.snapshot.last_fallback_code
+                }}）
+              </span>
+            </div>
+          </div>
+        </div>
       </template>
       <template #filters>
         <template v-if="activeTab === 'stock'">
-          <AppFilterField label="库存仓库">
-            <AppSelect
-              v-model="selectedSourceId"
-              class="source-filter"
-              :options="sourceOptions"
-              placeholder="选择仓库"
-              aria-label="选择库存仓库"
-              @change="changeSource"
-            />
-          </AppFilterField>
           <AppFilterField label="库存状态">
             <AppSelect
               v-model="availability"
@@ -770,38 +820,16 @@ onMounted(async () => {
       <template #tools>
         <AppRefreshButton
           label="刷新当前库存视图"
-          :disabled="isLoading"
+          :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
           :loading="isUpdating"
           @refresh="refreshCurrent"
         />
       </template>
     </AppResponsiveFilterBar>
 
-    <div
-      v-if="activeTab === 'stock' && stockData?.snapshot"
-      class="snapshot-banner"
-      :class="{ 'is-stale': Boolean(stockData.snapshot.last_fallback_at) }"
-    >
-      <i
-        :class="
-          stockData.snapshot.last_fallback_at ? 'bi bi-exclamation-triangle' : 'bi bi-clock-history'
-        "
-        aria-hidden="true"
-      ></i>
-      <span
-        >快照 {{ stockData.snapshot.id }} · 读取于
-        {{ formatDateTime(stockData.snapshot.fetched_at) }}</span
-      >
-      <span v-if="stockData.snapshot.last_fallback_at"
-        >最近回退：{{ formatDateTime(stockData.snapshot.last_fallback_at) }}（{{
-          stockData.snapshot.last_fallback_code
-        }}）</span
-      >
-    </div>
-
     <AppDataRegion
       class="inventory-content"
-      :loading="isLoading"
+      :loading="isLoading || (activeTab === 'stock' && isLoadingStockOptions)"
       :updating="isUpdating"
       :error="errorMessage && !currentRows.length ? errorMessage : ''"
       :empty="!currentRows.length"
@@ -810,16 +838,20 @@ onMounted(async () => {
       loading-description="正在读取已保存库存和当前权限范围。"
       error-title="库存加载失败"
       :empty-title="
-        activeTab === 'stock' && stockData?.stock_status === 'not_synced'
-          ? '该仓库尚未同步'
-          : activeTab === 'mapping'
-            ? '还没有商品映射'
-            : '没有符合条件的库存数据'
+        activeTab === 'stock' && !selectedSourceId
+          ? '请选择库存仓库'
+          : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
+            ? '该仓库尚未同步'
+            : activeTab === 'mapping'
+              ? '还没有商品映射'
+              : '没有符合条件的库存数据'
       "
       :empty-description="
-        activeTab === 'stock' && stockData?.stock_status === 'not_synced'
-          ? '可以点击“从 ERP 刷新”获取首份完整快照。'
-          : '可以调整搜索或筛选条件后重试。'
+        activeTab === 'stock' && !selectedSourceId
+          ? '可以在工具栏的下拉框中选定库存范围。'
+          : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
+            ? '可以点击“从 ERP 刷新”获取首份完整快照。'
+            : '可以调整搜索或筛选条件后重试。'
       "
       empty-icon="bi bi-boxes"
       aria-label="库存数据列表"
@@ -1037,13 +1069,17 @@ onMounted(async () => {
 }
 
 .header-actions {
+  min-width: 0;
   justify-content: flex-end;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.source-filter {
-  width: 210px;
+.inventory-search {
+  flex: 1 1 12rem;
+  width: 100%;
+  max-width: 330px;
+  min-width: min(100%, 12rem);
 }
 
 .status-filter {
@@ -1072,19 +1108,41 @@ onMounted(async () => {
   outline: none;
 }
 
+.inventory-tools-primary,
+.stock-context {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+}
+
+.inventory-tools-primary {
+  max-width: min(100%, 58vw);
+}
+
+.stock-context {
+  max-width: 100%;
+}
+
+@media (max-width: 1480px) {
+  .inventory-tools-primary {
+    max-width: 100%;
+  }
+}
+
 .snapshot-banner {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--color-info);
-  background: var(--color-info-soft);
-  font-size: var(--font-size-secondary);
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-caption);
 }
 
 .snapshot-banner.is-stale {
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-control);
   color: var(--color-warning);
   background: var(--color-warning-soft);
 }
@@ -1108,6 +1166,11 @@ onMounted(async () => {
   border-radius: var(--radius-card);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
+}
+
+.stock-list .data-row {
+  min-height: calc(var(--control-height-default) + var(--space-5));
+  padding-block: var(--space-2);
 }
 
 .selectable-row.is-selecting {
@@ -1208,15 +1271,15 @@ onMounted(async () => {
     grid-template-columns: minmax(0, 1fr) auto;
   }
 
-  .header-actions :deep(.app-search-input) {
+  .inventory-search {
     grid-column: 1 / -1;
+    max-width: none;
   }
 
   .header-actions :deep(.app-batch-mode-button) {
     grid-column: 1 / -1;
   }
 
-  .source-filter,
   .status-filter,
   .filter-input {
     width: 100%;
@@ -1258,11 +1321,6 @@ onMounted(async () => {
   .row-actions {
     grid-column: 2;
     grid-row: 1;
-  }
-
-  .snapshot-banner {
-    align-items: flex-start;
-    flex-direction: column;
   }
 }
 </style>

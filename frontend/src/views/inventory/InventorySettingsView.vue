@@ -41,8 +41,10 @@ import type {
   InventoryRefreshSchedule,
   InventorySite,
   InventoryStockSourceSetting,
+  InventoryWarehouseSyncResult,
 } from '@/modules/inventory/types'
 import { usePermissionStore } from '@/stores/permission'
+import InventoryWarehouseSyncDialog from './components/InventoryWarehouseSyncDialog.vue'
 
 type SettingsTab = 'provider' | 'site' | 'connection' | 'source'
 type SettingsRecord =
@@ -67,6 +69,7 @@ const isUpdating = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
 const testingConnectionId = ref<number | null>(null)
+const warehouseSyncConnection = ref<InventoryConnection | null>(null)
 
 const isFormOpen = ref(false)
 const formMode = ref<'create' | 'edit'>('create')
@@ -448,6 +451,8 @@ function actionOptions() {
     })
   if (activeTab.value === 'connection' && canTestConnections.value)
     options.push({ label: '测试连接', value: 'test' })
+  if (activeTab.value === 'connection' && canManageConnections.value)
+    options.push({ label: '同步可用仓库', value: 'warehouse-sync' })
   if (activeTab.value === 'source') options.push({ label: '刷新计划', value: 'schedule' })
   return options
 }
@@ -455,7 +460,22 @@ function actionOptions() {
 function handleAction(value: string, record: SettingsRecord) {
   if (value === 'edit') openForm(record)
   if (value === 'test') void testConnection(record as InventoryConnection)
+  if (value === 'warehouse-sync' && activeTab.value === 'connection' && canManageConnections.value)
+    warehouseSyncConnection.value = record as InventoryConnection
   if (value === 'schedule') void openSchedule(record as InventoryStockSourceSetting)
+}
+
+function handleWarehouseSyncApplied(result: InventoryWarehouseSyncResult) {
+  warehouseSyncConnection.value = null
+  changeTab('source')
+  const changedSite = result.applied.some(({ action }) => action === 'bind_site')
+  if (changedSite) {
+    message.warning(
+      `已同步 ${result.applied.length} 个仓库。请按新站点重新刷新库存并核对商品映射。`,
+    )
+  } else {
+    message.success(`已同步 ${result.applied.length} 个仓库`)
+  }
 }
 
 async function openSchedule(source: InventoryStockSourceSetting) {
@@ -652,6 +672,9 @@ onMounted(async () => {
                 getProviderName((record as InventoryStockSourceSetting).provider_id)
               }}</strong>
             </div>
+            <AppStatusBadge :variant="record.is_active ? 'success' : 'neutral'">
+              {{ record.is_active ? '已启用' : '已停用' }}
+            </AppStatusBadge>
           </template>
           <AppSelect
             v-if="actionOptions().length"
@@ -680,6 +703,13 @@ onMounted(async () => {
         />
       </template>
     </AppDataRegion>
+
+    <InventoryWarehouseSyncDialog
+      v-if="warehouseSyncConnection"
+      :connection="warehouseSyncConnection"
+      @close="warehouseSyncConnection = null"
+      @applied="handleWarehouseSyncApplied"
+    />
 
     <AppModal
       v-model="isFormOpen"

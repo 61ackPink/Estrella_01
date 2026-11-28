@@ -2,23 +2,34 @@
 
 import { flushPromises, shallowMount } from '@vue/test-utils'
 import { describe, expect, it, vi } from 'vitest'
+import type { Router } from 'vue-router'
 
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import type * as InventoryApi from '@/modules/inventory/api'
+import type { InventoryStockListData } from '@/modules/inventory/types'
+import type * as ProductApi from '@/modules/products/api'
 import InventoryMappingDialog from '@/views/inventory/components/InventoryMappingDialog.vue'
 
 const { getStock, createMapping, push } = vi.hoisted(() => ({
-  getStock: vi.fn(),
-  createMapping: vi.fn(),
-  push: vi.fn(),
+  getStock:
+    vi.fn<
+      (
+        ...params: Parameters<typeof InventoryApi.getInventoryStock>
+      ) => Promise<{ data: Pick<InventoryStockListData, 'stock_status' | 'results'> }>
+    >(),
+  createMapping: vi.fn<typeof InventoryApi.createInventoryProductMapping>(),
+  push: vi.fn<Router['push']>(),
 }))
 
 vi.mock('@/modules/inventory/api', () => ({
   getInventoryStock: getStock,
   createInventoryProductMapping: createMapping,
-  updateInventoryProductMapping: vi.fn(),
+  updateInventoryProductMapping: vi.fn<typeof InventoryApi.updateInventoryProductMapping>(),
 }))
-vi.mock('@/modules/products/api', () => ({ getProductList: vi.fn() }))
+vi.mock('@/modules/products/api', () => ({
+  getProductList: vi.fn<typeof ProductApi.getProductList>(),
+}))
 vi.mock('@/stores/permission', () => ({
   usePermissionStore: () => ({ hasPage: () => true, hasPermission: () => true }),
 }))

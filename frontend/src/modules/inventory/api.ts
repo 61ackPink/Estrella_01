@@ -21,6 +21,7 @@ import type {
   InventoryStockExportPayload,
   InventoryStockListData,
   InventoryStockListParams,
+  InventoryStockNavigation,
   InventoryStockSource,
   InventoryStockSourcePayload,
   InventoryStockSourceSetting,
@@ -28,6 +29,9 @@ import type {
   InventorySummaryDatasetPage,
   InventorySummaryExportField,
   InventorySummaryFilters,
+  InventoryWarehouseSyncPayload,
+  InventoryWarehouseSyncPreview,
+  InventoryWarehouseSyncResult,
 } from './types'
 
 type QueryValue = string | number | boolean | undefined
@@ -37,6 +41,35 @@ function compactParams(params: InventoryQuery) {
   return Object.fromEntries(
     Object.entries(params).filter(([, value]) => value !== '' && value !== undefined),
   )
+}
+
+export async function getInventoryStockNavigation(params?: {
+  provider_id: number
+  site_id?: number
+}) {
+  const response = await request.get<ApiResponse<InventoryStockNavigation>>(
+    '/inventory/stock-sources/navigation/',
+    params ? { params } : undefined,
+  )
+  return response.data
+}
+
+export async function previewInventoryWarehouseSync(connectionId: number) {
+  const response = await request.post<ApiResponse<InventoryWarehouseSyncPreview>>(
+    `/inventory/connections/${connectionId}/warehouse-sync/preview/`,
+  )
+  return response.data
+}
+
+export async function confirmInventoryWarehouseSync(
+  connectionId: number,
+  payload: InventoryWarehouseSyncPayload,
+) {
+  const response = await request.post<ApiResponse<InventoryWarehouseSyncResult>>(
+    `/inventory/connections/${connectionId}/warehouse-sync/confirm/`,
+    payload,
+  )
+  return response.data
 }
 
 export async function listInventoryProviders(params: InventoryQuery = {}) {

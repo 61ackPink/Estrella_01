@@ -38,6 +38,7 @@ export interface InventoryStockSource {
 
 export interface InventoryStockSourceSetting extends InventoryStockSource {
   connection_id: number
+  is_active: boolean
   created_at: string
   updated_at: string
 }
@@ -230,4 +231,77 @@ export interface InventoryRefreshSchedule {
   last_started_at: string | null
   last_finished_at: string | null
   last_failure_code: string
+}
+export interface InventoryNavigationOption {
+  id: number
+  name: string
+}
+
+export interface InventoryProviderOption extends InventoryNavigationOption {
+  code: string
+}
+
+export interface InventorySiteOption extends InventoryProviderOption {
+  country_code: string
+}
+
+export interface InventoryWarehouseOption extends InventoryNavigationOption {
+  warehouse_code: string
+}
+
+interface InventoryNavigationContext {
+  provider_id: number | null
+  site_id: number | null
+  unbound_warehouse_count: number
+}
+
+export type InventoryStockNavigation = InventoryNavigationContext &
+  (
+    | { level: 'provider'; options: InventoryProviderOption[] }
+    | { level: 'site'; options: InventorySiteOption[] }
+    | { level: 'warehouse'; options: InventoryWarehouseOption[] }
+  )
+
+export type InventoryWarehouseSyncStatus =
+  'new' | 'missing' | 'site_changed' | 'site_unbound' | 'code_mismatch' | 'inactive' | 'unchanged'
+
+export interface InventoryWarehouseSyncRow {
+  status: InventoryWarehouseSyncStatus
+  warehouse_code: string
+  warehouse_name: string | null
+  source_id: number | null
+  current_warehouse_code: string | null
+  group_site_code: string | null
+  erp_site_code: string | null
+  current_external_site_code: string | null
+  current_site_id: number | null
+  current_site_name: string | null
+  current_is_active: boolean | null
+}
+
+export interface InventoryWarehouseSyncPreview {
+  connection_id: number
+  provider_id: number
+  previewed_at: string
+  preview_token: string
+  summary: Record<InventoryWarehouseSyncStatus, number>
+  warehouses: InventoryWarehouseSyncRow[]
+}
+
+export type InventoryWarehouseSyncAction = { warehouse_code: string } & (
+  { action: 'register' | 'bind_site'; site_id: number } | { action: 'disable' | 'enable' }
+)
+
+export interface InventoryWarehouseSyncPayload {
+  preview_token: string
+  actions: InventoryWarehouseSyncAction[]
+}
+
+export interface InventoryWarehouseSyncResult {
+  connection_id: number
+  applied: {
+    source_id: number
+    warehouse_code: string
+    action: InventoryWarehouseSyncAction['action']
+  }[]
 }
