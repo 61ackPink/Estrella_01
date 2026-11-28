@@ -75,6 +75,63 @@ class StockReadApiTests(APITestCase):
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
 
+    def test_stock_navigation_only_lists_enabled_and_bound_choices(self):
+        site = InventorySite.objects.create(
+            provider=self.provider, code="th", name="泰国站", country_code="TH",
+        )
+        inactive_site = InventorySite.objects.create(
+            provider=self.provider, code="my", name="马来站", country_code="MY", is_active=False,
+        )
+        warehouse = InventoryStockSource.objects.create(
+            connection=self.connection, site=site, warehouse_code="055",
+        )
+        InventoryStockSource.objects.create(
+            connection=self.connection, site=inactive_site, warehouse_code="058",
+        )
+        InventoryStockSource.objects.create(
+            connection=self.connection, site=site, warehouse_code="057", is_active=False,
+        )
+        InventoryProvider.objects.create(code="no_sources", name="暂未接入")
+        url = f"{self.url}navigation/"
+
+        providers = self.client.get(url).json()["data"]
+        self.assertEqual(providers["level"], "provider")
+        self.assertEqual(providers["options"], [{"id": self.provider.pk, "code": "yuancang", "name": "元仓"}])
+        sites = self.client.get(url, {"provider_id": self.provider.pk}).json()["data"]
+        self.assertEqual(sites["level"], "site")
+        self.assertEqual(sites["unbound_warehouse_count"], 1)
+        self.assertEqual(sites["options"], [{"id": site.pk, "code": "th", "name": "泰国站", "country_code": "TH"}])
+        warehouses = self.client.get(url, {"provider_id": self.provider.pk, "site_id": site.pk}).json()["data"]
+        self.assertEqual(warehouses["level"], "warehouse")
+        self.assertEqual(warehouses["options"], [{"id": warehouse.pk, "warehouse_code": "055", "name": "055"}])
+        self.assertEqual(self.client.get(url, {"site_id": site.pk}).status_code, 400)
+        self.assertEqual(self.client.get(url, {
+            "provider_id": self.provider.pk, "site_id": inactive_site.pk,
+        }).status_code, 404)
+        self.get_adapter.assert_not_called()
+
+    def test_stock_navigation_identifies_same_code_across_connections_and_enforces_permissions(self):
+        site = InventorySite.objects.create(
+            provider=self.provider, code="th", name="泰国站", country_code="TH",
+        )
+        self.source.site = site
+        self.source.save(update_fields=["site"])
+        connection = InventoryConnection.objects.create(
+            provider=self.provider, code="other", name="另一连接", adapter="yuancang", credential_profile="other",
+        )
+        duplicate = InventoryStockSource.objects.create(
+            connection=connection, site=site, warehouse_code=self.source.warehouse_code,
+        )
+        url = f"{self.url}navigation/"
+        params = {"provider_id": self.provider.pk, "site_id": site.pk}
+        options = self.client.get(url, params).json()["data"]["options"]
+        self.assertEqual({row["id"] for row in options}, {self.source.pk, duplicate.pk})
+        self.assertEqual(len({row["name"] for row in options}), 2)
+        self.assertNotIn("credential_profile", options[0])
+        self.role.permissions.remove(self.permission)
+        self.grant_settings_permission("inventory_settings.view")
+        self.assertEqual(self.client.get(url, params).status_code, 403)
+
     @override_settings(CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5173"])
     def test_detail_export_uses_pinned_snapshot_and_same_filters_as_list(self):
         self.grant_settings_permission("inventory.export_excel")

@@ -11,6 +11,7 @@ from rest_framework.exceptions import ValidationError
 
 from apps.audit.services import build_audit_context
 from apps.inventory.api.serializers.stock import (
+    StockNavigationQuerySerializer,
     StockRecordQuerySerializer,
     StockRecordSerializer,
     StockSnapshotSerializer,
@@ -21,12 +22,23 @@ from apps.inventory.api.serializers.stock import (
 from apps.inventory.api.views.base import StockReadView
 from apps.inventory.models import InventoryStockRecord
 from apps.inventory.services.guarded_stock_refresh import refresh_stock_manually
+from apps.inventory.services.stock_navigation import stock_navigation_options
 from apps.inventory.services.stock_query import (
     filter_stock_records,
     scoped_stock_snapshots,
     visible_stock_sources,
 )
 from common.api.responses import CustomResponse
+
+
+class StockNavigationView(StockReadView):
+    def get(self, request):
+        query = StockNavigationQuerySerializer(data=request.query_params.dict())
+        query.is_valid(raise_exception=True)
+        return CustomResponse(
+            data=stock_navigation_options(**query.validated_data),
+            message="获取库存查询选项成功。",
+        )
 
 
 class StockSourceListView(StockReadView):

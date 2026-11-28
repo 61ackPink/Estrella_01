@@ -19,6 +19,7 @@ from apps.inventory.api.views import (
     SiteDetailView,
     SiteListView,
     StockDetailExportView,
+    StockNavigationView,
     StockRecordDetailView,
     StockRecordListView,
     StockRefreshView,
@@ -88,6 +89,7 @@ urlpatterns = [
     ),
     # 仓库范围和已保存库存。
     path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
+    path("stock-sources/navigation/", StockNavigationView.as_view(), name="stock-navigation"),
     path("stock-sources/<int:source_id>/refresh/", StockRefreshView.as_view(), name="stock-refresh"),
     path("stock-sources/<int:source_id>/stock/", StockRecordListView.as_view(), name="stock-record-list"),
     path("stock-sources/<int:source_id>/stock/export/", StockDetailExportView.as_view(), name="stock-detail-export"),

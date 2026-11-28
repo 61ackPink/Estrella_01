@@ -19,6 +19,13 @@ class StockSourceQuerySerializer(serializers.Serializer):
     site_id = serializers.IntegerField(min_value=1, required=False)
 
 
+class StockNavigationQuerySerializer(StockSourceQuerySerializer):
+    def validate(self, attrs):
+        if "site_id" in attrs and "provider_id" not in attrs:
+            raise serializers.ValidationError({"provider_id": ["选择站点前请先指定服务商。"]})
+        return attrs
+
+
 class StockStatusQuerySerializer(serializers.Serializer):
     low_stock_threshold = serializers.DecimalField(
         max_digits=30, decimal_places=8, min_value=Decimal("0.00000001"), required=False,
