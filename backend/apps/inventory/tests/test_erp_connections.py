@@ -28,6 +28,7 @@ from apps.overseas_warehouse.providers.yc.api.endpoints import (
     STOCK_PATH,
     WAREHOUSE_PATH,
 )
+from apps.overseas_warehouse.providers.yc.config import warehouse_query_enabled
 from apps.overseas_warehouse.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
 
@@ -248,7 +249,7 @@ class YuanCangAdapterTests(SimpleTestCase):
             with self.subTest(catalog_state=catalog["state"]):
                 send = self.respond(LOGIN_RESPONSE, stock, catalog)
                 with patch(
-                    "apps.overseas_warehouse.providers.yc.services.stock.warehouse_refresh_enabled", return_value=True,
+                    "apps.overseas_warehouse.providers.yc.services.stock.warehouse_query_enabled", return_value=True,
                 ):
                     page = self.adapter.get_stock(warehouse_code="055")
                 self.assertEqual(send.call_count, 3)
@@ -298,6 +299,30 @@ class YuanCangAdapterTests(SimpleTestCase):
                 self.adapter.read_warehouse_stock(warehouse_code="WH-1")
         self.assertEqual(result.exception.code, "erp_warehouse_refresh_unverified")
         send.assert_not_called()
+
+    def test_live_warehouse_query_can_be_enabled_without_snapshot_refresh(self):
+        with patch.dict(os.environ, {
+            "YUANCANG_ENABLE_WAREHOUSE_QUERY": "true",
+            "YUANCANG_ENABLE_WAREHOUSE_REFRESH": "false",
+        }):
+            send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+                "list": [], "total": 0, "page": 1, "prePage": 20,
+            }})
+            self.assertEqual(self.adapter.get_stock(warehouse_code="WH-1").count, 0)
+            with self.assertRaises(ERPConnectionError) as error:
+                self.adapter.read_warehouse_stock(warehouse_code="WH-1")
+            self.assertEqual(error.exception.code, "erp_warehouse_refresh_unverified")
+            self.assertEqual(send.call_count, 2)
+
+    def test_live_warehouse_query_uses_legacy_value_only_when_new_setting_is_blank(self):
+        with patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"}, clear=True):
+            self.assertTrue(warehouse_query_enabled())
+        for setting, expected in (("", True), ("false", False)):
+            with self.subTest(setting=setting), patch.dict(os.environ, {
+                "YUANCANG_ENABLE_WAREHOUSE_QUERY": setting,
+                "YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true",
+            }):
+                self.assertEqual(warehouse_query_enabled(), expected)
 
     @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
     @patch("apps.overseas_warehouse.providers.yc.services.stock.MAX_STOCK_PAGE_SIZE", 1)

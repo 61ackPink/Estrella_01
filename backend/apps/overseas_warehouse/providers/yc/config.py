@@ -3,7 +3,7 @@
 @File  : config.py
 @Author: 61ackPink
 @Time  : 2026/11/28
-@Desc  : 读取元仓账号配置和整仓刷新开关
+@Desc  : 读取元仓账号配置及仓库查询、刷新开关
 """
 
 import json
@@ -67,3 +67,9 @@ def load_config(credential_profile):
 
 def warehouse_refresh_enabled():
     return os.getenv("YUANCANG_ENABLE_WAREHOUSE_REFRESH", "").strip().lower() == "true"
+
+
+def warehouse_query_enabled():
+    # 老环境只配了刷新开关。新开关留空时沿用旧值，填了就按新值控制实时查询。
+    value = os.getenv("YUANCANG_ENABLE_WAREHOUSE_QUERY", "").strip().lower()
+    return value == "true" if value else warehouse_refresh_enabled()

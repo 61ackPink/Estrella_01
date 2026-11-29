@@ -16,7 +16,7 @@ from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRe
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_stock
-from ..config import MAX_STOCK_PAGE_SIZE, MAX_WAREHOUSE_PAGES, warehouse_refresh_enabled
+from ..config import MAX_STOCK_PAGE_SIZE, MAX_WAREHOUSE_PAGES, warehouse_query_enabled, warehouse_refresh_enabled
 from .products import first_image_url, get_stock_images
 
 
@@ -62,7 +62,8 @@ def read_warehouse_stock(client, *, warehouse_code: str) -> tuple[StockRecord, .
 
 def get_stock(client, *, warehouse_code, external_sku=None, page=1, page_size=20, include_images=True):
     """查选中仓库的一页实时库存，核对仓库、SKU 和分页后再补主图。"""
-    if external_sku is None and not warehouse_refresh_enabled():
+    # 只有不带 SKU 的仓库列表才需要检查实时查询开关。
+    if external_sku is None and not warehouse_query_enabled():
         raise ERPConnectionError(
             "erp_warehouse_refresh_unverified", "请先启用元仓整仓查询。", status_code=503,
         )
