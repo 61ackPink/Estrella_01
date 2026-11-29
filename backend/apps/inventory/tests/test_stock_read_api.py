@@ -19,6 +19,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.erp.stock import StockPage, StockRecord
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,
@@ -34,6 +35,8 @@ from apps.rbac.models import Permission, Role
 class StockReadApiTests(APITestCase):
     url = "/api/inventory/stock-sources/"
     settings_url = "/api/inventory/stock-source-settings/"
+    live_stock_url = "/api/inventory/stock/"
+    live_product_url = "/api/inventory/products/detail/"
 
     def setUp(self):
         user_model = get_user_model()
@@ -74,6 +77,69 @@ class StockReadApiTests(APITestCase):
 
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_live_stock_and_product_detail_use_erp_without_mapping(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        item = StockRecord("WH-1", "TH", "SKU-A", None, Decimal("0"), None, None, None, "商品 A")
+        adapter.get_stock.return_value = StockPage(items=(item,), count=1)
+        adapter.get_product_detail.return_value = {"external_sku": "SKU-A", "name": "商品 A"}
+        response = self.client.get(
+            self.live_stock_url, {"source_id": self.source.pk, "external_sku": "SKU-A", "page_size": 10},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        data = response.json()["data"]
+        self.assertEqual(data["data_source"], "live")
+        self.assertIsNone(data["snapshot_id"])
+        self.assertEqual(data["results"][0]["product_name"], "商品 A")
+        self.assertEqual(data["results"][0]["available"], "0")
+        adapter.get_stock.assert_called_once_with(warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=10)
+
+        response = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["stock"]["warehouse_code"], "WH-1")
+        self.assertEqual(response.json()["data"]["product"]["external_sku"], "SKU-A")
+        adapter.get_product_detail.assert_called_once_with(external_sku="SKU-A")
+        self.assertFalse(InventoryStockSnapshot.objects.exists())
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_live_stock_falls_back_only_to_same_scope_and_exact_sku(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        matching = self.snapshot()
+        self.row(matching, sku="SKU-A", available=Decimal("2"))
+        self.row(matching, position=1, sku="sku-a", available=Decimal("3"))
+        other = self.snapshot(account="different-account")
+        self.row(other, sku="SKU-A", available=Decimal("5"))
+        adapter.get_stock.side_effect = ERPConnectionError("erp_timeout", "请求超时", status_code=504)
+        result = self.client.get(
+            self.live_stock_url, {"source_id": self.source.pk, "external_sku": "SKU-A"},
+        ).json()["data"]
+        self.assertEqual((result["data_source"], result["failure_code"], result["snapshot_id"]), (
+            "fallback", "erp_timeout", matching.pk,
+        ))
+        self.assertEqual([row["external_sku"] for row in result["results"]], ["SKU-A"])
+        self.assertIsNone(result["results"][0]["product_name"])
+
+        adapter.get_stock.side_effect = ERPConnectionError("erp_stock_access_denied", "无权限")
+        denied = self.client.get(self.live_stock_url, {"source_id": self.source.pk})
+        self.assertEqual(denied.status_code, 502)
+        self.assertIsNone(denied.json()["data"])
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_live_queries_require_visible_source_in_query_params(self, get_adapter):
+        self.source.is_active = False
+        self.source.save(update_fields=["is_active"])
+        for url in (self.live_stock_url, self.live_product_url):
+            with self.subTest(url=url):
+                self.assertEqual(self.client.get(url, {"external_sku": "SKU-A"}).status_code, 400)
+                self.assertEqual(self.client.get(url, {"source_id": 0, "external_sku": "SKU-A"}).status_code, 400)
+                self.assertEqual(
+                    self.client.get(url, {"source_id": self.source.pk, "external_sku": "SKU-A"}).status_code, 404,
+                )
+        get_adapter.assert_not_called()
 
     def test_stock_navigation_only_lists_enabled_and_bound_choices(self):
         site = InventorySite.objects.create(

@@ -22,3 +22,12 @@ class StockRecord:
     waiting_for_shelf: Decimal | None
     preparing: Decimal | None
     transferring: Decimal | None
+    product_name: str | None = None
+
+
+@dataclass(frozen=True)
+class StockPage:
+    """一次 ERP 库存分页的明细和总条数。"""
+
+    items: tuple[StockRecord, ...]
+    count: int

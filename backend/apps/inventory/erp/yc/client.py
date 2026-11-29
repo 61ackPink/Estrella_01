@@ -18,6 +18,7 @@ from apps.inventory.erp.errors import ERPConnectionError
 LOGIN_PATH = "/api/openPlatform/authorization/login"
 WAREHOUSE_PATH = "/api/openPlatform/baseData/customerWarehouse"
 STOCK_PATH = "/api/openPlatform/stock/list"
+PRODUCT_DETAIL_PATH = "/api/openPlatform/product/detail"
 REQUEST_TIMEOUT = 15
 MAX_RESPONSE_BYTES = 1024 * 1024
 
@@ -72,6 +73,10 @@ class YuanCangClient:
                 if path == STOCK_PATH:
                     raise ERPConnectionError(
                         "erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。",
+                    ) from None
+                if path == PRODUCT_DETAIL_PATH:
+                    raise ERPConnectionError(
+                        "erp_product_access_denied", "ERP 拒绝读取商品资料，请检查账号权限。",
                     ) from None
                 if authorization:
                     raise ERPConnectionError(

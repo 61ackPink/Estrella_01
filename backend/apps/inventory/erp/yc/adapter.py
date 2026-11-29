@@ -11,11 +11,12 @@ from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 
 from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.stock import StockRecord
+from apps.inventory.erp.stock import StockPage, StockRecord
 from apps.inventory.erp.warehouse import WarehouseRecord
 
 from .client import STOCK_PATH, WAREHOUSE_PATH, YuanCangClient, invalid_response
 from .config import load_config, warehouse_refresh_enabled
+from .products import get_product_detail
 
 
 MAX_STOCK_PAGE_SIZE = 100
@@ -146,6 +147,32 @@ class YuanCangAdapter:
                 return tuple(records)
         raise self._incomplete_stock()
 
+    def get_stock(self, *, warehouse_code, external_sku=None, page=1, page_size=20):
+        """按调用方页码读取一页，需要卡住仓库、SKU 和元仓返回的分页。"""
+        if external_sku is None and not warehouse_refresh_enabled():
+            raise ERPConnectionError(
+                "erp_warehouse_refresh_unverified", "请先启用元仓整仓查询。", status_code=503,
+            )
+        payload = {"warehouseCode": warehouse_code, "page": page, "prePage": page_size}
+        if external_sku is not None:
+            payload["customerSku"] = [external_sku]
+        data, _ = self._stock_data(payload, self.client.login())
+        count = data.get("total")
+        if (
+            type(count) is not int or count < 0
+            or type(data.get("page")) is not int or data["page"] != page
+            or type(data.get("prePage")) is not int or data["prePage"] != page_size
+            or len(data["list"]) != min(page_size, max(0, count - (page - 1) * page_size))
+        ):
+            raise self._incomplete_stock()
+        items = tuple(self._stock_record(item, warehouse_code, None) for item in data["list"])
+        if external_sku is not None and any(row.external_sku != external_sku for row in items):
+            raise invalid_response()
+        return StockPage(items=items, count=count)
+
+    def get_product_detail(self, *, external_sku):
+        return get_product_detail(self.client, external_sku)
+
     @staticmethod
     def _incomplete_stock():
         return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
@@ -195,6 +222,7 @@ class YuanCangAdapter:
             # 备货和调拨的实际含义要跟元仓确认，先分开留着。
             preparing=self._quantity(item.get("prepare")),
             transferring=self._quantity(item.get("transfer")),
+            product_name=item["customerSkuName"] if isinstance(item.get("customerSkuName"), str) else None,
         )
 
     def _quantity(self, value):

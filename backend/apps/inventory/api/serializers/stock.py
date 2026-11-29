@@ -32,6 +32,20 @@ class StockStatusQuerySerializer(serializers.Serializer):
     )
 
 
+class StockSourceSelectionSerializer(serializers.Serializer):
+    source_id = serializers.IntegerField(min_value=1)
+
+
+class LiveProductDetailQuerySerializer(StockSourceSelectionSerializer):
+    external_sku = serializers.CharField(max_length=200)
+
+
+class LiveStockQuerySerializer(StockSourceSelectionSerializer):
+    external_sku = serializers.CharField(max_length=200, required=False)
+    page = serializers.IntegerField(min_value=1, max_value=2000, default=1)
+    page_size = serializers.IntegerField(min_value=1, max_value=100, default=20)
+
+
 class StockRecordQuerySerializer(StockStatusQuerySerializer):
     snapshot_id = serializers.IntegerField(min_value=1, required=False)
     keyword = serializers.CharField(max_length=200, required=False, allow_blank=True)

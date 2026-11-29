@@ -22,6 +22,7 @@ from apps.inventory.erp.warehouse import WarehouseRecord
 from apps.inventory.erp.yc import YuanCangAdapter
 from apps.inventory.erp.yc.client import (
     LOGIN_PATH,
+    PRODUCT_DETAIL_PATH,
     STOCK_PATH,
     WAREHOUSE_PATH,
 )
@@ -154,6 +155,28 @@ class YuanCangAdapterTests(SimpleTestCase):
     def test_stock_page_can_be_empty(self):
         self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {"list": []}})
         self.assertEqual(self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"]), ())
+
+    def test_live_queries_normalize_filtered_stock_and_product_fields(self):
+        send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+            "list": [{
+                "warehouseCode": "055", "customerSku": "A", "customerSkuName": "名称", "available": 0,
+            }],
+            "total": 1, "page": 1, "prePage": 10,
+        }})
+        stock = self.adapter.get_stock(warehouse_code="055", external_sku="A", page_size=10)
+        self.assertEqual(stock.count, 1)
+        self.assertEqual(stock.items[0].product_name, "名称")
+        self.assertEqual(json.loads(send.call_args.args[0].data)["customerSku"], ["A"])
+        send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+            "customerSku": "A", "productCnName": "名称", "productImages": [
+                "https://example.invalid/image.jpg", "https://example.invalid/image.jpg?token=secret",
+            ],
+            "productSpecs": {"weigh": "1.2"},
+        }})
+        detail = self.adapter.get_product_detail(external_sku="A")
+        self.assertEqual(send.call_args.args[0].full_url, f"https://example.invalid{PRODUCT_DETAIL_PATH}")
+        self.assertEqual(detail["images"], ["https://example.invalid/image.jpg"])
+        self.assertEqual(detail["specifications"]["weight"], "1.2")
 
     def test_invalid_stock_input_stops_before_sending_a_request(self):
         send = self.respond()

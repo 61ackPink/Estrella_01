@@ -12,6 +12,8 @@ from apps.inventory.api.views import (
     ConnectionDetailView,
     ConnectionListView,
     ConnectionTestView,
+    LiveStockListView,
+    LiveStockProductDetailView,
     MappingDetailView,
     MappingListView,
     ProviderDetailView,
@@ -87,6 +89,9 @@ urlpatterns = [
         StockSourceRefreshScheduleView.as_view(),
         name="stock-source-refresh-schedule",
     ),
+    # 通过查询参数选仓，读取实时库存和 ERP 商品详情。
+    path("stock/", LiveStockListView.as_view(), name="stock-live-list"),
+    path("products/detail/", LiveStockProductDetailView.as_view(), name="stock-erp-product-detail"),
     # 仓库范围和已保存库存。
     path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
     path("stock-sources/navigation/", StockNavigationView.as_view(), name="stock-navigation"),

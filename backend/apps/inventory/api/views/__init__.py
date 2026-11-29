@@ -17,6 +17,7 @@ from apps.inventory.api.views.provider import (
     ProviderDetailView,
     ProviderListView,
 )
+from apps.inventory.api.views.live_stock import LiveStockListView, LiveStockProductDetailView
 from apps.inventory.api.views.site import (
     SiteDetailView,
     SiteListView,
@@ -47,6 +48,8 @@ __all__ = [
     "ConnectionDetailView",
     "ConnectionListView",
     "ConnectionTestView",
+    "LiveStockListView",
+    "LiveStockProductDetailView",
     "WarehouseSyncConfirmView",
     "WarehouseSyncPreviewView",
     "MappingDetailView",
