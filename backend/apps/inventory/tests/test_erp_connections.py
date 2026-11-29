@@ -8,6 +8,7 @@
 
 import json
 import os
+import time
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 from urllib.error import HTTPError, URLError
@@ -28,7 +29,8 @@ from apps.overseas_warehouse.providers.yc.api.endpoints import (
     STOCK_PATH,
     WAREHOUSE_PATH,
 )
-from apps.overseas_warehouse.providers.yc.config import warehouse_query_enabled
+from apps.overseas_warehouse.providers.yc.config import PRODUCT_IMAGE_CACHE_SECONDS, warehouse_query_enabled
+from apps.overseas_warehouse.providers.yc.services.products import _IMAGE_CACHE
 from apps.overseas_warehouse.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
 
@@ -45,6 +47,8 @@ class YuanCangAdapterTests(SimpleTestCase):
     def setUp(self):
         _LOGIN_CACHE.clear()
         self.addCleanup(_LOGIN_CACHE.clear)
+        _IMAGE_CACHE.clear()
+        self.addCleanup(_IMAGE_CACHE.clear)
         self.env = patch.dict(os.environ, YUANCANG_SETTINGS)
         self.env.start()
         self.addCleanup(self.env.stop)
@@ -240,11 +244,11 @@ class YuanCangAdapterTests(SimpleTestCase):
             {"warehouseCode": "055", "customerSku": "C", "productImages": ["https://example.invalid/c.jpg"]},
         ], "total": 3, "page": 1, "prePage": 20}}
         for catalog, expected in (
+            ({"state": "000429"}, None),
             ({"state": "000001", "data": {"list": [
                 {"customerSku": "A", "productImages": ["https://example.invalid/a.jpg"]},
                 {"customerSku": "b", "productImages": ["https://example.invalid/wrong.jpg"]},
             ]}}, "https://example.invalid/a.jpg"),
-            ({"state": "000429"}, None),
         ):
             with self.subTest(catalog_state=catalog["state"]):
                 send = self.respond(LOGIN_RESPONSE, stock, catalog)
@@ -256,6 +260,50 @@ class YuanCangAdapterTests(SimpleTestCase):
                 self.assertEqual(json.loads(send.call_args.args[0].data), {"page": 1, "prePage": 100})
                 self.assertEqual([row.image_url for row in page.items], [expected, None, "https://example.invalid/c.jpg"])
                 self.assertEqual(page.items[1].available, Decimal("6"))
+
+    @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_QUERY": "true"})
+    def test_live_stock_reuses_images_across_pages_without_reusing_stock(self):
+        def stock_page(skus, page, quantity):
+            return {"state": "000001", "data": {"list": [
+                {"warehouseCode": "055", "customerSku": sku, "available": quantity} for sku in skus
+            ], "total": 4, "page": page, "prePage": 2}}
+
+        def catalog(images):
+            return {"state": "000001", "data": {"list": [
+                {"customerSku": sku, "productImages": [url]} for sku, url in images.items()
+            ]}}
+
+        first_images = {sku: f"https://example.invalid/{sku}.jpg" for sku in ("A", "B", "C", "D")}
+        first_page = stock_page(("A", "B"), 1, 10)
+        second_page = stock_page(("C", "D"), 2, 4)
+        self.respond(LOGIN_RESPONSE, first_page, catalog(first_images))
+        self.adapter.get_stock(warehouse_code="055", page_size=2)
+
+        same_account = YuanCangAdapter("thailand")
+        send = self.respond(second_page, keep_login=True)
+        same_account.client.opener.open = send
+        result = same_account.get_stock(warehouse_code="055", page=2, page_size=2)
+        self.assertEqual([row.image_url for row in result.items], [first_images["C"], first_images["D"]])
+        self.assertEqual([row.available for row in result.items], [Decimal("4"), Decimal("4")])
+        self.assertEqual(send.call_count, 1)
+        self.assertTrue(send.call_args.args[0].full_url.endswith(STOCK_PATH))
+
+        with patch.dict(os.environ, {"YUANCANG_THAILAND_APP_SECRET": "different-credential"}):
+            other_account = YuanCangAdapter("thailand")
+        other_url = "https://example.invalid/other-c.jpg"
+        send = self.respond(LOGIN_RESPONSE, second_page, catalog({"C": other_url}), keep_login=True)
+        other_account.client.opener.open = send
+        other = other_account.get_stock(warehouse_code="055", page=2, page_size=2)
+        self.assertEqual([row.image_url for row in other.items], [other_url, None])
+
+        new_url = "https://example.invalid/new-c.jpg"
+        send = self.respond(second_page, catalog({"C": new_url}), keep_login=True)
+        same_account.client.opener.open = send
+        expired_at = time.time() + PRODUCT_IMAGE_CACHE_SECONDS + 1
+        with patch("django.core.cache.backends.locmem.time.time", return_value=expired_at):
+            updated = same_account.get_stock(warehouse_code="055", page=2, page_size=2)
+        self.assertEqual([row.image_url for row in updated.items], [new_url, None])
+        self.assertEqual(send.call_count, 2)
 
     def test_live_stock_rejects_bad_rows_instead_of_silently_skipping_them(self):
         for item in (

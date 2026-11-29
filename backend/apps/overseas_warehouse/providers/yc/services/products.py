@@ -7,36 +7,64 @@
 """
 
 from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 from urllib.parse import urlsplit
+
+from django.core.cache.backends.locmem import LocMemCache
 
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_product_detail, request_product_list
+from ..config import PRODUCT_IMAGE_CACHE_SECONDS, PRODUCT_IMAGE_PAGE_SIZE
+
+
+_IMAGE_CACHE = LocMemCache(
+    "inventory-yuancang-product-images", {"TIMEOUT": PRODUCT_IMAGE_CACHE_SECONDS, "MAX_ENTRIES": 128},
+)
 
 
 def get_stock_images(client, skus):
-    """补当前页的主图。元仓不能按多个 SKU 查商品，只取一页目录。"""
+    """复用已经查到的主图地址，库存数量每次仍从元仓读。"""
+    account = client.config.account_fingerprint
+    catalog_key = f"{account}:catalog"
+    catalog = _IMAGE_CACHE.get(catalog_key)
     sku = next(iter(skus)) if len(skus) == 1 else None
+    key, images = catalog_key, catalog
+    if sku is not None and (catalog is None or sku not in catalog):
+        # 首 100 条之外的商品还能单独查图，不能把目录里没找到当成没有图片。
+        sku_key = sha256(sku.encode("utf-8", errors="surrogatepass")).hexdigest()
+        key = f"{account}:sku:{sku_key}"
+        images = _IMAGE_CACHE.get(key)
+    if images is None:
+        images = _read_stock_images(client, sku)
+        if images is None:
+            return {}
+        _IMAGE_CACHE.set(key, images)
+    return {sku: images[sku] for sku in skus if sku in images}
+
+
+def _read_stock_images(client, sku):
+    """元仓一次不能按多个 SKU 查商品，批量补图只取目录第一页。"""
     try:
         response = request_product_list(client, sku=sku)
     except ERPConnectionError:
-        # 图没拿到可以先显示占位图，已经查到的库存照常返回。
-        return {}
+        # 这次先显示占位图。请求失败不存起来，下一次还能补查。
+        return None
 
     data = response.get("data")
     rows = data.get("list") if isinstance(data, dict) else None
     if response.get("state") != "000001" or not isinstance(rows, list):
-        return {}
+        return None
 
     images = {}
-    for row in rows:
-        sku = row.get("customerSku") if isinstance(row, dict) else None
-        if isinstance(sku, str) and sku in skus and sku not in images:
+    for row in rows[:PRODUCT_IMAGE_PAGE_SIZE]:
+        code = row.get("customerSku") if isinstance(row, dict) else None
+        if isinstance(code, str) and code not in images and (sku is None or code == sku):
             image = first_image_url(row.get("productImages"))
             if image is not None:
-                images[sku] = image
+                images[code] = image
     return images
 
 

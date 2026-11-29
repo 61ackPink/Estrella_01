@@ -22,6 +22,7 @@ LOGIN_CACHE_SECONDS = 60 * 60
 # 补图只看一页目录。等不到图片时，可以先把库存交还给页面。
 PRODUCT_IMAGE_PAGE_SIZE = 100
 PRODUCT_IMAGE_TIMEOUT = 3
+PRODUCT_IMAGE_CACHE_SECONDS = 5 * 60
 
 
 @dataclass(frozen=True, repr=False)
