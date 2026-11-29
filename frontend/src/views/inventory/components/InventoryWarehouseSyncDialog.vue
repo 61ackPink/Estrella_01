@@ -293,7 +293,7 @@ onUnmounted(() => {
               此仓库已停用。
             </p>
             <p v-else-if="row.status === 'missing'" class="sync-note">
-              确认停用后将从库存列表移除，已保存的快照继续保留。
+              确认停用后，该仓库将不再出现在库存列表的选仓范围内。
             </p>
             <AppFormField
               v-if="needsSite(row) && selected.has(row.warehouse_code)"

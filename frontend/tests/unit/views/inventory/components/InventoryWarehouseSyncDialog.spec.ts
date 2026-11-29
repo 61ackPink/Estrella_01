@@ -22,20 +22,14 @@ const api = vi.hoisted(() => ({
         ...params: Parameters<typeof InventoryApi.confirmInventoryWarehouseSync>
       ) => Promise<{ data: InventoryWarehouseSyncResult }>
     >(),
-  listInventorySites:
-    vi.fn<
-      (
-        ...params: Parameters<typeof InventoryApi.listInventorySites>
-      ) => Promise<{
-        data: {
-          total_pages: number
-          results: Pick<
-            InventorySite,
-            'id' | 'name' | 'country_code' | 'provider_id' | 'is_active'
-          >[]
-        }
-      }>
-    >(),
+  listInventorySites: vi.fn<
+    (...params: Parameters<typeof InventoryApi.listInventorySites>) => Promise<{
+      data: {
+        total_pages: number
+        results: Pick<InventorySite, 'id' | 'name' | 'country_code' | 'provider_id' | 'is_active'>[]
+      }
+    }>
+  >(),
   previewInventoryWarehouseSync:
     vi.fn<
       (
@@ -162,6 +156,40 @@ describe('仓库同步弹窗', () => {
     await flushPromises()
     expect(dialog.get('.sync-choice').attributes('aria-pressed')).toBe('false')
     expect(confirm!.props('disabled')).toBe(true)
+    dialog.unmount()
+  })
+
+  it('确认时提交缺失仓停用和返回仓启用', async () => {
+    api.previewInventoryWarehouseSync.mockResolvedValue(
+      preview([
+        { ...row, status: 'missing', warehouse_code: '066', current_is_active: true },
+        { ...row, status: 'inactive', warehouse_code: '077', current_is_active: false },
+      ]),
+    )
+    const applied: InventoryWarehouseSyncResult = {
+      connection_id: 4,
+      applied: [
+        { source_id: 6, warehouse_code: '066', action: 'disable' },
+        { source_id: 7, warehouse_code: '077', action: 'enable' },
+      ],
+    }
+    api.confirmInventoryWarehouseSync.mockResolvedValue({ data: applied })
+    const dialog = mountDialog()
+    await flushPromises()
+
+    await dialog.get('button[aria-label="停用仓库 066"]').trigger('click')
+    await dialog.get('button[aria-label="重新启用 077"]').trigger('click')
+    dialog.findAllComponents(AppButton).at(-1)!.vm.$emit('click')
+    await flushPromises()
+
+    expect(api.confirmInventoryWarehouseSync).toHaveBeenCalledWith(4, {
+      preview_token: 'preview-proof',
+      actions: [
+        { warehouse_code: '066', action: 'disable' },
+        { warehouse_code: '077', action: 'enable' },
+      ],
+    })
+    expect(dialog.emitted('applied')).toEqual([[applied]])
     dialog.unmount()
   })
 

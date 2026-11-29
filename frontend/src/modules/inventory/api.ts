@@ -1,37 +1,21 @@
-// 这个文件负责：调用库存查询、映射、设置、刷新计划和 Excel 下载接口。
+// 这个文件负责：调用库存实时查询、ERP 商品详情及库存配置接口。
 
-import axios from 'axios'
-
-import { getDownloadFilename } from '@/api/file'
 import request from '@/api/request'
 import type { ApiResponse } from '@/types/api'
 import type {
-  InventoryAvailabilityStatus,
   InventoryConnection,
   InventoryConnectionPayload,
   InventoryErpProductDetail,
   InventoryLiveStockPage,
   InventoryLiveStockParams,
   InventoryPageData,
-  InventoryProductMapping,
-  InventoryProductMappingCreatePayload,
   InventoryProvider,
   InventoryProviderPayload,
-  InventoryRefreshResult,
-  InventoryRefreshSchedule,
   InventorySite,
   InventorySitePayload,
-  InventoryStockExportPayload,
-  InventoryStockListData,
-  InventoryStockListParams,
   InventoryStockNavigation,
-  InventoryStockSource,
   InventoryStockSourcePayload,
   InventoryStockSourceSetting,
-  InventorySummaryDataset,
-  InventorySummaryDatasetPage,
-  InventorySummaryExportField,
-  InventorySummaryFilters,
   InventoryWarehouseSyncPayload,
   InventoryWarehouseSyncPreview,
   InventoryWarehouseSyncResult,
@@ -162,14 +146,6 @@ export async function testInventoryConnection(id: number) {
   return response.data
 }
 
-export async function listInventoryStockSources(params: InventoryQuery = {}) {
-  const response = await request.get<ApiResponse<InventoryPageData<InventoryStockSource>>>(
-    '/inventory/stock-sources/',
-    { params: compactParams(params) },
-  )
-  return response.data
-}
-
 export async function listInventoryStockSourceSettings(params: InventoryQuery = {}) {
   const response = await request.get<ApiResponse<InventoryPageData<InventoryStockSourceSetting>>>(
     '/inventory/stock-source-settings/',
@@ -223,152 +199,3 @@ export async function getInventoryErpProductDetail(
   )
   return response.data
 }
-
-// ============ 已保存快照、刷新与商品映射 ============
-export async function getInventoryStock(sourceId: number, params: InventoryStockListParams = {}) {
-  const response = await request.get<ApiResponse<InventoryStockListData>>(
-    `/inventory/stock-sources/${sourceId}/stock/`,
-    { params: compactParams(params as InventoryQuery) },
-  )
-  return response.data
-}
-
-export async function refreshInventoryStock(sourceId: number) {
-  const response = await request.post<ApiResponse<InventoryRefreshResult>>(
-    `/inventory/stock-sources/${sourceId}/refresh/`,
-  )
-  return response.data
-}
-
-export async function listInventoryProductMappings(params: InventoryQuery = {}) {
-  const response = await request.get<ApiResponse<InventoryPageData<InventoryProductMapping>>>(
-    '/inventory/product-mappings/',
-    { params: compactParams(params) },
-  )
-  return response.data
-}
-
-export async function createInventoryProductMapping(payload: InventoryProductMappingCreatePayload) {
-  const response = await request.post<ApiResponse<InventoryProductMapping>>(
-    '/inventory/product-mappings/',
-    payload,
-  )
-  return response.data
-}
-
-export async function updateInventoryProductMapping(id: number, productId: number) {
-  const response = await request.patch<ApiResponse<InventoryProductMapping>>(
-    `/inventory/product-mappings/${id}/`,
-    { product_id: productId },
-  )
-  return response.data
-}
-
-export async function deleteInventoryProductMapping(id: number) {
-  const response = await request.delete<ApiResponse<{ id: number }>>(
-    `/inventory/product-mappings/${id}/`,
-  )
-  return response.data
-}
-
-// ============ 跨仓汇总和刷新计划 ============
-export async function createInventorySummaryDataset(filters: InventorySummaryFilters) {
-  const response = await request.post<ApiResponse<InventorySummaryDataset>>(
-    '/inventory/stock-summary/datasets/',
-    filters,
-  )
-  return response.data
-}
-
-export async function getInventorySummaryDataset(datasetId: string, page = 1, pageSize = 20) {
-  const response = await request.get<ApiResponse<InventorySummaryDatasetPage>>(
-    `/inventory/stock-summary/datasets/${datasetId}/`,
-    { params: { page, page_size: pageSize } },
-  )
-  return response.data
-}
-
-export async function getInventoryRefreshSchedule(sourceId: number) {
-  const response = await request.get<ApiResponse<InventoryRefreshSchedule>>(
-    `/inventory/stock-source-settings/${sourceId}/refresh-schedule/`,
-  )
-  return response.data
-}
-
-export async function updateInventoryRefreshSchedule(
-  sourceId: number,
-  payload: { is_enabled?: boolean; interval_minutes?: number },
-) {
-  const response = await request.patch<ApiResponse<InventoryRefreshSchedule>>(
-    `/inventory/stock-source-settings/${sourceId}/refresh-schedule/`,
-    payload,
-  )
-  return response.data
-}
-
-async function readFileResponse(
-  response: Awaited<ReturnType<typeof request.post<Blob>>>,
-  fallback: string,
-) {
-  const contentType = String(response.headers['content-type'] || '')
-  if (contentType.includes('application/json')) {
-    const payload = JSON.parse(await response.data.text()) as { message?: string }
-    throw new Error(payload.message || '导出失败，请稍后重试')
-  }
-  return {
-    blob: response.data,
-    filename: getDownloadFilename(response.headers['content-disposition'], fallback),
-  }
-}
-
-async function normalizeBlobApiError(error: unknown): Promise<never> {
-  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
-    try {
-      const parsed = JSON.parse(await error.response.data.text()) as unknown
-      ;(error.response as { data: unknown }).data = parsed
-    } catch {
-      // 非 JSON 文件错误保留原响应，交由全局错误处理给出回退提示。
-    }
-  }
-  throw error
-}
-
-export async function exportInventoryStock(sourceId: number, payload: InventoryStockExportPayload) {
-  try {
-    const response = await request.post<Blob>(
-      `/inventory/stock-sources/${sourceId}/stock/export/`,
-      payload,
-      { responseType: 'blob' },
-    )
-    return await readFileResponse(
-      response,
-      `inventory-stock-${sourceId}-${payload.snapshot_id}.xlsx`,
-    )
-  } catch (error) {
-    return normalizeBlobApiError(error)
-  }
-}
-
-export async function exportInventorySummary(
-  datasetId: string,
-  payload: { product_ids?: number[]; fields?: InventorySummaryExportField[] } = {},
-) {
-  try {
-    const response = await request.post<Blob>(
-      `/inventory/stock-summary/datasets/${datasetId}/export/`,
-      payload,
-      { responseType: 'blob' },
-    )
-    return await readFileResponse(response, `inventory-summary-${datasetId}.xlsx`)
-  } catch (error) {
-    return normalizeBlobApiError(error)
-  }
-}
-
-export const inventoryAvailabilityValues: InventoryAvailabilityStatus[] = [
-  'available',
-  'low_stock',
-  'out_of_stock',
-  'negative',
-  'unknown',
-]

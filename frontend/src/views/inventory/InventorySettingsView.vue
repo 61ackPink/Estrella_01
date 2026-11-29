@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个页面负责：管理库存服务商、站点、ERP 连接、仓库来源和仓库刷新计划。
+// 这个页面负责：管理库存服务商、站点、ERP 连接、仓库来源及同步。
 
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -23,7 +23,6 @@ import {
   createInventoryProvider,
   createInventorySite,
   createInventoryStockSource,
-  getInventoryRefreshSchedule,
   listInventoryConnections,
   listInventoryProviders,
   listInventorySites,
@@ -31,7 +30,6 @@ import {
   testInventoryConnection,
   updateInventoryConnection,
   updateInventoryProvider,
-  updateInventoryRefreshSchedule,
   updateInventorySite,
   updateInventoryStockSource,
 } from '@/modules/inventory/api'
@@ -39,7 +37,6 @@ import { formatInventoryDateTime as formatDateTime } from '@/modules/inventory/f
 import type {
   InventoryConnection,
   InventoryProvider,
-  InventoryRefreshSchedule,
   InventorySite,
   InventoryStockSourceSetting,
   InventoryWarehouseSyncResult,
@@ -92,14 +89,6 @@ const form = reactive({
   external_site_code: '',
   is_active: 'true',
 })
-
-const isScheduleOpen = ref(false)
-const scheduleSource = ref<InventoryStockSourceSetting | null>(null)
-const schedule = ref<InventoryRefreshSchedule | null>(null)
-const scheduleEnabled = ref('false')
-const scheduleInterval = ref('60')
-const isLoadingSchedule = ref(false)
-const isSavingSchedule = ref(false)
 
 // ============ 权限和表单候选项 ============
 const canManageProviders = computed(() =>
@@ -429,7 +418,7 @@ async function submitForm() {
   }
 }
 
-// ============ 连接测试、仓库同步和刷新计划 ============
+// ============ 连接测试与仓库同步 ============
 async function testConnection(connection: InventoryConnection) {
   testingConnectionId.value = connection.id
   try {
@@ -453,7 +442,6 @@ function actionOptions() {
     options.push({ label: '测试连接', value: 'test' })
   if (activeTab.value === 'connection' && canManageConnections.value)
     options.push({ label: '同步可用仓库', value: 'warehouse-sync' })
-  if (activeTab.value === 'source') options.push({ label: '刷新计划', value: 'schedule' })
   return options
 }
 
@@ -462,7 +450,6 @@ function handleAction(value: string, record: SettingsRecord) {
   if (value === 'test') void testConnection(record as InventoryConnection)
   if (value === 'warehouse-sync' && activeTab.value === 'connection' && canManageConnections.value)
     warehouseSyncConnection.value = record as InventoryConnection
-  if (value === 'schedule') void openSchedule(record as InventoryStockSourceSetting)
 }
 
 function handleWarehouseSyncApplied(result: InventoryWarehouseSyncResult) {
@@ -470,52 +457,9 @@ function handleWarehouseSyncApplied(result: InventoryWarehouseSyncResult) {
   changeTab('source')
   const changedSite = result.applied.some(({ action }) => action === 'bind_site')
   if (changedSite) {
-    message.warning(
-      `已同步 ${result.applied.length} 个仓库。请按新站点重新刷新库存并核对商品映射。`,
-    )
+    message.warning(`已同步 ${result.applied.length} 个仓库。请在库存列表选择新站点下的仓库查询。`)
   } else {
     message.success(`已同步 ${result.applied.length} 个仓库`)
-  }
-}
-
-async function openSchedule(source: InventoryStockSourceSetting) {
-  scheduleSource.value = source
-  schedule.value = null
-  isScheduleOpen.value = true
-  isLoadingSchedule.value = true
-  try {
-    const response = await getInventoryRefreshSchedule(source.id)
-    schedule.value = response.data
-    scheduleEnabled.value = String(response.data.is_enabled)
-    scheduleInterval.value = String(response.data.interval_minutes)
-  } catch (error) {
-    message.error(getApiErrorMessage(error))
-    isScheduleOpen.value = false
-  } finally {
-    isLoadingSchedule.value = false
-  }
-}
-
-async function saveSchedule() {
-  if (!scheduleSource.value) return
-  const interval = Number(scheduleInterval.value)
-  if (!Number.isInteger(interval) || interval < 1 || interval > 32767) {
-    message.warning('刷新间隔必须是 1 至 32767 分钟的整数')
-    return
-  }
-  isSavingSchedule.value = true
-  try {
-    const response = await updateInventoryRefreshSchedule(scheduleSource.value.id, {
-      is_enabled: scheduleEnabled.value === 'true',
-      interval_minutes: interval,
-    })
-    schedule.value = response.data
-    isScheduleOpen.value = false
-    message.success('库存刷新计划已保存')
-  } catch (error) {
-    message.error(getApiErrorMessage(error))
-  } finally {
-    isSavingSchedule.value = false
   }
 }
 
@@ -851,7 +795,7 @@ onMounted(async () => {
           control-id="settings-site"
           label="平台站点"
           optional
-          helper="商品映射要求先绑定站点。修改站点后需要从 ERP 刷新库存。"
+          helper="仓库绑定平台站点后，才会出现在该站点的库存列表中。"
         >
           <AppSelect
             v-model="form.site_id"
@@ -896,73 +840,6 @@ onMounted(async () => {
         >
         <AppButton type="submit" form="inventory-settings-form" :loading="isSubmitting"
           >保存</AppButton
-        >
-      </template>
-    </AppModal>
-
-    <AppModal
-      v-model="isScheduleOpen"
-      title="库存刷新计划"
-      size="medium"
-      :close-disabled="isSavingSchedule"
-    >
-      <div v-if="isLoadingSchedule" class="schedule-loading">
-        <i class="bi bi-arrow-repeat" aria-hidden="true"></i>正在读取刷新计划
-      </div>
-      <form
-        v-else
-        id="inventory-schedule-form"
-        class="settings-form"
-        @submit.prevent="saveSchedule"
-      >
-        <div class="schedule-summary">
-          <strong>仓库 {{ scheduleSource?.warehouse_code }}</strong
-          ><span>当前状态：{{ schedule?.last_status || 'pending' }}</span
-          ><span>下次到期：{{ formatDateTime(schedule?.next_run_at || null) }}</span
-          ><span v-if="schedule?.last_failure_code"
-            >最近原因：{{ schedule.last_failure_code }}</span
-          >
-        </div>
-        <AppFormField control-id="schedule-enabled" label="自动刷新" required>
-          <AppSelect
-            v-model="scheduleEnabled"
-            control-id="schedule-enabled"
-            :options="[
-              { label: '启用', value: 'true' },
-              { label: '关闭', value: 'false' },
-            ]"
-            aria-label="选择自动刷新状态"
-          />
-        </AppFormField>
-        <AppFormField
-          v-slot="{ invalid, describedBy }"
-          control-id="schedule-interval"
-          label="刷新间隔（分钟）"
-          required
-          helper="允许 1 至 32767 分钟。部署任务需由后端每分钟运行调度命令。"
-        >
-          <input
-            id="schedule-interval"
-            v-model="scheduleInterval"
-            type="number"
-            min="1"
-            max="32767"
-            :aria-invalid="invalid"
-            :aria-describedby="describedBy"
-          />
-        </AppFormField>
-      </form>
-      <template #footer>
-        <AppButton variant="secondary" :disabled="isSavingSchedule" @click="isScheduleOpen = false"
-          >取消</AppButton
-        >
-        <AppButton
-          v-if="canManageConnections"
-          type="submit"
-          form="inventory-schedule-form"
-          :loading="isSavingSchedule"
-          :disabled="isLoadingSchedule"
-          >保存计划</AppButton
         >
       </template>
     </AppModal>
@@ -1091,40 +968,6 @@ onMounted(async () => {
   border-color: var(--color-danger);
 }
 
-.schedule-summary {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-surface-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.schedule-summary strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-}
-
-.schedule-loading {
-  display: flex;
-  min-height: 300px;
-  align-items: center;
-  justify-content: center;
-  gap: var(--space-2);
-  color: var(--color-text-muted);
-}
-
-.schedule-loading i {
-  animation: inventory-spin 900ms linear infinite;
-}
-
-@keyframes inventory-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 @media (max-width: 980px) {
   .page-header {
     align-items: stretch;
@@ -1182,12 +1025,6 @@ onMounted(async () => {
 
   .settings-form {
     min-height: 330px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .schedule-loading i {
-    animation: none;
   }
 }
 </style>

@@ -6,12 +6,9 @@ import { defineComponent } from 'vue'
 
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
@@ -21,11 +18,8 @@ import type {
   InventoryErpProductDetail,
   InventoryLiveStockPage,
   InventoryNavigationOption,
-  InventoryStockRecord,
 } from '@/modules/inventory/types'
-import type * as ProductApi from '@/modules/products/api'
 import InventoryManagementView from '@/views/inventory/InventoryManagementView.vue'
-import InventoryExportDialog from '@/views/inventory/components/InventoryExportDialog.vue'
 import InventoryStockNavigation from '@/views/inventory/components/InventoryStockNavigation.vue'
 
 const api = vi.hoisted(() => ({
@@ -38,49 +32,11 @@ const api = vi.hoisted(() => ({
       }
     }>
   >(),
-  getInventoryStock:
-    vi.fn<
-      (...params: Parameters<typeof InventoryApi.getInventoryStock>) => Promise<typeof stock>
-    >(),
   getInventoryLiveStock: vi.fn<typeof InventoryApi.getInventoryLiveStock>(),
   getInventoryErpProductDetail: vi.fn<typeof InventoryApi.getInventoryErpProductDetail>(),
-  exportInventoryStock: vi.fn<typeof InventoryApi.exportInventoryStock>(),
-  refreshInventoryStock: vi.fn<typeof InventoryApi.refreshInventoryStock>(),
-  listInventoryStockSources: vi.fn<typeof InventoryApi.listInventoryStockSources>(),
 }))
 
 vi.mock('@/modules/inventory/api', () => api)
-vi.mock('@/api/file', () => ({ downloadBlob: vi.fn<(blob: Blob, filename: string) => void>() }))
-vi.mock('@/modules/products/api', () => ({
-  getProductList: vi.fn<typeof ProductApi.getProductList>(),
-}))
-vi.mock('@/stores/permission', () => ({
-  usePermissionStore: () => ({
-    hasPermission: (permission: string) =>
-      ['inventory.view', 'inventory.export_excel'].includes(permission),
-  }),
-}))
-vi.mock('@/composables/useMessage', () => ({
-  useMessage: () => ({
-    error: vi.fn<(message: string) => void>(),
-    success: vi.fn<(message: string) => void>(),
-  }),
-}))
-
-const snapshot = { id: 5, fetched_at: '2026-11-28T08:41:00+08:00', last_fallback_at: null }
-const stockRecord: InventoryStockRecord = {
-  id: 16,
-  position: 1,
-  external_sku: 'ITEM-001',
-  external_site_code: 'TH',
-  total: '26',
-  available: '24',
-  waiting_for_shelf: '2',
-  preparing: '0',
-  transferring: '0',
-  availability_status: 'available',
-}
-const stock = { data: { snapshot, results: [stockRecord], count: 1, total_pages: 1 } }
 const liveStock = {
   code: 200,
   message: '',
@@ -151,9 +107,8 @@ function scopeSelect(view: ReturnType<typeof mountInventoryPage>, label: string)
     .find((option) => option.attributes('aria-label') === `选择库存${label}`)!
 }
 
-function mountInventoryPage(showLegacyTools = false) {
+function mountInventoryPage() {
   return shallowMount(InventoryManagementView, {
-    props: { showLegacyTools },
     global: {
       stubs: {
         AppDataRegion: false,
@@ -215,7 +170,6 @@ beforeEach(() => {
       })
     },
   )
-  api.getInventoryStock.mockResolvedValue(stock)
   api.getInventoryLiveStock.mockResolvedValue(liveStock)
   api.getInventoryErpProductDetail.mockResolvedValue(erpDetail)
 })
@@ -257,10 +211,7 @@ describe('库存逐级查询', () => {
       { external_sku: undefined, page: 1, page_size: 20 },
       expect.any(AbortSignal),
     )
-    expect(api.getInventoryStock).not.toHaveBeenCalled()
     expect(page.text()).toContain('ERP 测试商品')
-    expect(api.refreshInventoryStock).not.toHaveBeenCalled()
-    expect(api.listInventoryStockSources).not.toHaveBeenCalled()
 
     let resolvePrevious!: (value: typeof liveStock) => void
     let resolveDetail!: (value: typeof erpDetail) => void
@@ -333,7 +284,6 @@ describe('库存逐级查询', () => {
     dropdown.vm.$emit('update:modelValue', '1')
     await flushPromises()
     expect(api.getInventoryStockNavigation).toHaveBeenLastCalledWith({ provider_id: 1 })
-    expect(api.getInventoryStock).not.toHaveBeenCalled()
     navigation.unmount()
   })
 
@@ -368,61 +318,6 @@ describe('库存逐级查询', () => {
     expect(page.text()).toContain('ERP 测试商品')
     expect(page.get('.available-metric strong').text()).toBe('0')
     expect(page.get('.total-metric strong').text()).toBe('—')
-    expect(api.refreshInventoryStock).not.toHaveBeenCalled()
-    page.unmount()
-  })
-
-  it('切换视图时保留勾选，卡片在同一操作位切换状态和勾选', async () => {
-    mockSingleWarehouse()
-    const page = mountInventoryPage(true)
-    await flushPromises()
-    page.getComponent(AppTabs).vm.$emit('update:modelValue', 'stock')
-    await flushPromises()
-    expect(page.text()).toContain('快照 5')
-    const requests = api.getInventoryStock.mock.calls.length
-    expect(page.get('.stock-list').classes()).toContain('is-list')
-    expect(page.get('.inventory-columns').text()).toContain('可用库存')
-    const columns = page.get('.inventory-columns').element.childElementCount
-    expect(page.findComponent(AppItemActionSlot).exists()).toBe(false)
-
-    page.getComponent(AppBatchModeButton).vm.$emit('click')
-    await flushPromises()
-    const selection = page.getComponent(AppIconButton)
-    const actionSlot = page.getComponent(AppItemActionSlot)
-    expect(actionSlot.props('viewMode')).toBe('list')
-    expect(actionSlot.element.contains(selection.element)).toBe(true)
-    expect(actionSlot.element.contains(page.getComponent(AppStatusBadge).element)).toBe(false)
-    expect(page.get('.inventory-columns').element.childElementCount).toBe(columns)
-    await selection.trigger('click')
-    expect(selection.attributes('aria-pressed')).toBe('true')
-
-    page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
-    await flushPromises()
-    expect(page.get('.stock-list').classes()).toContain('is-grid')
-    const cardSlot = page.getComponent(AppItemActionSlot)
-    expect(cardSlot.props('viewMode')).toBe('grid')
-    expect(page.findComponent(AppStatusBadge).exists()).toBe(false)
-    expect(page.find('.inventory-columns').exists()).toBe(false)
-    expect(page.getComponent(AppIconButton).attributes('aria-pressed')).toBe('true')
-    expect(window.localStorage.getItem('estrella.inventory-management.view-mode')).toBe('grid')
-    expect(api.getInventoryStock).toHaveBeenCalledTimes(requests)
-
-    api.exportInventoryStock.mockResolvedValueOnce({ blob: new Blob(), filename: '055.xlsx' })
-    page.getComponent(InventoryExportDialog).vm.$emit('submit', {
-      scope: 'selected',
-      fields: ['external_sku'],
-    })
-    await flushPromises()
-    expect(api.exportInventoryStock).toHaveBeenCalledWith(
-      2,
-      expect.objectContaining({ snapshot_id: 5, record_ids: [stockRecord.id] }),
-    )
-
-    page.getComponent(AppBatchModeButton).vm.$emit('click')
-    await flushPromises()
-    expect(page.getComponent(AppItemActionSlot).element).toBe(cardSlot.element)
-    expect(cardSlot.element.contains(page.getComponent(AppStatusBadge).element)).toBe(true)
-    expect(cardSlot.findComponent(AppIconButton).exists()).toBe(false)
     page.unmount()
   })
 
@@ -442,7 +337,6 @@ describe('库存逐级查询', () => {
     await flushPromises()
     expect(page.findComponent(AppTabs).exists()).toBe(false)
     expect(page.findComponent(AppBatchModeButton).exists()).toBe(false)
-    expect(page.findComponent(InventoryExportDialog).exists()).toBe(false)
     expect(page.get('.stock-product .stock-thumbnail img').attributes('src')).toBe(imageUrl)
 
     page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
@@ -458,7 +352,7 @@ describe('库存逐级查询', () => {
     page.unmount()
   })
 
-  it('实时翻页和精确 SKU 查询独立于快照，刷新失败保留查询参数供重试', async () => {
+  it('实时翻页和精确 SKU 查询，刷新失败保留查询参数供重试', async () => {
     mockSingleWarehouse()
     const page = mountInventoryPage()
     await flushPromises()
@@ -505,7 +399,6 @@ describe('库存逐级查询', () => {
       { external_sku: 'ITEM-001', page: 1, page_size: 20 },
       expect.any(AbortSignal),
     )
-    expect(api.getInventoryStock).not.toHaveBeenCalled()
     page.unmount()
   })
 
@@ -531,7 +424,6 @@ describe('库存逐级查询', () => {
     expect(page.get('.erp-detail time').attributes('datetime')).toBe(
       erpDetail.data.stock.fetched_at,
     )
-    expect(api.getInventoryStock).not.toHaveBeenCalled()
     page.unmount()
   })
 })
