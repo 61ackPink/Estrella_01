@@ -13,7 +13,7 @@ from urllib.parse import urlsplit
 
 from django.utils.crypto import salted_hmac
 
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 
 
 REQUEST_TIMEOUT = 15

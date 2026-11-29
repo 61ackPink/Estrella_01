@@ -15,7 +15,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.core.cache.backends.locmem import LocMemCache
 
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 
 from ..config import LOGIN_CACHE_SECONDS, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT
 from .endpoints import LOGIN_PATH

@@ -13,8 +13,8 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.warehouse import WarehouseRecord
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
 from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSnapshot, InventoryStockSource
 from apps.rbac.models import Permission, Role
 

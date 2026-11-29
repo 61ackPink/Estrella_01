@@ -17,7 +17,7 @@ from django.test import TransactionTestCase, skipUnlessDBFeature
 from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
-from apps.inventory.erp.stock import StockRecord
+from apps.overseas_warehouse.providers.contracts.stock import StockRecord
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,

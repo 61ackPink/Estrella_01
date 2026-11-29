@@ -23,7 +23,7 @@ from apps.inventory.api.views.configuration import (
     ConfigurationListView,
     ConfigurationView,
 )
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.models import InventoryConnection
 from apps.inventory.services.connection import check_erp_connection
 from apps.inventory.services.warehouse_sync import confirm_warehouse_sync, preview_warehouse_sync

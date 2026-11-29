@@ -6,9 +6,9 @@
 @Desc  : 给库存模块提供元仓的统一查询入口
 """
 
-from apps.inventory.erp.product import ProductDetail
-from apps.inventory.erp.stock import StockPage, StockRecord
-from apps.inventory.erp.warehouse import WarehouseRecord
+from apps.overseas_warehouse.providers.contracts.product import ProductDetail
+from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
+from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
 
 from .api.client import YuanCangClient
 from .config import MAX_STOCK_PAGE_SIZE, load_config

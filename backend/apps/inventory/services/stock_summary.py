@@ -14,8 +14,8 @@ from itertools import batched
 from django.db.models import Exists, F, OuterRef, Prefetch, Q, Window
 from django.db.models.functions import RowNumber
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProductMapping,
@@ -95,7 +95,8 @@ def _current_accounts(sources_by_group):
             account = None
             if source.connection.adapter == InventoryConnection.Adapter.YUANCANG:
                 try:
-                    account = get_adapter(source.connection).account_fingerprint
+                    connection = source.connection
+                    account = get_adapter(connection.adapter, connection.credential_profile).account_fingerprint
                 except ERPConnectionError:
                     pass
             accounts[source.connection_id] = account

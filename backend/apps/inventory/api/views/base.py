@@ -10,7 +10,7 @@ from django.http import HttpResponse
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.services.stock_export_selection import StockExportSelectionUnavailable
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination

@@ -17,7 +17,7 @@ from django.utils import timezone
 
 from apps.audit.models import OperationLog
 from apps.audit.services import create_operation_log
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.models import InventoryStockSource
 from apps.inventory.services.stock_query import visible_stock_sources
 from apps.inventory.services.stock_refresh import refresh_warehouse_stock

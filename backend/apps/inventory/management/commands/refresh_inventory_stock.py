@@ -9,7 +9,7 @@
 from django.core.management.base import BaseCommand, CommandError
 from django.http import Http404
 
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.services.guarded_stock_refresh import (
     REFRESH_BUSY_CODES,
     refresh_stock_automatically,

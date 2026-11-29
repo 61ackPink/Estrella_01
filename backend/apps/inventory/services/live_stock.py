@@ -9,19 +9,19 @@
 from django.utils import timezone
 from rest_framework.exceptions import NotFound
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.services.stock_query import visible_stock_sources
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 
 
 def read_live_stock(source, **filters):
-    adapter = get_adapter(source.connection)
+    adapter = get_adapter(source.connection.adapter, source.connection.credential_profile)
     return _read_stock(source, adapter, **filters)
 
 
 def read_live_product(source, *, external_sku):
-    adapter = get_adapter(source.connection)
+    adapter = get_adapter(source.connection.adapter, source.connection.credential_profile)
     product = adapter.get_product_detail(external_sku=external_sku)
     details_fetched_at = timezone.localtime().isoformat()
     # 商品详情已经取过图片，这里只需要查询该仓的库存。
@@ -63,7 +63,7 @@ def _read_stock(source, adapter, *, external_sku=None, page=1, page_size=20, inc
 def _check_current_scope(source_id, scope):
     current = visible_stock_sources().filter(pk=source_id).first()
     if current is not None:
-        account = get_adapter(current.connection).account_fingerprint
+        account = get_adapter(current.connection.adapter, current.connection.credential_profile).account_fingerprint
         if stock_scope_fingerprint(current, account) == scope:
             return
     raise ERPConnectionError(

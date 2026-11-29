@@ -18,7 +18,7 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
-from apps.inventory.erp.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,

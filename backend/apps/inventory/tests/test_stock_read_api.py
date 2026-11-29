@@ -18,9 +18,9 @@ from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.product import ProductDetail, ProductSpecifications
-from apps.inventory.erp.stock import StockPage, StockRecord
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
+from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,

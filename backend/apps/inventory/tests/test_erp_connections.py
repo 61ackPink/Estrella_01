@@ -17,11 +17,11 @@ from django.test import SimpleTestCase
 from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.warehouse import WarehouseRecord
-from apps.inventory.erp.yc import YuanCangAdapter
-from apps.inventory.erp.yc.api.client import _LOGIN_CACHE
-from apps.inventory.erp.yc.api.endpoints import (
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
+from apps.overseas_warehouse.providers.yc import YuanCangAdapter
+from apps.overseas_warehouse.providers.yc.api.client import _LOGIN_CACHE
+from apps.overseas_warehouse.providers.yc.api.endpoints import (
     LOGIN_PATH,
     PRODUCT_DETAIL_PATH,
     PRODUCT_LIST_PATH,
@@ -245,7 +245,9 @@ class YuanCangAdapterTests(SimpleTestCase):
         ):
             with self.subTest(catalog_state=catalog["state"]):
                 send = self.respond(LOGIN_RESPONSE, stock, catalog)
-                with patch("apps.inventory.erp.yc.services.stock.warehouse_refresh_enabled", return_value=True):
+                with patch(
+                    "apps.overseas_warehouse.providers.yc.services.stock.warehouse_refresh_enabled", return_value=True,
+                ):
                     page = self.adapter.get_stock(warehouse_code="055")
                 self.assertEqual(send.call_count, 3)
                 self.assertEqual(json.loads(send.call_args.args[0].data), {"page": 1, "prePage": 100})
@@ -302,7 +304,7 @@ class YuanCangAdapterTests(SimpleTestCase):
         send.assert_not_called()
 
     @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
-    @patch("apps.inventory.erp.yc.services.stock.MAX_STOCK_PAGE_SIZE", 1)
+    @patch("apps.overseas_warehouse.providers.yc.services.stock.MAX_STOCK_PAGE_SIZE", 1)
     def test_warehouse_checks_each_page_and_reuses_login(self):
         def page(number, sku, total=2):
             return {"state": "000001", "data": {

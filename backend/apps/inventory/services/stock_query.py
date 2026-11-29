@@ -8,7 +8,7 @@
 
 from django.db.models import F, Q
 
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import InventoryStockSource
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 
@@ -29,7 +29,7 @@ def visible_stock_sources():
 
 def scoped_stock_snapshots(source):
     """用本机配置确认账号范围，这一步不会向 ERP 发送请求。"""
-    account = get_adapter(source.connection).account_fingerprint
+    account = get_adapter(source.connection.adapter, source.connection.credential_profile).account_fingerprint
     scope = stock_scope_fingerprint(source, account)
     return source.snapshots.filter(account_fingerprint=scope)
 

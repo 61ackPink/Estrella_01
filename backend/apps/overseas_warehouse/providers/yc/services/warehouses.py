@@ -6,8 +6,8 @@
 @Desc  : 检查元仓账号并整理仓库清单
 """
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.warehouse import WarehouseRecord
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_warehouses

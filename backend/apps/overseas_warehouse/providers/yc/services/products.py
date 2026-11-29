@@ -9,8 +9,8 @@
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.product import ProductDetail, ProductSpecifications
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_product_detail, request_product_list

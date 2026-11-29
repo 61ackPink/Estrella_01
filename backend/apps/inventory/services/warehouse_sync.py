@@ -17,8 +17,8 @@ from django.utils.crypto import salted_hmac
 
 from apps.audit.models import OperationLog
 from apps.audit.services import create_operation_log
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSource
 from common.database.integrity import is_unique_constraint_violation
 
@@ -76,7 +76,7 @@ def preview_warehouse_sync(connection, *, operator, audit_context):
 def _read_warehouse_list(connection):
     if not connection.is_active or not connection.provider.is_active:
         raise ERPConnectionError("erp_connection_disabled", "服务商或连接已停用。", status_code=409)
-    adapter = get_adapter(connection)
+    adapter = get_adapter(connection.adapter, connection.credential_profile)
     account = adapter.account_fingerprint
     return adapter.list_warehouses(), account
 
@@ -90,7 +90,7 @@ def _check_connection_after_read(original, current, account_fingerprint):
         or current.provider_id != original.provider_id
         or current.adapter != original.adapter
         or current.credential_profile != original.credential_profile
-        or get_adapter(current).account_fingerprint != account_fingerprint
+        or get_adapter(current.adapter, current.credential_profile).account_fingerprint != account_fingerprint
     ):
         raise ERPConnectionError(
             "inventory_warehouse_preview_connection_changed",

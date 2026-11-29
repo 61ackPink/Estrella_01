@@ -11,8 +11,8 @@ from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.stock import StockPage, StockRecord
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_stock

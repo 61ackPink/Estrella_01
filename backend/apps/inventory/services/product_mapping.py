@@ -12,7 +12,7 @@ from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 
 from apps.audit.services import create_operation_log
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import InventoryProductMapping, InventoryStockRecord
 from apps.inventory.services.stock_query import visible_stock_sources
 from apps.inventory.services.stock_refresh import lock_current_stock_source
@@ -63,7 +63,7 @@ def _log(mapping, action, label, changes, *, operator, audit_context):
 def create_product_mapping(*, source_id, record_id, product_id, operator, audit_context):
     """从当前账号能看到的库存行取 SKU，避免把手填的 SKU 关联到错误站点。"""
     source = get_object_or_404(visible_stock_sources(), pk=source_id)
-    account = get_adapter(source.connection).account_fingerprint
+    account = get_adapter(source.connection.adapter, source.connection.credential_profile).account_fingerprint
     source = lock_current_stock_source(source, account)
     if source.site_id is None:
         raise ProductMappingError(

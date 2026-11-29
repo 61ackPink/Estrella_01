@@ -13,8 +13,8 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import InventorySummaryDataset
 from apps.inventory.services.stock_query import visible_stock_sources
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
@@ -123,7 +123,10 @@ def _check_source_versions(versions):
             raise _scope_changed()
         if source.connection_id not in accounts:
             try:
-                accounts[source.connection_id] = get_adapter(source.connection).account_fingerprint
+                connection = source.connection
+                accounts[source.connection_id] = get_adapter(
+                    connection.adapter, connection.credential_profile,
+                ).account_fingerprint
             except ERPConnectionError:
                 raise _scope_changed() from None
         account = accounts[source.connection_id]

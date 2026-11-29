@@ -13,8 +13,8 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.utils import timezone
 
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import (
     InventoryConnection,
     InventoryProvider,
@@ -45,7 +45,7 @@ def refresh_warehouse_stock(source_id: int, *, on_complete=None) -> StockRefresh
     """先读齐所有数据，再一起入库。旧数据回退时要明确标记。"""
     source = InventoryStockSource.objects.select_related("connection__provider", "site").get(pk=source_id)
     _check_source(source, source.connection.provider, source.site)
-    adapter = get_adapter(source.connection)
+    adapter = get_adapter(source.connection.adapter, source.connection.credential_profile)
     account = adapter.account_fingerprint
     scope = stock_scope_fingerprint(source, account)
 
@@ -109,7 +109,10 @@ def lock_current_stock_source(original, account):
     provider = InventoryProvider.objects.select_for_update().get(pk=current.connection.provider_id)
     site = InventorySite.objects.select_for_update().get(pk=current.site_id) if current.site_id else None
     _check_source(current, provider, site)
-    if _source_key(current) != _source_key(original) or get_adapter(current.connection).account_fingerprint != account:
+    if (
+        _source_key(current) != _source_key(original)
+        or get_adapter(current.connection.adapter, current.connection.credential_profile).account_fingerprint != account
+    ):
         raise ERPConnectionError(
             "erp_stock_source_changed", "刷新期间库存来源或账号发生变化，请重新刷新。",
             status_code=409,

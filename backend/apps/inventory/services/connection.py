@@ -8,8 +8,8 @@
 
 from apps.audit.models import OperationLog
 from apps.audit.services import create_operation_log
-from apps.inventory.erp.errors import ERPConnectionError
-from apps.inventory.erp.registry import get_adapter
+from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
+from apps.overseas_warehouse.providers.registry import get_adapter
 
 
 def check_erp_connection(connection, *, operator, audit_context):
@@ -29,7 +29,7 @@ def check_erp_connection(connection, *, operator, audit_context):
             raise ERPConnectionError(
                 "erp_connection_disabled", "服务商或连接已停用。", status_code=409,
             )
-        warehouse_count = get_adapter(connection).check_connection()
+        warehouse_count = get_adapter(connection.adapter, connection.credential_profile).check_connection()
     except ERPConnectionError as exc:
         create_operation_log(
             **log, result=OperationLog.Result.FAILED,
