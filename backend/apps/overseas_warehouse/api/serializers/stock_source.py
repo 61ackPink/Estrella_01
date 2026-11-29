@@ -12,30 +12,24 @@ from apps.overseas_warehouse.api.serializers.base import ConfigurationWriteSeria
 from apps.overseas_warehouse.models import InventoryStockSource
 
 
-class StockSourceQuerySerializer(serializers.Serializer):
+class StockNavigationQuerySerializer(serializers.Serializer):
     provider_id = serializers.IntegerField(min_value=1, required=False)
     site_id = serializers.IntegerField(min_value=1, required=False)
 
-
-class StockNavigationQuerySerializer(StockSourceQuerySerializer):
     def validate(self, attrs):
         if "site_id" in attrs and "provider_id" not in attrs:
             raise serializers.ValidationError({"provider_id": ["选择站点前请先指定服务商。"]})
         return attrs
 
 
-class StockSourceSerializer(serializers.ModelSerializer):
+class StockSourceSettingsSerializer(serializers.ModelSerializer):
     provider_id = serializers.IntegerField(source="connection.provider_id")
 
     class Meta:
         model = InventoryStockSource
-        fields = ("id", "provider_id", "site_id", "warehouse_code", "external_site_code")
-
-
-class StockSourceSettingsSerializer(StockSourceSerializer):
-    class Meta(StockSourceSerializer.Meta):
         fields = (
-            *StockSourceSerializer.Meta.fields, "connection_id", "is_active", "created_at", "updated_at",
+            "id", "provider_id", "site_id", "warehouse_code", "external_site_code",
+            "connection_id", "is_active", "created_at", "updated_at",
         )
 
 

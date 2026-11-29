@@ -6,15 +6,13 @@
 @Desc  : 检查库存查询权限、数据范围和空库存状态
 """
 
-from datetime import timedelta
 from decimal import Decimal
-from io import BytesIO
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import override_settings
+from django.core.management import get_commands
+from django.urls import Resolver404, resolve
 from django.utils import timezone
-from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
@@ -56,18 +54,27 @@ class StockReadApiTests(APITestCase):
         self.source = InventoryStockSource.objects.create(
             connection=self.connection, warehouse_code="WH-1", external_site_code="TH",
         )
-        self.stock_url = f"{self.url}{self.source.pk}/stock/"
-        self.adapter = Mock(account_fingerprint="test-account")
-        adapter_patch = patch("apps.inventory.services.stock_query.get_adapter", return_value=self.adapter)
-        self.get_adapter = adapter_patch.start()
-        self.addCleanup(adapter_patch.stop)
 
-    def snapshot(self, *, source=None, account=None, fetched_at=None):
-        source = source or self.source
+    def test_retired_inventory_routes_and_refresh_commands_are_unavailable(self):
+        for path in (
+            "stock-sources/", "stock-sources/1/stock/", "stock-sources/1/stock/2/",
+            "stock-sources/1/refresh/", "stock-sources/1/stock/export/",
+            "stock-source-settings/1/refresh-schedule/", "product-mappings/", "product-mappings/1/",
+            "stock-summary/", "stock-summary/datasets/",
+            "stock-summary/datasets/00000000-0000-0000-0000-000000000001/",
+            "stock-summary/datasets/00000000-0000-0000-0000-000000000001/export/",
+        ):
+            with self.subTest(path=path), self.assertRaises(Resolver404):
+                resolve(f"/api/inventory/{path}")
+        self.assertNotIn("refresh_inventory_stock", get_commands())
+        self.assertNotIn("run_inventory_refresh_schedules", get_commands())
+
+    def snapshot(self):
+        source = self.source
         return InventoryStockSnapshot.objects.create(
             source=source,
-            account_fingerprint=stock_scope_fingerprint(source, account or self.adapter.account_fingerprint),
-            fetched_at=fetched_at or timezone.now(),
+            account_fingerprint=stock_scope_fingerprint(source, "test-account"),
+            fetched_at=timezone.now(),
         )
 
     def row(self, snapshot, position=0, sku="SKU-1", available=None):
@@ -185,7 +192,6 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(self.client.get(url, {
             "provider_id": self.provider.pk, "site_id": inactive_site.pk,
         }).status_code, 404)
-        self.get_adapter.assert_not_called()
 
     def test_stock_navigation_identifies_same_code_across_connections_and_enforces_permissions(self):
         site = InventorySite.objects.create(
@@ -209,137 +215,6 @@ class StockReadApiTests(APITestCase):
         self.grant_settings_permission("inventory_settings.view")
         self.assertEqual(self.client.get(url, params).status_code, 403)
 
-    @override_settings(CORS_ALLOWED_ORIGINS=["http://127.0.0.1:5173"])
-    def test_detail_export_uses_pinned_snapshot_and_same_filters_as_list(self):
-        self.grant_settings_permission("inventory.export_excel")
-        previous = self.snapshot(fetched_at=timezone.now() - timedelta(hours=1))
-        previous.last_fallback_at = timezone.now()
-        previous.last_fallback_code = "erp_timeout"
-        previous.save(update_fields=["last_fallback_at", "last_fallback_code"])
-        selected = self.row(previous, sku="=SKU-1", available=Decimal("0.00000001"))
-        self.row(previous, position=1, sku="SKU-2", available=Decimal("0"))
-        self.row(self.snapshot(), sku="SKU-NEW", available=Decimal("1"))
-        filters = {"snapshot_id": previous.pk, "availability": "low", "low_stock_threshold": "1"}
-        listing = self.client.get(self.stock_url, filters).json()["data"]
-        response = self.client.post(
-            f"{self.stock_url}export/", filters, format="json", HTTP_ORIGIN="http://127.0.0.1:5173",
-        )
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response["X-Export-Version"], "inventory-stock-detail-export-v1")
-        self.assertIn(f"inventory-stock-{self.source.pk}-{previous.pk}.xlsx", response["Content-Disposition"])
-        self.assertEqual(response["Access-Control-Allow-Origin"], "http://127.0.0.1:5173")
-        exposed_headers = {header.strip().lower() for header in response["Access-Control-Expose-Headers"].split(",")}
-        self.assertIn("content-disposition", exposed_headers)
-        self.assertIn("x-export-version", exposed_headers)
-        workbook = load_workbook(BytesIO(response.content))
-        try:
-            sheet = workbook["单仓库存明细"]
-            self.assertEqual(sheet.max_row, 2)
-            self.assertEqual(sheet["A2"].value, str(selected.pk))
-            self.assertEqual(sheet["C2"].value, "=SKU-1")
-            self.assertEqual(sheet["C2"].data_type, "s")
-            self.assertIsNone(sheet["E2"].value)
-            self.assertEqual(sheet["F2"].value, listing["results"][0]["available"])
-            self.assertEqual(sheet["J2"].value, "low_stock")
-            self.assertEqual(workbook["快照信息"]["B4"].value, str(previous.pk))
-            self.assertEqual(workbook["快照信息"]["B7"].value, "erp_timeout")
-        finally:
-            workbook.close()
-        log = OperationLog.objects.get(action="inventory_stock.export_excel")
-        self.assertEqual(log.changes, {"snapshot_id": previous.pk, "exported_record_count": 1})
-        self.adapter.read_warehouse_stock.assert_not_called()
-
-    def test_detail_export_requires_both_permissions_and_a_current_scope_snapshot(self):
-        valid = self.snapshot()
-        self.row(valid)
-        outside_scope = self.snapshot(account="other-account")
-        url = f"{self.stock_url}export/"
-        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk}).status_code, 403)
-        self.grant_settings_permission("inventory.export_excel")
-        self.role.permissions.remove(self.permission)
-        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk}).status_code, 403)
-        self.role.permissions.add(self.permission)
-        self.assertEqual(self.client.post(url, {}).status_code, 400)
-        self.assertEqual(self.client.post(url, {"snapshot_id": valid.pk, "page": 2}).status_code, 400)
-        self.assertEqual(self.client.post(url, {"snapshot_id": outside_scope.pk}).status_code, 404)
-        with patch("apps.inventory.services.stock_detail_export.MAX_EXPORT_RECORDS", 0):
-            response = self.client.post(url, {"snapshot_id": valid.pk})
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_too_large")
-        self.assertFalse(OperationLog.objects.filter(action="inventory_stock.export_excel").exists())
-
-    def test_detail_export_selects_rows_and_columns_in_request_order(self):
-        self.grant_settings_permission("inventory.export_excel")
-        saved = self.snapshot()
-        first = self.row(saved, sku="SKU-1")
-        second = self.row(saved, position=1, sku="SKU-2", available=Decimal("0"))
-        url = f"{self.stock_url}export/"
-        response = self.client.post(url, {
-            "snapshot_id": saved.pk, "record_ids": [second.pk, first.pk],
-            "fields": ["external_sku", "available"],
-        }, format="json")
-        self.assertEqual(response.status_code, 200)
-        workbook = load_workbook(BytesIO(response.content))
-        try:
-            self.assertEqual(list(workbook["单仓库存明细"].values), [
-                ("ERP SKU", "可用库存"), ("SKU-2", "0.00000000"), ("SKU-1", None),
-            ])
-        finally:
-            workbook.close()
-        audit = OperationLog.objects.get(action="inventory_stock.export_excel")
-        self.assertEqual(audit.changes["exported_fields"], ["external_sku", "available"])
-        self.assertTrue(audit.changes["selected_only"])
-        self.assertEqual(audit.changes["exported_record_count"], 2)
-
-        response = self.client.post(url, {"snapshot_id": saved.pk, "fields": ["total"]}, format="json")
-        self.assertEqual(response.status_code, 200)
-        workbook = load_workbook(BytesIO(response.content))
-        try:
-            self.assertEqual(list(workbook["单仓库存明细"].values), [("总库存",), (None,), (None,)])
-        finally:
-            workbook.close()
-
-    def test_detail_export_rejects_partial_selection_and_invalid_lists(self):
-        self.grant_settings_permission("inventory.export_excel")
-        saved = self.snapshot()
-        record = self.row(saved, sku="SKU-1")
-        other = self.row(self.snapshot(), sku="SKU-2")
-        url = f"{self.stock_url}export/"
-        for options in (
-            {"record_ids": [record.pk, other.pk]},
-            {"record_ids": [record.pk], "keyword": "not-found"},
-        ):
-            with self.subTest(options=options):
-                response = self.client.post(url, {"snapshot_id": saved.pk, **options}, format="json")
-                self.assertEqual(response.status_code, 400)
-                self.assertEqual(response.json()["errors"]["code"], "inventory_stock_export_selection_unavailable")
-        for options in ({"record_ids": [record.pk, record.pk]}, {"fields": ["total", "total"]}, {"fields": []}):
-            with self.subTest(options=options):
-                self.assertEqual(
-                    self.client.post(url, {"snapshot_id": saved.pk, **options}, format="json").status_code, 400,
-                )
-        self.assertFalse(OperationLog.objects.filter(action="inventory_stock.export_excel").exists())
-
-    def test_low_stock_threshold_and_snapshot_fallback_are_visible_in_query(self):
-        snapshot = self.snapshot()
-        snapshot.last_fallback_at = timezone.now()
-        snapshot.last_fallback_code = "erp_timeout"
-        snapshot.save(update_fields=["last_fallback_at", "last_fallback_code"])
-        for position, amount in enumerate((None, "-1", "0", "3", "5")):
-            self.row(snapshot, position=position, available=Decimal(amount) if amount is not None else None)
-
-        response = self.client.get(self.stock_url, {"low_stock_threshold": "5"})
-        self.assertEqual(response.status_code, 200)
-        data = response.json()["data"]
-        self.assertEqual([row["availability_status"] for row in data["results"]], [
-            "unknown", "negative", "out_of_stock", "low_stock", "available",
-        ])
-        self.assertEqual(data["snapshot"]["last_fallback_code"], "erp_timeout")
-        self.assertIsNotNone(data["snapshot"]["last_fallback_at"])
-        low = self.client.get(self.stock_url, {"availability": "low", "low_stock_threshold": "5"})
-        self.assertEqual([row["position"] for row in low.json()["data"]["results"]], [3])
-        self.assertEqual(self.client.get(self.stock_url, {"availability": "low"}).status_code, 400)
-
     def test_settings_create_and_filter_sources_with_inactive_connections(self):
         self.grant_settings_permission("inventory_settings.view")
         self.grant_settings_permission("inventory.manage_connections")
@@ -359,7 +234,6 @@ class StockReadApiTests(APITestCase):
         }).json()["data"]
         self.assertEqual(listed["results"], [source])
         self.assertEqual(self.client.get(f"{self.settings_url}{source['id']}/").json()["data"], source)
-        self.assertEqual(self.client.get(self.url).json()["data"]["count"], 1)
         duplicate = self.client.post(self.settings_url, payload, format="json")
         self.assertEqual(duplicate.status_code, 409)
         self.assertEqual(duplicate.json()["errors"]["code"], "inventory_stock_source_conflict")
@@ -367,9 +241,8 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(log.target_id, str(source["id"]))
         self.assertEqual(log.changes["connection_id"], connection.pk)
         self.assertIn("登记了仓库来源", log.summary)
-        self.get_adapter.assert_not_called()
 
-    def test_settings_binding_hides_previous_scope_without_deleting_snapshots(self):
+    def test_settings_binding_preserves_existing_snapshots(self):
         self.grant_settings_permission("inventory.manage_connections")
         site = InventorySite.objects.create(
             provider=self.provider, code="th", name="泰国站", country_code="TH",
@@ -381,8 +254,6 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual(response.json()["data"]["site_id"], site.pk)
         self.assertEqual(response.json()["data"]["external_site_code"], "TH")
-        self.assertEqual(self.client.get(self.stock_url).json()["data"]["stock_status"], "not_synced")
-        self.assertEqual(self.client.get(self.stock_url, {"snapshot_id": old.pk}).status_code, 404)
         self.assertTrue(old.records.exists())
         log = OperationLog.objects.get(action="inventory_stock_sources.update")
         self.assertEqual(log.changes, {"site_id": {"before": None, "after": site.pk}})
@@ -431,85 +302,3 @@ class StockReadApiTests(APITestCase):
         self.assertFalse(InventoryStockSource.objects.filter(warehouse_code="WH-2").exists())
         self.source.refresh_from_db()
         self.assertEqual(self.source.external_site_code, "TH")
-
-    def test_list_sources_hides_disabled_or_misbound_sources_and_omits_connection(self):
-        site = InventorySite.objects.create(
-            provider=self.provider, code="th", name="泰国站", country_code="TH",
-        )
-        self.source.site = site
-        self.source.save()
-        other = InventoryProvider.objects.create(code="other", name="其他")
-        other_site = InventorySite.objects.create(
-            provider=other, code="th", name="其他泰国站", country_code="TH",
-        )
-        InventoryStockSource.objects.create(
-            connection=self.connection, warehouse_code="WH-2", site=other_site,
-        )
-        data = self.client.get(self.url, {"provider_id": self.provider.pk, "site_id": site.pk}).json()["data"]
-        self.assertEqual(data["results"], [{
-            "id": self.source.pk, "provider_id": self.provider.pk, "site_id": site.pk,
-            "warehouse_code": "WH-1", "external_site_code": "TH",
-        }])
-        self.assertEqual(self.client.get(self.url).json()["data"]["count"], 1)
-        site.is_active = False
-        site.save()
-        self.assertEqual(self.client.get(self.url).json()["data"]["count"], 0)
-        self.assertEqual(self.client.get(self.stock_url).status_code, 404)
-        self.get_adapter.assert_not_called()
-
-    def test_missing_snapshot_differs_from_present_empty_snapshot(self):
-        InventoryStockSnapshot.objects.create(source=self.source, fetched_at=timezone.now())
-        initial = self.client.get(self.stock_url).json()["data"]
-        self.assertEqual(initial["stock_status"], "not_synced")
-        self.assertIsNone(initial["snapshot"])
-        self.assertEqual(initial["count"], 0)
-        saved = self.snapshot()
-        empty = self.client.get(self.stock_url).json()["data"]
-        self.assertEqual(empty["stock_status"], "snapshot_available")
-        self.assertEqual(empty["snapshot"]["id"], saved.pk)
-        self.assertEqual(empty["results"], [])
-        self.adapter.read_warehouse_stock.assert_not_called()
-
-    def test_filters_and_pagination_can_pin_snapshot(self):
-        old = self.snapshot(fetched_at=timezone.now() - timedelta(minutes=1))
-        self.row(old, sku="old")
-        current = self.snapshot()
-        self.row(current, sku="sku-zero", available=Decimal("0"))
-        unknown = self.row(current, position=1, sku="sku-unknown")
-        self.row(current, position=2, sku="sku-positive", available=Decimal("2.25"))
-        data = self.client.get(self.stock_url, {"page": 2, "page_size": 1}).json()["data"]
-        self.assertEqual((data["count"], data["snapshot"]["id"]), (3, current.pk))
-        self.assertEqual(data["results"][0]["id"], unknown.pk)
-        self.assertIsNone(data["results"][0]["available"])
-        zero = self.client.get(self.stock_url, {"keyword": "ZERO", "availability": "zero"}).json()["data"]
-        self.assertEqual(zero["results"][0]["available"], "0.00000000")
-        pinned = self.client.get(self.stock_url, {"snapshot_id": old.pk}).json()["data"]
-        self.assertEqual(pinned["results"][0]["external_sku"], "old")
-        self.assertEqual(self.client.get(self.stock_url, {"availability": "invalid"}).status_code, 400)
-
-    def test_detail_checks_source_and_account_scope(self):
-        good = self.row(self.snapshot())
-        wrong_account = self.row(self.snapshot(account="other-account"))
-        other_source = InventoryStockSource.objects.create(connection=self.connection, warehouse_code="WH-2")
-        wrong_source = self.row(self.snapshot(source=other_source))
-        data = self.client.get(f"{self.stock_url}{good.pk}/").json()["data"]
-        self.assertEqual(data["record"]["id"], good.pk)
-        self.assertEqual(data["snapshot"]["id"], good.snapshot_id)
-        for record in (wrong_account, wrong_source):
-            self.assertEqual(self.client.get(f"{self.stock_url}{record.pk}/").status_code, 404)
-            self.assertEqual(
-                self.client.get(self.stock_url, {"snapshot_id": record.snapshot_id}).status_code, 404,
-            )
-
-    def test_permission_and_missing_credentials_do_not_return_inventory(self):
-        self.snapshot()
-        self.assertEqual(APIClient().get(self.stock_url).status_code, 401)
-        self.role.permissions.clear()
-        self.assertEqual(self.client.get(self.stock_url).status_code, 403)
-        self.get_adapter.assert_not_called()
-        self.role.permissions.add(self.permission)
-        self.get_adapter.side_effect = ERPConnectionError("erp_configuration_missing", "配置缺失。", status_code=503)
-        response = self.client.get(self.stock_url)
-        self.assertEqual(response.status_code, 503)
-        self.assertIsNone(response.json()["data"])
-        self.assertEqual(response.json()["errors"]["code"], "erp_configuration_missing")

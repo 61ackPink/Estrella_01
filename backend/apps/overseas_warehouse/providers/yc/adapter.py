@@ -7,7 +7,7 @@
 """
 
 from apps.overseas_warehouse.providers.contracts.product import ProductDetail
-from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
+from apps.overseas_warehouse.providers.contracts.stock import StockPage
 from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
 
 from .api.client import YuanCangClient
@@ -40,6 +40,3 @@ class YuanCangAdapter:
 
     def get_product_detail(self, *, external_sku) -> ProductDetail:
         return products.get_product_detail(self.client, external_sku)
-
-    def read_warehouse_stock(self, *, warehouse_code: str) -> tuple[StockRecord, ...]:
-        return stock.read_warehouse_stock(self.client, warehouse_code=warehouse_code)

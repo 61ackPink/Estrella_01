@@ -6,58 +6,16 @@
 @Desc  : 校对元仓库存并转成统一库存字段
 """
 
-import json
 from dataclasses import replace
 from decimal import Decimal, InvalidOperation
-from hashlib import sha256
 
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
 
 from ..api.client import invalid_response
 from ..api.endpoints import request_stock
-from ..config import MAX_STOCK_PAGE_SIZE, MAX_WAREHOUSE_PAGES, warehouse_query_enabled, warehouse_refresh_enabled
+from ..config import warehouse_query_enabled
 from .products import first_image_url, get_stock_images
-
-
-def read_warehouse_stock(client, *, warehouse_code: str) -> tuple[StockRecord, ...]:
-    """查完整仓库。元仓测试环境核对通过后，再在部署配置中开启。"""
-    if not warehouse_refresh_enabled():
-        raise ERPConnectionError(
-            "erp_warehouse_refresh_unverified",
-            "请先确认元仓支持省略 SKU 的整仓查询，再开启仓库刷新。",
-            status_code=503,
-        )
-    records = []
-    seen_pages = set()
-    total = None
-    page_size = MAX_STOCK_PAGE_SIZE
-    for page in range(1, MAX_WAREHOUSE_PAGES + 1):
-        data = _stock_data(client, warehouse_code=warehouse_code, page=page, page_size=page_size)
-        items = data["list"]
-        returned_total = data.get("total")
-        if (
-            type(returned_total) is not int or returned_total < 0
-            or type(data.get("page")) is not int or data["page"] != page
-            or type(data.get("prePage")) is not int or data["prePage"] != page_size
-            or (total is not None and total != returned_total)
-            or len(items) != min(page_size, max(0, returned_total - len(records)))
-        ):
-            raise _incomplete_stock()
-        total = returned_total
-        if total > MAX_WAREHOUSE_PAGES * page_size:
-            raise ERPConnectionError("erp_stock_limit_exceeded", "仓库数据超过单次刷新上限。")
-
-        if items:
-            # 看原始整页是否重复，单条 SKU 重复仍按原样保留。
-            page_key = sha256(json.dumps(items, sort_keys=True, default=str).encode()).digest()
-            if page_key in seen_pages:
-                raise _incomplete_stock()
-            seen_pages.add(page_key)
-        records.extend(_stock_record(item, warehouse_code) for item in items)
-        if len(records) == total:
-            return tuple(records)
-    raise _incomplete_stock()
 
 
 def get_stock(client, *, warehouse_code, external_sku=None, page=1, page_size=20, include_images=True):

@@ -3,7 +3,7 @@
 @File  : config.py
 @Author: 61ackPink
 @Time  : 2026/11/28
-@Desc  : 读取元仓账号配置及仓库查询、刷新开关
+@Desc  : 读取元仓账号配置及仓库查询开关
 """
 
 import json
@@ -19,9 +19,6 @@ from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionErro
 REQUEST_TIMEOUT = 15
 MAX_RESPONSE_BYTES = 1024 * 1024
 LOGIN_CACHE_SECONDS = 60 * 60
-MAX_STOCK_PAGE_SIZE = 100
-# 整仓读取最多翻 100 页，避免一次请求占用太多时间和内存。
-MAX_WAREHOUSE_PAGES = 100
 # 补图只看一页目录。等不到图片时，可以先把库存交还给页面。
 PRODUCT_IMAGE_PAGE_SIZE = 100
 PRODUCT_IMAGE_TIMEOUT = 3
@@ -65,11 +62,9 @@ def load_config(credential_profile):
     return YuanCangConfig(base_url, app_key, app_secret)
 
 
-def warehouse_refresh_enabled():
-    return os.getenv("YUANCANG_ENABLE_WAREHOUSE_REFRESH", "").strip().lower() == "true"
-
-
 def warehouse_query_enabled():
-    # 老环境只配了刷新开关。新开关留空时沿用旧值，填了就按新值控制实时查询。
-    value = os.getenv("YUANCANG_ENABLE_WAREHOUSE_QUERY", "").strip().lower()
-    return value == "true" if value else warehouse_refresh_enabled()
+    # 老环境只配了旧开关。新开关留空时，先用原配置继续查实时库存。
+    value = os.getenv("YUANCANG_ENABLE_WAREHOUSE_QUERY", "").strip()
+    if not value:
+        value = os.getenv("YUANCANG_ENABLE_WAREHOUSE_REFRESH", "").strip()
+    return value.lower() == "true"
