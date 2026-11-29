@@ -66,6 +66,9 @@ import InventoryStockThumbnail from './components/InventoryStockThumbnail.vue'
 
 type PageTab = 'live' | 'stock' | 'summary' | 'mapping'
 
+// 保留原工具以便后续单独接入，动态路由默认只提供实时库存。
+const props = defineProps<{ showLegacyTools?: boolean }>()
+
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
@@ -548,6 +551,7 @@ async function loadMappings(background = false) {
 }
 
 function changeTab(value: string) {
+  if (!props.showLegacyTools) return
   if (activeTab.value === value) return
   if (activeTab.value === 'live') {
     liveRequest?.abort()
@@ -854,6 +858,7 @@ watch(summaryAvailability, () => {
       <template #primary>
         <div class="inventory-tools-primary">
           <AppTabs
+            v-if="showLegacyTools"
             :model-value="activeTab"
             :options="tabOptions"
             aria-label="库存视图切换"
@@ -865,7 +870,10 @@ watch(summaryAvailability, () => {
               @update:source-id="changeSource"
               @update:loading="isLoadingStockOptions = $event"
             />
-            <InventoryLiveStockStatus v-if="activeTab === 'live' && liveStock" :stock="liveStock" />
+            <InventoryLiveStockStatus
+              v-if="activeTab === 'live' && liveStock"
+              :fetched-at="liveStock.fetched_at"
+            />
             <div
               v-else-if="activeTab === 'stock' && stockData?.snapshot"
               class="snapshot-banner"
@@ -932,7 +940,7 @@ watch(summaryAvailability, () => {
       <template #tools>
         <AppViewSwitch v-model="viewMode" aria-label="库存显示方式" />
         <AppRefreshButton
-          label="刷新当前库存视图"
+          label="刷新"
           :disabled="isPageLoading || (isWarehouseTab && !selectedSourceId)"
           :loading="isPageUpdating"
           @refresh="refreshCurrent"
@@ -954,14 +962,17 @@ watch(summaryAvailability, () => {
           : '正在读取已保存库存和当前权限范围。'
       "
       error-title="库存加载失败"
+      retry-text="重试"
       :empty-title="
         isWarehouseTab && !selectedSourceId
           ? '请选择库存仓库'
-          : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
-            ? '该仓库尚未同步'
-            : activeTab === 'mapping'
-              ? '还没有商品映射'
-              : '没有符合条件的库存数据'
+          : activeTab === 'live' && liveStock
+            ? '暂无库存'
+            : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
+              ? '该仓库尚未同步'
+              : activeTab === 'mapping'
+                ? '还没有商品映射'
+                : '没有符合条件的库存数据'
       "
       :empty-description="
         isWarehouseTab && !selectedSourceId
@@ -1001,7 +1012,7 @@ watch(summaryAvailability, () => {
           @click="activateWarehouseRow(record)"
         >
           <div class="stock-product">
-            <InventoryStockThumbnail :url="'id' in record ? record.image_url : undefined" />
+            <InventoryStockThumbnail :url="record.image_url" />
             <button
               v-if="'product_name' in record"
               type="button"
@@ -1240,6 +1251,7 @@ watch(summaryAvailability, () => {
       @close="detailSku = null"
     />
     <InventoryExportDialog
+      v-if="showLegacyTools"
       v-model="isExportOpen"
       :title="activeTab === 'summary' ? '导出跨仓汇总' : '导出单仓库存'"
       :fields="activeTab === 'summary' ? summaryExportFields : stockExportFields"
@@ -1253,12 +1265,14 @@ watch(summaryAvailability, () => {
       @submit="submitExport"
     />
     <InventoryMappingDialog
+      v-if="showLegacyTools"
       v-model="isMappingOpen"
       :mapping="mappingToEdit"
       :sources="sources"
       @saved="handleMappingSaved"
     />
     <AppConfirmModal
+      v-if="showLegacyTools"
       :model-value="Boolean(mappingToDelete)"
       title="解除商品映射"
       heading="确认解除这条商品映射？"

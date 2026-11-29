@@ -1,11 +1,13 @@
 // 这个文件负责：登记后端页面可以选择的前端 Vue 组件
 
 import type { RouteComponent } from 'vue-router'
+import type { PageNode } from '@/modules/rbac/types'
 
 interface PageComponentDefinition {
   label: string
   component: () => Promise<RouteComponent>
   permissionCode: string
+  useDisplayLabel?: boolean
 }
 
 export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
@@ -50,15 +52,22 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     permissionCode: 'products_taxonomy.view',
   },
   'inventory-management': {
-    label: '库存查询',
+    label: '库存列表',
+    useDisplayLabel: true,
     component: () => import('@/views/inventory/InventoryManagementView.vue'),
     permissionCode: 'inventory.view',
   },
   'inventory-settings-management': {
-    label: '库存设置',
+    label: '库存配置',
+    useDisplayLabel: true,
     component: () => import('@/views/inventory/InventorySettingsView.vue'),
     permissionCode: 'inventory_settings.view',
   },
+}
+
+export function resolvePageDisplayName(page: Pick<PageNode, 'component_key' | 'name'>) {
+  const definition = page.component_key ? pageComponentRegistry[page.component_key] : undefined
+  return definition?.useDisplayLabel ? definition.label : page.name
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(([value, item]) => ({

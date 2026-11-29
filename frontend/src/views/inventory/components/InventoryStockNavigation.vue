@@ -172,7 +172,7 @@ onMounted(loadOptions)
       此站点暂无可选仓库。
     </p>
     <p v-if="unboundCount" class="navigation-note" role="status">
-      此服务商有 {{ unboundCount }} 个仓库尚未绑定站点，请联系管理员在库存设置中补齐。
+      此服务商有 {{ unboundCount }} 个仓库尚未绑定站点，请联系管理员在库存配置中补齐。
     </p>
   </div>
 </template>

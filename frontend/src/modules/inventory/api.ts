@@ -203,7 +203,7 @@ export async function getInventoryLiveStock(
   const response = await request.get<ApiResponse<InventoryLiveStockPage>>('/inventory/stock/', {
     params: compactParams({ source_id: sourceId, ...params }),
     signal,
-    // 让后端完成 ERP 登录、查询及超时后的快照回退。
+    // 容纳 ERP 登录、重试以及主图补查。
     timeout: 65_000,
   })
   return response.data

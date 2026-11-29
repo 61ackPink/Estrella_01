@@ -8,6 +8,7 @@ import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
 import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
@@ -98,6 +99,7 @@ const liveStock = {
       {
         external_sku: 'ITEM-001',
         product_name: 'ERP 测试商品',
+        image_url: 'https://images.example.com/item-001.webp',
         external_site_code: 'TH',
         total: null,
         available: '0E-8',
@@ -108,15 +110,11 @@ const liveStock = {
     ],
   } satisfies InventoryLiveStockPage,
 }
-const fallback = {
-  ...liveStock,
-  data: {
-    ...liveStock.data,
-    data_source: 'fallback' as const,
-    fetched_at: snapshot.fetched_at,
-    snapshot_id: snapshot.id,
-    failure_code: 'erp_timeout',
-    results: [{ ...liveStock.data.results[0]!, product_name: null }],
+const erpTimeout = {
+  isAxiosError: true,
+  response: {
+    status: 504,
+    data: { errors: { code: 'erp_timeout' }, message: '元仓接口请求超时。' },
   },
 }
 const erpDetail = {
@@ -129,7 +127,7 @@ const erpDetail = {
       english_name: null,
       model: 'TEST',
       unit: '个',
-      images: [],
+      images: ['https://images.example.com/detail-001.webp'],
       specifications: {
         length: null,
         width: null,
@@ -142,7 +140,7 @@ const erpDetail = {
       },
     },
     product_fetched_at: liveStock.data.fetched_at,
-    stock: fallback.data,
+    stock: { ...liveStock.data, fetched_at: '2026-11-29T08:41:01+08:00' },
   } satisfies InventoryErpProductDetail,
 }
 const storedValues = new Map<string, string>()
@@ -153,8 +151,9 @@ function scopeSelect(view: ReturnType<typeof mountInventoryPage>, label: string)
     .find((option) => option.attributes('aria-label') === `选择库存${label}`)!
 }
 
-function mountInventoryPage() {
+function mountInventoryPage(showLegacyTools = false) {
   return shallowMount(InventoryManagementView, {
+    props: { showLegacyTools },
     global: {
       stubs: {
         AppDataRegion: false,
@@ -292,11 +291,26 @@ describe('库存逐级查询', () => {
     expect(stockSignal?.aborted).toBe(true)
     expect(detailSignal?.aborted).toBe(true)
     expect(page.text()).not.toContain('ERP 测试商品')
+    choose('站点', '4')
+    await flushPromises()
+    api.getInventoryLiveStock.mockResolvedValueOnce({
+      ...liveStock,
+      data: {
+        ...liveStock.data,
+        source_id: 4,
+        warehouse_code: '056',
+        results: [{ ...liveStock.data.results[0]!, product_name: '新仓商品' }],
+      },
+    })
+    choose('仓库', '4')
+    await flushPromises()
+    expect(page.text()).toContain('新仓商品')
     resolvePrevious(liveStock)
     resolveDetail(erpDetail)
     await flushPromises()
     expect(page.text()).not.toContain('ERP 测试商品')
     expect(page.text()).not.toContain('ERP 详情商品')
+    expect(page.text()).toContain('新仓商品')
     page.unmount()
   })
 
@@ -360,7 +374,7 @@ describe('库存逐级查询', () => {
 
   it('切换视图时保留勾选，卡片在同一操作位切换状态和勾选', async () => {
     mockSingleWarehouse()
-    const page = mountInventoryPage()
+    const page = mountInventoryPage(true)
     await flushPromises()
     page.getComponent(AppTabs).vm.$emit('update:modelValue', 'stock')
     await flushPromises()
@@ -412,23 +426,23 @@ describe('库存逐级查询', () => {
     page.unmount()
   })
 
-  it('列表和卡片均展示库存缩略图，缺图或加载失败时显示占位', async () => {
+  it('日常库存列表和卡片展示 ERP 主图，缺图或加载失败时显示占位', async () => {
     mockSingleWarehouse()
-    const imageUrl = '/media/stock/item-001.webp'
-    api.getInventoryStock.mockResolvedValueOnce({
+    const row = liveStock.data.results[0]!
+    const imageUrl = row.image_url
+    api.getInventoryLiveStock.mockResolvedValueOnce({
+      ...liveStock,
       data: {
-        ...stock.data,
-        results: [
-          { ...stockRecord, image_url: imageUrl },
-          { ...stockRecord, id: 17, external_sku: 'ITEM-002' },
-        ],
+        ...liveStock.data,
+        results: [row, { ...row, external_sku: 'ITEM-002', image_url: null }],
         count: 2,
       },
     })
     const page = mountInventoryPage()
     await flushPromises()
-    page.getComponent(AppTabs).vm.$emit('update:modelValue', 'stock')
-    await flushPromises()
+    expect(page.findComponent(AppTabs).exists()).toBe(false)
+    expect(page.findComponent(AppBatchModeButton).exists()).toBe(false)
+    expect(page.findComponent(InventoryExportDialog).exists()).toBe(false)
     expect(page.get('.stock-product .stock-thumbnail img').attributes('src')).toBe(imageUrl)
 
     page.getComponent(AppViewSwitch).vm.$emit('update:modelValue', 'grid')
@@ -444,7 +458,7 @@ describe('库存逐级查询', () => {
     page.unmount()
   })
 
-  it('实时翻页和精确 SKU 查询独立于快照，失败后可重试并展示回退时间', async () => {
+  it('实时翻页和精确 SKU 查询独立于快照，刷新失败保留查询参数供重试', async () => {
     mockSingleWarehouse()
     const page = mountInventoryPage()
     await flushPromises()
@@ -459,29 +473,45 @@ describe('库存逐级查询', () => {
       { external_sku: undefined, page: 2, page_size: 20 },
       expect.any(AbortSignal),
     )
-    api.getInventoryLiveStock.mockRejectedValueOnce(new Error('ERP 请求失败'))
+    api.getInventoryLiveStock.mockRejectedValueOnce(erpTimeout)
+    page.getComponent(AppRefreshButton).vm.$emit('refresh')
+    await flushPromises()
+    expect(page.getComponent(AppDataState).props('description')).toBe('元仓接口请求超时。')
+    expect(page.getComponent(AppDataState).props('actionText')).toBe('重试')
+    expect(page.find('.stock-detail-trigger').exists()).toBe(false)
+    expect(page.find('time').exists()).toBe(false)
+    api.getInventoryLiveStock.mockResolvedValueOnce({
+      ...liveStock,
+      data: { ...liveStock.data, page: 2 },
+    })
+    page.getComponent(AppDataState).vm.$emit('action')
+    await flushPromises()
+    expect(api.getInventoryLiveStock).toHaveBeenLastCalledWith(
+      2,
+      { external_sku: undefined, page: 2, page_size: 20 },
+      expect.any(AbortSignal),
+    )
+    api.getInventoryLiveStock.mockResolvedValueOnce({
+      ...liveStock,
+      data: { ...liveStock.data, count: 0, total_pages: 1, results: [] },
+    })
     const search = page.getComponent(AppSearchInput)
     search.vm.$emit('update:modelValue', ' ITEM-001 ')
     search.vm.$emit('search', ' ITEM-001 ')
     await flushPromises()
-    expect(page.getComponent(AppDataRegion).props('error')).toBeTruthy()
+    expect(page.getComponent(AppDataState).props('title')).toBe('暂无库存')
     expect(api.getInventoryLiveStock).toHaveBeenLastCalledWith(
       2,
       { external_sku: 'ITEM-001', page: 1, page_size: 20 },
       expect.any(AbortSignal),
     )
-    api.getInventoryLiveStock.mockResolvedValueOnce(fallback)
-    page.getComponent(AppDataRegion).vm.$emit('retry')
-    await flushPromises()
-    expect(page.text()).toContain('实时查询失败，当前显示上次库存')
-    expect(page.get('time').attributes('datetime')).toBe(snapshot.fetched_at)
     expect(api.getInventoryStock).not.toHaveBeenCalled()
     page.unmount()
   })
 
-  it('直接打开 ERP 商品详情，重试后使用详情库存对象展示回退状态', async () => {
+  it('ERP 商品详情失败可重试，成功时展示商品图片和所选仓库的实时库存', async () => {
     mockSingleWarehouse()
-    api.getInventoryErpProductDetail.mockRejectedValueOnce(new Error('ERP 请求失败'))
+    api.getInventoryErpProductDetail.mockRejectedValueOnce(erpTimeout)
     const page = mountInventoryPage()
     await flushPromises()
     await page.get('.stock-detail-trigger').trigger('click')
@@ -496,8 +526,11 @@ describe('库存逐级查询', () => {
       expect.any(AbortSignal),
     )
     expect(page.get('.erp-detail').text()).toContain('ERP 详情商品')
-    expect(page.get('.erp-detail').text()).toContain('实时查询失败，当前显示上次库存')
-    expect(page.get('.erp-detail time').attributes('datetime')).toBe(snapshot.fetched_at)
+    expect(page.get('.erp-detail img').attributes('src')).toBe(erpDetail.data.product.images[0])
+    expect(page.get('.erp-detail').text()).toContain('仓库 055 库存')
+    expect(page.get('.erp-detail time').attributes('datetime')).toBe(
+      erpDetail.data.stock.fetched_at,
+    )
     expect(api.getInventoryStock).not.toHaveBeenCalled()
     page.unmount()
   })

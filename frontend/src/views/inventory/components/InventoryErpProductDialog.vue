@@ -126,7 +126,7 @@ watch(
       </section>
       <section>
         <h3>仓库 {{ detail.stock.warehouse_code }} 库存</h3>
-        <InventoryLiveStockStatus :stock="detail.stock" />
+        <InventoryLiveStockStatus :fetched-at="detail.stock.fetched_at" />
         <AppDataState
           v-if="!detail.stock.results.length"
           title="该仓库暂无此 SKU 的库存记录"

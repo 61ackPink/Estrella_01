@@ -74,16 +74,17 @@ export interface InventoryStockRecord extends InventoryStockQuantities {
 export interface InventoryLiveStockRow extends InventoryStockQuantities {
   external_sku: string
   product_name: string | null
+  image_url: string | null
   external_site_code: string | null
 }
 
 export interface InventoryLiveStockPage extends InventoryPageData<InventoryLiveStockRow> {
   source_id: number
   warehouse_code: string
-  data_source: 'live' | 'fallback'
+  data_source: 'live'
   fetched_at: string
-  snapshot_id: number | null
-  failure_code: string | null
+  snapshot_id: null
+  failure_code: null
 }
 
 export interface InventoryLiveStockParams {

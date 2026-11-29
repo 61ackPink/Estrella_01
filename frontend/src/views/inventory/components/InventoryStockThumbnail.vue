@@ -21,6 +21,7 @@ watch(
       alt=""
       loading="lazy"
       decoding="async"
+      referrerpolicy="no-referrer"
       @error="imageFailed = true"
     />
     <i v-else class="bi bi-image"></i>

@@ -534,7 +534,7 @@ onMounted(async () => {
 <template>
   <section class="settings-page">
     <header class="page-header">
-      <AppStatGroup :items="statItems" aria-label="库存设置统计" />
+      <AppStatGroup :items="statItems" aria-label="库存配置统计" />
       <div class="header-actions">
         <AppSearchInput
           v-model="keyword"
@@ -562,7 +562,7 @@ onMounted(async () => {
         <AppTabs
           :model-value="activeTab"
           :options="tabOptions"
-          aria-label="库存设置类型"
+          aria-label="库存配置类型"
           @update:model-value="changeTab"
         />
       </template>
@@ -603,7 +603,7 @@ onMounted(async () => {
       :empty="!records.length"
       :content-key="`${activeTab}-${contentVersion}`"
       :loading-title="`正在加载${currentName}`"
-      loading-description="正在读取库存设置和权限范围。"
+      loading-description="正在读取库存配置和权限范围。"
       :error-title="`${currentName}加载失败`"
       :empty-title="`还没有${currentName}`"
       :empty-description="
