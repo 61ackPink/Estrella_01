@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 这个页面负责：查询单仓快照、跨仓固定数据集和商品映射，并提供刷新与 Excel 导出。
+// 这个页面负责：查询单仓实时库存、导出快照、跨仓固定数据集和商品映射。
 
-import { computed, ref, watch } from 'vue'
+import { computed, onScopeDispose, ref, watch } from 'vue'
 
 import { downloadBlob } from '@/api/file'
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
@@ -30,15 +30,22 @@ import {
   deleteInventoryProductMapping,
   exportInventoryStock,
   exportInventorySummary,
+  getInventoryLiveStock,
   getInventoryStock,
   getInventorySummaryDataset,
   listInventoryProductMappings,
   listInventoryStockSources,
   refreshInventoryStock,
 } from '@/modules/inventory/api'
+import {
+  formatInventoryDateTime as formatDateTime,
+  formatInventoryQuantity as formatQuantity,
+} from '@/modules/inventory/format'
 import type {
   InventoryAvailabilityFilter,
   InventoryAvailabilityStatus,
+  InventoryLiveStockPage,
+  InventoryLiveStockRow,
   InventoryProductMapping,
   InventoryStockExportField,
   InventoryStockListData,
@@ -48,24 +55,36 @@ import type {
   InventorySummaryRow,
 } from '@/modules/inventory/types'
 import { usePermissionStore } from '@/stores/permission'
+import InventoryErpProductDialog from './components/InventoryErpProductDialog.vue'
 import InventoryExportDialog, {
   type InventoryExportFieldOption,
 } from './components/InventoryExportDialog.vue'
 import InventoryMappingDialog from './components/InventoryMappingDialog.vue'
+import InventoryLiveStockStatus from './components/InventoryLiveStockStatus.vue'
 import InventoryStockNavigation from './components/InventoryStockNavigation.vue'
 import InventoryStockThumbnail from './components/InventoryStockThumbnail.vue'
 
-type PageTab = 'stock' | 'summary' | 'mapping'
+type PageTab = 'live' | 'stock' | 'summary' | 'mapping'
 
 const message = useMessage()
 const permissionStore = usePermissionStore()
 
-const activeTab = ref<PageTab>('stock')
+const activeTab = ref<PageTab>('live')
 const viewMode = useStoredViewMode('estrella.inventory-management.view-mode', 'list')
 const sources = ref<InventoryStockSource[]>([])
 const isLoadingMappingSources = ref(false)
 const selectedSourceId = ref('')
 const isLoadingStockOptions = ref(true)
+const liveSearch = ref('')
+const liveSku = ref('')
+const livePage = ref(1)
+const liveStock = ref<InventoryLiveStockPage | null>(null)
+const isLoadingLiveStock = ref(false)
+const isUpdatingLiveStock = ref(false)
+const liveStockError = ref('')
+const detailSku = ref<string | null>(null)
+let liveRequest: AbortController | undefined
+onScopeDispose(() => liveRequest?.abort())
 const stockKeyword = ref('')
 const availability = ref<InventoryAvailabilityFilter>('')
 const lowStockThreshold = ref('10')
@@ -111,40 +130,60 @@ const canManageMappings = computed(
     permissionStore.hasPermission('inventory.manage_mappings') &&
     permissionStore.hasPermission('products.view'),
 )
+const isWarehouseTab = computed(() => activeTab.value === 'live' || activeTab.value === 'stock')
+const isPageLoading = computed(() =>
+  activeTab.value === 'live' ? isLoadingLiveStock.value : isLoading.value,
+)
+const isPageUpdating = computed(() =>
+  activeTab.value === 'live' ? isUpdatingLiveStock.value : isUpdating.value,
+)
+const pageError = computed(() =>
+  activeTab.value === 'live' ? liveStockError.value : errorMessage.value,
+)
+const warehouseRows = computed(() =>
+  activeTab.value === 'live' ? (liveStock.value?.results ?? []) : stockRows.value,
+)
 const currentRows = computed(() =>
-  activeTab.value === 'stock'
-    ? stockRows.value
+  isWarehouseTab.value
+    ? warehouseRows.value
     : activeTab.value === 'summary'
       ? summaryRows.value
       : mappings.value,
 )
 const currentCount = computed(() =>
-  activeTab.value === 'stock'
-    ? stockData.value?.count || 0
-    : activeTab.value === 'summary'
-      ? summaryCount.value
-      : mappingCount.value,
+  activeTab.value === 'live'
+    ? (liveStock.value?.count ?? 0)
+    : activeTab.value === 'stock'
+      ? stockData.value?.count || 0
+      : activeTab.value === 'summary'
+        ? summaryCount.value
+        : mappingCount.value,
 )
 const currentPage = computed(() =>
-  activeTab.value === 'stock'
-    ? stockPage.value
-    : activeTab.value === 'summary'
-      ? summaryPage.value
-      : mappingPage.value,
+  activeTab.value === 'live'
+    ? livePage.value
+    : activeTab.value === 'stock'
+      ? stockPage.value
+      : activeTab.value === 'summary'
+        ? summaryPage.value
+        : mappingPage.value,
 )
 const currentTotalPages = computed(() =>
-  activeTab.value === 'stock'
-    ? stockData.value?.total_pages || 1
-    : activeTab.value === 'summary'
-      ? summaryTotalPages.value
-      : mappingTotalPages.value,
+  activeTab.value === 'live'
+    ? Math.min(liveStock.value?.total_pages ?? 1, 2000)
+    : activeTab.value === 'stock'
+      ? stockData.value?.total_pages || 1
+      : activeTab.value === 'summary'
+        ? summaryTotalPages.value
+        : mappingTotalPages.value,
 )
 const currentItemLabel = computed(() =>
   activeTab.value === 'mapping' ? '条映射' : activeTab.value === 'summary' ? '件商品' : '条库存',
 )
 
 const tabOptions = [
-  { label: '单仓明细', value: 'stock' },
+  { label: '实时库存', value: 'live' },
+  { label: '库存快照', value: 'stock' },
   { label: '跨仓汇总', value: 'summary' },
   { label: '商品映射', value: 'mapping' },
 ]
@@ -164,12 +203,14 @@ const summaryAvailabilityOptions = [
   { label: '负库存', value: 'negative' },
   { label: '未知', value: 'unknown' },
 ]
-const pageSizeOptions = [20, 50, 100].map((value) => ({
+const pageSizeOptions = [10, 20, 50, 100].map((value) => ({
   label: `每页 ${value} 条`,
   value: String(value),
 }))
 
 const statItems = computed(() => {
+  if (activeTab.value === 'live')
+    return [{ label: '库存记录', value: liveStock.value?.count, icon: 'bi bi-boxes' }]
   if (activeTab.value === 'stock')
     return [
       { label: '库存记录', value: stockData.value?.count, icon: 'bi bi-boxes' },
@@ -264,30 +305,27 @@ const activeSecondaryFilterCount = computed(() => {
   if (activeTab.value === 'summary') return Number(Boolean(summaryAvailability.value))
   return 0
 })
+const selectableIds = computed(() =>
+  activeTab.value === 'stock'
+    ? stockRows.value.map((row) => row.id)
+    : activeTab.value === 'summary'
+      ? summaryRows.value.map((row) => row.product_id)
+      : [],
+)
 const selectedAllPage = computed(
   () =>
-    currentRows.value.length > 0 &&
-    currentRows.value.every((row) => selectedIds.value.has(getRowId(row))),
+    selectableIds.value.length > 0 && selectableIds.value.every((id) => selectedIds.value.has(id)),
 )
 
-function getRowId(row: InventoryStockRecord | InventorySummaryRow | InventoryProductMapping) {
-  if ('product_sku' in row && 'totals' in row) return row.product_id
-  return row.id
-}
-
-function formatQuantity(value: string | null) {
-  if (value === null) return '—'
-  const number = Number(value)
-  return Number.isFinite(number)
-    ? number.toLocaleString('zh-CN', { maximumFractionDigits: 8 })
-    : value
-}
-
-function formatDateTime(value: string | null) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(value),
-  )
+function warehouseRowStatus(
+  record: InventoryLiveStockRow | InventoryStockRecord,
+): InventoryAvailabilityStatus {
+  if ('availability_status' in record) return record.availability_status
+  if (record.available === null) return 'unknown'
+  const available = Number(record.available)
+  if (available > 0) return 'available'
+  if (available < 0) return 'negative'
+  return available === 0 ? 'out_of_stock' : 'unknown'
 }
 
 function availabilityLabel(status: string) {
@@ -319,6 +357,38 @@ function stockParams(page = stockPage.value) {
     low_stock_threshold: availability.value === 'low' ? lowStockThreshold.value : undefined,
     page,
     page_size: pageSize.value,
+  }
+}
+
+async function loadLiveStock(background = false) {
+  const sourceId = Number(selectedSourceId.value)
+  if (!sourceId || activeTab.value !== 'live') return
+  liveRequest?.abort()
+  const controller = new AbortController()
+  liveRequest = controller
+  isUpdatingLiveStock.value = background && Boolean(liveStock.value)
+  isLoadingLiveStock.value = !isUpdatingLiveStock.value
+  liveStockError.value = ''
+  try {
+    const response = await getInventoryLiveStock(
+      sourceId,
+      { external_sku: liveSku.value || undefined, page: livePage.value, page_size: pageSize.value },
+      controller.signal,
+    )
+    if (controller.signal.aborted) return
+    liveStock.value = response.data
+    livePage.value = response.data.page
+    contentVersion.value += 1
+  } catch (error) {
+    if (controller.signal.aborted) return
+    liveStock.value = null
+    liveStockError.value = getApiErrorMessage(error)
+  } finally {
+    if (!controller.signal.aborted) {
+      liveRequest = undefined
+      isLoadingLiveStock.value = false
+      isUpdatingLiveStock.value = false
+    }
   }
 }
 
@@ -479,6 +549,10 @@ async function loadMappings(background = false) {
 
 function changeTab(value: string) {
   if (activeTab.value === value) return
+  if (activeTab.value === 'live') {
+    liveRequest?.abort()
+    detailSku.value = null
+  }
   if (activeTab.value === 'stock') {
     stockRequest += 1
     stockScopeVersion += 1
@@ -488,15 +562,21 @@ function changeTab(value: string) {
   }
   activeTab.value = value as PageTab
   isSelectionMode.value = false
+  isExportOpen.value = false
   selectedIds.value = new Set()
   errorMessage.value = ''
+  if (value === 'live') void loadLiveStock(true)
   if (value === 'stock' && !stockData.value) void loadStock()
   if (value === 'summary' && !summaryDatasetId.value) void buildSummary()
   if (value === 'mapping' && !mappings.value.length) void loadMappings()
 }
 
 function submitSearch() {
-  if (activeTab.value === 'stock') {
+  if (activeTab.value === 'live') {
+    liveSku.value = liveSearch.value.trim()
+    livePage.value = 1
+    void loadLiveStock(true)
+  } else if (activeTab.value === 'stock') {
     stockPage.value = 1
     void loadStock(true)
   } else if (activeTab.value === 'summary') void buildSummary(true)
@@ -509,12 +589,20 @@ function submitSearch() {
 function changeSource(value: string) {
   if (value === selectedSourceId.value) return
   selectedSourceId.value = value
+  liveRequest?.abort()
+  liveStock.value = null
+  livePage.value = 1
+  detailSku.value = null
+  isLoadingLiveStock.value = false
+  isUpdatingLiveStock.value = false
+  liveStockError.value = ''
   stockRequest += 1
   stockScopeVersion += 1
   stockPage.value = 1
   stockData.value = null
   stockRows.value = []
   stockStats.value = { positive: 0, low: 0, zero: 0 }
+  if (!isWarehouseTab.value) return
   selectedIds.value = new Set()
   isSelectionMode.value = false
   isExportOpen.value = false
@@ -523,12 +611,15 @@ function changeSource(value: string) {
   isRefreshing.value = false
   errorMessage.value = ''
   contentVersion.value += 1
-  if (value) void loadStock()
+  if (value) refreshCurrent()
 }
 
 function changePageSize(value: string) {
   pageSize.value = Number(value)
-  if (activeTab.value === 'stock') {
+  if (activeTab.value === 'live') {
+    livePage.value = 1
+    void loadLiveStock(true)
+  } else if (activeTab.value === 'stock') {
     stockPage.value = 1
     void loadStock(true)
   } else if (activeTab.value === 'summary') void loadSummaryPage(1)
@@ -539,7 +630,10 @@ function changePageSize(value: string) {
 }
 
 function changePage(page: number) {
-  if (activeTab.value === 'stock') {
+  if (activeTab.value === 'live') {
+    livePage.value = page
+    void loadLiveStock(true)
+  } else if (activeTab.value === 'stock') {
     stockPage.value = page
     void loadStock(true)
   } else if (activeTab.value === 'summary') void loadSummaryPage(page)
@@ -550,7 +644,8 @@ function changePage(page: number) {
 }
 
 function refreshCurrent() {
-  if (activeTab.value === 'stock') void loadStock(true)
+  if (activeTab.value === 'live') void loadLiveStock(true)
+  else if (activeTab.value === 'stock') void loadStock(true)
   else if (activeTab.value === 'summary') void buildSummary(true)
   else void loadMappings(true)
 }
@@ -577,10 +672,13 @@ function toggleRow(id: number) {
 
 function toggleAllPage() {
   const next = new Set(selectedIds.value)
-  currentRows.value.forEach((row) =>
-    selectedAllPage.value ? next.delete(getRowId(row)) : next.add(getRowId(row)),
-  )
+  selectableIds.value.forEach((id) => (selectedAllPage.value ? next.delete(id) : next.add(id)))
   selectedIds.value = next
+}
+
+function activateWarehouseRow(row: InventoryLiveStockRow | InventoryStockRecord) {
+  if ('id' in row) toggleRow(row.id)
+  else detailSku.value = row.external_sku
 }
 
 function openExport() {
@@ -679,26 +777,32 @@ watch(summaryAvailability, () => {
         <AppSearchInput
           class="inventory-search"
           :model-value="
-            activeTab === 'stock'
-              ? stockKeyword
-              : activeTab === 'summary'
-                ? summaryKeyword
-                : mappingKeyword
+            activeTab === 'live'
+              ? liveSearch
+              : activeTab === 'stock'
+                ? stockKeyword
+                : activeTab === 'summary'
+                  ? summaryKeyword
+                  : mappingKeyword
           "
           :placeholder="
-            activeTab === 'stock'
-              ? '搜索外部 SKU'
-              : activeTab === 'summary'
-                ? '搜索内部 SKU 或商品名称'
-                : '搜索内外部 SKU'
+            activeTab === 'live'
+              ? '精确搜索 ERP SKU'
+              : activeTab === 'stock'
+                ? '搜索外部 SKU'
+                : activeTab === 'summary'
+                  ? '搜索内部 SKU 或商品名称'
+                  : '搜索内外部 SKU'
           "
-          aria-label="搜索库存"
+          :aria-label="activeTab === 'live' ? '精确搜索 ERP SKU' : '搜索库存'"
           @update:model-value="
-            activeTab === 'stock'
-              ? (stockKeyword = $event)
-              : activeTab === 'summary'
-                ? (summaryKeyword = $event)
-                : (mappingKeyword = $event)
+            activeTab === 'live'
+              ? (liveSearch = $event)
+              : activeTab === 'stock'
+                ? (stockKeyword = $event)
+                : activeTab === 'summary'
+                  ? (summaryKeyword = $event)
+                  : (mappingKeyword = $event)
           "
           @search="submitSearch"
           @clear="submitSearch"
@@ -714,7 +818,7 @@ watch(summaryAvailability, () => {
           从 ERP 刷新
         </AppButton>
         <AppButton
-          v-if="activeTab !== 'mapping' && canExport"
+          v-if="(activeTab === 'stock' || activeTab === 'summary') && canExport"
           variant="secondary"
           :disabled="!currentCount"
           @click="openExport"
@@ -723,7 +827,7 @@ watch(summaryAvailability, () => {
           导出 Excel
         </AppButton>
         <AppBatchModeButton
-          v-if="activeTab !== 'mapping' && canExport"
+          v-if="(activeTab === 'stock' || activeTab === 'summary') && canExport"
           :active="isSelectionMode"
           class="inventory-batch-toggle"
           :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
@@ -742,6 +846,7 @@ watch(summaryAvailability, () => {
 
     <AppResponsiveFilterBar
       :active-filter-count="activeSecondaryFilterCount"
+      :mobile-filters="activeTab === 'stock' || activeTab === 'summary'"
       mobile-filter-label="库存筛选"
       :can-reset="activeSecondaryFilterCount > 0"
       @reset="resetFilters"
@@ -754,14 +859,15 @@ watch(summaryAvailability, () => {
             aria-label="库存视图切换"
             @update:model-value="changeTab"
           />
-          <div v-show="activeTab === 'stock'" class="stock-context">
+          <div v-show="isWarehouseTab" class="stock-context">
             <InventoryStockNavigation
               :source-id="selectedSourceId"
               @update:source-id="changeSource"
               @update:loading="isLoadingStockOptions = $event"
             />
+            <InventoryLiveStockStatus v-if="activeTab === 'live' && liveStock" :stock="liveStock" />
             <div
-              v-if="activeTab === 'stock' && stockData?.snapshot"
+              v-else-if="activeTab === 'stock' && stockData?.snapshot"
               class="snapshot-banner"
               :class="{ 'is-stale': Boolean(stockData.snapshot.last_fallback_at) }"
             >
@@ -827,8 +933,8 @@ watch(summaryAvailability, () => {
         <AppViewSwitch v-model="viewMode" aria-label="库存显示方式" />
         <AppRefreshButton
           label="刷新当前库存视图"
-          :disabled="isLoading || (activeTab === 'stock' && !selectedSourceId)"
-          :loading="isUpdating"
+          :disabled="isPageLoading || (isWarehouseTab && !selectedSourceId)"
+          :loading="isPageUpdating"
           @refresh="refreshCurrent"
         />
       </template>
@@ -836,16 +942,20 @@ watch(summaryAvailability, () => {
 
     <AppDataRegion
       scrollable
-      :loading="isLoading || (activeTab === 'stock' && isLoadingStockOptions)"
-      :updating="isUpdating"
-      :error="errorMessage && !currentRows.length ? errorMessage : ''"
+      :loading="isPageLoading || (isWarehouseTab && isLoadingStockOptions)"
+      :updating="isPageUpdating"
+      :error="!currentRows.length ? pageError : ''"
       :empty="!currentRows.length"
       :content-key="`${activeTab}-${viewMode}-${contentVersion}`"
       loading-title="正在加载库存"
-      loading-description="正在读取已保存库存和当前权限范围。"
+      :loading-description="
+        activeTab === 'live'
+          ? '正在查询当前仓库的 ERP 库存。'
+          : '正在读取已保存库存和当前权限范围。'
+      "
       error-title="库存加载失败"
       :empty-title="
-        activeTab === 'stock' && !selectedSourceId
+        isWarehouseTab && !selectedSourceId
           ? '请选择库存仓库'
           : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
             ? '该仓库尚未同步'
@@ -854,7 +964,7 @@ watch(summaryAvailability, () => {
               : '没有符合条件的库存数据'
       "
       :empty-description="
-        activeTab === 'stock' && !selectedSourceId
+        isWarehouseTab && !selectedSourceId
           ? '可以在工具栏的下拉框中选定库存范围。'
           : activeTab === 'stock' && stockData?.stock_status === 'not_synced'
             ? '可以点击“从 ERP 刷新”获取首份完整快照。'
@@ -865,12 +975,15 @@ watch(summaryAvailability, () => {
       @retry="refreshCurrent"
     >
       <div
-        v-if="activeTab === 'stock'"
+        v-if="isWarehouseTab"
         class="data-list stock-list"
-        :class="[`is-${viewMode}`, { 'can-select': canExport }]"
+        :class="[
+          `is-${viewMode}`,
+          { 'can-select': activeTab === 'stock' && canExport, 'is-live': activeTab === 'live' },
+        ]"
       >
         <div v-if="viewMode === 'list'" class="inventory-columns" aria-hidden="true">
-          <span>外部 SKU</span>
+          <span>{{ activeTab === 'live' ? 'ERP 商品' : '外部 SKU' }}</span>
           <span>可用库存</span>
           <span>总库存</span>
           <span class="secondary-metric">待上架</span>
@@ -878,17 +991,35 @@ watch(summaryAvailability, () => {
           <span>状态</span>
         </div>
         <article
-          v-for="record in stockRows"
-          :key="record.id"
+          v-for="(record, index) in warehouseRows"
+          :key="'id' in record ? record.id : `${record.external_sku}-${index}`"
           class="data-row selectable-row"
-          :class="{ 'is-selected': selectedIds.has(record.id), 'is-selecting': isSelectionMode }"
-          @click="toggleRow(record.id)"
+          :class="{
+            'is-selected': 'id' in record && selectedIds.has(record.id),
+            'is-selecting': isSelectionMode,
+          }"
+          @click="activateWarehouseRow(record)"
         >
           <div class="stock-product">
-            <InventoryStockThumbnail :url="record.image_url" />
-            <div class="row-identity">
-              <strong :title="record.external_sku">{{ record.external_sku }}</strong
-              ><span>ERP 站点 {{ record.external_site_code || '—' }}</span>
+            <InventoryStockThumbnail :url="'id' in record ? record.image_url : undefined" />
+            <button
+              v-if="'product_name' in record"
+              type="button"
+              class="row-identity stock-detail-trigger"
+              aria-haspopup="dialog"
+            >
+              <strong :title="record.product_name || record.external_sku">{{
+                record.product_name || record.external_sku
+              }}</strong>
+              <span :title="record.external_sku">{{
+                record.product_name
+                  ? record.external_sku
+                  : `ERP 站点 ${record.external_site_code || '—'}`
+              }}</span>
+            </button>
+            <div v-else class="row-identity">
+              <strong :title="record.external_sku">{{ record.external_sku }}</strong>
+              <span>ERP 站点 {{ record.external_site_code || '—' }}</span>
             </div>
           </div>
           <div class="metric available-metric">
@@ -908,23 +1039,23 @@ watch(summaryAvailability, () => {
             >
           </div>
           <div v-if="viewMode === 'list'" class="row-state">
-            <AppStatusBadge :variant="availabilityVariant(record.availability_status)">{{
-              availabilityLabel(record.availability_status)
+            <AppStatusBadge :variant="availabilityVariant(warehouseRowStatus(record))">{{
+              availabilityLabel(warehouseRowStatus(record))
             }}</AppStatusBadge>
           </div>
           <Transition name="app-fade">
             <AppItemActionSlot v-if="viewMode === 'grid' || isSelectionMode" :view-mode="viewMode">
               <Transition name="app-fade" mode="out-in">
                 <AppIconButton
-                  v-if="isSelectionMode"
+                  v-if="isSelectionMode && 'id' in record"
                   :label="`选择 ${record.external_sku}`"
                   :aria-pressed="selectedIds.has(record.id)"
                   @click.stop="toggleRow(record.id)"
                 >
                   <AppSelectionIndicator :selected="selectedIds.has(record.id)" inline />
                 </AppIconButton>
-                <AppStatusBadge v-else :variant="availabilityVariant(record.availability_status)">
-                  {{ availabilityLabel(record.availability_status) }}
+                <AppStatusBadge v-else :variant="availabilityVariant(warehouseRowStatus(record))">
+                  {{ availabilityLabel(warehouseRowStatus(record)) }}
                 </AppStatusBadge>
               </Transition>
             </AppItemActionSlot>
@@ -1047,8 +1178,8 @@ watch(summaryAvailability, () => {
           :total-items="currentCount"
           :page-size="pageSize"
           :item-label="currentItemLabel"
-          :disabled="isLoading || isUpdating"
-          :loading="isLoading"
+          :disabled="isPageLoading || isPageUpdating"
+          :loading="isPageLoading"
           aria-label="库存列表分页"
           @change="changePage"
         />
@@ -1103,6 +1234,11 @@ watch(summaryAvailability, () => {
       </AppBatchActionBar>
     </Transition>
 
+    <InventoryErpProductDialog
+      :source-id="Number(selectedSourceId)"
+      :external-sku="detailSku"
+      @close="detailSku = null"
+    />
     <InventoryExportDialog
       v-model="isExportOpen"
       :title="activeTab === 'summary' ? '导出跨仓汇总' : '导出单仓库存'"
@@ -1396,6 +1532,24 @@ watch(summaryAvailability, () => {
   gap: 0;
 }
 
+.stock-detail-trigger {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.stock-detail-trigger:hover strong {
+  color: var(--color-primary);
+}
+
+.stock-list.is-live .data-row {
+  cursor: pointer;
+}
+
 .stock-product .stock-thumbnail {
   width: var(--stock-thumbnail-size, var(--control-height-small));
   flex: none;
@@ -1654,6 +1808,14 @@ watch(summaryAvailability, () => {
   .stock-list.is-list .row-identity strong {
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+
+  .stock-list.is-live.is-list .stock-detail-trigger > span,
+  .stock-detail-trigger > span {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .summary-list.is-list {

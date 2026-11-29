@@ -54,18 +54,67 @@ export interface InventorySnapshot {
   last_fallback_code: string
 }
 
-export interface InventoryStockRecord {
-  id: number
-  position: number
-  external_sku: string
-  external_site_code: string
-  image_url?: string | null
+export interface InventoryStockQuantities {
   total: string | null
   available: string | null
   waiting_for_shelf: string | null
   preparing: string | null
   transferring: string | null
+}
+
+export interface InventoryStockRecord extends InventoryStockQuantities {
+  id: number
+  position: number
+  external_sku: string
+  external_site_code: string
+  image_url?: string | null
   availability_status: InventoryAvailabilityStatus
+}
+
+export interface InventoryLiveStockRow extends InventoryStockQuantities {
+  external_sku: string
+  product_name: string | null
+  external_site_code: string | null
+}
+
+export interface InventoryLiveStockPage extends InventoryPageData<InventoryLiveStockRow> {
+  source_id: number
+  warehouse_code: string
+  data_source: 'live' | 'fallback'
+  fetched_at: string
+  snapshot_id: number | null
+  failure_code: string | null
+}
+
+export interface InventoryLiveStockParams {
+  external_sku?: string
+  page?: number
+  page_size?: number
+}
+
+export interface InventoryErpProductSpecifications {
+  length: string | null
+  width: string | null
+  height: string | null
+  weight: string | null
+  package_length: string | null
+  package_width: string | null
+  package_height: string | null
+  package_weight: string | null
+}
+
+export interface InventoryErpProductDetail {
+  product: {
+    external_sku: string
+    name: string | null
+    english_name: string | null
+    model: string | null
+    unit: string | null
+    images: string[]
+    specifications: InventoryErpProductSpecifications
+  }
+  product_fetched_at: string
+  stock: InventoryLiveStockPage
 }
 
 export interface InventoryStockListData extends InventoryPageData<InventoryStockRecord> {

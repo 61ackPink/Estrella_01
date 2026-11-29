@@ -9,6 +9,9 @@ import type {
   InventoryAvailabilityStatus,
   InventoryConnection,
   InventoryConnectionPayload,
+  InventoryErpProductDetail,
+  InventoryLiveStockPage,
+  InventoryLiveStockParams,
   InventoryPageData,
   InventoryProductMapping,
   InventoryProductMappingCreatePayload,
@@ -188,6 +191,32 @@ export async function updateInventoryStockSource(
   const response = await request.patch<ApiResponse<InventoryStockSourceSetting>>(
     `/inventory/stock-source-settings/${id}/`,
     payload,
+  )
+  return response.data
+}
+
+export async function getInventoryLiveStock(
+  sourceId: number,
+  params: InventoryLiveStockParams,
+  signal?: AbortSignal,
+) {
+  const response = await request.get<ApiResponse<InventoryLiveStockPage>>('/inventory/stock/', {
+    params: compactParams({ source_id: sourceId, ...params }),
+    signal,
+    // 让后端完成 ERP 登录、查询及超时后的快照回退。
+    timeout: 65_000,
+  })
+  return response.data
+}
+
+export async function getInventoryErpProductDetail(
+  sourceId: number,
+  externalSku: string,
+  signal?: AbortSignal,
+) {
+  const response = await request.get<ApiResponse<InventoryErpProductDetail>>(
+    '/inventory/products/detail/',
+    { params: { source_id: sourceId, external_sku: externalSku }, signal, timeout: 95_000 },
   )
   return response.data
 }

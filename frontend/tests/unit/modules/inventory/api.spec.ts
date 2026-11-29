@@ -22,6 +22,8 @@ vi.mock('@/api/request', () => ({ default: requestMock }))
 import {
   createInventorySummaryDataset,
   exportInventoryStock,
+  getInventoryErpProductDetail,
+  getInventoryLiveStock,
   getInventoryStock,
   refreshInventoryStock,
   updateInventoryRefreshSchedule,
@@ -59,6 +61,31 @@ describe('inventory api', () => {
         page: 2,
         page_size: 50,
       },
+    })
+  })
+
+  it('实时库存和 ERP 详情分别传入仓库来源和精确 SKU', async () => {
+    requestMock.get.mockResolvedValue({ data: { code: 200, message: '', data: {} } })
+    const { signal } = new AbortController()
+
+    await getInventoryLiveStock(2, { external_sku: undefined, page: 1, page_size: 20 }, signal)
+    await getInventoryLiveStock(2, { external_sku: 'Item+001', page: 2, page_size: 20 }, signal)
+    await getInventoryErpProductDetail(2, 'Item+001', signal)
+
+    expect(requestMock.get).toHaveBeenNthCalledWith(1, '/inventory/stock/', {
+      params: { source_id: 2, page: 1, page_size: 20 },
+      signal,
+      timeout: 65_000,
+    })
+    expect(requestMock.get).toHaveBeenNthCalledWith(2, '/inventory/stock/', {
+      params: { source_id: 2, external_sku: 'Item+001', page: 2, page_size: 20 },
+      signal,
+      timeout: 65_000,
+    })
+    expect(requestMock.get).toHaveBeenNthCalledWith(3, '/inventory/products/detail/', {
+      params: { source_id: 2, external_sku: 'Item+001' },
+      signal,
+      timeout: 95_000,
     })
   })
 
