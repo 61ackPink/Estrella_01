@@ -10,7 +10,7 @@ import json
 import os
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 from django.contrib.auth import get_user_model
 from django.test import SimpleTestCase
@@ -26,6 +26,7 @@ from apps.inventory.erp.yc.client import (
     PRODUCT_LIST_PATH,
     STOCK_PATH,
     WAREHOUSE_PATH,
+    _LOGIN_CACHE,
 )
 from apps.inventory.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
@@ -41,14 +42,21 @@ LOGIN_RESPONSE = {"state": "000001", "data": {"tokenType": "Bearer", "token": "f
 
 class YuanCangAdapterTests(SimpleTestCase):
     def setUp(self):
+        _LOGIN_CACHE.clear()
+        self.addCleanup(_LOGIN_CACHE.clear)
         self.env = patch.dict(os.environ, YUANCANG_SETTINGS)
         self.env.start()
         self.addCleanup(self.env.stop)
         self.adapter = YuanCangAdapter("thailand")
 
-    def respond(self, *results):
+    def respond(self, *results, keep_login=False):
+        if not keep_login:
+            _LOGIN_CACHE.clear()
         responses = []
         for result in results:
+            if isinstance(result, Exception):
+                responses.append(result)
+                continue
             response = MagicMock()
             response.__enter__.return_value.read.return_value = json.dumps(result).encode()
             responses.append(response)
@@ -68,6 +76,41 @@ class YuanCangAdapterTests(SimpleTestCase):
     def test_empty_warehouse_list_is_successful(self):
         self.respond(LOGIN_RESPONSE, {"state": "000001", "data": []})
         self.assertEqual(self.adapter.check_connection(), 0)
+
+    def test_login_is_reused_by_new_adapters_for_the_same_account_and_separated_on_config_change(self):
+        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": []})
+        self.adapter.list_warehouses()
+        same_account = YuanCangAdapter("thailand")
+        send = self.respond({"state": "000001", "data": {"customerSku": "A"}}, keep_login=True)
+        same_account.client.opener.open = send
+        self.assertEqual(same_account.get_product_detail(external_sku="A")["external_sku"], "A")
+        self.assertEqual(send.call_count, 1)
+        self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer fake-token")
+
+        with patch.dict(os.environ, {"YUANCANG_THAILAND_APP_SECRET": "changed-secret"}):
+            changed_account = YuanCangAdapter("thailand")
+        send = self.respond(
+            {"state": "000001", "data": {"tokenType": "Bearer", "token": "other-token"}},
+            {"state": "000001", "data": {"customerSku": "A"}},
+            keep_login=True,
+        )
+        changed_account.client.opener.open = send
+        changed_account.get_product_detail(external_sku="A")
+        self.assertEqual(send.call_count, 2)
+        self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer other-token")
+
+    def test_product_detail_retries_http_401_but_does_not_retry_403(self):
+        url = f"https://example.invalid{PRODUCT_DETAIL_PATH}"
+        send = self.respond(
+            LOGIN_RESPONSE, HTTPError(url, 401, "", {}, None),
+            {"state": "000001", "data": {"tokenType": "Bearer", "token": "new-token"}},
+            HTTPError(url, 403, "", {}, None),
+        )
+        with self.assertRaises(ERPConnectionError) as error:
+            self.adapter.get_product_detail(external_sku="A")
+        self.assertEqual(error.exception.code, "erp_product_access_denied")
+        self.assertEqual(send.call_count, 4)
+        self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer new-token")
 
     def test_warehouse_list_normalizes_open_warehouses_and_keeps_leading_zeroes(self):
         send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": [
@@ -105,7 +148,7 @@ class YuanCangAdapterTests(SimpleTestCase):
 
     def test_warehouse_failure_and_bad_response_are_distinct(self):
         for payload, code in [
-            ({"state": "000401"}, "erp_warehouse_access_denied"),
+            ({"state": "000403"}, "erp_warehouse_access_denied"),
             ({"state": "000001", "data": {}}, "erp_invalid_response"),
         ]:
             with self.subTest(code=code):

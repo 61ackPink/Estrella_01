@@ -43,8 +43,8 @@ class YuanCangAdapter:
         return self.config.account_fingerprint
 
     def check_connection(self):
-        # 连接测试只检查账号是否可访问仓库列表，返回条数供现有接口使用。
-        return len(self._read_warehouse_items())
+        # 管理员点测试连接时重新登录，确认当前配置真的还能用。
+        return len(self._read_warehouse_items(verify_credentials=True))
 
     def list_warehouses(self) -> tuple[WarehouseRecord, ...]:
         """给仓库同步用的清单。发现坏行时整份报错，避免后续误判为仓库消失。"""
@@ -64,10 +64,10 @@ class YuanCangAdapter:
             records.append(WarehouseRecord(warehouse_code=code, site_code=site_code, name=(name or "").strip()))
         return tuple(records)
 
-    def _read_warehouse_items(self):
-        response = self.client.post(WAREHOUSE_PATH, {}, authorization=self.client.login())
+    def _read_warehouse_items(self, *, verify_credentials=False):
+        response = self.client.post_authenticated(WAREHOUSE_PATH, {}, verify_credentials=verify_credentials)
         if response.get("state") != "000001":
-            if response.get("state") == "000401":
+            if response.get("state") in ("000401", "000403"):
                 raise ERPConnectionError("erp_warehouse_access_denied", "元仓拒绝读取仓库，请检查账号权限。")
             raise ERPConnectionError("erp_warehouse_query_failed", "元仓仓库查询失败。")
 
@@ -99,7 +99,7 @@ class YuanCangAdapter:
             "page": page,
             "prePage": page_size,
         }
-        data, _ = self._stock_data(payload, self.client.login())
+        data = self._stock_data(payload)
         expected_skus = set(skus)
         # 留下元仓返回的每一行，方便后续核对同一 SKU 的多条库存。
         return tuple(self._stock_record(item, warehouse_code, expected_skus) for item in data["list"])
@@ -112,17 +112,16 @@ class YuanCangAdapter:
                 "请先确认元仓支持省略 SKU 的整仓查询，再开启仓库刷新。",
                 status_code=503,
             )
-        authorization = self.client.login()
         records = []
         seen_pages = set()
         total = None
         page_size = MAX_STOCK_PAGE_SIZE
         for page in range(1, MAX_WAREHOUSE_PAGES + 1):
-            data, authorization = self._stock_data({
+            data = self._stock_data({
                 "warehouseCode": warehouse_code,
                 "page": page,
                 "prePage": page_size,
-            }, authorization)
+            })
             items = data["list"]
             returned_total = data.get("total")
             if (
@@ -149,7 +148,7 @@ class YuanCangAdapter:
         raise self._incomplete_stock()
 
     def get_stock(self, *, warehouse_code, external_sku=None, page=1, page_size=20, include_images=True):
-        """按调用方页码读取一页，需要卡住仓库、SKU 和元仓返回的分页。"""
+        """查选中仓库的一页实时库存，核对仓库、SKU 和分页后再补主图。"""
         if external_sku is None and not warehouse_refresh_enabled():
             raise ERPConnectionError(
                 "erp_warehouse_refresh_unverified", "请先启用元仓整仓查询。", status_code=503,
@@ -157,7 +156,7 @@ class YuanCangAdapter:
         payload = {"warehouseCode": warehouse_code, "page": page, "prePage": page_size}
         if external_sku is not None:
             payload["customerSku"] = [external_sku]
-        data, authorization = self._stock_data(payload, self.client.login())
+        data = self._stock_data(payload)
         count = data.get("total")
         if (
             type(count) is not int or count < 0
@@ -172,7 +171,7 @@ class YuanCangAdapter:
         if include_images:
             missing_skus = {row.external_sku for row in items if row.image_url is None}
             if missing_skus:
-                images = get_stock_images(self.client, authorization, missing_skus)
+                images = get_stock_images(self.client, missing_skus)
                 items = tuple(
                     replace(row, image_url=images[row.external_sku])
                     if row.image_url is None and row.external_sku in images else row for row in items
@@ -186,12 +185,8 @@ class YuanCangAdapter:
     def _incomplete_stock():
         return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
 
-    def _stock_data(self, payload, authorization):
-        response = self.client.post(STOCK_PATH, payload, authorization=authorization)
-        if response.get("state") == "000401":
-            # 元仓说登录凭证失效时，再登录试一次，避免一直重复查。
-            authorization = self.client.login()
-            response = self.client.post(STOCK_PATH, payload, authorization=authorization)
+    def _stock_data(self, payload):
+        response = self.client.post_authenticated(STOCK_PATH, payload)
         if response.get("state") in ("000401", "000403"):
             raise ERPConnectionError("erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。")
         if response.get("state") == "000429":
@@ -203,7 +198,7 @@ class YuanCangAdapter:
         items = data.get("list") if isinstance(data, dict) else None
         if not isinstance(items, list):
             raise invalid_response()
-        return data, authorization
+        return data
 
     def _stock_record(self, item, warehouse_code, expected_skus):
         if not isinstance(item, dict):

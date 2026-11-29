@@ -14,13 +14,13 @@ from apps.inventory.erp.errors import ERPConnectionError
 from .client import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH, invalid_response
 
 
-def get_stock_images(client, authorization, skus):
+def get_stock_images(client, skus):
     """补当前页的主图。元仓不能按多个 SKU 查商品，只取一页目录。"""
     params = {"page": 1, "prePage": 100}
     if len(skus) == 1:
         params["customerSku"] = next(iter(skus))
     try:
-        response = client.post(PRODUCT_LIST_PATH, params, authorization=authorization, timeout=3)
+        response = client.post_authenticated(PRODUCT_LIST_PATH, params, timeout=3)
     except ERPConnectionError:
         # 图没拿到可以先显示占位图，已经查到的库存照常返回。
         return {}
@@ -45,7 +45,7 @@ def first_image_url(values):
 
 
 def get_product_detail(client, sku):
-    response = client.post(PRODUCT_DETAIL_PATH, {"customerSku": sku}, authorization=client.login())
+    response = client.post_authenticated(PRODUCT_DETAIL_PATH, {"customerSku": sku})
     state = response.get("state")
     if state == "013002":
         raise ERPConnectionError("erp_product_not_found", "ERP 商品不存在。", status_code=404)

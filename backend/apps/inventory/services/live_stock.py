@@ -38,6 +38,7 @@ def _read_stock(source, adapter, *, external_sku=None, page=1, page_size=20, inc
     if source.external_site_code and any(item.site_code != source.external_site_code for item in stock.items):
         raise ERPConnectionError("erp_invalid_response", "ERP 库存站点与当前仓库配置不符。")
     fetched_at = timezone.localtime().isoformat()
+    # 查 ERP 时可能有人停用了仓库或换了账号。回给页面前再确认一次。
     _check_current_scope(source.pk, scope)
 
     total_pages = max(1, (stock.count + page_size - 1) // page_size)
