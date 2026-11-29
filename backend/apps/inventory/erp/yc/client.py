@@ -18,6 +18,7 @@ from apps.inventory.erp.errors import ERPConnectionError
 LOGIN_PATH = "/api/openPlatform/authorization/login"
 WAREHOUSE_PATH = "/api/openPlatform/baseData/customerWarehouse"
 STOCK_PATH = "/api/openPlatform/stock/list"
+PRODUCT_LIST_PATH = "/api/openPlatform/product/list"
 PRODUCT_DETAIL_PATH = "/api/openPlatform/product/detail"
 REQUEST_TIMEOUT = 15
 MAX_RESPONSE_BYTES = 1024 * 1024
@@ -56,7 +57,7 @@ class YuanCangClient:
     def _valid_header_part(value):
         return isinstance(value, str) and bool(value) and all("!" <= char <= "~" for char in value)
 
-    def post(self, path, data, *, authorization=None):
+    def post(self, path, data, *, authorization=None, timeout=REQUEST_TIMEOUT):
         headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if authorization:
             headers["Authorization"] = authorization
@@ -65,7 +66,7 @@ class YuanCangClient:
                 self.config.base_url + path, data=json.dumps(data).encode("utf-8"),
                 headers=headers, method="POST",
             )
-            with self.opener.open(request, timeout=REQUEST_TIMEOUT) as response:
+            with self.opener.open(request, timeout=timeout) as response:
                 body = response.read(MAX_RESPONSE_BYTES + 1)
         except HTTPError as exc:
             exc.close()
