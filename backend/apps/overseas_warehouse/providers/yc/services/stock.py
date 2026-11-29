@@ -20,29 +20,6 @@ from ..config import MAX_STOCK_PAGE_SIZE, MAX_WAREHOUSE_PAGES, warehouse_refresh
 from .products import first_image_url, get_stock_images
 
 
-def read_stock_page(
-    client, *, warehouse_code: str, external_skus: list[str],
-    page: int = 1, page_size: int = MAX_STOCK_PAGE_SIZE,
-) -> tuple[StockRecord, ...]:
-    """按一个仓库和一组已知 SKU 读取一页，按元仓返回顺序保留记录。"""
-    if (
-        not isinstance(warehouse_code, str) or not warehouse_code.strip()
-        or type(page) is not int or page < 1
-        or type(page_size) is not int or not 1 <= page_size <= MAX_STOCK_PAGE_SIZE
-        or not isinstance(external_skus, (list, tuple))
-        or not 1 <= len(external_skus) <= MAX_STOCK_PAGE_SIZE
-        or any(not isinstance(sku, str) or not sku.strip() for sku in external_skus)
-    ):
-        raise ValueError("请提供仓库编码、1 到 100 个 SKU 和有效分页参数。")
-
-    skus = list(dict.fromkeys(sku.strip() for sku in external_skus))
-    warehouse_code = warehouse_code.strip()
-    data = _stock_data(client, warehouse_code=warehouse_code, page=page, page_size=page_size, external_skus=skus)
-    expected_skus = set(skus)
-    # 留下元仓返回的每一行，方便后续核对同一 SKU 的多条库存。
-    return tuple(_stock_record(item, warehouse_code, expected_skus) for item in data["list"])
-
-
 def read_warehouse_stock(client, *, warehouse_code: str) -> tuple[StockRecord, ...]:
     """查完整仓库。元仓测试环境核对通过后，再在部署配置中开启。"""
     if not warehouse_refresh_enabled():
@@ -77,7 +54,7 @@ def read_warehouse_stock(client, *, warehouse_code: str) -> tuple[StockRecord, .
             if page_key in seen_pages:
                 raise _incomplete_stock()
             seen_pages.add(page_key)
-        records.extend(_stock_record(item, warehouse_code, None) for item in items)
+        records.extend(_stock_record(item, warehouse_code) for item in items)
         if len(records) == total:
             return tuple(records)
     raise _incomplete_stock()
@@ -91,7 +68,7 @@ def get_stock(client, *, warehouse_code, external_sku=None, page=1, page_size=20
         )
     data = _stock_data(
         client, warehouse_code=warehouse_code, page=page, page_size=page_size,
-        external_skus=[external_sku] if external_sku is not None else None,
+        external_sku=external_sku,
     )
     count = data.get("total")
     if (
@@ -101,9 +78,7 @@ def get_stock(client, *, warehouse_code, external_sku=None, page=1, page_size=20
         or len(data["list"]) != min(page_size, max(0, count - (page - 1) * page_size))
     ):
         raise _incomplete_stock()
-    items = tuple(_stock_record(item, warehouse_code, None) for item in data["list"])
-    if external_sku is not None and any(row.external_sku != external_sku for row in items):
-        raise invalid_response()
+    items = tuple(_stock_record(item, warehouse_code, external_sku) for item in data["list"])
     if include_images:
         missing_skus = {row.external_sku for row in items if row.image_url is None}
         if missing_skus:
@@ -119,9 +94,9 @@ def _incomplete_stock():
     return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
 
 
-def _stock_data(client, *, warehouse_code, page, page_size, external_skus=None):
+def _stock_data(client, *, warehouse_code, page, page_size, external_sku=None):
     response = request_stock(
-        client, warehouse_code=warehouse_code, page=page, page_size=page_size, external_skus=external_skus,
+        client, warehouse_code=warehouse_code, page=page, page_size=page_size, external_sku=external_sku,
     )
     if response.get("state") in ("000401", "000403"):
         raise ERPConnectionError("erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。")
@@ -137,19 +112,16 @@ def _stock_data(client, *, warehouse_code, page, page_size, external_skus=None):
     return data
 
 
-def _stock_record(item, warehouse_code, expected_skus):
+def _stock_record(item, warehouse_code, expected_sku=None):
     if not isinstance(item, dict):
         raise invalid_response()
     sku = item.get("customerSku")
-    returned_warehouse = item.get("warehouseCode")
     site_code = item.get("siteCode")
+    # 不论是否按 SKU 查询，都要确认这一行确实来自当前仓库。
     if (
         not isinstance(sku, str) or not sku.strip()
-        or (expected_skus is not None and sku not in expected_skus)
-        # SKU 查询兼容旧接口省略仓库的情形，整仓结果必须能核对仓库。
-        or (returned_warehouse != warehouse_code and (
-            expected_skus is None or returned_warehouse is not None
-        ))
+        or item.get("warehouseCode") != warehouse_code
+        or (expected_sku is not None and sku != expected_sku)
         or (site_code is not None and not isinstance(site_code, str))
     ):
         raise invalid_response()

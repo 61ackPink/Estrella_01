@@ -11,7 +11,7 @@ from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRe
 from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
 
 from .api.client import YuanCangClient
-from .config import MAX_STOCK_PAGE_SIZE, load_config
+from .config import load_config
 from .services import products, stock, warehouses
 
 
@@ -40,14 +40,6 @@ class YuanCangAdapter:
 
     def get_product_detail(self, *, external_sku) -> ProductDetail:
         return products.get_product_detail(self.client, external_sku)
-
-    def read_stock_page(
-        self, *, warehouse_code: str, external_skus: list[str],
-        page: int = 1, page_size: int = MAX_STOCK_PAGE_SIZE,
-    ) -> tuple[StockRecord, ...]:
-        return stock.read_stock_page(
-            self.client, warehouse_code=warehouse_code, external_skus=external_skus, page=page, page_size=page_size,
-        )
 
     def read_warehouse_stock(self, *, warehouse_code: str) -> tuple[StockRecord, ...]:
         return stock.read_warehouse_stock(self.client, warehouse_code=warehouse_code)

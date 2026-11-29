@@ -167,7 +167,7 @@ class YuanCangAdapterTests(SimpleTestCase):
             self.adapter.check_connection()
         self.assertEqual(result.exception.status_code, 504)
 
-    def test_stock_page_uses_warehouse_skus_and_page_and_preserves_each_row(self):
+    def test_live_stock_uses_warehouse_sku_and_page_and_preserves_each_row(self):
         send = self.respond(LOGIN_RESPONSE, {
             "state": "000001",
             "data": {"list": [
@@ -175,13 +175,12 @@ class YuanCangAdapterTests(SimpleTestCase):
                     "warehouseCode": "WH-1", "siteCode": "TH", "customerSku": "SKU-1",
                     "inventory": 0, "available": "1.25", "prepare": 2, "transfer": 3,
                 },
-                {"customerSku": "SKU-1", "waitShelf": 4.5},
-            ]},
+                {"warehouseCode": "WH-1", "customerSku": "SKU-1", "waitShelf": 4.5},
+            ], "total": 27, "page": 2, "prePage": 25},
         })
-        first, second = self.adapter.read_stock_page(
-            warehouse_code="WH-1", external_skus=["SKU-1", "SKU-1"],
-            page=2, page_size=25,
-        )
+        first, second = self.adapter.get_stock(
+            warehouse_code="WH-1", external_sku="SKU-1", page=2, page_size=25, include_images=False,
+        ).items
         request = send.call_args.args[0]
         self.assertEqual(request.full_url, f"https://example.invalid{STOCK_PATH}")
         self.assertEqual(request.get_header("Authorization"), "Bearer fake-token")
@@ -196,9 +195,12 @@ class YuanCangAdapterTests(SimpleTestCase):
         self.assertEqual(second.waiting_for_shelf, Decimal("4.5"))
         self.assertIsNone(second.total)
 
-    def test_stock_page_can_be_empty(self):
-        self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {"list": []}})
-        self.assertEqual(self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"]), ())
+    def test_live_stock_page_can_be_empty(self):
+        send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+            "list": [], "total": 0, "page": 1, "prePage": 20,
+        }})
+        self.assertEqual(self.adapter.get_stock(warehouse_code="WH-1", external_sku="SKU-1").items, ())
+        self.assertEqual(send.call_count, 2)
 
     def test_live_queries_normalize_filtered_stock_and_product_fields(self):
         send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
@@ -254,31 +256,25 @@ class YuanCangAdapterTests(SimpleTestCase):
                 self.assertEqual([row.image_url for row in page.items], [expected, None, "https://example.invalid/c.jpg"])
                 self.assertEqual(page.items[1].available, Decimal("6"))
 
-    def test_invalid_stock_input_stops_before_sending_a_request(self):
-        send = self.respond()
-        for arguments in ({"external_skus": []}, {"page": 0}, {"page_size": 101}):
-            with self.subTest(arguments=arguments), self.assertRaises(ValueError):
-                self.adapter.read_stock_page(**{
-                    "warehouse_code": "WH-1", "external_skus": ["SKU-1"], **arguments,
-                })
-        send.assert_not_called()
-
-    def test_stock_page_rejects_bad_rows_instead_of_silently_skipping_them(self):
+    def test_live_stock_rejects_bad_rows_instead_of_silently_skipping_them(self):
         for item in (
-            {"customerSku": "wrong-sku"},
+            {"customerSku": "wrong-sku", "warehouseCode": "WH-1"},
+            {"customerSku": "SKU-1"},
             {"customerSku": "SKU-1", "warehouseCode": "wrong-warehouse"},
-            {"customerSku": "SKU-1", "available": True},
-            {"customerSku": "SKU-1", "available": "NaN"},
+            {"customerSku": "SKU-1", "warehouseCode": "WH-1", "available": True},
+            {"customerSku": "SKU-1", "warehouseCode": "WH-1", "available": "NaN"},
         ):
             with self.subTest(item=item):
-                self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {"list": [item]}})
+                self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
+                    "list": [item], "total": 1, "page": 1, "prePage": 20,
+                }})
                 with self.assertRaises(ERPConnectionError) as error:
-                    self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                    self.adapter.get_stock(warehouse_code="WH-1", external_sku="SKU-1")
                 self.assertEqual(error.exception.code, "erp_invalid_response")
 
-    def test_stock_page_retries_expired_authorization_only_once(self):
+    def test_live_stock_retries_expired_authorization_only_once(self):
         for result in (
-            {"state": "000001", "data": {"list": []}},
+            {"state": "000001", "data": {"list": [], "total": 0, "page": 1, "prePage": 20}},
             {"state": "000401", "msg": "上游原始信息"},
         ):
             with self.subTest(state=result["state"]):
@@ -286,10 +282,10 @@ class YuanCangAdapterTests(SimpleTestCase):
                     "state": "000001", "data": {"tokenType": "Bearer", "token": "new-token"},
                 }, result)
                 if result["state"] == "000001":
-                    self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                    self.adapter.get_stock(warehouse_code="WH-1", external_sku="SKU-1")
                 else:
                     with self.assertRaises(ERPConnectionError) as error:
-                        self.adapter.read_stock_page(warehouse_code="WH-1", external_skus=["SKU-1"])
+                        self.adapter.get_stock(warehouse_code="WH-1", external_sku="SKU-1")
                     self.assertEqual(error.exception.code, "erp_stock_access_denied")
                     self.assertNotIn("上游原始信息", str(error.exception))
                 self.assertEqual(send.call_count, 4)

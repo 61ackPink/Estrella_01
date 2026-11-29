@@ -20,10 +20,11 @@ def request_warehouses(client, *, verify_credentials=False):
     return client.post_authenticated(WAREHOUSE_PATH, {}, verify_credentials=verify_credentials)
 
 
-def request_stock(client, *, warehouse_code, page, page_size, external_skus=None):
+def request_stock(client, *, warehouse_code, page, page_size, external_sku=None):
     params = {"warehouseCode": warehouse_code, "page": page, "prePage": page_size}
-    if external_skus is not None:
-        params["customerSku"] = external_skus
+    if external_sku is not None:
+        # 页面只查一个 SKU，元仓的库存接口仍要求传数组。
+        params["customerSku"] = [external_sku]
     return client.post_authenticated(STOCK_PATH, params)
 
 
