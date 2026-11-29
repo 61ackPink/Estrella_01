@@ -7,6 +7,7 @@
 """
 
 from decimal import Decimal
+from threading import Barrier
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -113,6 +114,19 @@ class StockReadApiTests(APITestCase):
             warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=10, include_images=True,
         )
 
+        # 两个请求都到达后才允许成功。改回串行时，这个用例会失败。
+        both_requests = Barrier(2, timeout=3)
+
+        def read_stock(**kwargs):
+            both_requests.wait()
+            return adapter.get_stock.return_value
+
+        def read_product(**kwargs):
+            both_requests.wait()
+            return adapter.get_product_detail.return_value
+
+        adapter.get_stock.side_effect = read_stock
+        adapter.get_product_detail.side_effect = read_product
         response = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
         self.assertEqual(response.status_code, 200)
         data = response.json()["data"]
@@ -122,6 +136,9 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(data["product"]["specifications"]["weight"], "1.2")
         self.assertIsNone(data["product"]["specifications"]["width"])
         adapter.get_product_detail.assert_called_once_with(external_sku="SKU-A")
+        adapter.get_stock.assert_called_with(
+            warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=100, include_images=False,
+        )
         self.assertFalse(InventoryStockSnapshot.objects.exists())
 
     @patch("apps.inventory.services.live_stock.get_adapter")
@@ -145,6 +162,30 @@ class StockReadApiTests(APITestCase):
         denied = self.client.get(self.live_stock_url, {"source_id": self.source.pk})
         self.assertEqual(denied.status_code, 502)
         self.assertIsNone(denied.json()["data"])
+
+        adapter.get_product_detail.side_effect = ERPConnectionError(
+            "erp_product_not_found", "ERP 商品不存在。", status_code=404,
+        )
+        detail = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
+        self.assertEqual(detail.status_code, 404)
+        self.assertEqual(detail.json()["errors"]["code"], "erp_product_not_found")
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_product_detail_rechecks_warehouse_after_reading_product_and_stock(self, get_adapter):
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        adapter.get_stock.return_value = StockPage(items=(), count=0)
+
+        def read_product(*, external_sku):
+            InventoryStockSource.objects.filter(pk=self.source.pk).update(is_active=False)
+            return ProductDetail(external_sku)
+
+        adapter.get_product_detail.side_effect = read_product
+        response = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIsNone(response.json()["data"])
+        self.assertEqual(response.json()["errors"]["code"], "inventory_live_scope_changed")
 
     @patch("apps.inventory.services.live_stock.get_adapter")
     def test_live_queries_require_visible_source_in_query_params(self, get_adapter):
