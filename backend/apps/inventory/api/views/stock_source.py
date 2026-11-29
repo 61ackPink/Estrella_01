@@ -21,7 +21,8 @@ from apps.inventory.api.serializers.stock_source import (
     StockSourceSettingsSerializer,
 )
 from apps.inventory.api.views.base import StockReadView
-from apps.inventory.models import InventoryRefreshSchedule, InventoryStockSource
+from apps.inventory.models import InventoryRefreshSchedule
+from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.configuration import ConfigurationUnchanged
 from apps.inventory.services.refresh_schedule import update_refresh_schedule
 from apps.inventory.services.stock_source import (

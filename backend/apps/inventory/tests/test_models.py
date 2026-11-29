@@ -11,7 +11,7 @@ from django.db import IntegrityError, transaction
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 
-from apps.inventory.models import InventoryProvider, InventorySite
+from apps.overseas_warehouse.models import InventoryProvider, InventorySite
 
 
 class InventoryModelTests(TestCase):

@@ -10,7 +10,11 @@ from django.db import IntegrityError, transaction
 from django.shortcuts import get_object_or_404
 
 from apps.audit.services import create_operation_log
-from apps.inventory.models import InventoryConnection, InventorySite, InventoryStockSource
+from apps.overseas_warehouse.models import (
+    InventoryConnection,
+    InventorySite,
+    InventoryStockSource,
+)
 from apps.inventory.services.configuration import ConfigurationUnchanged
 from common.database.integrity import is_unique_constraint_violation
 

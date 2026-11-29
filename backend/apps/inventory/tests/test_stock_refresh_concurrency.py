@@ -18,10 +18,10 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.stock import StockRecord
-from apps.inventory.models import (
+from apps.inventory.models import InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 from apps.rbac.models import Permission, Role

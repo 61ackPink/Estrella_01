@@ -15,12 +15,11 @@ from django.db.models import ProtectedError
 from django.test import TestCase
 from django.utils import timezone
 
-from apps.inventory.models import (
+from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
-    InventoryStockRecord,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 

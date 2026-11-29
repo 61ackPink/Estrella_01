@@ -16,7 +16,7 @@ from apps.inventory.api.views.configuration import (
     ConfigurationDetailView,
     ConfigurationListView,
 )
-from apps.inventory.models import InventorySite
+from apps.overseas_warehouse.models import InventorySite
 
 
 

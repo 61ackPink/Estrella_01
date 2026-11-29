@@ -15,12 +15,14 @@ from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.models import (
-    InventoryConnection,
     InventoryProductMapping,
-    InventoryProvider,
-    InventorySite,
     InventoryStockRecord,
     InventoryStockSnapshot,
+)
+from apps.overseas_warehouse.models import (
+    InventoryConnection,
+    InventoryProvider,
+    InventorySite,
     InventoryStockSource,
 )
 from apps.inventory.services.stock_scope import stock_scope_fingerprint

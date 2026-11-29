@@ -28,7 +28,7 @@ from apps.overseas_warehouse.providers.yc.api.endpoints import (
     STOCK_PATH,
     WAREHOUSE_PATH,
 )
-from apps.inventory.models import InventoryConnection, InventoryProvider
+from apps.overseas_warehouse.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
 
 

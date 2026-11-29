@@ -15,12 +15,11 @@ from django.utils import timezone
 
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.registry import get_adapter
-from apps.inventory.models import (
+from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
-    InventoryStockRecord,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 from apps.inventory.services.stock_scope import stock_scope_fingerprint

@@ -20,14 +20,16 @@ from rest_framework.test import APIClient, APITestCase
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.inventory.models import (
-    InventoryConnection,
     InventoryProductMapping,
-    InventoryProvider,
-    InventorySite,
     InventoryStockRecord,
     InventoryStockSnapshot,
-    InventoryStockSource,
     InventorySummaryDataset,
+)
+from apps.overseas_warehouse.models import (
+    InventoryConnection,
+    InventoryProvider,
+    InventorySite,
+    InventoryStockSource,
 )
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.products.models import Product

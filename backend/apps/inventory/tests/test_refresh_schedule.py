@@ -19,11 +19,10 @@ from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
-from apps.inventory.models import (
+from apps.inventory.models import InventoryRefreshSchedule, InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
-    InventoryRefreshSchedule,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 from apps.inventory.services.refresh_schedule import run_refresh_schedule

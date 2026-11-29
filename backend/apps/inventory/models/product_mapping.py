@@ -8,8 +8,8 @@
 
 from django.db import models
 
-from apps.inventory.models.connection import InventoryConnection
-from apps.inventory.models.site import InventorySite
+from apps.overseas_warehouse.models.connection import InventoryConnection
+from apps.overseas_warehouse.models.site import InventorySite
 
 
 class InventoryProductMapping(models.Model):

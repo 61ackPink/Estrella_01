@@ -9,7 +9,7 @@
 from django.db.models import F, Q
 
 from apps.overseas_warehouse.providers.registry import get_adapter
-from apps.inventory.models import InventoryStockSource
+from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 
 

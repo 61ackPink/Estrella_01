@@ -19,7 +19,12 @@ from apps.audit.models import OperationLog
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.registry import get_adapter
-from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSource
+from apps.overseas_warehouse.models import (
+    InventoryConnection,
+    InventoryProvider,
+    InventorySite,
+    InventoryStockSource,
+)
 from common.database.integrity import is_unique_constraint_violation
 
 

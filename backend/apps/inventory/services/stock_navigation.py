@@ -10,7 +10,7 @@ from collections import Counter
 
 from django.shortcuts import get_object_or_404
 
-from apps.inventory.models import InventoryProvider, InventorySite
+from apps.overseas_warehouse.models import InventoryProvider, InventorySite
 from apps.inventory.services.stock_query import visible_stock_sources
 
 

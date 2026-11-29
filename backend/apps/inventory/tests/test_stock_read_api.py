@@ -21,12 +21,11 @@ from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
 from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
-from apps.inventory.models import (
+from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
-    InventoryStockRecord,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 from apps.inventory.services.stock_scope import stock_scope_fingerprint

@@ -15,7 +15,13 @@ from rest_framework.test import APITestCase
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
-from apps.inventory.models import InventoryConnection, InventoryProvider, InventorySite, InventoryStockSnapshot, InventoryStockSource
+from apps.inventory.models import InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
+    InventoryConnection,
+    InventoryProvider,
+    InventorySite,
+    InventoryStockSource,
+)
 from apps.rbac.models import Permission, Role
 
 

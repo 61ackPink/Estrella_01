@@ -9,12 +9,12 @@
 from rest_framework import serializers
 
 from apps.inventory.api.serializers.base import ConfigurationWriteSerializer
-from apps.inventory.models import (
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
 )
-from apps.inventory.models.validators import code_validator, country_code_validator
+from apps.overseas_warehouse.models.validators import code_validator, country_code_validator
 
 
 class ProviderInfoSerializer(serializers.ModelSerializer):

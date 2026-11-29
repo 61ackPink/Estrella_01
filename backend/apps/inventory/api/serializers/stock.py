@@ -10,7 +10,8 @@ from decimal import Decimal
 
 from rest_framework import serializers
 
-from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot, InventoryStockSource
+from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
+from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.stock_status import availability_status
 
 

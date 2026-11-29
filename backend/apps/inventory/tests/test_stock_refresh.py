@@ -21,10 +21,10 @@ from rest_framework.test import APITestCase
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.stock import StockRecord
-from apps.inventory.models import (
+from apps.inventory.models import InventoryStockSnapshot
+from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
-    InventoryStockSnapshot,
     InventoryStockSource,
 )
 from apps.inventory.services.stock_refresh import refresh_warehouse_stock

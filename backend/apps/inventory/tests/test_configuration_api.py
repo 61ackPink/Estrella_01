@@ -12,7 +12,7 @@ from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
-from apps.inventory.models import InventoryProvider, InventorySite
+from apps.overseas_warehouse.models import InventoryProvider, InventorySite
 from apps.rbac.models import Page, Permission, Role
 
 
