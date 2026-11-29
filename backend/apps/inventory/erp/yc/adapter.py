@@ -7,6 +7,7 @@
 """
 
 import json
+from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 
@@ -16,7 +17,7 @@ from apps.inventory.erp.warehouse import WarehouseRecord
 
 from .client import STOCK_PATH, WAREHOUSE_PATH, YuanCangClient, invalid_response
 from .config import load_config, warehouse_refresh_enabled
-from .products import get_product_detail
+from .products import first_image_url, get_product_detail, get_stock_images
 
 
 MAX_STOCK_PAGE_SIZE = 100
@@ -147,7 +148,7 @@ class YuanCangAdapter:
                 return tuple(records)
         raise self._incomplete_stock()
 
-    def get_stock(self, *, warehouse_code, external_sku=None, page=1, page_size=20):
+    def get_stock(self, *, warehouse_code, external_sku=None, page=1, page_size=20, include_images=True):
         """按调用方页码读取一页，需要卡住仓库、SKU 和元仓返回的分页。"""
         if external_sku is None and not warehouse_refresh_enabled():
             raise ERPConnectionError(
@@ -156,7 +157,7 @@ class YuanCangAdapter:
         payload = {"warehouseCode": warehouse_code, "page": page, "prePage": page_size}
         if external_sku is not None:
             payload["customerSku"] = [external_sku]
-        data, _ = self._stock_data(payload, self.client.login())
+        data, authorization = self._stock_data(payload, self.client.login())
         count = data.get("total")
         if (
             type(count) is not int or count < 0
@@ -168,6 +169,14 @@ class YuanCangAdapter:
         items = tuple(self._stock_record(item, warehouse_code, None) for item in data["list"])
         if external_sku is not None and any(row.external_sku != external_sku for row in items):
             raise invalid_response()
+        if include_images:
+            missing_skus = {row.external_sku for row in items if row.image_url is None}
+            if missing_skus:
+                images = get_stock_images(self.client, authorization, missing_skus)
+                items = tuple(
+                    replace(row, image_url=images[row.external_sku])
+                    if row.image_url is None and row.external_sku in images else row for row in items
+                )
         return StockPage(items=items, count=count)
 
     def get_product_detail(self, *, external_sku):
@@ -223,6 +232,7 @@ class YuanCangAdapter:
             preparing=self._quantity(item.get("prepare")),
             transferring=self._quantity(item.get("transfer")),
             product_name=item["customerSkuName"] if isinstance(item.get("customerSkuName"), str) else None,
+            image_url=first_image_url(item.get("productImages")),
         )
 
     def _quantity(self, value):

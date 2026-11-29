@@ -11,7 +11,37 @@ from urllib.parse import urlsplit
 
 from apps.inventory.erp.errors import ERPConnectionError
 
-from .client import PRODUCT_DETAIL_PATH, invalid_response
+from .client import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH, invalid_response
+
+
+def get_stock_images(client, authorization, skus):
+    """补当前页的主图。元仓不能按多个 SKU 查商品，只取一页目录。"""
+    params = {"page": 1, "prePage": 100}
+    if len(skus) == 1:
+        params["customerSku"] = next(iter(skus))
+    try:
+        response = client.post(PRODUCT_LIST_PATH, params, authorization=authorization, timeout=3)
+    except ERPConnectionError:
+        # 图没拿到可以先显示占位图，已经查到的库存照常返回。
+        return {}
+
+    data = response.get("data")
+    rows = data.get("list") if isinstance(data, dict) else None
+    if response.get("state") != "000001" or not isinstance(rows, list):
+        return {}
+
+    images = {}
+    for row in rows:
+        sku = row.get("customerSku") if isinstance(row, dict) else None
+        if isinstance(sku, str) and sku in skus and sku not in images:
+            image = first_image_url(row.get("productImages"))
+            if image is not None:
+                images[sku] = image
+    return images
+
+
+def first_image_url(values):
+    return next(iter(_image_urls(values)), None)
 
 
 def get_product_detail(client, sku):

@@ -82,7 +82,10 @@ class StockReadApiTests(APITestCase):
     def test_live_stock_and_product_detail_use_erp_without_mapping(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
-        item = StockRecord("WH-1", "TH", "SKU-A", None, Decimal("0"), None, None, None, "商品 A")
+        item = StockRecord(
+            "WH-1", "TH", "SKU-A", None, Decimal("0"), None, None, None, "商品 A",
+            image_url="https://images.example.test/sku-a.jpg",
+        )
         adapter.get_stock.return_value = StockPage(items=(item,), count=1)
         adapter.get_product_detail.return_value = {"external_sku": "SKU-A", "name": "商品 A"}
         response = self.client.get(
@@ -94,8 +97,11 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(data["data_source"], "live")
         self.assertIsNone(data["snapshot_id"])
         self.assertEqual(data["results"][0]["product_name"], "商品 A")
+        self.assertEqual(data["results"][0]["image_url"], "https://images.example.test/sku-a.jpg")
         self.assertEqual(data["results"][0]["available"], "0")
-        adapter.get_stock.assert_called_once_with(warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=10)
+        adapter.get_stock.assert_called_once_with(
+            warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=10, include_images=True,
+        )
 
         response = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
         self.assertEqual(response.status_code, 200)
@@ -105,23 +111,21 @@ class StockReadApiTests(APITestCase):
         self.assertFalse(InventoryStockSnapshot.objects.exists())
 
     @patch("apps.inventory.services.live_stock.get_adapter")
-    def test_live_stock_falls_back_only_to_same_scope_and_exact_sku(self, get_adapter):
+    def test_live_queries_return_error_even_with_a_saved_snapshot(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
         matching = self.snapshot()
         self.row(matching, sku="SKU-A", available=Decimal("2"))
-        self.row(matching, position=1, sku="sku-a", available=Decimal("3"))
-        other = self.snapshot(account="different-account")
-        self.row(other, sku="SKU-A", available=Decimal("5"))
+        adapter.get_product_detail.return_value = {"external_sku": "SKU-A", "name": "商品 A"}
         adapter.get_stock.side_effect = ERPConnectionError("erp_timeout", "请求超时", status_code=504)
-        result = self.client.get(
-            self.live_stock_url, {"source_id": self.source.pk, "external_sku": "SKU-A"},
-        ).json()["data"]
-        self.assertEqual((result["data_source"], result["failure_code"], result["snapshot_id"]), (
-            "fallback", "erp_timeout", matching.pk,
-        ))
-        self.assertEqual([row["external_sku"] for row in result["results"]], ["SKU-A"])
-        self.assertIsNone(result["results"][0]["product_name"])
+        for url in (self.live_stock_url, self.live_product_url):
+            with self.subTest(url=url):
+                response = self.client.get(url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
+                self.assertEqual(response.status_code, 504)
+                self.assertEqual(response.json()["message"], "请求超时")
+                self.assertIsNone(response.json()["data"])
+        matching.refresh_from_db()
+        self.assertIsNone(matching.last_fallback_at)
 
         adapter.get_stock.side_effect = ERPConnectionError("erp_stock_access_denied", "无权限")
         denied = self.client.get(self.live_stock_url, {"source_id": self.source.pk})

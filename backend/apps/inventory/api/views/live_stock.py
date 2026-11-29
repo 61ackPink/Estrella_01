@@ -22,8 +22,9 @@ class LiveStockListView(StockReadView):
         params = query.validated_data.copy()
         source = get_object_or_404(visible_stock_sources(), pk=params.pop("source_id"))
         data = read_live_stock(source, **params)
-        message = "实时查询失败，已返回上次库存。" if data["data_source"] == "fallback" else "获取实时库存成功。"
-        return CustomResponse(data=data, message=message, headers={"Cache-Control": "private, no-store"})
+        return CustomResponse(
+            data=data, message="获取实时库存成功。", headers={"Cache-Control": "private, no-store"},
+        )
 
 
 class LiveStockProductDetailView(StockReadView):

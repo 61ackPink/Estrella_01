@@ -23,6 +23,7 @@ from apps.inventory.erp.yc import YuanCangAdapter
 from apps.inventory.erp.yc.client import (
     LOGIN_PATH,
     PRODUCT_DETAIL_PATH,
+    PRODUCT_LIST_PATH,
     STOCK_PATH,
     WAREHOUSE_PATH,
 )
@@ -162,11 +163,19 @@ class YuanCangAdapterTests(SimpleTestCase):
                 "warehouseCode": "055", "customerSku": "A", "customerSkuName": "名称", "available": 0,
             }],
             "total": 1, "page": 1, "prePage": 10,
-        }})
+        }}, {"state": "000001", "data": {"list": [
+            {"customerSku": "A", "productImages": [
+                "https://example.invalid/stock.jpg?token=secret", "https://example.invalid/stock.jpg",
+            ]},
+            {"customerSku": "a", "productImages": ["https://example.invalid/wrong.jpg"]},
+        ]}})
         stock = self.adapter.get_stock(warehouse_code="055", external_sku="A", page_size=10)
         self.assertEqual(stock.count, 1)
         self.assertEqual(stock.items[0].product_name, "名称")
-        self.assertEqual(json.loads(send.call_args.args[0].data)["customerSku"], ["A"])
+        self.assertEqual(stock.items[0].image_url, "https://example.invalid/stock.jpg")
+        self.assertEqual(json.loads(send.call_args_list[1].args[0].data)["customerSku"], ["A"])
+        self.assertTrue(send.call_args.args[0].full_url.endswith(PRODUCT_LIST_PATH))
+        self.assertEqual(json.loads(send.call_args.args[0].data)["customerSku"], "A")
         send = self.respond(LOGIN_RESPONSE, {"state": "000001", "data": {
             "customerSku": "A", "productCnName": "名称", "productImages": [
                 "https://example.invalid/image.jpg", "https://example.invalid/image.jpg?token=secret",
@@ -177,6 +186,28 @@ class YuanCangAdapterTests(SimpleTestCase):
         self.assertEqual(send.call_args.args[0].full_url, f"https://example.invalid{PRODUCT_DETAIL_PATH}")
         self.assertEqual(detail["images"], ["https://example.invalid/image.jpg"])
         self.assertEqual(detail["specifications"]["weight"], "1.2")
+
+    def test_live_stock_reads_one_catalog_page_and_keeps_inventory_if_images_fail(self):
+        stock = {"state": "000001", "data": {"list": [
+            {"warehouseCode": "055", "customerSku": "A"},
+            {"warehouseCode": "055", "customerSku": "B", "available": 6},
+            {"warehouseCode": "055", "customerSku": "C", "productImages": ["https://example.invalid/c.jpg"]},
+        ], "total": 3, "page": 1, "prePage": 20}}
+        for catalog, expected in (
+            ({"state": "000001", "data": {"list": [
+                {"customerSku": "A", "productImages": ["https://example.invalid/a.jpg"]},
+                {"customerSku": "b", "productImages": ["https://example.invalid/wrong.jpg"]},
+            ]}}, "https://example.invalid/a.jpg"),
+            ({"state": "000429"}, None),
+        ):
+            with self.subTest(catalog_state=catalog["state"]):
+                send = self.respond(LOGIN_RESPONSE, stock, catalog)
+                with patch("apps.inventory.erp.yc.adapter.warehouse_refresh_enabled", return_value=True):
+                    page = self.adapter.get_stock(warehouse_code="055")
+                self.assertEqual(send.call_count, 3)
+                self.assertEqual(json.loads(send.call_args.args[0].data), {"page": 1, "prePage": 100})
+                self.assertEqual([row.image_url for row in page.items], [expected, None, "https://example.invalid/c.jpg"])
+                self.assertEqual(page.items[1].available, Decimal("6"))
 
     def test_invalid_stock_input_stops_before_sending_a_request(self):
         send = self.respond()

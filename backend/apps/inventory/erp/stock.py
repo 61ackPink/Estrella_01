@@ -23,6 +23,7 @@ class StockRecord:
     preparing: Decimal | None
     transferring: Decimal | None
     product_name: str | None = None
+    image_url: str | None = None
 
 
 @dataclass(frozen=True)
