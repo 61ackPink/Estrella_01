@@ -129,7 +129,7 @@ INVENTORY_PAGES = [
     },
     {
         "code": "inventory_settings",
-        "name": "库存设置",
+        "name": "海外仓配置",
         "route_path": "/inventory/settings",
         "component_key": "inventory-settings-management",
         "icon": "gear",
@@ -544,7 +544,7 @@ class Command(BaseCommand):
         inventory_directory, created = Page.objects.update_or_create(
             code=INVENTORY_DIRECTORY_CODE,
             defaults={
-                "name": "库存管理",
+                "name": "海外仓",
                 "page_type": Page.Type.DIRECTORY,
                 "parent": None,
                 "route_path": "/inventory",

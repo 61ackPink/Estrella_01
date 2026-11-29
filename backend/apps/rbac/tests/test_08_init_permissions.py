@@ -198,6 +198,7 @@ class InitPermissionsTests(TestCase):
         """库存目录和页面保持隐藏，每个页面拥有独立的权限集合。"""
         self.run_command()
         directory = Page.objects.get(code="inventory")
+        self.assertEqual(directory.name, "海外仓")
         self.assertEqual(directory.page_type, Page.Type.DIRECTORY)
         self.assertEqual(directory.route_path, "/inventory")
         self.assertIsNone(directory.parent_id)
@@ -207,11 +208,13 @@ class InitPermissionsTests(TestCase):
 
         expected_pages = {
             "inventory_stock": (
+                "库存查询",
                 "/inventory/stock",
                 "inventory-management",
                 {"inventory.view"},
             ),
             "inventory_settings": (
+                "海外仓配置",
                 "/inventory/settings",
                 "inventory-settings-management",
                 {
@@ -222,9 +225,10 @@ class InitPermissionsTests(TestCase):
                 },
             ),
         }
-        for code, (route, component, permissions) in expected_pages.items():
+        for code, (name, route, component, permissions) in expected_pages.items():
             with self.subTest(page_code=code):
                 page = Page.objects.get(code=code)
+                self.assertEqual(page.name, name)
                 self.assertEqual(page.parent_id, directory.pk)
                 self.assertEqual(page.page_type, Page.Type.PAGE)
                 self.assertEqual(page.route_path, route)
