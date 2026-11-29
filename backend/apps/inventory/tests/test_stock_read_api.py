@@ -19,6 +19,7 @@ from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.erp.product import ProductDetail, ProductSpecifications
 from apps.inventory.erp.stock import StockPage, StockRecord
 from apps.inventory.models import (
     InventoryConnection,
@@ -87,7 +88,10 @@ class StockReadApiTests(APITestCase):
             image_url="https://images.example.test/sku-a.jpg",
         )
         adapter.get_stock.return_value = StockPage(items=(item,), count=1)
-        adapter.get_product_detail.return_value = {"external_sku": "SKU-A", "name": "商品 A"}
+        adapter.get_product_detail.return_value = ProductDetail(
+            "SKU-A", name="商品 A", images=("https://images.example.test/sku-a.jpg",),
+            specifications=ProductSpecifications(weight="1.2"),
+        )
         response = self.client.get(
             self.live_stock_url, {"source_id": self.source.pk, "external_sku": "SKU-A", "page_size": 10},
         )
@@ -105,8 +109,12 @@ class StockReadApiTests(APITestCase):
 
         response = self.client.get(self.live_product_url, {"source_id": self.source.pk, "external_sku": "SKU-A"})
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"]["stock"]["warehouse_code"], "WH-1")
-        self.assertEqual(response.json()["data"]["product"]["external_sku"], "SKU-A")
+        data = response.json()["data"]
+        self.assertEqual(data["stock"]["warehouse_code"], "WH-1")
+        self.assertEqual(data["product"]["external_sku"], "SKU-A")
+        self.assertEqual(data["product"]["images"], ["https://images.example.test/sku-a.jpg"])
+        self.assertEqual(data["product"]["specifications"]["weight"], "1.2")
+        self.assertIsNone(data["product"]["specifications"]["width"])
         adapter.get_product_detail.assert_called_once_with(external_sku="SKU-A")
         self.assertFalse(InventoryStockSnapshot.objects.exists())
 
@@ -116,7 +124,7 @@ class StockReadApiTests(APITestCase):
         adapter.account_fingerprint = "test-account"
         matching = self.snapshot()
         self.row(matching, sku="SKU-A", available=Decimal("2"))
-        adapter.get_product_detail.return_value = {"external_sku": "SKU-A", "name": "商品 A"}
+        adapter.get_product_detail.return_value = ProductDetail("SKU-A", name="商品 A")
         adapter.get_stock.side_effect = ERPConnectionError("erp_timeout", "请求超时", status_code=504)
         for url in (self.live_stock_url, self.live_product_url):
             with self.subTest(url=url):

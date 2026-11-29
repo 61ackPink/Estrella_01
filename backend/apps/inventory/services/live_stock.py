@@ -56,7 +56,7 @@ def _read_stock(source, adapter, *, external_sku=None, page=1, page_size=20, inc
         "page": page,
         "page_size": page_size,
         "total_pages": total_pages,
-        "results": [_stock_row(item) for item in stock.items],
+        "results": stock.items,
     }
 
 
@@ -71,18 +71,3 @@ def _check_current_scope(source_id, scope):
     )
 
 
-def _stock_row(item):
-    return {
-        "external_sku": item.external_sku,
-        "product_name": item.product_name,
-        "image_url": item.image_url,
-        "external_site_code": item.site_code or None,
-        **{
-            field: _quantity_text(getattr(item, field))
-            for field in ("total", "available", "waiting_for_shelf", "preparing", "transferring")
-        },
-    }
-
-
-def _quantity_text(value):
-    return str(value) if value is not None else None

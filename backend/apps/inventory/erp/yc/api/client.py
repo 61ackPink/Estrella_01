@@ -17,15 +17,8 @@ from django.core.cache.backends.locmem import LocMemCache
 
 from apps.inventory.erp.errors import ERPConnectionError
 
-
-LOGIN_PATH = "/api/openPlatform/authorization/login"
-WAREHOUSE_PATH = "/api/openPlatform/baseData/customerWarehouse"
-STOCK_PATH = "/api/openPlatform/stock/list"
-PRODUCT_LIST_PATH = "/api/openPlatform/product/list"
-PRODUCT_DETAIL_PATH = "/api/openPlatform/product/detail"
-REQUEST_TIMEOUT = 15
-MAX_RESPONSE_BYTES = 1024 * 1024
-LOGIN_CACHE_SECONDS = 60 * 60
+from ..config import LOGIN_CACHE_SECONDS, MAX_RESPONSE_BYTES, REQUEST_TIMEOUT
+from .endpoints import LOGIN_PATH
 
 # 登录凭证只放在当前后端进程的内存里，按账号配置隔开。
 _LOGIN_CACHE = LocMemCache("inventory-yuancang-login", {"TIMEOUT": LOGIN_CACHE_SECONDS, "MAX_ENTRIES": 256})

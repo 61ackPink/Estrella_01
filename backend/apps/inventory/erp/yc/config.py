@@ -16,6 +16,17 @@ from django.utils.crypto import salted_hmac
 from apps.inventory.erp.errors import ERPConnectionError
 
 
+REQUEST_TIMEOUT = 15
+MAX_RESPONSE_BYTES = 1024 * 1024
+LOGIN_CACHE_SECONDS = 60 * 60
+MAX_STOCK_PAGE_SIZE = 100
+# 整仓读取最多翻 100 页，避免一次请求占用太多时间和内存。
+MAX_WAREHOUSE_PAGES = 100
+# 补图只看一页目录。等不到图片时，可以先把库存交还给页面。
+PRODUCT_IMAGE_PAGE_SIZE = 100
+PRODUCT_IMAGE_TIMEOUT = 3
+
+
 @dataclass(frozen=True, repr=False)
 class YuanCangConfig:
     base_url: str

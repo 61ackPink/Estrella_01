@@ -20,13 +20,13 @@ from apps.audit.models import OperationLog
 from apps.inventory.erp.errors import ERPConnectionError
 from apps.inventory.erp.warehouse import WarehouseRecord
 from apps.inventory.erp.yc import YuanCangAdapter
-from apps.inventory.erp.yc.client import (
+from apps.inventory.erp.yc.api.client import _LOGIN_CACHE
+from apps.inventory.erp.yc.api.endpoints import (
     LOGIN_PATH,
     PRODUCT_DETAIL_PATH,
     PRODUCT_LIST_PATH,
     STOCK_PATH,
     WAREHOUSE_PATH,
-    _LOGIN_CACHE,
 )
 from apps.inventory.models import InventoryConnection, InventoryProvider
 from apps.rbac.models import Permission, Role
@@ -83,7 +83,7 @@ class YuanCangAdapterTests(SimpleTestCase):
         same_account = YuanCangAdapter("thailand")
         send = self.respond({"state": "000001", "data": {"customerSku": "A"}}, keep_login=True)
         same_account.client.opener.open = send
-        self.assertEqual(same_account.get_product_detail(external_sku="A")["external_sku"], "A")
+        self.assertEqual(same_account.get_product_detail(external_sku="A").external_sku, "A")
         self.assertEqual(send.call_count, 1)
         self.assertEqual(send.call_args.args[0].get_header("Authorization"), "Bearer fake-token")
 
@@ -227,8 +227,8 @@ class YuanCangAdapterTests(SimpleTestCase):
         }})
         detail = self.adapter.get_product_detail(external_sku="A")
         self.assertEqual(send.call_args.args[0].full_url, f"https://example.invalid{PRODUCT_DETAIL_PATH}")
-        self.assertEqual(detail["images"], ["https://example.invalid/image.jpg"])
-        self.assertEqual(detail["specifications"]["weight"], "1.2")
+        self.assertEqual(detail.images, ("https://example.invalid/image.jpg",))
+        self.assertEqual(detail.specifications.weight, "1.2")
 
     def test_live_stock_reads_one_catalog_page_and_keeps_inventory_if_images_fail(self):
         stock = {"state": "000001", "data": {"list": [
@@ -245,7 +245,7 @@ class YuanCangAdapterTests(SimpleTestCase):
         ):
             with self.subTest(catalog_state=catalog["state"]):
                 send = self.respond(LOGIN_RESPONSE, stock, catalog)
-                with patch("apps.inventory.erp.yc.adapter.warehouse_refresh_enabled", return_value=True):
+                with patch("apps.inventory.erp.yc.services.stock.warehouse_refresh_enabled", return_value=True):
                     page = self.adapter.get_stock(warehouse_code="055")
                 self.assertEqual(send.call_count, 3)
                 self.assertEqual(json.loads(send.call_args.args[0].data), {"page": 1, "prePage": 100})
@@ -302,7 +302,7 @@ class YuanCangAdapterTests(SimpleTestCase):
         send.assert_not_called()
 
     @patch.dict(os.environ, {"YUANCANG_ENABLE_WAREHOUSE_REFRESH": "true"})
-    @patch("apps.inventory.erp.yc.adapter.MAX_STOCK_PAGE_SIZE", 1)
+    @patch("apps.inventory.erp.yc.services.stock.MAX_STOCK_PAGE_SIZE", 1)
     def test_warehouse_checks_each_page_and_reuses_login(self):
         def page(number, sku, total=2):
             return {"state": "000001", "data": {

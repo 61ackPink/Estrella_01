@@ -10,17 +10,17 @@ from decimal import Decimal, InvalidOperation
 from urllib.parse import urlsplit
 
 from apps.inventory.erp.errors import ERPConnectionError
+from apps.inventory.erp.product import ProductDetail, ProductSpecifications
 
-from .client import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH, invalid_response
+from ..api.client import invalid_response
+from ..api.endpoints import request_product_detail, request_product_list
 
 
 def get_stock_images(client, skus):
     """补当前页的主图。元仓不能按多个 SKU 查商品，只取一页目录。"""
-    params = {"page": 1, "prePage": 100}
-    if len(skus) == 1:
-        params["customerSku"] = next(iter(skus))
+    sku = next(iter(skus)) if len(skus) == 1 else None
     try:
-        response = client.post_authenticated(PRODUCT_LIST_PATH, params, timeout=3)
+        response = request_product_list(client, sku=sku)
     except ERPConnectionError:
         # 图没拿到可以先显示占位图，已经查到的库存照常返回。
         return {}
@@ -44,8 +44,8 @@ def first_image_url(values):
     return next(iter(_image_urls(values)), None)
 
 
-def get_product_detail(client, sku):
-    response = client.post_authenticated(PRODUCT_DETAIL_PATH, {"customerSku": sku})
+def get_product_detail(client, sku) -> ProductDetail:
+    response = request_product_detail(client, sku)
     state = response.get("state")
     if state == "013002":
         raise ERPConnectionError("erp_product_not_found", "ERP 商品不存在。", status_code=404)
@@ -61,22 +61,24 @@ def get_product_detail(client, sku):
 
     specs = item.get("productSpecs")
     specs = specs if isinstance(specs, dict) else {}
-    return {
-        "external_sku": sku,
-        "name": _text(item.get("productCnName")) or _text(item.get("productName")),
-        "english_name": _text(item.get("productName")),
-        "model": _text(item.get("productModel")),
-        "unit": _text(item.get("unit")),
-        "images": _image_urls(item.get("productImages")),
-        "specifications": {
-            field: _decimal_text(specs.get(raw_key))
-            for field, raw_key in (
-                ("length", "length"), ("width", "width"), ("height", "height"), ("weight", "weigh"),
-                ("package_length", "packageLength"), ("package_width", "packageWidth"),
-                ("package_height", "packageHeight"), ("package_weight", "packageWeigh"),
-            )
-        },
-    }
+    return ProductDetail(
+        external_sku=sku,
+        name=_text(item.get("productCnName")) or _text(item.get("productName")),
+        english_name=_text(item.get("productName")),
+        model=_text(item.get("productModel")),
+        unit=_text(item.get("unit")),
+        images=tuple(_image_urls(item.get("productImages"))),
+        specifications=ProductSpecifications(
+            length=_decimal_text(specs.get("length")),
+            width=_decimal_text(specs.get("width")),
+            height=_decimal_text(specs.get("height")),
+            weight=_decimal_text(specs.get("weigh")),
+            package_length=_decimal_text(specs.get("packageLength")),
+            package_width=_decimal_text(specs.get("packageWidth")),
+            package_height=_decimal_text(specs.get("packageHeight")),
+            package_weight=_decimal_text(specs.get("packageWeigh")),
+        ),
+    )
 
 
 def _text(value):
