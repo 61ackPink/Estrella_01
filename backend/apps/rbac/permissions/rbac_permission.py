@@ -51,8 +51,6 @@ HIGH_RISK_PERMISSION_CODES = {
     "products.export_excel",
     "products.access_attachments",
     "products.manage_attachments",
-    "inventory.export_excel",
-    "inventory.manage_mappings",
     "inventory.manage_providers",
     "inventory.manage_connections",
     "inventory.test_connections",

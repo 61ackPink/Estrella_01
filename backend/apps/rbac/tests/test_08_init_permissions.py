@@ -38,11 +38,11 @@ class InitPermissionsTests(TestCase):
         second = self.run_command(inventory_only=True)
 
         self.assertIn("页面新增3项", first)
-        self.assertIn("权限新增7项", first)
+        self.assertIn("权限新增5项", first)
         self.assertIn("页面新增0项", second)
         self.assertIn("权限新增0项", second)
         self.assertEqual(Page.objects.count(), 4)
-        self.assertEqual(Permission.objects.count(), 8)
+        self.assertEqual(Permission.objects.count(), 6)
         product.refresh_from_db()
         legacy_permission.refresh_from_db()
         self.assertEqual(product.code, "product_management")
@@ -57,7 +57,7 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 42)
+        self.assertEqual(Permission.objects.count(), 40)
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -192,7 +192,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增13项", output)
-        self.assertIn("权限新增42项", output)
+        self.assertIn("权限新增40项", output)
 
     def test_inventory_pages_are_hidden_and_have_their_own_permissions(self):
         """库存目录和页面保持隐藏，每个页面拥有独立的权限集合。"""
@@ -209,7 +209,7 @@ class InitPermissionsTests(TestCase):
             "inventory_stock": (
                 "/inventory/stock",
                 "inventory-management",
-                {"inventory.view", "inventory.export_excel", "inventory.manage_mappings"},
+                {"inventory.view"},
             ),
             "inventory_settings": (
                 "/inventory/settings",
@@ -311,7 +311,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 42)
+        self.assertEqual(Permission.objects.count(), 40)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -337,7 +337,7 @@ class InitPermissionsTests(TestCase):
             ).exists()
         )
         self.assertIn("页面新增10项、更新3项", output)
-        self.assertIn("权限新增41项、更新1项", output)
+        self.assertIn("权限新增39项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
@@ -345,6 +345,29 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 42)
+        self.assertEqual(Permission.objects.count(), 40)
         self.assertIn("页面新增0项、更新13项", output)
-        self.assertIn("权限新增0项、更新42项", output)
+        self.assertIn("权限新增0项、更新40项", output)
+
+    def test_initialization_leaves_retired_inventory_permissions_and_grants_untouched(self):
+        self.run_command(inventory_only=True)
+        page = Page.objects.get(code="inventory_stock")
+        export = Permission.objects.create(
+            code="inventory.export_excel", name="旧导出权限", page=page, is_system=True, is_active=False,
+        )
+        mapping = Permission.objects.create(
+            code="inventory.manage_mappings", name="旧映射权限", page=page, is_system=True, is_active=True,
+        )
+        role = Role.objects.create(code="legacy_inventory_role", name="旧库存角色")
+        role.permissions.add(export, mapping)
+
+        for inventory_only in (True, False):
+            with self.subTest(inventory_only=inventory_only):
+                self.run_command(inventory_only=inventory_only)
+                export.refresh_from_db()
+                mapping.refresh_from_db()
+                self.assertFalse(export.is_active)
+                self.assertTrue(mapping.is_active)
+                self.assertEqual(export.name, "旧导出权限")
+                self.assertEqual(mapping.name, "旧映射权限")
+                self.assertEqual(set(role.permissions.values_list("pk", flat=True)), {export.pk, mapping.pk})

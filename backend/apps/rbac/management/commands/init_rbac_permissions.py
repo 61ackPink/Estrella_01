@@ -353,19 +353,7 @@ SYSTEM_PERMISSIONS = [
         "name": "查看库存",
         "code": "inventory.view",
         "page_code": "inventory_stock",
-        "description": "查看库存并刷新已启用站点的数据。",
-    },
-    {
-        "name": "导出库存 Excel",
-        "code": "inventory.export_excel",
-        "page_code": "inventory_stock",
-        "description": "导出有权查看的库存数据。",
-    },
-    {
-        "name": "管理库存商品映射",
-        "code": "inventory.manage_mappings",
-        "page_code": "inventory_stock",
-        "description": "建立、解除或更改外部商品与内部商品的关联。",
+        "description": "选择海外仓，查看实时库存和 ERP 商品详情。",
     },
     {
         "name": "查看库存设置",
