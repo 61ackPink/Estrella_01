@@ -13,7 +13,8 @@ from openpyxl import Workbook
 from apps.audit.services import create_operation_log
 from apps.inventory.services.stock_export_selection import select_export_rows
 from apps.inventory.services.stock_export_workbook import write_export_row, write_export_table
-from apps.inventory.services.stock_query import filter_stock_records, scoped_stock_snapshots, visible_stock_sources
+from apps.inventory.services.stock_query import filter_stock_records, scoped_stock_snapshots
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from apps.inventory.services.stock_status import availability_status
 from common.excel import serialize_workbook
 

@@ -12,28 +12,25 @@ from rest_framework import status
 from rest_framework.exceptions import ValidationError
 
 from apps.audit.services import build_audit_context
-from apps.inventory.api.serializers.stock_source import (
-    RefreshScheduleInfoSerializer,
-    RefreshScheduleUpdateSerializer,
+from apps.overseas_warehouse.api.serializers.stock_source import (
     StockSourceBindingSerializer,
     StockSourceCreateSerializer,
     StockSourceSettingsQuerySerializer,
     StockSourceSettingsSerializer,
 )
-from apps.inventory.api.views.base import StockReadView
-from apps.inventory.models import InventoryRefreshSchedule
+from apps.overseas_warehouse.api.views.configuration import ConfigurationView
 from apps.overseas_warehouse.models import InventoryStockSource
-from apps.inventory.services.configuration import ConfigurationUnchanged
-from apps.inventory.services.refresh_schedule import update_refresh_schedule
-from apps.inventory.services.stock_source import (
+from apps.overseas_warehouse.services.configuration import ConfigurationUnchanged
+from apps.overseas_warehouse.services.stock_source import (
     StockSourceConfigurationError,
     create_stock_source,
     update_stock_source_binding,
 )
+from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
 
-class StockSourceSettingsView(StockReadView):
+class StockSourceSettingsView(ConfigurationView):
     audit_target_type = "inventory_stock_source"
     audit_target_kwarg = "source_id"
 
@@ -63,7 +60,9 @@ class StockSourceSettingsListView(StockSourceSettingsView):
                 Q(warehouse_code__icontains=keyword) | Q(external_site_code__icontains=keyword),
             )
         sources = sources.order_by("connection__provider_id", "warehouse_code", "id")
-        return self.paginated_response(request, sources, StockSourceSettingsSerializer)
+        paginator = StandardPageNumberPagination()
+        page = paginator.paginate_queryset(sources, request, view=self)
+        return paginator.get_paginated_response(StockSourceSettingsSerializer(page, many=True).data)
 
     def post(self, request):
         payload = StockSourceCreateSerializer(data=request.data)
@@ -97,23 +96,3 @@ class StockSourceSettingsDetailView(StockSourceSettingsView):
         except ConfigurationUnchanged as exc:
             raise ValidationError({"non_field_errors": ["提交内容没有变化。"]}) from exc
         return CustomResponse(data=StockSourceSettingsSerializer(source).data, message="仓库站点绑定已更新。")
-
-
-class StockSourceRefreshScheduleView(StockSourceSettingsView):
-    permission_map = {"GET": "inventory_settings.view", "PATCH": "inventory.manage_connections"}
-
-    def get(self, request, source_id):
-        source = get_object_or_404(InventoryStockSource, pk=source_id)
-        schedule = InventoryRefreshSchedule.objects.filter(source=source).first()
-        if schedule is None:
-            schedule = InventoryRefreshSchedule(source=source)
-        return CustomResponse(data=RefreshScheduleInfoSerializer(schedule).data, message="获取库存刷新计划成功。")
-
-    def patch(self, request, source_id):
-        payload = RefreshScheduleUpdateSerializer(data=request.data, partial=True)
-        payload.is_valid(raise_exception=True)
-        schedule = update_refresh_schedule(
-            source_id=source_id, settings=payload.validated_data,
-            operator=request.user, audit_context=build_audit_context(request),
-        )
-        return CustomResponse(data=RefreshScheduleInfoSerializer(schedule).data, message="库存刷新计划已保存。")

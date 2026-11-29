@@ -19,7 +19,7 @@ from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionErro
 from apps.inventory.models import InventoryRefreshSchedule
 from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.guarded_stock_refresh import REFRESH_BUSY_CODES, REFRESH_WINDOW, refresh_stock_automatically
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 
 
 Status = InventoryRefreshSchedule.Status

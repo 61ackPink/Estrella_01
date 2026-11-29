@@ -127,7 +127,7 @@ class InventoryConfigurationApiTests(APITestCase):
 
     def test_audit_failure_rolls_back_business_write(self):
         provider = InventoryProvider.objects.create(code="existing", name="原名称")
-        with patch("apps.inventory.services.configuration.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.overseas_warehouse.services.configuration.create_operation_log", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.create_provider()
             with self.assertRaises(RuntimeError):

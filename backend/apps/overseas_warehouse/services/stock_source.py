@@ -15,7 +15,7 @@ from apps.overseas_warehouse.models import (
     InventorySite,
     InventoryStockSource,
 )
-from apps.inventory.services.configuration import ConfigurationUnchanged
+from apps.overseas_warehouse.services.configuration import ConfigurationUnchanged
 from common.database.integrity import is_unique_constraint_violation
 
 

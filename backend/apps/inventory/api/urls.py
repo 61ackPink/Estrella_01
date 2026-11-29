@@ -9,33 +9,22 @@
 from django.urls import path
 
 from apps.inventory.api.views import (
-    ConnectionDetailView,
-    ConnectionListView,
-    ConnectionTestView,
     LiveStockListView,
     LiveStockProductDetailView,
     MappingDetailView,
     MappingListView,
-    ProviderDetailView,
-    ProviderListView,
-    SiteDetailView,
-    SiteListView,
     StockDetailExportView,
-    StockNavigationView,
     StockRecordDetailView,
     StockRecordListView,
     StockRefreshView,
     StockSourceListView,
     StockSourceRefreshScheduleView,
-    StockSourceSettingsDetailView,
-    StockSourceSettingsListView,
     StockSummaryView,
     SummaryDatasetCreateView,
     SummaryDatasetDetailView,
     SummaryDatasetExportView,
-    WarehouseSyncConfirmView,
-    WarehouseSyncPreviewView,
 )
+from apps.overseas_warehouse.api.urls import urlpatterns as warehouse_urlpatterns
 
 
 app_name = "inventory"
@@ -57,33 +46,8 @@ urlpatterns = [
     # 外部 SKU 与内部商品的人工映射。
     path("product-mappings/", MappingListView.as_view(), name="product-mapping-list"),
     path("product-mappings/<int:mapping_id>/", MappingDetailView.as_view(), name="product-mapping-detail"),
-    # 服务商列表、创建与详情维护。
-    path("providers/", ProviderListView.as_view(), name="provider-list"),
-    path("providers/<int:object_id>/", ProviderDetailView.as_view(), name="provider-detail"),
-    # 国家站点列表、创建与详情维护。
-    path("sites/", SiteListView.as_view(), name="site-list"),
-    path("sites/<int:object_id>/", SiteDetailView.as_view(), name="site-detail"),
-    # 连接配置与只读连接测试。
-    path("connections/", ConnectionListView.as_view(), name="connection-list"),
-    path("connections/<int:object_id>/", ConnectionDetailView.as_view(), name="connection-detail"),
-    path("connections/<int:object_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
-    path(
-        "connections/<int:object_id>/warehouse-sync/preview/",
-        WarehouseSyncPreviewView.as_view(),
-        name="warehouse-sync-preview",
-    ),
-    path(
-        "connections/<int:object_id>/warehouse-sync/confirm/",
-        WarehouseSyncConfirmView.as_view(),
-        name="warehouse-sync-confirm",
-    ),
-    # 仓库来源设置和库存查询分别用各自的权限。
-    path("stock-source-settings/", StockSourceSettingsListView.as_view(), name="stock-source-settings-list"),
-    path(
-        "stock-source-settings/<int:source_id>/",
-        StockSourceSettingsDetailView.as_view(),
-        name="stock-source-settings-detail",
-    ),
+    # 保留库存 API 地址，配置接口由海外仓模块维护。
+    *warehouse_urlpatterns,
     path(
         "stock-source-settings/<int:source_id>/refresh-schedule/",
         StockSourceRefreshScheduleView.as_view(),
@@ -94,7 +58,6 @@ urlpatterns = [
     path("products/detail/", LiveStockProductDetailView.as_view(), name="stock-erp-product-detail"),
     # 仓库范围和已保存库存。
     path("stock-sources/", StockSourceListView.as_view(), name="stock-source-list"),
-    path("stock-sources/navigation/", StockNavigationView.as_view(), name="stock-navigation"),
     path("stock-sources/<int:source_id>/refresh/", StockRefreshView.as_view(), name="stock-refresh"),
     path("stock-sources/<int:source_id>/stock/", StockRecordListView.as_view(), name="stock-record-list"),
     path("stock-sources/<int:source_id>/stock/export/", StockDetailExportView.as_view(), name="stock-detail-export"),

@@ -19,7 +19,7 @@ from apps.audit.models import OperationLog
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.models import InventoryStockSource
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from apps.inventory.services.stock_refresh import refresh_warehouse_stock
 
 

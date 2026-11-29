@@ -14,7 +14,7 @@ from apps.inventory.services.guarded_stock_refresh import (
     REFRESH_BUSY_CODES,
     refresh_stock_automatically,
 )
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 
 
 MAX_SOURCES = 20

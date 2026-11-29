@@ -16,7 +16,7 @@ from apps.inventory.api.serializers.stock import (
 )
 from apps.inventory.api.views.base import StockReadView
 from apps.inventory.services.live_stock import read_live_product, read_live_stock
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from common.api.responses import CustomResponse
 
 

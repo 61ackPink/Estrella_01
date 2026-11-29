@@ -6,13 +6,13 @@
 @Desc  : 提供海外仓服务商配置接口
 """
 
-from apps.inventory.api.serializers.configuration import (
+from apps.overseas_warehouse.api.serializers.configuration import (
     ProviderCreateSerializer,
     ProviderInfoSerializer,
     ProviderQuerySerializer,
     ProviderUpdateSerializer,
 )
-from apps.inventory.api.views.configuration import (
+from apps.overseas_warehouse.api.views.configuration import (
     ConfigurationDetailView,
     ConfigurationListView,
 )

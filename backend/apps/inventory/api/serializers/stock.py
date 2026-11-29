@@ -11,20 +11,7 @@ from decimal import Decimal
 from rest_framework import serializers
 
 from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
-from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.stock_status import availability_status
-
-
-class StockSourceQuerySerializer(serializers.Serializer):
-    provider_id = serializers.IntegerField(min_value=1, required=False)
-    site_id = serializers.IntegerField(min_value=1, required=False)
-
-
-class StockNavigationQuerySerializer(StockSourceQuerySerializer):
-    def validate(self, attrs):
-        if "site_id" in attrs and "provider_id" not in attrs:
-            raise serializers.ValidationError({"provider_id": ["选择站点前请先指定服务商。"]})
-        return attrs
 
 
 class StockStatusQuerySerializer(serializers.Serializer):
@@ -115,14 +102,6 @@ class StockRecordQuerySerializer(StockStatusQuerySerializer):
         if attrs.get("availability") == "low" and "low_stock_threshold" not in attrs:
             raise serializers.ValidationError({"low_stock_threshold": ["筛选低库存时请提供阈值。"]})
         return attrs
-
-
-class StockSourceSerializer(serializers.ModelSerializer):
-    provider_id = serializers.IntegerField(source="connection.provider_id")
-
-    class Meta:
-        model = InventoryStockSource
-        fields = ("id", "provider_id", "site_id", "warehouse_code", "external_site_code")
 
 
 class StockSnapshotSerializer(serializers.ModelSerializer):

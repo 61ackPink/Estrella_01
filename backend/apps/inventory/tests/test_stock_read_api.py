@@ -419,7 +419,7 @@ class StockReadApiTests(APITestCase):
 
     def test_settings_roll_back_writes_when_audit_fails(self):
         self.grant_settings_permission("inventory.manage_connections")
-        with patch("apps.inventory.services.stock_source.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.overseas_warehouse.services.stock_source.create_operation_log", side_effect=RuntimeError):
             with self.assertRaises(RuntimeError):
                 self.client.post(self.settings_url, {
                     "connection_id": self.connection.pk, "warehouse_code": "WH-2",

@@ -14,7 +14,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.audit.services import build_audit_context
-from apps.inventory.services.configuration import (
+from apps.overseas_warehouse.services.configuration import (
     ConfigurationUnchanged,
     DuplicateConfigurationCode,
     create_configuration,

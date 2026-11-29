@@ -8,7 +8,7 @@
 
 from rest_framework import serializers
 
-from apps.inventory.api.serializers.base import ConfigurationWriteSerializer
+from apps.overseas_warehouse.api.serializers.base import ConfigurationWriteSerializer
 from apps.inventory.models import InventoryProductMapping
 
 

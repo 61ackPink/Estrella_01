@@ -11,22 +11,22 @@ from rest_framework.exceptions import ValidationError
 
 from apps.audit.models import OperationLog
 from apps.audit.services import build_audit_context, create_operation_log
-from apps.inventory.api.serializers.configuration import (
+from apps.overseas_warehouse.api.serializers.configuration import (
     ConnectionCreateSerializer,
     ConnectionInfoSerializer,
     ConnectionQuerySerializer,
     ConnectionUpdateSerializer,
 )
-from apps.inventory.api.serializers.warehouse_sync import WarehouseSyncConfirmSerializer, WarehouseSyncPreviewSerializer
-from apps.inventory.api.views.configuration import (
+from apps.overseas_warehouse.api.serializers.warehouse_sync import WarehouseSyncConfirmSerializer, WarehouseSyncPreviewSerializer
+from apps.overseas_warehouse.api.views.configuration import (
     ConfigurationDetailView,
     ConfigurationListView,
     ConfigurationView,
 )
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.models import InventoryConnection
-from apps.inventory.services.connection import check_erp_connection
-from apps.inventory.services.warehouse_sync import confirm_warehouse_sync, preview_warehouse_sync
+from apps.overseas_warehouse.services.connection import check_erp_connection
+from apps.overseas_warehouse.services.warehouse_sync import confirm_warehouse_sync, preview_warehouse_sync
 from common.api.responses import CustomResponse
 
 

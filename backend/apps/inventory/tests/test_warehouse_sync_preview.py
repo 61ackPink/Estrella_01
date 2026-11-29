@@ -50,7 +50,7 @@ class WarehouseSyncPreviewTests(APITestCase):
             external_site_code=external_site_code,
         )
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_preview_compares_only_selected_connection_and_does_not_write_sources(self, get_adapter):
         missing = self.source("OLD", external_site_code="TH", site=self.site)
         changed = self.source("MOVE", external_site_code="TH", site=self.site)
@@ -93,7 +93,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         log = OperationLog.objects.get(action="inventory_connections.warehouse_sync_preview")
         self.assertEqual(log.changes, {"erp_warehouse_count": 5, "preview_counts": data["summary"]})
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_erp_failure_and_connection_change_do_not_return_a_preview(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.list_warehouses.side_effect = ERPConnectionError("erp_invalid_response", "ERP 数据不完整。")
@@ -116,7 +116,7 @@ class WarehouseSyncPreviewTests(APITestCase):
             {OperationLog.Result.FAILED},
         )
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_requires_manage_permission_and_enabled_connection(self, get_adapter):
         self.user.role.permissions.remove(self.permission)
         self.assertEqual(self.client.post(self.url).status_code, 403)
@@ -127,7 +127,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         self.assertEqual(self.client.post(self.url).status_code, 409)
         get_adapter.assert_not_called()
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_confirm_applies_explicit_changes_and_keeps_old_stock(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
@@ -156,7 +156,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         ).count(), 3)
         self.assertEqual(self.client.post(self.confirm_url, payload, format="json").status_code, 409)
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_confirm_rejects_stale_erp_data_and_rolls_back_invalid_batch(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
@@ -174,7 +174,7 @@ class WarehouseSyncPreviewTests(APITestCase):
         self.assertEqual(response.json()["errors"]["code"], "inventory_warehouse_sync_stale_preview")
         self.assertFalse(InventoryStockSource.objects.exists())
 
-    @patch("apps.inventory.services.warehouse_sync.get_adapter")
+    @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
     def test_confirm_rejects_another_user_and_reenables_returned_warehouse(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"

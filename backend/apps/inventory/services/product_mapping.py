@@ -14,7 +14,7 @@ from django.shortcuts import get_object_or_404
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.inventory.models import InventoryProductMapping, InventoryStockRecord
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from apps.inventory.services.stock_refresh import lock_current_stock_source
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.products.models import Product

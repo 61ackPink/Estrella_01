@@ -22,7 +22,7 @@ from apps.inventory.models import (
     InventoryStockSnapshot,
 )
 from apps.overseas_warehouse.models import InventoryConnection
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.products.models import Product
 

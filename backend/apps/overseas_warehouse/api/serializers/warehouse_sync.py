@@ -8,7 +8,7 @@
 
 from rest_framework import serializers
 
-from apps.inventory.services.warehouse_sync import ALLOWED_ACTIONS, PREVIEW_STATUSES
+from apps.overseas_warehouse.services.warehouse_sync import ALLOWED_ACTIONS, PREVIEW_STATUSES
 
 
 class WarehouseSyncPreviewRowSerializer(serializers.Serializer):

@@ -11,7 +11,7 @@ from collections import Counter
 from django.shortcuts import get_object_or_404
 
 from apps.overseas_warehouse.models import InventoryProvider, InventorySite
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 
 
 def stock_navigation_options(*, provider_id=None, site_id=None):

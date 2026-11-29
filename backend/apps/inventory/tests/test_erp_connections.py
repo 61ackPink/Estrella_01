@@ -387,7 +387,7 @@ class InventoryConnectionApiTests(APITestCase):
             400,
         )
 
-    @patch("apps.inventory.services.connection.get_adapter")
+    @patch("apps.overseas_warehouse.services.connection.get_adapter")
     def test_test_permission_is_separate_and_empty_result_is_audited(self, get_adapter):
         self.role.permissions.set([self.permissions["manage"]])
         self.assertEqual(self.client.post(self.test_url).status_code, 403)
@@ -403,7 +403,7 @@ class InventoryConnectionApiTests(APITestCase):
             {"warehouse_count": 0},
         )
 
-    @patch("apps.inventory.services.connection.get_adapter")
+    @patch("apps.overseas_warehouse.services.connection.get_adapter")
     def test_disabled_provider_stops_request_and_external_failure_is_audited(self, get_adapter):
         self.provider.is_active = False
         self.provider.save(update_fields=["is_active"])

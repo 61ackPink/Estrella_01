@@ -6,25 +6,9 @@
 @Desc  : 集中导出库存路由使用的视图
 """
 
-from apps.inventory.api.views.connection import (
-    ConnectionDetailView,
-    ConnectionListView,
-    ConnectionTestView,
-    WarehouseSyncConfirmView,
-    WarehouseSyncPreviewView,
-)
-from apps.inventory.api.views.provider import (
-    ProviderDetailView,
-    ProviderListView,
-)
 from apps.inventory.api.views.live_stock import LiveStockListView, LiveStockProductDetailView
-from apps.inventory.api.views.site import (
-    SiteDetailView,
-    SiteListView,
-)
 from apps.inventory.api.views.product_mapping import MappingDetailView, MappingListView
 from apps.inventory.api.views.stock import (
-    StockNavigationView,
     StockRecordDetailView,
     StockRecordListView,
     StockRefreshView,
@@ -32,11 +16,7 @@ from apps.inventory.api.views.stock import (
 )
 from apps.inventory.api.views.stock_summary import StockSummaryView
 from apps.inventory.api.views.stock_export import StockDetailExportView
-from apps.inventory.api.views.stock_source import (
-    StockSourceRefreshScheduleView,
-    StockSourceSettingsDetailView,
-    StockSourceSettingsListView,
-)
+from apps.inventory.api.views.refresh_schedule import StockSourceRefreshScheduleView
 from apps.inventory.api.views.summary_dataset import (
     SummaryDatasetCreateView,
     SummaryDatasetDetailView,
@@ -45,28 +25,16 @@ from apps.inventory.api.views.summary_dataset import (
 
 
 __all__ = [
-    "ConnectionDetailView",
-    "ConnectionListView",
-    "ConnectionTestView",
     "LiveStockListView",
     "LiveStockProductDetailView",
-    "WarehouseSyncConfirmView",
-    "WarehouseSyncPreviewView",
     "MappingDetailView",
     "MappingListView",
-    "ProviderDetailView",
-    "ProviderListView",
-    "SiteDetailView",
-    "SiteListView",
     "StockRecordDetailView",
     "StockDetailExportView",
-    "StockNavigationView",
     "StockRecordListView",
     "StockRefreshView",
     "StockSourceListView",
     "StockSourceRefreshScheduleView",
-    "StockSourceSettingsDetailView",
-    "StockSourceSettingsListView",
     "StockSummaryView",
     "SummaryDatasetCreateView",
     "SummaryDatasetDetailView",

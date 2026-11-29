@@ -6,25 +6,8 @@
 @Desc  : 查询当前仓库和账号范围内已保存的库存
 """
 
-from django.db.models import F, Q
-
 from apps.overseas_warehouse.providers.registry import get_adapter
-from apps.overseas_warehouse.models import InventoryStockSource
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
-
-
-def visible_stock_sources():
-    """停用的来源和绑错服务商的站点不进入库存查询。"""
-    return InventoryStockSource.objects.filter(
-        is_active=True,
-        connection__is_active=True,
-        connection__provider__is_active=True,
-    ).filter(
-        Q(site__isnull=True)
-        | Q(site__is_active=True, site__provider_id=F("connection__provider_id")),
-    ).exclude(warehouse_code="").select_related(
-        "connection",
-    ).order_by("connection__provider_id", "warehouse_code", "id")
 
 
 def scoped_stock_snapshots(source):

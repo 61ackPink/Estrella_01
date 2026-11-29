@@ -11,7 +11,7 @@ from rest_framework.exceptions import NotFound
 
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.registry import get_adapter
-from apps.inventory.services.stock_query import visible_stock_sources
+from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 from apps.inventory.services.stock_scope import stock_scope_fingerprint
 
 
