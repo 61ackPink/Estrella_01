@@ -59,6 +59,7 @@ function options(items: InventoryNavigationOption[]) {
   return items.map(({ id, name }) => ({ value: String(id), label: name }))
 }
 
+// ============ 逐级加载选项 ============
 async function loadOptions() {
   const version = ++requestVersion
   loading.value = true
@@ -75,6 +76,7 @@ async function loadOptions() {
           : { provider_id: provider }
         : undefined,
     )
+    // 上级选择变化后，忽略上一次返回的选项。
     if (version !== requestVersion) return
     if (data.level === 'provider') {
       providers.value = data.options
@@ -106,6 +108,7 @@ async function loadOptions() {
   }
 }
 
+// ============ 选择范围与重试 ============
 function changeProvider(value: string) {
   if (providerId.value === value) return
   providerId.value = value

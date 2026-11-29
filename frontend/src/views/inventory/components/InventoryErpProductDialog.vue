@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 按当前仓库和 ERP SKU 读取商品详情，展示资料、图片和该仓库存。
 import { ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
@@ -37,6 +38,7 @@ const quantities = [
   { field: 'transferring', label: '调拨' },
 ] as const
 
+// 关弹窗、换仓或换 SKU 时取消旧请求。重试仍使用弹窗当前的查询条件。
 watch(
   () => [props.sourceId, props.externalSku, retryCount.value] as const,
   async ([sourceId, sku], _, onCleanup) => {

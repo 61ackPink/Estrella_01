@@ -1,9 +1,11 @@
 <script setup lang="ts">
+// 展示库存商品缩略图，缺图或加载失败时使用占位。
 import { ref, watch } from 'vue'
 
 const props = defineProps<{ url?: string | null }>()
 const imageFailed = ref(false)
 
+// 行更新为新的图片地址后重新尝试加载。
 watch(
   () => props.url,
   () => {

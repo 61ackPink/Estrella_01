@@ -74,11 +74,12 @@ const permissionStore = usePermissionStore()
 
 const activeTab = ref<PageTab>('live')
 const viewMode = useStoredViewMode('estrella.inventory-management.view-mode', 'list')
-const sources = ref<InventoryStockSource[]>([])
-const isLoadingMappingSources = ref(false)
+
+// ============ 实时查询范围、已提交条件和详情 ============
 const selectedSourceId = ref('')
 const isLoadingStockOptions = ref(true)
 const liveSearch = ref('')
+// 翻页、刷新和重试沿用上次提交的 SKU，避免使用输入框里的草稿。
 const liveSku = ref('')
 const livePage = ref(1)
 const liveStock = ref<InventoryLiveStockPage | null>(null)
@@ -88,13 +89,16 @@ const liveStockError = ref('')
 const detailSku = ref<string | null>(null)
 let liveRequest: AbortController | undefined
 onScopeDispose(() => liveRequest?.abort())
+// ============ 保留的快照、汇总和映射工具 ============
+const sources = ref<InventoryStockSource[]>([])
+const isLoadingMappingSources = ref(false)
 const stockKeyword = ref('')
 const availability = ref<InventoryAvailabilityFilter>('')
 const lowStockThreshold = ref('10')
 const stockPage = ref(1)
 const pageSize = ref(20)
 const stockData = ref<InventoryStockListData | null>(null)
-const stockRows = ref<InventoryStockRecord[]>([])
+const stockRows = computed(() => stockData.value?.results ?? [])
 const stockStats = ref({ positive: 0, low: 0, zero: 0 })
 let stockRequest = 0
 let stockScopeVersion = 0
@@ -127,6 +131,7 @@ const mappingToEdit = ref<InventoryProductMapping | null>(null)
 const mappingToDelete = ref<InventoryProductMapping | null>(null)
 const isDeletingMapping = ref(false)
 
+// ============ 权限和当前视图的展示数据 ============
 const canExport = computed(() => permissionStore.hasPermission('inventory.export_excel'))
 const canManageMappings = computed(
   () =>
@@ -363,6 +368,7 @@ function stockParams(page = stockPage.value) {
   }
 }
 
+// ============ 实时查询 ============
 async function loadLiveStock(background = false) {
   const sourceId = Number(selectedSourceId.value)
   if (!sourceId || activeTab.value !== 'live') return
@@ -378,6 +384,7 @@ async function loadLiveStock(background = false) {
       { external_sku: liveSku.value || undefined, page: livePage.value, page_size: pageSize.value },
       controller.signal,
     )
+    // 即使已取消的请求后来返回，也不能更新当前仓库。
     if (controller.signal.aborted) return
     liveStock.value = response.data
     livePage.value = response.data.page
@@ -395,6 +402,7 @@ async function loadLiveStock(background = false) {
   }
 }
 
+// ============ 固定快照、跨仓汇总与映射查询 ============
 async function loadStock(background = false, snapshotId = stockData.value?.snapshot?.id) {
   const sourceId = Number(selectedSourceId.value)
   if (!sourceId || activeTab.value !== 'stock') return
@@ -409,7 +417,6 @@ async function loadStock(background = false, snapshotId = stockData.value?.snaps
     })
     if (request !== stockRequest) return
     stockData.value = response.data
-    stockRows.value = response.data.results
     contentVersion.value += 1
     selectedIds.value = new Set(
       [...selectedIds.value].filter((id) => stockRows.value.some((row) => row.id === id)),
@@ -550,6 +557,7 @@ async function loadMappings(background = false) {
   }
 }
 
+// ============ 视图、搜索和分页交互 ============
 function changeTab(value: string) {
   if (!props.showLegacyTools) return
   if (activeTab.value === value) return
@@ -592,6 +600,7 @@ function submitSearch() {
 
 function changeSource(value: string) {
   if (value === selectedSourceId.value) return
+  // 先清掉旧仓数据和详情，再发起新仓请求，避免两个仓的数据出现在同一页。
   selectedSourceId.value = value
   liveRequest?.abort()
   liveStock.value = null
@@ -604,7 +613,6 @@ function changeSource(value: string) {
   stockScopeVersion += 1
   stockPage.value = 1
   stockData.value = null
-  stockRows.value = []
   stockStats.value = { positive: 0, low: 0, zero: 0 }
   if (!isWarehouseTab.value) return
   selectedIds.value = new Set()
@@ -661,6 +669,7 @@ function resetFilters() {
   submitSearch()
 }
 
+// ============ 保留工具的批量选择、导出和映射维护 ============
 function toggleSelectionMode() {
   isSelectionMode.value = !isSelectionMode.value
   selectedIds.value = new Set()

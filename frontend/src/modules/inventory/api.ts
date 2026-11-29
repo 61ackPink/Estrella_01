@@ -46,6 +46,7 @@ function compactParams(params: InventoryQuery) {
   )
 }
 
+// ============ 逐级选仓与仓库同步 ============
 export async function getInventoryStockNavigation(params?: {
   provider_id: number
   site_id?: number
@@ -75,6 +76,7 @@ export async function confirmInventoryWarehouseSync(
   return response.data
 }
 
+// ============ 服务商、站点、ERP 连接和仓库来源配置 ============
 export async function listInventoryProviders(params: InventoryQuery = {}) {
   const response = await request.get<ApiResponse<InventoryPageData<InventoryProvider>>>(
     '/inventory/providers/',
@@ -195,6 +197,7 @@ export async function updateInventoryStockSource(
   return response.data
 }
 
+// ============ 实时库存和 ERP 商品详情 ============
 export async function getInventoryLiveStock(
   sourceId: number,
   params: InventoryLiveStockParams,
@@ -221,6 +224,7 @@ export async function getInventoryErpProductDetail(
   return response.data
 }
 
+// ============ 已保存快照、刷新与商品映射 ============
 export async function getInventoryStock(sourceId: number, params: InventoryStockListParams = {}) {
   const response = await request.get<ApiResponse<InventoryStockListData>>(
     `/inventory/stock-sources/${sourceId}/stock/`,
@@ -267,6 +271,7 @@ export async function deleteInventoryProductMapping(id: number) {
   return response.data
 }
 
+// ============ 跨仓汇总和刷新计划 ============
 export async function createInventorySummaryDataset(filters: InventorySummaryFilters) {
   const response = await request.post<ApiResponse<InventorySummaryDataset>>(
     '/inventory/stock-summary/datasets/',

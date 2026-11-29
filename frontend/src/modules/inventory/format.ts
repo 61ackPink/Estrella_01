@@ -1,3 +1,4 @@
+// 统一显示库存数量和读取时间，保留接口提供的精度。
 export function formatInventoryQuantity(value: string | null) {
   if (value === null) return '—'
   if (/^-?0+(?:\.0+)?(?:e[+-]?\d+)?$/i.test(value)) return '0'

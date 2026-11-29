@@ -35,6 +35,7 @@ import {
   updateInventorySite,
   updateInventoryStockSource,
 } from '@/modules/inventory/api'
+import { formatInventoryDateTime as formatDateTime } from '@/modules/inventory/format'
 import type {
   InventoryConnection,
   InventoryProvider,
@@ -53,6 +54,8 @@ type SettingsRecord =
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const route = useRoute()
+
+// ============ 列表、筛选和弹窗状态 ============
 const activeTab = ref<SettingsTab>(route.query.tab === 'source' ? 'source' : 'provider')
 const keyword = ref('')
 const statusFilter = ref('')
@@ -98,6 +101,7 @@ const scheduleInterval = ref('60')
 const isLoadingSchedule = ref(false)
 const isSavingSchedule = ref(false)
 
+// ============ 权限和表单候选项 ============
 const canManageProviders = computed(() =>
   permissionStore.hasPermission('inventory.manage_providers'),
 )
@@ -228,13 +232,7 @@ function getSiteName(id: number | null) {
   return item?.name || `站点 #${id}`
 }
 
-function formatDateTime(value: string | null) {
-  if (!value) return '—'
-  return new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' }).format(
-    new Date(value),
-  )
-}
-
+// ============ 配置列表和关联选项 ============
 async function loadOptions() {
   const [providers, sites, connections] = await Promise.all([
     listInventoryProviders({ page_size: 100 }),
@@ -309,6 +307,7 @@ function resetFilters() {
   void loadRecords(true)
 }
 
+// ============ 新建和编辑配置 ============
 function clearFormErrors() {
   Object.keys(formErrors).forEach((key) => delete formErrors[key])
 }
@@ -430,6 +429,7 @@ async function submitForm() {
   }
 }
 
+// ============ 连接测试、仓库同步和刷新计划 ============
 async function testConnection(connection: InventoryConnection) {
   testingConnectionId.value = connection.id
   try {

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+// 在库存列表和详情中显示各自的实时读取时间。
 import { formatInventoryDateTime } from '@/modules/inventory/format'
 defineProps<{ fetchedAt: string }>()
 </script>
