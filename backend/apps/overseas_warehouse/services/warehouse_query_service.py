@@ -15,8 +15,9 @@ from apps.overseas_warehouse.services.connection_access import (
 
 
 def list_connection_warehouses(connection_id):
-    """查询当前连接的可用仓库，返回可供配置页选择的清单。"""
+    """查询当前账号开通的全部仓库，供配置页浏览和选仓。"""
     connection = get_active_connection(connection_id)
+    # 账号能访问哪些仓由 ERP 决定。本地绑定与是否展示仓库无关。
     warehouses = build_yuancang_adapter(connection).list_warehouses()
     if not connection_is_current(connection):
         raise ConnectionServiceError("connection_changed", "查询期间连接已变更，请重新读取仓库。")

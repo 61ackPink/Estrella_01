@@ -3,7 +3,7 @@
 @File  : connection_warehouses.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 让配置页按连接查询可选择的仓库
+@Desc  : 读取所选账号开通的全部仓库
 """
 
 import logging
@@ -21,12 +21,12 @@ logger = logging.getLogger(__name__)
 
 
 class ConnectionWarehousesView(ConnectionView):
-    """给连接管理员返回该账号在元仓开通的仓库。"""
+    """给连接管理员返回该账号在元仓开通的全部仓库。"""
 
     permission_map = {"GET": "overseas_warehouse.manage_connections"}
 
     def get(self, request, connection_id):
-        """查询路径指定的连接，返回可选仓库或可读的失败原因。"""
+        """返回路径指定账号的实时仓库清单，供页面浏览和选仓。"""
         try:
             warehouses = list_connection_warehouses(connection_id)
         except ConnectionServiceError as exc:
