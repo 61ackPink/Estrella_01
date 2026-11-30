@@ -55,4 +55,5 @@ class OverseasWarehouseConnection(models.Model):
         ]
 
     def __str__(self):
+        """让后台和调试输出用连接名称识别记录。"""
         return self.name

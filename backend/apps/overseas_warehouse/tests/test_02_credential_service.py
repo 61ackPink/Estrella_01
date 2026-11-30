@@ -29,9 +29,11 @@ APP_SECRET = "test-secret-never-store-in-plaintext"
 
 class CredentialServiceTests(TestCase):
     def setUp(self):
+        """给当前测试注入临时主密钥，测试结束后恢复原环境。"""
         self.enterContext(patch.dict(os.environ, {KEY_SETTING: Fernet.generate_key().decode()}))
 
     def create(self, **overrides):
+        """用默认假凭据创建连接，需要验证异常时可覆盖单个参数。"""
         values = {
             "provider_code": "yc",
             "name": "主账号",
@@ -42,6 +44,7 @@ class CredentialServiceTests(TestCase):
         return create_connection(**values)
 
     def test_stores_only_ciphertext_and_reads_original_values(self):
+        """验证数据库保存的是密文，内部读取可以还原原值。"""
         connection = self.create()
         connection.refresh_from_db()
         credentials = read_credentials(connection)
@@ -52,6 +55,7 @@ class CredentialServiceTests(TestCase):
             self.assertNotIn(value, repr(credentials))
 
     def test_ordinary_update_keeps_credentials_without_master_key(self):
+        """验证只改名称和状态时无需主密钥，原凭据和设置时间会保留。"""
         connection = self.create()
         with patch.dict(os.environ, {KEY_SETTING: ""}):
             changed = update_connection(
@@ -64,6 +68,7 @@ class CredentialServiceTests(TestCase):
         self.assertEqual(changed.credentials_configured_at, connection.credentials_configured_at)
 
     def test_replaces_pair_and_records_new_configuration_time(self):
+        """验证成对替换后能读到新凭据，并且设置时间会更新。"""
         connection = self.create()
         with patch(
             "apps.overseas_warehouse.services.connection_service.timezone.now",
@@ -79,6 +84,7 @@ class CredentialServiceTests(TestCase):
         self.assertEqual((credentials.app_key, credentials.app_secret), ("new-test-key", "new-test-secret"))
 
     def test_invalid_input_does_not_write_or_expose_values(self):
+        """验证只给一项会失败，旧配置不变，错误里也看不到凭据。"""
         connection = self.create()
         with self.assertRaises(ConnectionServiceError) as error:
             update_connection(connection_id=connection.pk, name="不应保存", app_key=APP_KEY)
@@ -94,6 +100,7 @@ class CredentialServiceTests(TestCase):
         self.assertEqual(OverseasWarehouseConnection.objects.count(), 1)
 
     def test_missing_invalid_or_wrong_key_preserves_existing_record(self):
+        """覆盖主密钥缺失、格式错误和拿错密钥三种情况。"""
         connection = self.create()
         for key, code in (
             ("", "credential_key_invalid"),
@@ -115,6 +122,7 @@ class CredentialServiceTests(TestCase):
         self.assertEqual(unchanged.credentials_configured_at, connection.credentials_configured_at)
 
     def test_invalid_key_blocks_creation_and_corrupted_ciphertext_cannot_be_read(self):
+        """验证坏密钥会阻止新建，损坏的密文也会返回安全错误。"""
         with patch.dict(os.environ, {KEY_SETTING: "invalid-key"}):
             with self.assertRaises(ConnectionServiceError) as error:
                 self.create()
@@ -129,6 +137,7 @@ class CredentialServiceTests(TestCase):
         self.assertNotIn(connection.credential_ciphertext, str(error.exception))
 
     def test_duplicate_name_does_not_create_second_connection(self):
+        """验证名称两侧带空格也无法绕过重名限制。"""
         self.create()
         with self.assertRaises(ConnectionServiceError) as error:
             self.create(name=" 主账号 ")

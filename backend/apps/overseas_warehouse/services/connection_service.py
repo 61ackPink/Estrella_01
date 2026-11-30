@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.credential_crypto import (
@@ -22,12 +23,16 @@ from common.database import is_unique_constraint_violation
 
 @dataclass(frozen=True, repr=False)
 class YuanCangCredentials:
+    """把元仓的两项凭据放在一起，供后端发起授权时使用。"""
     # 禁用自动生成的 repr，排查问题时打印对象也不会顺手把凭据带出来。
     app_key: str
     app_secret: str
 
 
-def create_connection(*, provider_code, name, app_key, app_secret, is_active=True):
+@transaction.atomic
+def create_connection(
+    *, provider_code, name, app_key, app_secret, is_active=True, operator=None, audit_context=None,
+):
     """新建连接时，必须一次给齐元仓的两项凭据。"""
     if provider_code != OverseasWarehouseConnection.Provider.YUANCANG:
         raise ConnectionServiceError("provider_unsupported", "请选择支持的海外仓服务商。")
@@ -39,11 +44,20 @@ def create_connection(*, provider_code, name, app_key, app_secret, is_active=Tru
     )
     _set_credentials(connection, _validate_credentials(app_key, app_secret))
     _save_connection(connection)
+    if operator is not None:
+        _log_change(connection, operator, audit_context, "create", {
+            "provider_code": connection.provider_code,
+            "is_active": connection.is_active,
+            "credentials_configured": True,
+        })
     return connection
 
 
 @transaction.atomic
-def update_connection(*, connection_id, name=None, is_active=None, app_key="", app_secret=""):
+def update_connection(
+    *, connection_id, name=None, is_active=None, app_key="", app_secret="",
+    operator=None, audit_context=None,
+):
     """修改普通配置或替换整组凭据。服务商创建后固定。"""
     try:
         # 先锁住旧记录，避免两次编辑同时拿着旧数据，后保存的请求覆盖前一次修改。
@@ -51,13 +65,19 @@ def update_connection(*, connection_id, name=None, is_active=None, app_key="", a
     except OverseasWarehouseConnection.DoesNotExist:
         raise ConnectionServiceError("connection_not_found", "海外仓连接不存在。") from None
 
-    changed_fields = []
-    if name is not None:
-        connection.name = _validate_name(name)
-        changed_fields.append("name")
-    if is_active is not None:
-        connection.is_active = _validate_active(is_active)
-        changed_fields.append("is_active")
+    changes = {}
+    for field, value, validate in (
+        ("name", name, _validate_name),
+        ("is_active", is_active, _validate_active),
+    ):
+        if value is None:
+            continue
+        value = validate(value)
+        before = getattr(connection, field)
+        if value != before:
+            changes[field] = {"before": before, "after": value}
+            setattr(connection, field, value)
+    changed_fields = list(changes)
 
     # 两项都留空就保留原密文和设置时间。只改名称或状态时也不需要主密钥。
     if not (_is_blank(app_key) and _is_blank(app_secret)):
@@ -66,9 +86,14 @@ def update_connection(*, connection_id, name=None, is_active=None, app_key="", a
         read_credentials(connection)
         _set_credentials(connection, credentials)
         changed_fields.extend(["credential_ciphertext", "credentials_configured_at"])
+        changes["credentials_replaced"] = True
 
+    if not changed_fields and operator is not None:
+        raise ConnectionServiceError("connection_no_changes", "连接配置没有变化。")
     if changed_fields:
         _save_connection(connection, update_fields=[*changed_fields, "updated_at"])
+        if operator is not None:
+            _log_change(connection, operator, audit_context, "update", changes)
     return connection
 
 
@@ -87,10 +112,28 @@ def read_credentials(connection):
 
 
 def _is_blank(value):
+    """把空字符串和全是空格的字符串当作留空，其他类型交给校验处理。"""
     return isinstance(value, str) and not value.strip()
 
 
+def _log_change(connection, operator, audit_context, action, changes):
+    """在保存事务里写成功日志，方便追查谁创建了连接或修改了配置。"""
+    # 配置和成功日志一起提交。凭据变化只记一个标记，明文和密文都不传给日志。
+    create_operation_log(
+        operator=operator,
+        module="overseas_warehouse",
+        action=f"overseas_warehouse_connections.{action}",
+        action_name="创建海外仓连接" if action == "create" else "修改海外仓连接",
+        target_type="overseas_warehouse_connection",
+        target_id=connection.pk,
+        target_name=connection.name,
+        changes=changes,
+        audit_context=audit_context,
+    )
+
+
 def _validate_credentials(app_key, app_secret):
+    """确认元仓的两项凭据都已填写，再把它们整理为内部对象。"""
     if any(not isinstance(value, str) or _is_blank(value) for value in (app_key, app_secret)):
         raise ConnectionServiceError(
             "credentials_pair_required", "请同时填写 App Key 和 App Secret。",
@@ -100,18 +143,21 @@ def _validate_credentials(app_key, app_secret):
 
 
 def _validate_name(name):
+    """去掉名称首尾空格，再检查长度，避免靠多打空格绕过重名检查。"""
     if not isinstance(name, str) or not 1 <= len(name.strip()) <= 100:
         raise ConnectionServiceError("connection_name_invalid", "连接名称须为 1 到 100 个字符。")
     return name.strip()
 
 
 def _validate_active(is_active):
+    """确认启用状态是布尔值，避免把字符串 false 当成启用。"""
     if not isinstance(is_active, bool):
         raise ConnectionServiceError("connection_status_invalid", "连接启用状态必须是布尔值。")
     return is_active
 
 
 def _set_credentials(connection, credentials):
+    """给连接设置新密文和设置时间，由调用方一起保存。"""
     connection.credential_ciphertext = encrypt_credentials(
         {"app_key": credentials.app_key, "app_secret": credentials.app_secret},
     )
@@ -119,6 +165,7 @@ def _set_credentials(connection, credentials):
 
 
 def _save_connection(connection, **kwargs):
+    """写入连接，并把重名或其他数据库约束错误转成安全提示。"""
     try:
         # 等保存点回滚后再判断重复名称，外层更新事务仍可正常收尾。
         with transaction.atomic():

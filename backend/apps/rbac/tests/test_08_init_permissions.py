@@ -31,8 +31,16 @@ class InitPermissionsTests(TestCase):
         """空数据库可以一次创建系统页面和权限。"""
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
+        self.assertEqual(Page.objects.count(), 12)
+        self.assertEqual(Permission.objects.count(), 37)
+        warehouse_page = Page.objects.get(code="overseas_warehouse_configuration")
+        self.assertEqual(warehouse_page.parent.code, "overseas_warehouse")
+        self.assertFalse(warehouse_page.is_visible)
+        self.assertFalse(warehouse_page.parent.is_visible)
+        self.assertEqual(
+            set(Permission.objects.filter(page=warehouse_page).values_list("code", flat=True)),
+            {"overseas_warehouse.view", "overseas_warehouse.manage_connections"},
+        )
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -166,8 +174,8 @@ class InitPermissionsTests(TestCase):
             taxonomy_page.pk,
         )
 
-        self.assertIn("页面新增10项", output)
-        self.assertIn("权限新增35项", output)
+        self.assertIn("页面新增12项", output)
+        self.assertIn("权限新增37项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -182,6 +190,7 @@ class InitPermissionsTests(TestCase):
             "assets": "products_asset",
             "products": "products_master",
             "products_taxonomy": "products_taxonomy",
+            "overseas_warehouse": "overseas_warehouse_configuration",
         }
 
         for permission in Permission.objects.select_related("page"):
@@ -237,8 +246,8 @@ class InitPermissionsTests(TestCase):
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
+        self.assertEqual(Page.objects.count(), 12)
+        self.assertEqual(Permission.objects.count(), 37)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -263,15 +272,15 @@ class InitPermissionsTests(TestCase):
                 page=legacy_product_page,
             ).exists()
         )
-        self.assertIn("页面新增7项、更新3项", output)
-        self.assertIn("权限新增34项、更新1项", output)
+        self.assertIn("页面新增9项、更新3项", output)
+        self.assertIn("权限新增36项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
         self.run_command()
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 10)
-        self.assertEqual(Permission.objects.count(), 35)
-        self.assertIn("页面新增0项、更新10项", output)
-        self.assertIn("权限新增0项、更新35项", output)
+        self.assertEqual(Page.objects.count(), 12)
+        self.assertEqual(Permission.objects.count(), 37)
+        self.assertIn("页面新增0项、更新12项", output)
+        self.assertIn("权限新增0项、更新37项", output)

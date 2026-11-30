@@ -1,0 +1,161 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_03_connection_api.py
+@Author: 61ackPink
+@Time  : 2026/11/30
+@Desc  : 验证连接接口、权限和凭据脱敏
+"""
+
+import json
+import os
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from django.core.management import call_command
+from django.db import connection
+from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
+from rest_framework.test import APIClient
+
+from apps.audit.models import OperationLog
+from apps.overseas_warehouse.models import OverseasWarehouseConnection
+from apps.overseas_warehouse.services.connection_service import read_credentials
+from apps.rbac.models import Permission, Role
+from apps.users.models import User
+from apps.users.services.token_service import create_access_token
+
+
+URL = "/api/overseas-warehouse/connections/"
+KEY_SETTING = "OVERSEAS_WAREHOUSE_CREDENTIAL_KEY"
+APP_KEY = "unique-test-app-key"
+APP_SECRET = "unique-test-app-secret"
+
+
+class ConnectionAPITests(TestCase):
+    @classmethod
+    def setUpTestData(cls):
+        """初始化项目权限，准备根管理员和不同权限的普通账号。"""
+        call_command("init_rbac_permissions")
+        cls.root = User.objects.create(username="warehouse-root", status=User.Status.ACTIVE, is_root=True)
+        for code, permissions in (
+            ("warehouse_viewer", ["overseas_warehouse.view"]),
+            ("warehouse_manager", ["overseas_warehouse.view", "overseas_warehouse.manage_connections"]),
+            ("warehouse_other", []),
+        ):
+            role = Role.objects.create(name=code, code=code)
+            role.permissions.add(*Permission.objects.filter(code__in=permissions))
+            User.objects.create(username=code, role=role, status=User.Status.ACTIVE)
+
+    def setUp(self):
+        """为每个测试设置临时主密钥，并默认以根管理员登录。"""
+        self.enterContext(patch.dict(os.environ, {KEY_SETTING: Fernet.generate_key().decode()}))
+        self.client = APIClient()
+        self.authenticate(self.root)
+
+    def authenticate(self, user):
+        """用指定账号的真实 JWT 调用接口，走项目自己的鉴权流程。"""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(user)}")
+
+    def create(self, **fields):
+        """提交一组默认假凭据，可覆盖字段来测试校验失败。"""
+        return self.client.post(URL, {
+            "name": "元仓主账号", "provider_code": "yc",
+            "app_key": APP_KEY, "app_secret": APP_SECRET, **fields,
+        }, format="json")
+
+    def assert_safe(self, value, *extra):
+        """检查响应或日志里有没有出现测试用的凭据和密文。"""
+        content = json.dumps(value, ensure_ascii=False, default=str)
+        for secret in (APP_KEY, APP_SECRET, *extra):
+            self.assertNotIn(secret, content)
+
+    def test_create_list_and_edit_without_disclosing_credentials(self):
+        """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""
+        self.authenticate(User.objects.get(username="warehouse_manager"))
+        created = self.create()
+        self.assertEqual(created.status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        ciphertext = row.credential_ciphertext
+        self.assertEqual(read_credentials(row).app_secret, APP_SECRET)
+        self.assertEqual(set(created.json()["data"]), {
+            "id", "name", "provider_code", "is_active", "credentials_configured", "created_at", "updated_at",
+        })
+        with patch.dict(os.environ, {KEY_SETTING: ""}), CaptureQueriesContext(connection) as queries:
+            listed = self.client.get(URL, {"page_size": 1})
+        self.assertEqual(listed.status_code, 200)
+        self.assertTrue(listed.json()["data"]["results"][0]["credentials_configured"])
+        self.assertTrue(any("overseas_warehouse_connection" in item["sql"] for item in queries))
+        self.assertFalse(any("credential_ciphertext" in item["sql"] for item in queries))
+
+        url = f"{URL}{row.pk}/"
+        renamed = self.client.patch(url, {"name": "新名称", "app_key": "", "app_secret": ""}, format="json")
+        self.assertEqual(renamed.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(row.credential_ciphertext, ciphertext)
+        replaced = self.client.patch(url, {
+            "app_key": "new-test-key", "app_secret": "new-test-secret",
+        }, format="json")
+        self.assertEqual(replaced.status_code, 200)
+        row.refresh_from_db()
+        self.assertEqual(read_credentials(row).app_secret, "new-test-secret")
+        for response in (created, listed, renamed, replaced):
+            self.assert_safe(response.json(), ciphertext, row.credential_ciphertext, "new-test-secret")
+        logs = list(OperationLog.objects.filter(module="overseas_warehouse").order_by("id").values())
+        self.assertEqual(len(logs), 3)
+        self.assertEqual(logs[0]["summary"], "新增了海外仓连接【元仓主账号】")
+        self.assertEqual(logs[1]["changes"], {"name": {"before": "元仓主账号", "after": "新名称"}})
+        self.assertEqual(logs[2]["changes"], {"credentials_replaced": True})
+        self.assert_safe(logs, ciphertext, row.credential_ciphertext, "new-test-secret")
+
+    def test_permission_boundaries_and_denial_audit(self):
+        """检查匿名、无权和只读账号的访问结果，以及写入被拒时的记录。"""
+        self.client.credentials()
+        self.assertEqual(self.client.get(URL).status_code, 401)
+        self.authenticate(User.objects.get(username="warehouse_other"))
+        self.assertEqual(self.client.get(URL).status_code, 403)
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+        self.assertEqual(self.client.get(URL).status_code, 200)
+        self.assertEqual(self.create().status_code, 403)
+        denied = self.client.patch(f"{URL}123/", {"app_secret": APP_SECRET}, format="json")
+        self.assertEqual(denied.status_code, 403)
+        log = OperationLog.objects.get(target_id="123")
+        self.assertEqual(log.failure_code, "rbac_permission_denied")
+        self.assertEqual(log.target_type, "overseas_warehouse_connection")
+        self.assert_safe(log.changes)
+        self.assertFalse(OverseasWarehouseConnection.objects.exists())
+
+    def test_validation_and_service_failures_are_safe(self):
+        """用坏参数、坏 JSON 和缺少主密钥的请求验证错误脱敏。"""
+        invalid = self.create(provider_code=APP_SECRET)
+        self.assertEqual(invalid.status_code, 400)
+        malformed = self.client.post(URL, b'{"app_secret": "\xff"}', content_type="application/json")
+        self.assertEqual(malformed.status_code, 400)
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        url = f"{URL}{row.pk}/"
+        bad_patch = self.client.patch(url, {"provider_code": APP_SECRET}, format="json")
+        pair_missing = self.client.patch(url, {"app_key": APP_KEY}, format="json")
+        self.assertEqual(bad_patch.status_code, 400)
+        self.assertEqual(pair_missing.status_code, 400)
+        self.assertIn("app_secret", pair_missing.json()["errors"])
+        with patch.dict(os.environ, {KEY_SETTING: ""}):
+            unavailable = self.create(name="另一账号")
+        self.assertEqual(unavailable.status_code, 503)
+        self.assertEqual(OverseasWarehouseConnection.objects.count(), 1)
+        for response in (invalid, malformed, bad_patch, pair_missing, unavailable):
+            self.assert_safe(response.json(), row.credential_ciphertext)
+        failures = list(OperationLog.objects.filter(module="overseas_warehouse", result="failed").values())
+        self.assertEqual(len(failures), 5)
+        self.assert_safe(failures, row.credential_ciphertext)
+
+    def test_save_rolls_back_if_success_audit_fails(self):
+        """模拟审计写入出错，确认连接不会单独保存成功。"""
+        with patch(
+            "apps.overseas_warehouse.services.connection_service.create_operation_log",
+            side_effect=RuntimeError(APP_SECRET),
+        ), self.assertLogs("apps.overseas_warehouse", level="ERROR") as logs:
+            response = self.create()
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(OverseasWarehouseConnection.objects.exists())
+        self.assert_safe(response.json())
+        self.assert_safe(logs.output)

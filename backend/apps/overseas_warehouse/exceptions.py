@@ -11,5 +11,6 @@ class ConnectionServiceError(Exception):
     """错误只携带固定文案，后续接口可以直接使用。"""
 
     def __init__(self, code, message):
+        """保存供接口判断的错误编码，以及能安全展示给用户的提示。"""
         self.code = code
         super().__init__(message)

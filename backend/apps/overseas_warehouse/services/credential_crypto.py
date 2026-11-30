@@ -16,6 +16,7 @@ from apps.overseas_warehouse.exceptions import ConnectionServiceError
 
 
 def _cipher():
+    """从部署环境读取并校验 Fernet 主密钥，返回本次加解密要用的对象。"""
     # 用独立主密钥，避免 Django 或 JWT 换密时海外仓凭据也读不出来。
     key = os.environ.get("OVERSEAS_WAREHOUSE_CREDENTIAL_KEY", "").strip()
     try:
@@ -31,12 +32,14 @@ def _cipher():
 
 
 def encrypt_credentials(values):
+    """把整组凭据转成 JSON，再生成可以写入数据库的密文字符串。"""
     """加密凭据"""
     payload = json.dumps(values, ensure_ascii=True).encode("utf-8")
     return _cipher().encrypt(payload).decode("ascii")
 
 
 def decrypt_credentials(ciphertext):
+    """用部署主密钥读取密文，返回原来的 JSON 数据。"""
     """解密凭据"""
     cipher = _cipher()
     try:

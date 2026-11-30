@@ -117,8 +117,41 @@ LEGACY_PRODUCT_PAGE_CODES = {
     "product_assets": "products_asset",
 }
 
+OVERSEAS_WAREHOUSE_PAGES = (
+    {
+        "name": "海外仓",
+        "code": "overseas_warehouse",
+        "page_type": Page.Type.DIRECTORY,
+        "route_path": "/overseas-warehouse",
+        "icon": "box-seam",
+        "component_key": None,
+        "sort_order": 3,
+    },
+    {
+        "name": "海外仓配置",
+        "code": "overseas_warehouse_configuration",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/configuration",
+        "icon": "gear",
+        "component_key": "overseas-warehouse-configuration",
+        "sort_order": 1,
+    },
+)
+
 
 SYSTEM_PERMISSIONS = [
+    {
+        "name": "查看海外仓连接",
+        "code": "overseas_warehouse.view",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "查看海外仓连接的普通配置。",
+    },
+    {
+        "name": "管理海外仓连接",
+        "code": "overseas_warehouse.manage_connections",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "创建、修改海外仓连接并替换凭据。",
+    },
     {
         "name": "查看角色",
         "code": "roles.view",
@@ -435,6 +468,26 @@ class Command(BaseCommand):
             )
             pages[page.code] = page
 
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
+
+        parent = None
+        for page_data in OVERSEAS_WAREHOUSE_PAGES:
+            code = page_data["code"]
+            page, created = Page.objects.update_or_create(
+                code=code,
+                defaults={
+                    **{key: value for key, value in page_data.items() if key != "code"},
+                    "parent": parent,
+                    # 前端组件交付后再开放菜单，现在只登记页面和权限。
+                    "is_visible": False,
+                    "is_active": True,
+                },
+            )
+            pages[code] = page
+            parent = page
             if created:
                 page_created_count += 1
             else:
