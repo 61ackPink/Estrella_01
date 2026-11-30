@@ -11,6 +11,7 @@ from django.urls import path
 from apps.overseas_warehouse.api.views.connection import ConnectionListCreateView, ConnectionUpdateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
 from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView
+from apps.overseas_warehouse.api.views.warehouse_binding import WarehouseBindingListCreateView
 
 
 app_name = "overseas_warehouse"
@@ -27,5 +28,11 @@ urlpatterns = [
         "connections/<int:connection_id>/warehouses/",
         ConnectionWarehousesView.as_view(),
         name="connection-warehouses",
+    ),
+    # 查本地已绑定的仓库，或保存管理员本次选择的仓库。
+    path(
+        "connections/<int:connection_id>/warehouse-bindings/",
+        WarehouseBindingListCreateView.as_view(),
+        name="warehouse-binding-list-create",
     ),
 ]

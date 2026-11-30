@@ -21,6 +21,10 @@ ACTION_SUMMARY_RULES = {
         "template": "删除了海外仓连接{target}",
         "failed_template": "删除海外仓连接{target}",
     },
+    "overseas_warehouse_bindings.create": {
+        "template": "绑定了海外仓仓库{target}",
+        "failed_template": "绑定海外仓仓库{target}",
+    },
     "overseas_warehouse_connections.test": {
         "template": "测试了海外仓连接{target}",
         "failed_template": "测试海外仓连接{target}",
@@ -151,6 +155,7 @@ ACTION_SUMMARY_RULES = {
 }
 
 FIELD_NAMES = {
+    "warehouse_code": "仓库编码",
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",
     "credentials_replaced": "已替换凭据",

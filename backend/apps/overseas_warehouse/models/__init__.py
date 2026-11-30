@@ -7,6 +7,7 @@
 """
 
 from apps.overseas_warehouse.models.connection import OverseasWarehouseConnection
+from apps.overseas_warehouse.models.warehouse_binding import OverseasWarehouseBinding
 
 
-__all__ = ["OverseasWarehouseConnection"]
+__all__ = ["OverseasWarehouseBinding", "OverseasWarehouseConnection"]
