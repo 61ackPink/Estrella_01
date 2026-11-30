@@ -44,3 +44,7 @@ export interface OverseasWarehouseConnectionTestResult {
   status: 'success'
   tested_at: string
 }
+
+export interface OverseasWarehouseConnectionDeleteResult {
+  deleted_connection_id: number
+}

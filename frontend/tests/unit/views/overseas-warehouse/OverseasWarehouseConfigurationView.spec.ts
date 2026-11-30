@@ -1,4 +1,4 @@
-// 这个文件负责：用模拟接口检查海外仓连接列表、新增、编辑和测试。
+// 这个文件负责：用模拟接口检查海外仓连接列表、新增、编辑、测试和删除。
 
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMessage } from '@/composables/useMessage'
 import {
   createOverseasWarehouseConnection,
+  deleteOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
@@ -18,6 +19,7 @@ import OverseasWarehouseConfigurationView from '@/views/overseas-warehouse/Overs
 vi.mock('@/modules/overseas-warehouse/api', () => ({
   getOverseasWarehouseConnectionList: vi.fn<typeof getOverseasWarehouseConnectionList>(),
   createOverseasWarehouseConnection: vi.fn<typeof createOverseasWarehouseConnection>(),
+  deleteOverseasWarehouseConnection: vi.fn<typeof deleteOverseasWarehouseConnection>(),
   updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
   testOverseasWarehouseConnection: vi.fn<typeof testOverseasWarehouseConnection>(),
 }))
@@ -27,6 +29,7 @@ const getList = vi.mocked(getOverseasWarehouseConnectionList)
 const createConnection = vi.mocked(createOverseasWarehouseConnection)
 const updateConnection = vi.mocked(updateOverseasWarehouseConnection)
 const testConnection = vi.mocked(testOverseasWarehouseConnection)
+const deleteConnection = vi.mocked(deleteOverseasWarehouseConnection)
 
 /** 构造带分页信息的模拟响应。传空名称时模拟空库。 */
 function listResponse(name: string, page = 1) {
@@ -306,6 +309,99 @@ describe('测试已保存的海外仓连接', () => {
       text: '元仓主账号 测试失败：请求元仓超时，请稍后重试。',
     })
     expect(menu.text()).not.toContain('测试失败')
+    view.unmount()
+  })
+})
+
+describe('删除海外仓连接', () => {
+  beforeEach(() => {
+    getList.mockReset().mockResolvedValue(listResponse('元仓主账号'))
+    deleteConnection.mockReset()
+    hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
+  })
+
+  /** 从指定连接的快捷菜单打开删除确认。 */
+  async function openDeleteDialog(view: ReturnType<typeof mountView>, name = '元仓主账号') {
+    const menu = await openConnectionActions(view, name)
+    const option = menu.findAll('[role="option"]').find((item) => item.text() === '删除连接')
+    if (!option) throw new Error('找不到删除连接选项')
+    await option.trigger('click')
+  }
+
+  /** 点击公共确认弹窗中的指定按钮。 */
+  async function clickDeleteDialogButton(view: ReturnType<typeof mountView>, label: string) {
+    const button = view.findAll('button').find((item) => item.text() === label)
+    if (!button) throw new Error(`找不到确认弹窗按钮：${label}`)
+    await button.trigger('click')
+  }
+
+  it('只读账号无法看到删除入口', async () => {
+    hasPermission.mockImplementation((code) => code === 'overseas_warehouse.view')
+    const view = mountView()
+    await flushPromises()
+    expect(view.get('li').text()).toContain('元仓主账号')
+    expect(view.find('button[aria-label^="连接快捷操作"]').exists()).toBe(false)
+    expect(view.text()).not.toContain('删除连接')
+    expect(deleteConnection).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('取消确认时保留连接且不发删除请求', async () => {
+    const view = mountView()
+    await flushPromises()
+    await openDeleteDialog(view)
+    expect(view.text()).toContain('确认删除这条连接？')
+    expect(deleteConnection).not.toHaveBeenCalled()
+    await clickDeleteDialogButton(view, '取消')
+    expect(view.text()).not.toContain('确认删除这条连接？')
+    expect(view.get('li').text()).toContain('元仓主账号')
+    expect(deleteConnection).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('确认删除后刷新列表，删除末页唯一记录时回到上一页', async () => {
+    getList
+      .mockResolvedValueOnce(listResponse('元仓主账号'))
+      .mockResolvedValueOnce(listResponse('元仓末页连接', 2))
+      .mockResolvedValueOnce(listResponse('元仓主账号'))
+    deleteConnection.mockResolvedValueOnce({
+      code: 200,
+      message: '海外仓连接已删除。',
+      data: { deleted_connection_id: 2 },
+    })
+    const view = mountView()
+    await flushPromises()
+    await view.get('button[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    await openDeleteDialog(view, '元仓末页连接')
+    expect(view.text()).toContain('元仓末页连接')
+    await clickDeleteDialogButton(view, '确认删除')
+    await flushPromises()
+    expect(deleteConnection).toHaveBeenCalledExactlyOnceWith(2)
+    expect(getList).toHaveBeenCalledTimes(3)
+    expect(getList).toHaveBeenLastCalledWith({ page: 1, page_size: 20 })
+    expect(view.get('li').text()).toContain('元仓主账号')
+    expect(view.text()).not.toContain('元仓末页连接')
+    view.unmount()
+  })
+
+  it('409 显示后端占用提示，并保留当前列表中的连接', async () => {
+    const reason = '这条连接仍被使用，请先更换连接或解除绑定。'
+    deleteConnection.mockRejectedValueOnce(
+      new axios.AxiosError('删除失败', undefined, undefined, undefined, {
+        status: 409,
+        data: { errors: { code: 'connection_in_use', message: reason } },
+      } as import('axios').AxiosResponse),
+    )
+    const view = mountView()
+    await flushPromises()
+    await openDeleteDialog(view)
+    await clickDeleteDialogButton(view, '确认删除')
+    await flushPromises()
+    expect(deleteConnection).toHaveBeenCalledExactlyOnceWith(1)
+    expect(useMessage().messages.value[0]).toMatchObject({ type: 'warning', text: reason })
+    expect(getList).toHaveBeenCalledTimes(1)
+    expect(view.get('li').text()).toContain('元仓主账号')
     view.unmount()
   })
 })

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个页面负责：查看、新增、编辑和测试海外仓连接。
+// 这个页面负责：查看、新增、编辑、测试和删除海外仓连接。
 
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 
@@ -18,6 +18,7 @@ import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import {
   createOverseasWarehouseConnection,
+  deleteOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
@@ -61,6 +62,9 @@ const connectionFormElement = ref<HTMLFormElement | null>(null)
 const editTarget = shallowRef<OverseasWarehouseConnection | null>(null)
 const isFormOpen = ref(false)
 const isSaving = ref(false)
+const deleteTarget = shallowRef<OverseasWarehouseConnection | null>(null)
+const isDeleteOpen = ref(false)
+const isDeleting = ref(false)
 const {
   isDiscardOpen,
   captureInitialState,
@@ -84,10 +88,10 @@ const {
 /**
  * 读取指定页，默认刷新当前页。翻页成功后再更新页码，避免失败时页码和列表对不上。
  */
-async function loadConnections(page = pageData.value?.page ?? 1, afterSave = false) {
-  if (isUpdating.value && !afterSave) return
+async function loadConnections(page = pageData.value?.page ?? 1, afterMutation = false) {
+  if (isUpdating.value && !afterMutation) return
 
-  // 保存后发出的刷新要盖过旧请求，否则慢一点返回的旧数据可能把新结果覆盖掉。
+  // 保存或删除后的刷新要盖过旧请求，否则慢一点返回的旧数据可能覆盖新结果。
   const requestId = ++latestRequestId
   isUpdating.value = true
   isLoading.value = pageData.value === null
@@ -219,21 +223,24 @@ async function saveConnection() {
   }
 }
 
-// ============ 测试已保存的海外仓连接 ============
+// ============ 连接快捷操作 ============
 /** 整理当前行的菜单选项。停用连接保留测试入口，用消息解释为什么不能执行。 */
 function getConnectionActions(connection: OverseasWarehouseConnection) {
   return [
     { label: '编辑连接', value: 'edit' },
     { label: '测试连接', value: 'test', unavailable: !connection.is_active },
+    { label: '删除连接', value: 'delete' },
   ]
 }
 
-/** 根据三点菜单选项打开编辑表单或发起连接测试。 */
+/** 根据三点菜单选项打开编辑或删除确认，也可以直接发起连接测试。 */
 function handleConnectionAction(action: string | number, connection: OverseasWarehouseConnection) {
   if (action === 'edit') openConnectionForm(connection)
   if (action === 'test') void runConnectionTest(connection)
+  if (action === 'delete') openDeleteConfirmation(connection)
 }
 
+// ============ 测试已保存的海外仓连接 ============
 /** 按项目业务时区显示后端返回的测试时间。 */
 function formatTestTime(testedAt: string) {
   const time = new Date(testedAt)
@@ -257,6 +264,44 @@ async function runConnectionTest(connection: OverseasWarehouseConnection) {
     message.error(`${connection.name} 测试失败：${getApiErrorMessage(error)}`)
   } finally {
     testingConnections.delete(connection.id)
+  }
+}
+
+// ============ 删除海外仓连接 ============
+/** 记下用户选中的连接，等确认后再调用删除接口。 */
+function openDeleteConfirmation(connection: OverseasWarehouseConnection) {
+  if (!canManageConnections.value || isDeleteOpen.value || isDeleting.value) return
+  deleteTarget.value = connection
+  isDeleteOpen.value = true
+}
+
+/** 删除成功后刷新列表。遇到占用时显示后端原因，保留原有列表。 */
+async function confirmDeleteConnection() {
+  const target = deleteTarget.value
+  if (!canManageConnections.value || !target || !isDeleteOpen.value || isDeleting.value) return
+
+  isDeleting.value = true
+  try {
+    const response = await deleteOverseasWarehouseConnection(target.id)
+    const current = pageData.value
+    let page = current?.page ?? 1
+    // 删除当前页最后一条时，原页可能已不存在，直接回到上一页。
+    if (page > 1 && current?.results.length === 1 && current.results[0]?.id === target.id) {
+      page -= 1
+    }
+    isDeleteOpen.value = false
+    message.success(response.message)
+    void loadConnections(page, true)
+  } catch (error) {
+    const reason = getApiErrorMessage(error)
+    if (getApiErrorStatus(error) === 409) {
+      isDeleteOpen.value = false
+      message.warning(reason)
+    } else {
+      message.error(reason)
+    }
+  } finally {
+    isDeleting.value = false
   }
 }
 
@@ -482,6 +527,18 @@ onMounted(loadConnections)
       handoff
       keep-mounted
       @confirm="discardConnectionForm"
+    />
+    <AppConfirmModal
+      v-model="isDeleteOpen"
+      title="删除海外仓连接"
+      heading="确认删除这条连接？"
+      :subject="deleteTarget?.name"
+      description="删除后，本地连接配置不可恢复。"
+      variant="danger"
+      confirm-text="确认删除"
+      loading-text="正在删除"
+      :loading="isDeleting"
+      @confirm="confirmDeleteConnection"
     />
   </section>
 </template>

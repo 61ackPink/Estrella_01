@@ -6,6 +6,7 @@ const requestMock = vi.hoisted(() => ({
   get: vi.fn<(url: string, config?: unknown) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
   post: vi.fn<(url: string, payload?: unknown) => Promise<{ data: unknown }>>(),
+  delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
 }))
 
 vi.mock('@/api/request', () => ({
@@ -14,6 +15,7 @@ vi.mock('@/api/request', () => ({
 
 import {
   createOverseasWarehouseConnection,
+  deleteOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
@@ -24,6 +26,7 @@ describe('overseas warehouse connection api', () => {
     requestMock.get.mockReset()
     requestMock.patch.mockReset()
     requestMock.post.mockReset()
+    requestMock.delete.mockReset()
   })
 
   it('分页读取海外仓连接普通信息', async () => {
@@ -75,6 +78,18 @@ describe('overseas warehouse connection api', () => {
 
     await expect(updateOverseasWarehouseConnection(1, payload)).resolves.toEqual(response)
     expect(requestMock.patch).toHaveBeenCalledWith('/overseas-warehouse/connections/1/', payload)
+  })
+
+  it('删除连接时只发送带编号的地址，不携带请求体', async () => {
+    const response = {
+      code: 200,
+      message: '海外仓连接已删除。',
+      data: { deleted_connection_id: 1 },
+    }
+    requestMock.delete.mockResolvedValue({ data: response })
+
+    await expect(deleteOverseasWarehouseConnection(1)).resolves.toEqual(response)
+    expect(requestMock.delete).toHaveBeenCalledExactlyOnceWith('/overseas-warehouse/connections/1/')
   })
 
   it('测试连接时只发送地址，不携带请求体', async () => {

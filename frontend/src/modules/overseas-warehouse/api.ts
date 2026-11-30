@@ -1,9 +1,10 @@
-// 这个文件负责：调用海外仓连接列表、新增、编辑和测试接口。
+// 这个文件负责：调用海外仓连接列表、新增、编辑、测试和删除接口。
 
 import request from '@/api/request'
 import type {
   OverseasWarehouseConnection,
   OverseasWarehouseConnectionCreatePayload,
+  OverseasWarehouseConnectionDeleteResult,
   OverseasWarehouseConnectionListData,
   OverseasWarehouseConnectionListParams,
   OverseasWarehouseConnectionTestResult,
@@ -68,6 +69,16 @@ export async function updateOverseasWarehouseConnection(
 export async function testOverseasWarehouseConnection(connectionId: number) {
   const response = await request.post<ApiResponse<OverseasWarehouseConnectionTestResult>>(
     `/overseas-warehouse/connections/${connectionId}/test/`,
+  )
+
+  return response.data
+}
+
+// ============ 删除海外仓连接 ============
+/** 按路径里的连接编号删除本地配置，DELETE 请求不发送请求体。 */
+export async function deleteOverseasWarehouseConnection(connectionId: number) {
+  const response = await request.delete<ApiResponse<OverseasWarehouseConnectionDeleteResult>>(
+    `/overseas-warehouse/connections/${connectionId}/`,
   )
 
   return response.data
