@@ -17,6 +17,10 @@ ACTION_SUMMARY_RULES = {
     "overseas_warehouse_connections.update": {
         "failed_template": "修改海外仓连接{target}",
     },
+    "overseas_warehouse_connections.delete": {
+        "template": "删除了海外仓连接{target}",
+        "failed_template": "删除海外仓连接{target}",
+    },
     "overseas_warehouse_connections.test": {
         "template": "测试了海外仓连接{target}",
         "failed_template": "测试海外仓连接{target}",

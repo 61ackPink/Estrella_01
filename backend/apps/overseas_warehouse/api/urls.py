@@ -17,7 +17,7 @@ app_name = "overseas_warehouse"
 urlpatterns = [
     # 分页查看连接或新建连接。
     path("connections/", ConnectionListCreateView.as_view(), name="connection-list-create"),
-    # 修改连接普通资料或整组替换凭据。
+    # 修改连接配置或删除这条连接。
     path("connections/<int:connection_id>/", ConnectionUpdateView.as_view(), name="connection-update"),
     # 用已保存的凭据验证元仓授权和仓库读取权限。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),

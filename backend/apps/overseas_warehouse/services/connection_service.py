@@ -9,6 +9,7 @@
 from dataclasses import dataclass
 
 from django.db import IntegrityError, transaction
+from django.db.models.deletion import ProtectedError
 from django.utils import timezone
 
 from apps.audit.services import create_operation_log
@@ -95,6 +96,42 @@ def update_connection(
         if operator is not None:
             _log_change(connection, operator, audit_context, "update", changes)
     return connection
+
+
+@transaction.atomic
+def delete_connection(*, connection_id, operator, audit_context=None):
+    """按编号删除本地连接，成功时一起写入操作日志并返回原编号。"""
+    try:
+        # 删除和修改都先锁连接，让两种操作按顺序执行。日志只需要普通资料。
+        connection = OverseasWarehouseConnection.objects.select_for_update().only(
+            "id", "name", "provider_code", "is_active",
+        ).get(pk=connection_id)
+    except OverseasWarehouseConnection.DoesNotExist:
+        raise ConnectionServiceError("connection_not_found", "海外仓连接不存在。") from None
+
+    # Django 删除后会清空对象的主键，先记住编号，日志以后还能定位到原连接。
+    deleted_id = connection.pk
+    try:
+        connection.delete()
+    except ProtectedError:
+        # 以后仓库用 PROTECT 绑定连接时，让管理员先处理绑定，再回来删除。
+        raise ConnectionServiceError(
+            "connection_in_use", "该连接仍被使用，请先更换连接或解除绑定。",
+        ) from None
+
+    # 如果日志写不进去，整个事务回滚，避免连接已经消失却查不到删除记录。
+    create_operation_log(
+        operator=operator,
+        module="overseas_warehouse",
+        action="overseas_warehouse_connections.delete",
+        action_name="删除海外仓连接",
+        target_type="overseas_warehouse_connection",
+        target_id=deleted_id,
+        target_name=connection.name,
+        changes={"provider_code": connection.provider_code, "is_active": connection.is_active},
+        audit_context=audit_context,
+    )
+    return deleted_id
 
 
 def read_credentials(connection):

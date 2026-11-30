@@ -13,6 +13,7 @@ from unittest.mock import patch
 from cryptography.fernet import Fernet
 from django.core.management import call_command
 from django.db import connection
+from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
@@ -159,3 +160,68 @@ class ConnectionAPITests(TestCase):
         self.assertFalse(OverseasWarehouseConnection.objects.exists())
         self.assert_safe(response.json())
         self.assert_safe(logs.output)
+
+    def test_manager_can_delete_without_decrypting_credentials(self):
+        """管理账号能删除本地连接，主密钥缺失时也能清理记录。"""
+        self.authenticate(User.objects.get(username="warehouse_manager"))
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        with patch.dict(os.environ, {KEY_SETTING: ""}):
+            response = self.client.delete(f"{URL}{row.pk}/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"], {"deleted_connection_id": row.pk})
+        self.assertFalse(OverseasWarehouseConnection.objects.filter(pk=row.pk).exists())
+        log = OperationLog.objects.filter(action="overseas_warehouse_connections.delete").values().get()
+        self.assertEqual(log["target_id"], str(row.pk))
+        self.assertEqual(log["summary"], "删除了海外仓连接【元仓主账号】")
+        self.assert_safe([response.json(), log], row.credential_ciphertext)
+
+    def test_delete_unknown_connection_records_safe_failure(self):
+        """连接找不到时返回 404，日志只用路径编号记录尝试删除。"""
+        response = self.client.delete(f"{URL}999/")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["errors"]["code"], "connection_not_found")
+        log = OperationLog.objects.get(action="overseas_warehouse_connections.delete")
+        self.assertEqual((log.target_id, log.result, log.failure_code), ("999", "failed", "connection_not_found"))
+
+    def test_viewer_cannot_delete_connection(self):
+        """只读账号没有删除权限，连接保持原样并留下越权日志。"""
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+        response = self.client.delete(f"{URL}{row.pk}/")
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(OverseasWarehouseConnection.objects.filter(pk=row.pk).exists())
+        log = OperationLog.objects.get(failure_code="rbac_permission_denied")
+        self.assertEqual(log.target_id, str(row.pk))
+        self.assert_safe([response.json(), log.changes], row.credential_ciphertext)
+
+    def test_delete_protected_connection_prompts_to_change_binding(self):
+        """模拟后续引用触发 Django 的保护异常，验证接口会提示先处理绑定。"""
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        with patch.object(
+            OverseasWarehouseConnection, "delete", side_effect=ProtectedError(APP_SECRET, [row]),
+        ):
+            response = self.client.delete(f"{URL}{row.pk}/")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "connection_in_use")
+        self.assertTrue(OverseasWarehouseConnection.objects.filter(pk=row.pk).exists())
+        failure = OperationLog.objects.filter(failure_code="connection_in_use").values().get()
+        self.assert_safe([response.json(), failure], row.credential_ciphertext)
+
+    def test_delete_rolls_back_if_success_audit_fails(self):
+        """模拟成功日志写不进去，确认记录和密文都能回滚。"""
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        with patch(
+            "apps.overseas_warehouse.services.connection_service.create_operation_log",
+            side_effect=RuntimeError(APP_SECRET),
+        ), self.assertLogs("apps.overseas_warehouse", level="ERROR") as logs:
+            response = self.client.delete(f"{URL}{row.pk}/")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["errors"]["code"], "connection_delete_failed")
+        restored = OverseasWarehouseConnection.objects.get(pk=row.pk)
+        self.assertEqual(restored.credential_ciphertext, row.credential_ciphertext)
+        failure = OperationLog.objects.filter(failure_code="connection_delete_failed").values().get()
+        self.assert_safe([response.json(), logs.output, failure], row.credential_ciphertext)

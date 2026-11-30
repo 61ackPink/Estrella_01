@@ -150,7 +150,7 @@ SYSTEM_PERMISSIONS = [
         "name": "管理海外仓连接",
         "code": "overseas_warehouse.manage_connections",
         "page_code": "overseas_warehouse_configuration",
-        "description": "创建、修改海外仓连接并替换凭据。",
+        "description": "创建、修改、删除和测试海外仓连接，并替换凭据。",
     },
     {
         "name": "查看角色",

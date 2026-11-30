@@ -23,13 +23,22 @@ from apps.overseas_warehouse.api.serializers.connection import (
 )
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
-from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
+from apps.overseas_warehouse.services.connection_service import (
+    create_connection,
+    delete_connection,
+    update_connection,
+)
 from apps.rbac.permissions import HasRBACPermission
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 
 
 logger = logging.getLogger(__name__)
+ACTION_NAMES = {
+    "create": "创建海外仓连接",
+    "update": "修改海外仓连接",
+    "delete": "删除海外仓连接",
+}
 
 
 class ConnectionView(APIView):
@@ -94,7 +103,7 @@ class ConnectionView(APIView):
             create_operation_log(
                 operator=request.user, module="overseas_warehouse",
                 action=f"overseas_warehouse_connections.{action}",
-                action_name="创建海外仓连接" if action == "create" else "修改海外仓连接",
+                action_name=ACTION_NAMES[action],
                 target_type=self.audit_target_type, target_id=connection_id,
                 result=OperationLog.Result.FAILED, failure_code=code, failure_message=message,
                 audit_context=audit_context,
@@ -131,12 +140,44 @@ class ConnectionListCreateView(ConnectionView):
 
 
 class ConnectionUpdateView(ConnectionView):
-    """负责按编号修改一条已有连接。"""
-    permission_map = {"PATCH": "overseas_warehouse.manage_connections"}
+    """负责按编号修改或删除一条已有连接。"""
+    permission_map = {
+        "PATCH": "overseas_warehouse.manage_connections",
+        "DELETE": "overseas_warehouse.manage_connections",
+    }
 
     def patch(self, request, connection_id):
         """只修改请求中提交的配置，留空的凭据由连接服务原样保留。"""
         return self.save_connection(
             request, serializer_class=ConnectionUpdateSerializer, service=update_connection,
             action="update", connection_id=connection_id,
+        )
+
+    def delete(self, request, connection_id):
+        """删除路径指定的连接，返回原编号或可读的失败原因。"""
+        audit_context = build_audit_context(request)
+        try:
+            deleted_id = delete_connection(
+                connection_id=connection_id, operator=request.user, audit_context=audit_context,
+            )
+        except ConnectionServiceError as exc:
+            response_status = {
+                "connection_not_found": status.HTTP_404_NOT_FOUND,
+                "connection_in_use": status.HTTP_409_CONFLICT,
+            }.get(exc.code, status.HTTP_500_INTERNAL_SERVER_ERROR)
+            return self._fail(
+                request, "delete", connection_id, audit_context,
+                exc.code, str(exc), response_status=response_status,
+            )
+        except Exception:
+            # 数据库异常可能带内部参数，运行日志只记连接编号，失败响应也用固定文案。
+            logger.error("删除海外仓连接失败 connection_id=%s", connection_id)
+            return self._fail(
+                request, "delete", connection_id, audit_context,
+                "connection_delete_failed", "海外仓连接删除失败，请稍后重试。",
+                response_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return CustomResponse(
+            data={"deleted_connection_id": deleted_id},
+            message="海外仓连接已删除。",
         )
