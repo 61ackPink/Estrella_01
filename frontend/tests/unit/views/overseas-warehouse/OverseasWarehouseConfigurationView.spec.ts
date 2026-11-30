@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { useMessage } from '@/composables/useMessage'
 import {
   createOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
@@ -56,6 +57,7 @@ function mountView() {
   return mount(OverseasWarehouseConfigurationView, {
     global: {
       stubs: {
+        teleport: true,
         AppResponsiveFilterBar: { template: '<div><slot name="tools" /></div>' },
         AppModal: {
           props: ['modelValue', 'suspended'],
@@ -65,6 +67,15 @@ function mountView() {
       },
     },
   })
+}
+
+/** 打开指定连接的三点菜单，返回它的选项范围。 */
+async function openConnectionActions(view: ReturnType<typeof mountView>, name: string) {
+  const trigger = `button[aria-label="连接快捷操作：${name}"]`
+  const menu = view.findAll('li').find((row) => row.find(trigger).exists())
+  if (!menu) throw new Error(`找不到连接的快捷操作：${name}`)
+  await menu.get(trigger).trigger('click')
+  return menu
 }
 
 describe('海外仓连接只读列表', () => {
@@ -88,8 +99,7 @@ describe('海外仓连接只读列表', () => {
     expect(view.text()).toContain('正在加载海外仓连接')
     await flushPromises()
     expect(view.text()).not.toContain('新增连接')
-    expect(view.find('button[aria-label^="编辑连接"]').exists()).toBe(false)
-    expect(view.find('button[aria-label^="测试连接"]').exists()).toBe(false)
+    expect(view.find('button[aria-label^="连接快捷操作"]').exists()).toBe(false)
     expect(getList).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     for (const field of ['元仓主账号', '元仓', '已启用', '已配置']) {
       expect(view.get('li').text()).toContain(field)
@@ -150,7 +160,8 @@ describe('编辑海外仓连接', () => {
   async function openEditForm() {
     const view = mountView()
     await flushPromises()
-    await view.get('button[aria-label="编辑连接：元仓主账号"]').trigger('click')
+    const menu = await openConnectionActions(view, '元仓主账号')
+    await menu.findAll('[role="option"]')[0]!.trigger('click')
     return view
   }
 
@@ -223,7 +234,7 @@ describe('测试已保存的海外仓连接', () => {
     hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
   })
 
-  it('只测试指定连接，等待响应时禁止重复请求，成功后展示后端时间', async () => {
+  it('先发开始消息，菜单保持原样，成功后再发带后端时间的消息', async () => {
     const response = {
       code: 200,
       message: '连接测试成功。',
@@ -237,17 +248,25 @@ describe('测试已保存的海外仓连接', () => {
     )
     const view = mountView()
     await flushPromises()
-    const button = view.get('button[aria-label="测试连接：元仓主账号"]')
-    await button.trigger('click')
-    await button.trigger('click')
+    const menu = await openConnectionActions(view, '元仓主账号')
+    await menu.findAll('[role="option"]')[1]!.trigger('click')
+    const startMessage = useMessage().messages.value[0]
+    expect(startMessage).toMatchObject({ type: 'info', text: '元仓主账号 开始测试' })
+    expect(menu.find('button[aria-label^="连接快捷操作"] .bi-three-dots').exists()).toBe(true)
+    await openConnectionActions(view, '元仓主账号')
+    const testing = menu.findAll('[role="option"]')[1]!
+    expect(testing.text()).toBe('测试连接')
+    expect(testing.attributes('disabled')).toBeUndefined()
+    await testing.trigger('click')
     expect(testConnection).toHaveBeenCalledExactlyOnceWith(1)
-    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain('测试中')
-    expect(view.get('[aria-label="连接测试结果：元仓停用账号"]').text()).toBe('')
+    expect(useMessage().messages.value[0]).toBe(startMessage)
     resolveTest(response)
     await flushPromises()
-    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain('测试成功')
-    expect(view.get('time').attributes('datetime')).toBe(response.data.tested_at)
-    expect(view.get('time').text()).toContain('10:06:00')
+    expect(useMessage().messages.value[0]).toMatchObject({
+      type: 'success',
+      text: '元仓主账号 测试成功 · 2026/11/30 10:06:00',
+    })
+    expect(menu.text()).not.toContain('测试成功')
     view.unmount()
   })
 
@@ -265,21 +284,28 @@ describe('测试已保存的海外仓连接', () => {
       )
     const view = mountView()
     await flushPromises()
-    const disabledTest = view.get('button[aria-label="测试连接：元仓停用账号"]')
+    const disabledMenu = await openConnectionActions(view, '元仓停用账号')
+    const disabledTest = disabledMenu.findAll('[role="option"]')[1]!
     expect(disabledTest.attributes('aria-disabled')).toBe('true')
     await disabledTest.trigger('click')
     expect(testConnection).not.toHaveBeenCalled()
+    expect(useMessage().messages.value[0]).toMatchObject({
+      type: 'warning',
+      text: '请先启用这条海外仓连接。',
+    })
 
-    const button = view.get('button[aria-label="测试连接：元仓主账号"]')
-    await button.trigger('click')
+    const menu = await openConnectionActions(view, '元仓主账号')
+    await menu.findAll('[role="option"]')[1]!.trigger('click')
     await flushPromises()
-    expect(view.find('time').exists()).toBe(true)
-    await button.trigger('click')
+    expect(useMessage().messages.value[0]?.type).toBe('success')
+    await openConnectionActions(view, '元仓主账号')
+    await menu.findAll('[role="option"]')[1]!.trigger('click')
     await flushPromises()
-    expect(view.find('time').exists()).toBe(false)
-    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain(
-      '请求元仓超时，请稍后重试。',
-    )
+    expect(useMessage().messages.value[0]).toMatchObject({
+      type: 'error',
+      text: '元仓主账号 测试失败：请求元仓超时，请稍后重试。',
+    })
+    expect(menu.text()).not.toContain('测试失败')
     view.unmount()
   })
 })

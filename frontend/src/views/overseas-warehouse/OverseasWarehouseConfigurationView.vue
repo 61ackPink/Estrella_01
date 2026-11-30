@@ -5,7 +5,6 @@ import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -38,19 +37,8 @@ const loadError = ref('')
 const message = useMessage()
 let latestRequestId = 0
 
-type ConnectionTestState =
-  | { status: 'testing' }
-  | { status: 'success'; testedAt: string }
-  | { status: 'failed'; message: string }
-
-// 测试接口没有保存历史状态。结果只跟随当前页面里的连接编号。
-const connectionTests = reactive<Partial<Record<number, ConnectionTestState>>>({})
-const visibleConnections = computed(() =>
-  (pageData.value?.results ?? []).map((connection) => ({
-    connection,
-    test: connectionTests[connection.id],
-  })),
-)
+// 记录正在测试的连接，避免用户重复点击时发出相同请求。
+const testingConnections = new Set<number>()
 const testTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   dateStyle: 'short',
@@ -138,7 +126,10 @@ function resetConnectionForm() {
 /** 打开连接表单。编辑时只带入名称和状态，凭据框一直从空白开始。 */
 function openConnectionForm(connection: OverseasWarehouseConnection | null = null) {
   if (!canManageConnections.value || isFormOpen.value || isSaving.value) return
-  if (connection && connectionTests[connection.id]?.status === 'testing') return
+  if (connection && testingConnections.has(connection.id)) {
+    message.info('这条连接正在测试，请结束后再编辑。')
+    return
+  }
   resetConnectionForm()
   editTarget.value = connection
   if (connection) {
@@ -208,8 +199,6 @@ async function saveConnection() {
           app_secret: form.app_secret,
           is_active: form.is_active,
         })
-    // 编辑后旧结果可能对应旧凭据或状态，提醒用户按新配置重新测试。
-    if (target) delete connectionTests[target.id]
     resetConnectionForm()
     closeAfterSave()
     message.success(response.message)
@@ -231,27 +220,43 @@ async function saveConnection() {
 }
 
 // ============ 测试已保存的海外仓连接 ============
+/** 整理当前行的菜单选项。停用连接保留测试入口，用消息解释为什么不能执行。 */
+function getConnectionActions(connection: OverseasWarehouseConnection) {
+  return [
+    { label: '编辑连接', value: 'edit' },
+    { label: '测试连接', value: 'test', unavailable: !connection.is_active },
+  ]
+}
+
+/** 根据三点菜单选项打开编辑表单或发起连接测试。 */
+function handleConnectionAction(action: string | number, connection: OverseasWarehouseConnection) {
+  if (action === 'edit') openConnectionForm(connection)
+  if (action === 'test') void runConnectionTest(connection)
+}
+
 /** 按项目业务时区显示后端返回的测试时间。 */
 function formatTestTime(testedAt: string) {
   const time = new Date(testedAt)
   return Number.isNaN(time.getTime()) ? testedAt : testTimeFormatter.format(time)
 }
 
-/** 只提交已保存的连接编号，按本次响应更新对应行。 */
+/** 测试已保存的连接，用两次全站消息分别提示开始和结果。 */
 async function runConnectionTest(connection: OverseasWarehouseConnection) {
-  if (!canManageConnections.value || connectionTests[connection.id]?.status === 'testing') return
+  if (!canManageConnections.value || testingConnections.has(connection.id)) return
   if (!connection.is_active) {
     message.warning('请先启用这条海外仓连接。')
     return
   }
 
-  // 一开始就替换旧结果，避免重新测试期间仍把上次成功当成本次结果。
-  connectionTests[connection.id] = { status: 'testing' }
+  testingConnections.add(connection.id)
+  message.info(`${connection.name} 开始测试`)
   try {
     const response = await testOverseasWarehouseConnection(connection.id)
-    connectionTests[connection.id] = { status: 'success', testedAt: response.data.tested_at }
+    message.success(`${connection.name} 测试成功 · ${formatTestTime(response.data.tested_at)}`)
   } catch (error) {
-    connectionTests[connection.id] = { status: 'failed', message: getApiErrorMessage(error) }
+    message.error(`${connection.name} 测试失败：${getApiErrorMessage(error)}`)
+  } finally {
+    testingConnections.delete(connection.id)
   }
 }
 
@@ -290,7 +295,7 @@ onMounted(loadConnections)
     >
       <ul class="connection-list">
         <li
-          v-for="{ connection, test } in visibleConnections"
+          v-for="connection in pageData?.results"
           :key="connection.id"
           class="connection-row"
           :class="{ 'has-actions': canManageConnections }"
@@ -312,42 +317,19 @@ onMounted(loadConnections)
               {{ connection.credentials_configured ? '已配置' : '未配置' }}
             </AppStatusBadge>
           </div>
-          <div v-if="canManageConnections" class="connection-actions">
-            <AppIconButton
-              :label="`编辑连接：${connection.name}`"
-              :disabled="test?.status === 'testing'"
-              @click="openConnectionForm(connection)"
-            >
-              <i class="bi bi-pencil" aria-hidden="true"></i>
-            </AppIconButton>
-            <AppIconButton
-              :label="`测试连接：${connection.name}`"
-              :title="connection.is_active ? '测试连接' : '请先启用这条海外仓连接'"
-              :aria-disabled="!connection.is_active || undefined"
-              :loading="test?.status === 'testing'"
-              @click="runConnectionTest(connection)"
-            >
-              <i class="bi bi-plug" aria-hidden="true"></i>
-            </AppIconButton>
-          </div>
-          <div
+          <AppSelect
             v-if="canManageConnections"
-            class="connection-test-feedback"
-            role="status"
-            :aria-label="`连接测试结果：${connection.name}`"
+            class="connection-actions"
+            model-value=""
+            variant="icon"
+            :aria-label="`连接快捷操作：${connection.name}`"
+            :options="getConnectionActions(connection)"
+            @update:model-value="handleConnectionAction($event, connection)"
           >
-            <span v-if="test?.status === 'testing'">测试中…</span>
-            <template v-else-if="test?.status === 'success'">
-              <AppStatusBadge variant="success" compact>测试成功</AppStatusBadge>
-              <time :datetime="test.testedAt">
-                {{ formatTestTime(test.testedAt) }}
-              </time>
+            <template #trigger>
+              <i class="bi bi-three-dots" aria-hidden="true"></i>
             </template>
-            <template v-else-if="test?.status === 'failed'">
-              <AppStatusBadge variant="danger" compact>测试失败</AppStatusBadge>
-              <span>{{ test.message }}</span>
-            </template>
-          </div>
+          </AppSelect>
         </li>
       </ul>
 
@@ -546,23 +528,7 @@ onMounted(loadConnections)
 }
 
 .connection-actions {
-  display: flex;
   justify-self: end;
-}
-
-.connection-test-feedback {
-  display: flex;
-  grid-column: 1 / -1;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-  overflow-wrap: anywhere;
-}
-
-.connection-test-feedback:empty {
-  position: absolute;
 }
 
 .connection-name {
