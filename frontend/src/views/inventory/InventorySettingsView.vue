@@ -11,6 +11,7 @@ import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppFilterField from '@/components/forms/AppFilterField.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
@@ -48,6 +49,13 @@ type SettingsTab = 'provider' | 'site' | 'connection' | 'source'
 type SettingsRecord =
   InventoryProvider | InventorySite | InventoryConnection | InventoryStockSourceSetting
 
+const listByTab = {
+  provider: listInventoryProviders,
+  site: listInventorySites,
+  connection: listInventoryConnections,
+  source: listInventoryStockSourceSettings,
+}
+
 const message = useMessage()
 const permissionStore = usePermissionStore()
 const route = useRoute()
@@ -72,8 +80,8 @@ const testingConnectionId = ref<number | null>(null)
 const warehouseSyncConnection = ref<InventoryConnection | null>(null)
 
 const isFormOpen = ref(false)
-const formMode = ref<'create' | 'edit'>('create')
-const editingRecord = ref<SettingsRecord | null>(null)
+const editingId = ref<number | null>(null)
+const isCreating = computed(() => editingId.value === null)
 const isSubmitting = ref(false)
 const formErrors = reactive<Record<string, string>>({})
 const form = reactive({
@@ -82,7 +90,6 @@ const form = reactive({
   code: '',
   name: '',
   country_code: '',
-  adapter: 'yuancang',
   credential_profile: 'default',
   warehouse_code: '',
   site_id: '',
@@ -245,14 +252,7 @@ async function loadRecords(background = false) {
     page_size: pageSize.value,
   }
   try {
-    const response =
-      activeTab.value === 'provider'
-        ? await listInventoryProviders(params)
-        : activeTab.value === 'site'
-          ? await listInventorySites(params)
-          : activeTab.value === 'connection'
-            ? await listInventoryConnections(params)
-            : await listInventoryStockSourceSettings(params)
+    const response = await listByTab[activeTab.value](params)
     records.value = response.data.results
     totalCount.value = response.data.count
     totalPages.value = response.data.total_pages
@@ -274,11 +274,6 @@ function changeTab(value: string) {
   void loadRecords()
 }
 
-function submitSearch() {
-  page.value = 1
-  void loadRecords(true)
-}
-
 function changePage(nextPage: number) {
   page.value = nextPage
   void loadRecords(true)
@@ -286,14 +281,12 @@ function changePage(nextPage: number) {
 
 function changePageSize(value: string) {
   pageSize.value = Number(value)
-  page.value = 1
-  void loadRecords(true)
+  changePage(1)
 }
 
 function resetFilters() {
   statusFilter.value = ''
-  page.value = 1
-  void loadRecords(true)
+  changePage(1)
 }
 
 // ============ 新建和编辑配置 ============
@@ -302,22 +295,14 @@ function clearFormErrors() {
 }
 
 function openForm(record: SettingsRecord | null = null) {
-  formMode.value = record ? 'edit' : 'create'
-  editingRecord.value = record
+  editingId.value = record?.id ?? null
   clearFormErrors()
   Object.assign(form, {
-    provider_id:
-      'provider_id' in (record || {})
-        ? String((record as InventorySite | InventoryConnection).provider_id)
-        : '',
-    connection_id:
-      'connection_id' in (record || {})
-        ? String((record as InventoryStockSourceSetting).connection_id)
-        : '',
+    provider_id: record && 'provider_id' in record ? String(record.provider_id) : '',
+    connection_id: record && 'connection_id' in record ? String(record.connection_id) : '',
     code: record && 'code' in record ? record.code : '',
     name: record && 'name' in record ? record.name : '',
     country_code: record && 'country_code' in record ? record.country_code : '',
-    adapter: record && 'adapter' in record ? record.adapter : 'yuancang',
     credential_profile:
       record && 'credential_profile' in record ? record.credential_profile : 'default',
     warehouse_code: record && 'warehouse_code' in record ? record.warehouse_code : '',
@@ -331,7 +316,7 @@ function openForm(record: SettingsRecord | null = null) {
 function validateForm() {
   clearFormErrors()
   if (activeTab.value !== 'source' && !form.name.trim()) formErrors.name = '请输入名称'
-  if (formMode.value === 'create' && activeTab.value !== 'source' && !form.code.trim())
+  if (isCreating.value && activeTab.value !== 'source' && !form.code.trim())
     formErrors.code = '请输入编码'
   if ((activeTab.value === 'site' || activeTab.value === 'connection') && !form.provider_id)
     formErrors.provider_id = '请选择服务商'
@@ -339,76 +324,56 @@ function validateForm() {
     formErrors.country_code = '请输入两个英文字母'
   if (activeTab.value === 'connection' && !form.credential_profile.trim())
     formErrors.credential_profile = '请输入部署配置名称'
-  if (activeTab.value === 'source' && formMode.value === 'create' && !form.connection_id)
+  if (activeTab.value === 'source' && isCreating.value && !form.connection_id)
     formErrors.connection_id = '请选择 ERP 连接'
-  if (activeTab.value === 'source' && formMode.value === 'create' && !form.warehouse_code.trim())
+  if (activeTab.value === 'source' && isCreating.value && !form.warehouse_code.trim())
     formErrors.warehouse_code = '请输入 ERP 仓库编码'
   return Object.keys(formErrors).length === 0
 }
 
 async function submitForm() {
   if (!validateForm()) return
+  const id = editingId.value
   isSubmitting.value = true
   try {
-    const active = form.is_active === 'true'
+    const namedRecord = { name: form.name.trim(), is_active: form.is_active === 'true' }
     if (activeTab.value === 'provider') {
-      if (formMode.value === 'create')
-        await createInventoryProvider({
-          code: form.code.trim(),
-          name: form.name.trim(),
-          is_active: active,
-        })
-      else
-        await updateInventoryProvider(editingRecord.value!.id, {
-          name: form.name.trim(),
-          is_active: active,
-        })
+      if (id === null) await createInventoryProvider({ ...namedRecord, code: form.code.trim() })
+      else await updateInventoryProvider(id, namedRecord)
     } else if (activeTab.value === 'site') {
-      if (formMode.value === 'create')
+      const site = { ...namedRecord, country_code: form.country_code.trim().toUpperCase() }
+      if (id === null)
         await createInventorySite({
+          ...site,
           provider_id: Number(form.provider_id),
           code: form.code.trim(),
-          name: form.name.trim(),
-          country_code: form.country_code.trim().toUpperCase(),
-          is_active: active,
         })
-      else
-        await updateInventorySite(editingRecord.value!.id, {
-          name: form.name.trim(),
-          country_code: form.country_code.trim().toUpperCase(),
-          is_active: active,
-        })
+      else await updateInventorySite(id, site)
     } else if (activeTab.value === 'connection') {
-      if (formMode.value === 'create')
+      const connection = { ...namedRecord, credential_profile: form.credential_profile.trim() }
+      if (id === null)
         await createInventoryConnection({
+          ...connection,
           provider_id: Number(form.provider_id),
           code: form.code.trim(),
-          name: form.name.trim(),
           adapter: 'yuancang',
-          credential_profile: form.credential_profile.trim(),
-          is_active: active,
         })
-      else
-        await updateInventoryConnection(editingRecord.value!.id, {
-          name: form.name.trim(),
-          credential_profile: form.credential_profile.trim(),
-          is_active: active,
-        })
-    } else if (formMode.value === 'create') {
-      await createInventoryStockSource({
-        connection_id: Number(form.connection_id),
-        warehouse_code: form.warehouse_code.trim(),
-        site_id: form.site_id ? Number(form.site_id) : null,
-        external_site_code: form.external_site_code.trim(),
-      })
+      else await updateInventoryConnection(id, connection)
     } else {
-      await updateInventoryStockSource(editingRecord.value!.id, {
+      const binding = {
         site_id: form.site_id ? Number(form.site_id) : null,
         external_site_code: form.external_site_code.trim(),
-      })
+      }
+      if (id === null)
+        await createInventoryStockSource({
+          ...binding,
+          connection_id: Number(form.connection_id),
+          warehouse_code: form.warehouse_code.trim(),
+        })
+      else await updateInventoryStockSource(id, binding)
     }
     isFormOpen.value = false
-    message.success(`${currentName.value}${formMode.value === 'create' ? '创建' : '修改'}成功`)
+    message.success(`${currentName.value}${id === null ? '创建' : '修改'}成功`)
     await Promise.all([loadRecords(true), loadOptions()])
   } catch (error) {
     Object.assign(formErrors, getApiFieldErrors(error))
@@ -431,7 +396,7 @@ async function testConnection(connection: InventoryConnection) {
   }
 }
 
-function actionOptions() {
+const actionOptions = computed(() => {
   const options = []
   if (canCreateCurrent.value)
     options.push({
@@ -443,7 +408,7 @@ function actionOptions() {
   if (activeTab.value === 'connection' && canManageConnections.value)
     options.push({ label: '同步可用仓库', value: 'warehouse-sync' })
   return options
-}
+})
 
 function handleAction(value: string, record: SettingsRecord) {
   if (value === 'edit') openForm(record)
@@ -484,8 +449,8 @@ onMounted(async () => {
           v-model="keyword"
           :placeholder="`搜索${currentName}`"
           :aria-label="`搜索${currentName}`"
-          @search="submitSearch"
-          @clear="submitSearch"
+          @search="changePage(1)"
+          @clear="changePage(1)"
         />
         <AppButton v-if="canCreateCurrent" @click="openForm()"
           ><template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>新增{{
@@ -517,7 +482,7 @@ onMounted(async () => {
             class="status-filter"
             :options="statusOptions"
             aria-label="筛选启停状态"
-            @change="submitSearch"
+            @change="changePage(1)"
           />
         </AppFilterField>
         <AppSelect
@@ -621,11 +586,11 @@ onMounted(async () => {
             </AppStatusBadge>
           </template>
           <AppSelect
-            v-if="actionOptions().length"
+            v-if="actionOptions.length"
             class="row-actions"
             model-value=""
             variant="icon"
-            :options="actionOptions()"
+            :options="actionOptions"
             :aria-label="`操作${currentName}`"
             :disabled="testingConnectionId === record.id"
             @update:model-value="handleAction($event, record)"
@@ -657,13 +622,13 @@ onMounted(async () => {
 
     <AppModal
       v-model="isFormOpen"
-      :title="`${formMode === 'create' ? '新增' : '编辑'}${currentName}`"
+      :title="`${isCreating ? '新增' : '编辑'}${currentName}`"
       size="medium"
       :close-disabled="isSubmitting"
     >
       <form id="inventory-settings-form" class="settings-form" @submit.prevent="submitForm">
         <AppFormField
-          v-if="(activeTab === 'site' || activeTab === 'connection') && formMode === 'create'"
+          v-if="(activeTab === 'site' || activeTab === 'connection') && isCreating"
           control-id="settings-provider"
           label="所属服务商"
           required
@@ -678,7 +643,7 @@ onMounted(async () => {
           />
         </AppFormField>
         <AppFormField
-          v-if="activeTab === 'source' && formMode === 'create'"
+          v-if="activeTab === 'source' && isCreating"
           control-id="settings-connection"
           label="ERP 连接"
           required
@@ -709,7 +674,7 @@ onMounted(async () => {
           />
         </AppFormField>
         <AppFormField
-          v-if="formMode === 'create' && activeTab !== 'source'"
+          v-if="isCreating && activeTab !== 'source'"
           v-slot="{ invalid, describedBy }"
           control-id="settings-code"
           label="编码"
@@ -750,7 +715,7 @@ onMounted(async () => {
           required
         >
           <AppSelect
-            v-model="form.adapter"
+            model-value="yuancang"
             control-id="settings-adapter"
             :options="[{ label: '元仓', value: 'yuancang' }]"
             disabled
@@ -775,7 +740,7 @@ onMounted(async () => {
           />
         </AppFormField>
         <AppFormField
-          v-if="activeTab === 'source' && formMode === 'create'"
+          v-if="activeTab === 'source' && isCreating"
           v-slot="{ invalid, describedBy }"
           control-id="settings-warehouse"
           label="ERP 仓库编码"

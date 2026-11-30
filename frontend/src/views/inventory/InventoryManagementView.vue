@@ -1,7 +1,7 @@
 <script setup lang="ts">
-// 按仓库实时查询库存，点击库存行可查看该仓的 ERP 商品详情。
+// 按仓库实时查询和导出库存，点击库存行可查看 ERP 商品详情。
 
-import { computed, onScopeDispose, ref } from 'vue'
+import { computed, onScopeDispose, ref, shallowRef } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import { downloadBlob } from '@/api/file'
@@ -40,17 +40,19 @@ const page = ref(1)
 const pageSize = ref(20)
 const stock = ref<InventoryLiveStockPage | null>(null)
 const detailSku = ref<string | null>(null)
-const isLoading = ref(false)
-const isUpdating = ref(false)
-const isExporting = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
-let requestController: AbortController | undefined
-let exportController: AbortController | undefined
+const stockRequest = shallowRef<AbortController>()
+const exportRequest = shallowRef<AbortController>()
+
+// 同一个库存请求在有旧列表时显示刷新状态，否则显示首次加载状态。
+const isLoading = computed(() => Boolean(stockRequest.value) && !stock.value)
+const isUpdating = computed(() => Boolean(stockRequest.value) && Boolean(stock.value))
+const isExporting = computed(() => Boolean(exportRequest.value))
 
 onScopeDispose(() => {
-  requestController?.abort()
-  exportController?.abort()
+  stockRequest.value?.abort()
+  exportRequest.value?.abort()
 })
 
 const canExport = computed(
@@ -59,7 +61,7 @@ const canExport = computed(
     permissionStore.hasPermission('inventory.export_stock'),
 )
 const canExportCurrentPage = computed(
-  () => canExport.value && stock.value !== null && !isLoading.value && !isUpdating.value,
+  () => canExport.value && stock.value !== null && !stockRequest.value,
 )
 
 const pageSizeOptions = [10, 20, 50, 100].map((value) => ({
@@ -83,16 +85,17 @@ function availableBadge(quantity: string | null) {
 
 // ============ 请求实时库存与切换仓库 ============
 async function loadStock() {
-  const sourceId = Number(selectedSourceId.value)
-  if (!sourceId) return
-
-  requestController?.abort()
-  exportController?.abort()
-  const controller = new AbortController()
-  requestController = controller
-  isUpdating.value = stock.value !== null
-  isLoading.value = !isUpdating.value
+  stockRequest.value?.abort()
+  exportRequest.value?.abort()
   errorMessage.value = ''
+  const sourceId = Number(selectedSourceId.value)
+  if (!sourceId) {
+    stockRequest.value = undefined
+    return
+  }
+
+  const controller = new AbortController()
+  stockRequest.value = controller
   try {
     const response = await getInventoryLiveStock(
       sourceId,
@@ -113,28 +116,19 @@ async function loadStock() {
     stock.value = null
     errorMessage.value = getApiErrorMessage(error)
   } finally {
-    if (!controller.signal.aborted) {
-      requestController = undefined
-      isLoading.value = false
-      isUpdating.value = false
-    }
+    if (stockRequest.value === controller) stockRequest.value = undefined
   }
 }
 
 function changeSource(value: string) {
   if (value === selectedSourceId.value) return
-  // 先取消旧仓请求并关闭详情，再开始读取新仓。
-  requestController?.abort()
-  exportController?.abort()
+  // 切仓立即清除旧列表和详情，查询入口统一取消旧请求。
   selectedSourceId.value = value
   stock.value = null
   page.value = 1
   detailSku.value = null
-  isLoading.value = false
-  isUpdating.value = false
-  errorMessage.value = ''
   contentVersion.value += 1
-  if (value) void loadStock()
+  void loadStock()
 }
 
 function submitSearch() {
@@ -158,8 +152,7 @@ async function exportCurrentPage() {
   if (!canExportCurrentPage.value || !currentStock || isExporting.value) return
 
   const controller = new AbortController()
-  exportController = controller
-  isExporting.value = true
+  exportRequest.value = controller
   try {
     const result = await exportInventoryStockPage(
       currentStock.source_id,
@@ -177,8 +170,7 @@ async function exportCurrentPage() {
       message.error(getApiErrorMessage(error), { title: '库存导出失败', duration: 5000 })
     }
   } finally {
-    exportController = undefined
-    isExporting.value = false
+    exportRequest.value = undefined
   }
 }
 </script>
@@ -332,7 +324,7 @@ async function exportCurrentPage() {
           :total-items="stock?.count ?? 0"
           :page-size="pageSize"
           item-label="条库存"
-          :disabled="isLoading || isUpdating || !stock"
+          :disabled="Boolean(stockRequest) || !stock"
           :loading="isLoading"
           aria-label="库存列表分页"
           @change="changePage"
