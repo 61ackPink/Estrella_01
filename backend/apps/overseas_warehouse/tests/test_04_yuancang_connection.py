@@ -1,0 +1,218 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_04_yuancang_connection.py
+@Author: 61ackPink
+@Time  : 2026/11/30
+@Desc  : 模拟元仓接口，验证连接测试、授权复用和脱敏
+"""
+
+import json
+import os
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from io import BytesIO
+from threading import Barrier
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from django.test import SimpleTestCase, TestCase
+from rest_framework.test import APIClient
+
+from apps.audit.models import OperationLog
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient, _TOKEN_CACHE
+from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH
+from apps.overseas_warehouse.providers.yc.config import BASE_URL, TOKEN_REUSE_SECONDS
+from apps.overseas_warehouse.services.connection_service import YuanCangCredentials, create_connection
+from apps.users.models import User
+from apps.users.services.token_service import create_access_token
+
+
+APP_KEY = "example-app-key-never-log"
+APP_SECRET = "example-app-secret-never-log"
+TOKEN = "example-token-never-log"
+WAREHOUSE = "example-private-warehouse"
+TRANSPORT = "apps.overseas_warehouse.providers.yc.api.client.build_opener"
+CLOCK = "apps.overseas_warehouse.providers.yc.api.client.monotonic"
+
+
+@contextmanager
+def supplier_response(payload):
+    """提供一个与 HTTP 客户端读取方式相同的模拟响应。"""
+    with BytesIO(json.dumps(payload).encode("utf-8")) as response:
+        yield response
+
+
+def authorization(token=TOKEN):
+    """返回含指定 Token 的元仓授权成功响应。"""
+    return supplier_response({"state": "000001", "data": {"token": token, "tokenType": "Bearer"}})
+
+
+def warehouses():
+    """返回带可识别的假仓库数据，便于确认内容没有泄露。"""
+    return supplier_response({"state": "000001", "data": [{"code": "001", "name": WAREHOUSE}]})
+
+
+class YuanCangClientTests(SimpleTestCase):
+    """验证日常请求的 Token 复用和失效重试。"""
+
+    def setUp(self):
+        """隔离内存缓存，并用模拟传输来统计授权次数。"""
+        _TOKEN_CACHE.clear()
+        self.addCleanup(_TOKEN_CACHE.clear)
+        opener = self.enterContext(patch(TRANSPORT)).return_value
+        self.open = opener.open
+        self.credentials = YuanCangCredentials(APP_KEY, APP_SECRET)
+
+    def test_reuses_token_per_credentials_version(self):
+        """同一版本跨客户端复用 Token，换密后必须重新授权。"""
+        self.open.side_effect = [authorization(), warehouses(), warehouses(), authorization("new-token"), warehouses()]
+        YuanCangClient(self.credentials, "one:old").post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        YuanCangClient(self.credentials, "one:old").post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        YuanCangClient(self.credentials, "one:new").post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        self.assertEqual(
+            [call.args[0].full_url for call in self.open.call_args_list],
+            [BASE_URL + path for path in (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH,
+                                         CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH)],
+        )
+
+    def test_same_token_keeps_original_reuse_deadline(self):
+        """手动测试拿到同一个 Token 时，原来的缓存有效时间不会往后延。"""
+        self.open.side_effect = [authorization(), authorization(), authorization("new-token")]
+        client = YuanCangClient(self.credentials, "same")
+        with patch(CLOCK, return_value=100):
+            self.assertEqual(client.authorize(), TOKEN)
+        with patch(CLOCK, return_value=200):
+            self.assertEqual(client.authorize(verify_credentials=True), TOKEN)
+            self.assertEqual(client.authorize(), TOKEN)
+            self.assertEqual(self.open.call_count, 2)
+        with patch(CLOCK, return_value=100 + TOKEN_REUSE_SECONDS):
+            self.assertEqual(client.authorize(), "new-token")
+        self.assertEqual(self.open.call_count, 3)
+
+    def test_concurrent_requests_only_authorize_once(self):
+        """两个请求同时缺少 Token 时，只让其中一个去元仓授权。"""
+        ready = Barrier(2, timeout=2)
+        self.open.side_effect = [authorization()]
+
+        def authorize():
+            """让两个调用都准备好后，再同时请求同一连接的 Token。"""
+            ready.wait()
+            return YuanCangClient(self.credentials, "concurrent").authorize()
+
+        with ThreadPoolExecutor(max_workers=2) as executor:
+            requests = [executor.submit(authorize) for _ in range(2)]
+            self.assertEqual([item.result(timeout=3) for item in requests], [TOKEN, TOKEN])
+        self.open.assert_called_once()
+
+    def test_retries_once_using_new_token(self):
+        """元仓拒绝原 Token 时，重新授权取得新值并重试一次。"""
+        self.open.side_effect = [
+            authorization(), supplier_response({"state": "000401"}), authorization("new-token"), warehouses(),
+        ]
+        YuanCangClient(self.credentials, "refresh").post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        self.assertEqual(self.open.call_count, 4)
+        self.assertEqual(self.open.call_args.args[0].get_header("Authorization"), "Bearer new-token")
+
+    def test_stops_if_supplier_returns_same_rejected_token(self):
+        """重复收到已被拒绝的 Token 时停止，避免多发一次无用的仓库请求。"""
+        self.open.side_effect = [authorization(), supplier_response({"state": "000401"}), authorization()]
+        with self.assertRaises(ConnectionServiceError) as error:
+            YuanCangClient(self.credentials, "rejected").post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        self.assertEqual(error.exception.code, "yc_token_rejected")
+        self.assertEqual(self.open.call_count, 3)
+
+
+class ConnectionTestAPITests(TestCase):
+    """通过真实 JWT 和模拟元仓 HTTP 响应验证测试连接 API。"""
+
+    def setUp(self):
+        """准备已保存的加密连接和拥有管理权限的根管理员。"""
+        _TOKEN_CACHE.clear()
+        self.addCleanup(_TOKEN_CACHE.clear)
+        self.enterContext(patch.dict(os.environ, {"OVERSEAS_WAREHOUSE_CREDENTIAL_KEY": Fernet.generate_key().decode()}))
+        self.connection = create_connection(
+            provider_code="yc", name="测试账号", app_key=APP_KEY, app_secret=APP_SECRET,
+        )
+        self.url = f"/api/overseas-warehouse/connections/{self.connection.pk}/test/"
+        self.client = APIClient()
+        self.root = User.objects.create(username="warehouse-root", is_root=True, status=User.Status.ACTIVE)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(self.root)}")
+        self.open = self.enterContext(patch(TRANSPORT)).return_value.open
+
+    def assert_safe(self, response):
+        """检查接口响应和操作日志是否包含任何测试凭据、Token 或仓库数据。"""
+        logs = list(OperationLog.objects.values("changes", "failure_message", "summary"))
+        combined = json.dumps([response.json(), logs], ensure_ascii=False)
+        for value in (APP_KEY, APP_SECRET, TOKEN, WAREHOUSE, self.connection.credential_ciphertext):
+            self.assertNotIn(value, combined)
+
+    def test_success_uses_saved_credentials_and_returns_only_status_and_time(self):
+        """确认测试读取已保存的凭据、手动测试每次授权，并记录安全耗时。"""
+        self.open.side_effect = [authorization(), warehouses(), authorization(), warehouses()]
+        for _ in range(2):
+            response = self.client.post(self.url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["data"]["status"], "success")
+            self.assertEqual(set(response.json()["data"]), {"status", "tested_at"})
+            self.assert_safe(response)
+        login = self.open.call_args_list[0].args[0]
+        warehouse_request = self.open.call_args_list[1].args[0]
+        self.assertEqual(json.loads(login.data), {"appKey": APP_KEY, "appSecret": APP_SECRET})
+        self.assertEqual(warehouse_request.get_header("Authorization"), f"Bearer {TOKEN}")
+        self.assertEqual(self.open.call_count, 4)
+        log = OperationLog.objects.order_by("-id").first()
+        self.assertEqual(log.action, "overseas_warehouse_connections.test")
+        self.assertEqual(log.summary, "测试了海外仓连接【测试账号】")
+        self.assertEqual(set(log.changes), {"authorization_ms", "warehouse_ms", "test_duration_ms"})
+
+    def test_authorization_failure_timeout_and_warehouse_denial_are_safe(self):
+        """分别验证凭据错误、网络超时和仓库权限不足的可读错误。"""
+        cases = (
+            ([supplier_response({"state": "000400", "msg": APP_SECRET})], 502, "yc_authorization_failed"),
+            ([TimeoutError(APP_SECRET)], 504, "yc_timeout"),
+            ([authorization(), supplier_response({"state": "000403", "msg": TOKEN})], 502, "yc_warehouse_forbidden"),
+        )
+        for calls, status, code in cases:
+            with self.subTest(code=code):
+                self.open.side_effect = calls
+                response = self.client.post(self.url)
+                self.assertEqual(response.status_code, status)
+                self.assertEqual(response.json()["errors"]["code"], code)
+                self.assertTrue(OperationLog.objects.filter(result="failed", failure_code=code).exists())
+                self.assert_safe(response)
+
+    def test_rejects_body_disabled_connection_and_unauthorized_user_before_calling_supplier(self):
+        """拒绝临时传入凭据、停用连接或越权测试，且不发出网络请求。"""
+        rejected = self.client.post(self.url, {"app_secret": APP_SECRET}, format="json")
+        self.assertEqual(rejected.status_code, 400)
+        self.assert_safe(rejected)
+        other = User.objects.create(username="warehouse-viewer", status=User.Status.ACTIVE)
+        token = create_access_token(other)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        denied = self.client.post(self.url)
+        self.assertEqual(denied.status_code, 403)
+        self.assertTrue(OperationLog.objects.filter(failure_code="rbac_permission_denied").exists())
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(self.root)}")
+        self.connection.is_active = False
+        self.connection.save(update_fields=["is_active"])
+        inactive = self.client.post(self.url)
+        self.assertEqual(inactive.status_code, 400)
+        self.assertEqual(inactive.json()["errors"]["code"], "connection_inactive")
+        self.open.assert_not_called()
+
+    def test_connection_changed_during_request_does_not_report_success(self):
+        """测试期间停用连接时，旧请求的成功结果不能当成当前结果。"""
+        with patch("apps.overseas_warehouse.providers.yc.adapter.YuanCangClient.post_authenticated") as request:
+            request.side_effect = self.disable_during_request
+            self.open.side_effect = [authorization()]
+            response = self.client.post(self.url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "connection_changed")
+        self.assertFalse(OperationLog.objects.filter(result="success").exists())
+
+    def disable_during_request(self, *args, **kwargs):
+        """模拟仓库请求返回前，有人在配置页停用了连接。"""
+        self.connection.is_active = False
+        self.connection.save(update_fields=["is_active"])
+        return {"data": []}

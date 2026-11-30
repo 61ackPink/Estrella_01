@@ -17,6 +17,10 @@ ACTION_SUMMARY_RULES = {
     "overseas_warehouse_connections.update": {
         "failed_template": "修改海外仓连接{target}",
     },
+    "overseas_warehouse_connections.test": {
+        "template": "测试了海外仓连接{target}",
+        "failed_template": "测试海外仓连接{target}",
+    },
     "roles.create": {
         "template": "新增了角色{target}",
     },
@@ -146,6 +150,9 @@ FIELD_NAMES = {
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",
     "credentials_replaced": "已替换凭据",
+    "authorization_ms": "授权耗时（毫秒）",
+    "warehouse_ms": "仓库读取耗时（毫秒）",
+    "test_duration_ms": "连接测试耗时（毫秒）",
     "name": "名称",
     "nickname": "昵称",
     "email": "邮箱",
