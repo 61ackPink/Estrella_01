@@ -1,0 +1,46 @@
+// 这个文件负责：定义海外仓连接管理接口使用的请求和响应数据。
+
+export type OverseasWarehouseProviderCode = 'yc'
+
+export interface OverseasWarehouseConnection {
+  id: number
+  name: string
+  provider_code: OverseasWarehouseProviderCode
+  is_active: boolean
+  credentials_configured: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface OverseasWarehouseConnectionListParams {
+  page?: number
+  page_size?: number
+}
+
+export interface OverseasWarehouseConnectionListData {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: OverseasWarehouseConnection[]
+}
+
+export interface OverseasWarehouseConnectionCreatePayload {
+  name: string
+  provider_code: OverseasWarehouseProviderCode
+  app_key: string
+  app_secret: string
+  is_active?: boolean
+}
+
+export interface OverseasWarehouseConnectionUpdatePayload {
+  name?: string
+  is_active?: boolean
+  app_key?: string
+  app_secret?: string
+}
+
+export interface OverseasWarehouseConnectionTestResult {
+  status: 'success'
+  tested_at: string
+}
