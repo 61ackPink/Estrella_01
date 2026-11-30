@@ -1,4 +1,20 @@
-// 这个文件负责：解析文件响应名称，并以可回收的临时地址触发浏览器下载。
+// 这个文件负责：解析文件名与文件请求的错误，并触发浏览器下载。
+
+import axios from 'axios'
+
+export async function normalizeBlobApiError(error: unknown): Promise<never> {
+  // 文件接口的 JSON 错误也会被读成 Blob，转回 JSON 后可交给统一错误处理。
+  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
+    try {
+      const parsed = JSON.parse(await error.response.data.text()) as unknown
+      if (parsed && typeof parsed === 'object') error.response.data = parsed
+    } catch {
+      // 非 JSON 错误保留原响应，由统一错误处理提供默认文案。
+    }
+  }
+
+  throw error
+}
 
 export function getDownloadFilename(contentDisposition: unknown, fallback: string) {
   if (typeof contentDisposition !== 'string') return fallback

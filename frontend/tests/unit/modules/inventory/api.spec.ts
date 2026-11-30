@@ -16,7 +16,9 @@ const requestMock = vi.hoisted(() => ({
 
 vi.mock('@/api/request', () => ({ default: requestMock }))
 
+import { getApiErrorMessage } from '@/api/error'
 import {
+  exportInventoryStockPage,
   getInventoryErpProductDetail,
   testInventoryConnection,
   createInventoryStockSource,
@@ -62,6 +64,42 @@ describe('inventory api', () => {
 
     await expect(testInventoryConnection(2)).resolves.toEqual(response)
     expect(requestMock.post).toHaveBeenCalledWith('/inventory/connections/2/test/')
+  })
+
+  it('当前页导出使用 JSON 请求并读取下载文件名，缺省时使用固定名称', async () => {
+    const blob = new Blob(['workbook'])
+    const { signal } = new AbortController()
+    requestMock.post
+      .mockResolvedValueOnce({
+        data: blob,
+        headers: { 'content-disposition': "attachment; filename*=UTF-8''%E5%BA%93%E5%AD%98.xlsx" },
+      })
+      .mockResolvedValueOnce({ data: blob, headers: {} })
+
+    await expect(
+      exportInventoryStockPage(2, { page: 2, page_size: 10, external_sku: '001+A' }, signal),
+    ).resolves.toEqual({ blob, filename: '库存.xlsx' })
+    expect(requestMock.post).toHaveBeenNthCalledWith(
+      1,
+      '/inventory/stock/export/',
+      { source_id: 2, page: 2, page_size: 10, external_sku: '001+A' },
+      { responseType: 'blob', signal, timeout: 65_000 },
+    )
+    await expect(exportInventoryStockPage(2, { page: 1, page_size: 20 })).resolves.toEqual({
+      blob,
+      filename: 'inventory-stock.xlsx',
+    })
+    expect(requestMock.post.mock.lastCall?.[1]).toEqual({ source_id: 2, page: 1, page_size: 20 })
+  })
+
+  it('将 Excel 请求的 Blob 错误恢复为后端 JSON 消息', async () => {
+    const message = '元仓接口请求超时。'
+    const data = new Blob([JSON.stringify({ errors: { code: 'erp_timeout' }, message })])
+    const error = { isAxiosError: true, response: { status: 504, data } }
+    requestMock.post.mockRejectedValueOnce(error)
+
+    await expect(exportInventoryStockPage(2, { page: 1, page_size: 20 })).rejects.toBe(error)
+    expect(getApiErrorMessage(error)).toBe(message)
   })
 
   it('仓库登记和站点绑定分别使用配置接口', async () => {

@@ -1,8 +1,6 @@
 // 这个文件负责：查询和维护商品主档、图片关系、私有附件、分类与标签。
 
-import axios from 'axios'
-
-import { getDownloadFilename } from '@/api/file'
+import { getDownloadFilename, normalizeBlobApiError } from '@/api/file'
 import request from '@/api/request'
 import type {
   ProductAttachment,
@@ -62,21 +60,6 @@ type ProductAttachmentAccessDelivery =
 interface ProductFileDownload {
   blob: Blob
   filename: string
-}
-
-async function normalizeBlobApiError(error: unknown): Promise<never> {
-  // 访问接口为兼容本地文件流统一请求 Blob；失败响应仍需还原为普通 JSON，
-  // 才能继续复用全站的 getApiErrorMessage / getApiErrorStatus。
-  if (axios.isAxiosError(error) && error.response?.data instanceof Blob) {
-    try {
-      const parsed = JSON.parse(await error.response.data.text()) as unknown
-      ;(error.response as { data: unknown }).data = parsed
-    } catch {
-      // 文件流或非 JSON 错误继续交给统一错误解析。
-    }
-  }
-
-  throw error
 }
 
 // ============ 查询商品主档列表 ============

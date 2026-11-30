@@ -1,5 +1,6 @@
-// 这个文件负责：调用库存实时查询、ERP 商品详情及库存配置接口。
+// 这个文件负责：调用库存实时查询、按页导出、ERP 商品详情和库存配置接口。
 
+import { getDownloadFilename, normalizeBlobApiError } from '@/api/file'
 import request from '@/api/request'
 import type { ApiResponse } from '@/types/api'
 import type {
@@ -198,4 +199,27 @@ export async function getInventoryErpProductDetail(
     { params: { source_id: sourceId, external_sku: externalSku }, signal, timeout: 95_000 },
   )
   return response.data
+}
+
+export async function exportInventoryStockPage(
+  sourceId: number,
+  params: InventoryLiveStockParams,
+  signal?: AbortSignal,
+) {
+  try {
+    const response = await request.post<Blob>(
+      '/inventory/stock/export/',
+      compactParams({ source_id: sourceId, ...params }),
+      { responseType: 'blob', signal, timeout: 65_000 },
+    )
+    return {
+      blob: response.data,
+      filename: getDownloadFilename(
+        response.headers['content-disposition'],
+        'inventory-stock.xlsx',
+      ),
+    }
+  } catch (error) {
+    return normalizeBlobApiError(error)
+  }
 }

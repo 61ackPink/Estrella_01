@@ -1,11 +1,13 @@
 // @vitest-environment jsdom
 
 import { flushPromises, shallowMount } from '@vue/test-utils'
+import { createPinia } from 'pinia'
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent } from 'vue'
 
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppBatchModeButton from '@/components/actions/AppBatchModeButton.vue'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -13,12 +15,15 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
+import { downloadBlob } from '@/api/file'
+import { useMessage } from '@/composables/useMessage'
 import type * as InventoryApi from '@/modules/inventory/api'
 import type {
   InventoryErpProductDetail,
   InventoryLiveStockPage,
   InventoryNavigationOption,
 } from '@/modules/inventory/types'
+import { usePermissionStore } from '@/stores/permission'
 import InventoryManagementView from '@/views/inventory/InventoryManagementView.vue'
 import InventoryStockNavigation from '@/views/inventory/components/InventoryStockNavigation.vue'
 
@@ -34,9 +39,12 @@ const api = vi.hoisted(() => ({
   >(),
   getInventoryLiveStock: vi.fn<typeof InventoryApi.getInventoryLiveStock>(),
   getInventoryErpProductDetail: vi.fn<typeof InventoryApi.getInventoryErpProductDetail>(),
+  exportInventoryStockPage: vi.fn<typeof InventoryApi.exportInventoryStockPage>(),
 }))
 
 vi.mock('@/modules/inventory/api', () => api)
+vi.mock('@/modules/rbac/api', () => ({}))
+vi.mock('@/api/file', () => ({ downloadBlob: vi.fn<typeof downloadBlob>() }))
 const liveStock = {
   code: 200,
   message: '',
@@ -107,10 +115,14 @@ function scopeSelect(view: ReturnType<typeof mountInventoryPage>, label: string)
     .find((option) => option.attributes('aria-label') === `选择库存${label}`)!
 }
 
-function mountInventoryPage() {
+function mountInventoryPage(permissionCodes: string[] = [], isRoot = false) {
+  const pinia = createPinia()
+  usePermissionStore(pinia).$patch({ permissionCodes, isRoot })
   return shallowMount(InventoryManagementView, {
     global: {
+      plugins: [pinia],
       stubs: {
+        AppButton: false,
         AppDataRegion: false,
         InventoryStockNavigation: false,
         InventoryStockThumbnail: false,
@@ -185,6 +197,94 @@ describe('库存逐级查询', () => {
       })
       .mockResolvedValueOnce({ data: { level: 'warehouse', options: [{ id: 2, name: '055' }] } })
   }
+
+  it.each([['inventory.view'], ['inventory.export_stock']])(
+    '普通角色只有 %s 时不显示导出',
+    async (permission) => {
+      mockSingleWarehouse()
+      const view = mountInventoryPage([permission])
+      await flushPromises()
+      expect(view.text()).not.toContain('导出当前页')
+      view.unmount()
+    },
+  )
+
+  it('只导出已成功加载的页和已提交 SKU，导出失败可重试', async () => {
+    mockSingleWarehouse()
+    const view = mountInventoryPage(['inventory.view', 'inventory.export_stock'])
+    const exportButton = view.get('.inventory-actions button.app-button')
+    expect(exportButton.attributes('disabled')).toBeDefined()
+    await flushPromises()
+
+    let resolveStock!: (response: typeof liveStock) => void
+    api.getInventoryLiveStock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveStock = resolve
+      }),
+    )
+    const search = view.getComponent(AppSearchInput)
+    search.vm.$emit('update:modelValue', ' ITEM-001 ')
+    search.vm.$emit('search', ' ITEM-001 ')
+    await flushPromises()
+    expect(exportButton.attributes('disabled')).toBeDefined()
+    await exportButton.trigger('click')
+    expect(api.exportInventoryStockPage).not.toHaveBeenCalled()
+    resolveStock(liveStock)
+    await flushPromises()
+
+    api.getInventoryLiveStock.mockResolvedValueOnce({
+      ...liveStock,
+      data: { ...liveStock.data, page: 2 },
+    })
+    view.getComponent(AppPagination).vm.$emit('change', 2)
+    await flushPromises()
+    search.vm.$emit('update:modelValue', '未提交的 SKU')
+    api.exportInventoryStockPage.mockRejectedValueOnce(erpTimeout)
+    await exportButton.trigger('click')
+    await flushPromises()
+    expect(useMessage().messages.value[0]?.text).toBe('元仓接口请求超时。')
+    expect(exportButton.attributes('disabled')).toBeUndefined()
+    const blob = new Blob(['workbook'])
+    api.exportInventoryStockPage.mockResolvedValueOnce({ blob, filename: 'stock.xlsx' })
+    await exportButton.trigger('click')
+    await flushPromises()
+    expect(api.exportInventoryStockPage).toHaveBeenCalledTimes(2)
+    for (const call of api.exportInventoryStockPage.mock.calls) {
+      expect(call).toEqual([
+        2,
+        { page: 2, page_size: 20, external_sku: 'ITEM-001' },
+        expect.any(AbortSignal),
+      ])
+    }
+    expect(downloadBlob).toHaveBeenCalledExactlyOnceWith(blob, 'stock.xlsx')
+    view.unmount()
+  })
+
+  it('根管理员可导出，禁止重复请求并且切仓后忽略旧文件', async () => {
+    mockSingleWarehouse()
+    const view = mountInventoryPage([], true)
+    await flushPromises()
+    const button = view.getComponent(AppButton)
+    let resolveExport!: (
+      result: Awaited<ReturnType<typeof InventoryApi.exportInventoryStockPage>>,
+    ) => void
+    api.exportInventoryStockPage.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveExport = resolve
+      }),
+    )
+    button.vm.$emit('click')
+    button.vm.$emit('click')
+    expect(api.exportInventoryStockPage).toHaveBeenCalledTimes(1)
+    await flushPromises()
+    expect(button.props('loading')).toBe(true)
+    view.getComponent(InventoryStockNavigation).vm.$emit('update:sourceId', '4')
+    expect(api.exportInventoryStockPage.mock.lastCall?.[2]?.aborted).toBe(true)
+    resolveExport({ blob: new Blob(), filename: 'obsolete.xlsx' })
+    await flushPromises()
+    expect(downloadBlob).not.toHaveBeenCalled()
+    view.unmount()
+  })
 
   it('只通过查询接口逐级选仓，并在切换服务商时清除旧列表和详情', async () => {
     const page = mountInventoryPage()

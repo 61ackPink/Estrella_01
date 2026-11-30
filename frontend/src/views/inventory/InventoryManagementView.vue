@@ -4,6 +4,8 @@
 import { computed, onScopeDispose, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import { downloadBlob } from '@/api/file'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
@@ -14,10 +16,12 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
+import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
-import { getInventoryLiveStock } from '@/modules/inventory/api'
+import { exportInventoryStockPage, getInventoryLiveStock } from '@/modules/inventory/api'
 import { formatInventoryQuantity } from '@/modules/inventory/format'
 import type { InventoryLiveStockPage } from '@/modules/inventory/types'
+import { usePermissionStore } from '@/stores/permission'
 import InventoryErpProductDialog from './components/InventoryErpProductDialog.vue'
 import InventoryLiveStockStatus from './components/InventoryLiveStockStatus.vue'
 import InventoryStockNavigation from './components/InventoryStockNavigation.vue'
@@ -25,6 +29,8 @@ import InventoryStockThumbnail from './components/InventoryStockThumbnail.vue'
 
 // ============ 仓库、搜索和分页状态 ============
 const viewMode = useStoredViewMode('estrella.inventory-management.view-mode', 'list')
+const permissionStore = usePermissionStore()
+const message = useMessage()
 const selectedSourceId = ref('')
 const isLoadingStockOptions = ref(true)
 const searchInput = ref('')
@@ -36,11 +42,25 @@ const stock = ref<InventoryLiveStockPage | null>(null)
 const detailSku = ref<string | null>(null)
 const isLoading = ref(false)
 const isUpdating = ref(false)
+const isExporting = ref(false)
 const errorMessage = ref('')
 const contentVersion = ref(0)
 let requestController: AbortController | undefined
+let exportController: AbortController | undefined
 
-onScopeDispose(() => requestController?.abort())
+onScopeDispose(() => {
+  requestController?.abort()
+  exportController?.abort()
+})
+
+const canExport = computed(
+  () =>
+    permissionStore.hasPermission('inventory.view') &&
+    permissionStore.hasPermission('inventory.export_stock'),
+)
+const canExportCurrentPage = computed(
+  () => canExport.value && stock.value !== null && !isLoading.value && !isUpdating.value,
+)
 
 const pageSizeOptions = [10, 20, 50, 100].map((value) => ({
   label: `每页 ${value} 条`,
@@ -67,6 +87,7 @@ async function loadStock() {
   if (!sourceId) return
 
   requestController?.abort()
+  exportController?.abort()
   const controller = new AbortController()
   requestController = controller
   isUpdating.value = stock.value !== null
@@ -104,6 +125,7 @@ function changeSource(value: string) {
   if (value === selectedSourceId.value) return
   // 先取消旧仓请求并关闭详情，再开始读取新仓。
   requestController?.abort()
+  exportController?.abort()
   selectedSourceId.value = value
   stock.value = null
   page.value = 1
@@ -129,20 +151,63 @@ function changePage(value: number) {
   page.value = value
   void loadStock()
 }
+
+// ============ 导出当前已加载的库存页 ============
+async function exportCurrentPage() {
+  const currentStock = stock.value
+  if (!canExportCurrentPage.value || !currentStock || isExporting.value) return
+
+  const controller = new AbortController()
+  exportController = controller
+  isExporting.value = true
+  try {
+    const result = await exportInventoryStockPage(
+      currentStock.source_id,
+      {
+        page: currentStock.page,
+        page_size: currentStock.page_size,
+        external_sku: submittedSku.value || undefined,
+      },
+      controller.signal,
+    )
+    // 切仓、翻页或重新查询时，取消旧范围的下载。
+    if (!controller.signal.aborted && canExport.value) downloadBlob(result.blob, result.filename)
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      message.error(getApiErrorMessage(error), { title: '库存导出失败', duration: 5000 })
+    }
+  } finally {
+    exportController = undefined
+    isExporting.value = false
+  }
+}
 </script>
 
 <template>
   <section class="inventory-page">
     <header class="page-header">
       <AppStatGroup :items="statItems" aria-label="库存统计" />
-      <AppSearchInput
-        v-model="searchInput"
-        class="inventory-search"
-        placeholder="精确搜索 ERP SKU"
-        aria-label="精确搜索 ERP SKU"
-        @search="submitSearch"
-        @clear="submitSearch"
-      />
+      <div class="inventory-actions">
+        <AppSearchInput
+          v-model="searchInput"
+          class="inventory-search"
+          placeholder="精确搜索 ERP SKU"
+          aria-label="精确搜索 ERP SKU"
+          @search="submitSearch"
+          @clear="submitSearch"
+        />
+        <AppButton
+          v-if="canExport"
+          variant="secondary"
+          :disabled="!canExportCurrentPage"
+          :loading="isExporting"
+          loading-text="正在导出"
+          @click="exportCurrentPage"
+        >
+          <template #icon><i class="bi bi-file-earmark-excel" aria-hidden="true"></i></template>
+          导出当前页
+        </AppButton>
+      </div>
     </header>
 
     <AppResponsiveFilterBar :mobile-filters="false">
@@ -310,6 +375,14 @@ function changePage(value: number) {
   width: 100%;
   max-width: 330px;
   min-width: min(100%, 12rem);
+}
+
+.inventory-actions {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
 }
 
 .page-size-filter {
