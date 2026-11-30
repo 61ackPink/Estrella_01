@@ -20,6 +20,7 @@ ACTION_SUMMARY_RULES = {
     },
     "inventory_stock.export_excel": {
         "template": "导出了仓库{target}的库存明细 Excel",
+        "failed_template": "导出仓库{target}的库存明细 Excel",
     },
     "inventory_stock.schedule_update": {
         "template": "修改了仓库{target}的刷新计划",

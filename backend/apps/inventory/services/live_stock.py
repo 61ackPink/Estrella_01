@@ -17,12 +17,12 @@ from apps.overseas_warehouse.providers.registry import get_adapter
 from apps.overseas_warehouse.services.warehouse_scope import visible_stock_sources
 
 
-def read_live_stock(source, *, external_sku=None, page=1, page_size=20):
+def read_live_stock(source, *, external_sku=None, page=1, page_size=20, include_images=True):
     adapter = get_adapter(source.connection.adapter, source.connection.credential_profile)
     scope = stock_scope_fingerprint(source, adapter.account_fingerprint)
     stock, fetched_at = _fetch_stock(
         adapter, source.warehouse_code, external_sku=external_sku,
-        page=page, page_size=page_size, include_images=True,
+        page=page, page_size=page_size, include_images=include_images,
     )
     return _stock_response(source, scope, stock, fetched_at, page=page, page_size=page_size)
 

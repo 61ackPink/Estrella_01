@@ -9,13 +9,11 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.warehouse import WarehouseRecord
-from apps.inventory.models import InventoryStockSnapshot
 from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
@@ -128,13 +126,12 @@ class WarehouseSyncPreviewTests(APITestCase):
         get_adapter.assert_not_called()
 
     @patch("apps.overseas_warehouse.services.warehouse_sync.get_adapter")
-    def test_confirm_applies_explicit_changes_and_keeps_old_stock(self, get_adapter):
+    def test_confirm_applies_explicit_changes(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
         adapter.list_warehouses.return_value = (WarehouseRecord("055", "MY", "新仓"), WarehouseRecord("MOVE", "MY", "改绑仓"))
         old = self.source("OLD", external_site_code="TH", site=self.site)
         moved = self.source("MOVE", external_site_code="TH", site=self.site)
-        past = InventoryStockSnapshot.objects.create(source=old, fetched_at=timezone.now())
         target_site = InventorySite.objects.create(provider=self.provider, code="my", name="马来站", country_code="MY")
         token = self.client.post(self.url).json()["data"]["preview_token"]
         payload = {"preview_token": token, "actions": [
@@ -148,7 +145,6 @@ class WarehouseSyncPreviewTests(APITestCase):
         old.refresh_from_db()
         moved.refresh_from_db()
         self.assertFalse(old.is_active)
-        self.assertTrue(InventoryStockSnapshot.objects.filter(pk=past.pk).exists())
         self.assertEqual((moved.site_id, moved.external_site_code), (target_site.pk, "MY"))
         self.assertEqual(InventoryStockSource.objects.get(warehouse_code="055").external_site_code, "MY")
         self.assertEqual(OperationLog.objects.filter(

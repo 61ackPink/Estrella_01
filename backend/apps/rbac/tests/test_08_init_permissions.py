@@ -38,11 +38,11 @@ class InitPermissionsTests(TestCase):
         second = self.run_command(inventory_only=True)
 
         self.assertIn("页面新增3项", first)
-        self.assertIn("权限新增5项", first)
+        self.assertIn("权限新增6项", first)
         self.assertIn("页面新增0项", second)
         self.assertIn("权限新增0项", second)
         self.assertEqual(Page.objects.count(), 4)
-        self.assertEqual(Permission.objects.count(), 6)
+        self.assertEqual(Permission.objects.count(), 7)
         product.refresh_from_db()
         legacy_permission.refresh_from_db()
         self.assertEqual(product.code, "product_management")
@@ -57,7 +57,7 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 40)
+        self.assertEqual(Permission.objects.count(), 41)
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -192,7 +192,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增13项", output)
-        self.assertIn("权限新增40项", output)
+        self.assertIn("权限新增41项", output)
 
     def test_inventory_pages_are_hidden_and_have_their_own_permissions(self):
         """库存目录和页面保持隐藏，每个页面拥有独立的权限集合。"""
@@ -211,7 +211,7 @@ class InitPermissionsTests(TestCase):
                 "库存查询",
                 "/inventory/stock",
                 "inventory-management",
-                {"inventory.view"},
+                {"inventory.view", "inventory.export_stock"},
             ),
             "inventory_settings": (
                 "海外仓配置",
@@ -315,7 +315,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 40)
+        self.assertEqual(Permission.objects.count(), 41)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -341,7 +341,7 @@ class InitPermissionsTests(TestCase):
             ).exists()
         )
         self.assertIn("页面新增10项、更新3项", output)
-        self.assertIn("权限新增39项、更新1项", output)
+        self.assertIn("权限新增40项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复执行命令不会产生重复数据。"""
@@ -349,9 +349,9 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 40)
+        self.assertEqual(Permission.objects.count(), 41)
         self.assertIn("页面新增0项、更新13项", output)
-        self.assertIn("权限新增0项、更新40项", output)
+        self.assertIn("权限新增0项、更新41项", output)
 
     def test_initialization_leaves_retired_inventory_permissions_and_grants_untouched(self):
         self.run_command(inventory_only=True)

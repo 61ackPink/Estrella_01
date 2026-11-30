@@ -6,7 +6,7 @@
 @Desc  : 集中导出库存路由使用的视图
 """
 
-from apps.inventory.api.views.live_stock import LiveStockListView, LiveStockProductDetailView
+from apps.inventory.api.views.live_stock import LiveStockExportView, LiveStockListView, LiveStockProductDetailView
 
 
-__all__ = ["LiveStockListView", "LiveStockProductDetailView"]
+__all__ = ["LiveStockExportView", "LiveStockListView", "LiveStockProductDetailView"]

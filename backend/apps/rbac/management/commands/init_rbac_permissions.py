@@ -356,6 +356,12 @@ SYSTEM_PERMISSIONS = [
         "description": "选择海外仓，查看实时库存和 ERP 商品详情。",
     },
     {
+        "name": "导出实时库存",
+        "code": "inventory.export_stock",
+        "page_code": "inventory_stock",
+        "description": "将单仓实时库存的当前页导出为 Excel。",
+    },
+    {
         "name": "查看库存设置",
         "code": "inventory_settings.view",
         "page_code": "inventory_settings",

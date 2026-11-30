@@ -52,6 +52,7 @@ HIGH_RISK_PERMISSION_CODES = {
     "products.access_attachments",
     "products.manage_attachments",
     "inventory.manage_providers",
+    "inventory.export_stock",
     "inventory.manage_connections",
     "inventory.test_connections",
 }

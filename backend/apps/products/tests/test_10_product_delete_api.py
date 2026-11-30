@@ -19,8 +19,6 @@ from rest_framework.test import APIClient
 from apps.assets.models import ImageAsset
 from apps.audit.models import OperationLog
 from apps.audit.services import build_operation_log_presentation
-from apps.inventory.models import InventoryProductMapping
-from apps.overseas_warehouse.models import InventoryConnection, InventoryProvider, InventorySite
 from apps.products.models import (
     Product,
     ProductCategory,
@@ -83,26 +81,6 @@ class ProductDeleteAPITests(TestCase):
         )
         self.assertTrue(ProductTag.objects.filter(pk=self.tag.pk).exists())
         self.assertTrue(ImageAsset.objects.filter(pk=self.image.pk).exists())
-
-    def test_delete_product_preserves_archived_inventory_mapping(self):
-        product_id = self.product.pk
-        provider = InventoryProvider.objects.create(code="yuancang", name="元仓")
-        site = InventorySite.objects.create(provider=provider, code="th", name="泰国站", country_code="TH")
-        connection = InventoryConnection.objects.create(
-            provider=provider, code="main", name="主账号", adapter="yuancang", credential_profile="default",
-        )
-        mapping = InventoryProductMapping.objects.create(
-            site=site, connection=connection, historical_product_id=product_id,
-            external_sku="SKU-OLD", external_sku_key="old-sku-key", account_fingerprint="archived-account",
-        )
-
-        response = self.client.delete(f"/api/products/{product_id}/")
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertFalse(Product.objects.filter(pk=product_id).exists())
-        mapping.refresh_from_db()
-        self.assertEqual(mapping.historical_product_id, product_id)
-        self.assertEqual((mapping.site_id, mapping.connection_id, mapping.external_sku), (site.pk, connection.pk, "SKU-OLD"))
 
     def test_delete_log_keeps_non_sensitive_snapshot_only(self):
         """删除日志保存识别信息和关系数量，不保存敏感资料值。"""

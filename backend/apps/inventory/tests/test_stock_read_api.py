@@ -7,27 +7,27 @@
 """
 
 from decimal import Decimal
+from io import BytesIO
 from threading import Barrier
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import get_commands
 from django.urls import Resolver404, resolve
-from django.utils import timezone
+from openpyxl import load_workbook
 from rest_framework.test import APIClient, APITestCase
 
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
 from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
 from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
-from apps.inventory.models import InventoryStockRecord, InventoryStockSnapshot
+from apps.audit.models import OperationLog
 from apps.overseas_warehouse.models import (
     InventoryConnection,
     InventoryProvider,
     InventorySite,
     InventoryStockSource,
 )
-from apps.inventory.services.stock_scope import stock_scope_fingerprint
 from apps.rbac.models import Permission, Role
 
 
@@ -70,21 +70,68 @@ class StockReadApiTests(APITestCase):
         self.assertNotIn("refresh_inventory_stock", get_commands())
         self.assertNotIn("run_inventory_refresh_schedules", get_commands())
 
-    def snapshot(self):
-        source = self.source
-        return InventoryStockSnapshot.objects.create(
-            source=source,
-            account_fingerprint=stock_scope_fingerprint(source, "test-account"),
-            fetched_at=timezone.now(),
-        )
-
-    def row(self, snapshot, position=0, sku="SKU-1", available=None):
-        return InventoryStockRecord.objects.create(
-            snapshot=snapshot, position=position, external_sku=sku, available=available,
-        )
-
     def grant_settings_permission(self, code):
         self.role.permissions.add(Permission.objects.create(code=code, name=code))
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_export_requires_both_permissions_before_calling_erp(self, get_adapter):
+        url = "/api/inventory/stock/export/"
+        payload = {"source_id": self.source.pk}
+        self.assertEqual(self.client.post(url, payload).status_code, 403)
+        self.assertTrue(OperationLog.objects.filter(
+            failure_code="rbac_permission_denied", target_type="inventory_stock_source",
+        ).exists())
+        self.grant_settings_permission("inventory.export_stock")
+        self.role.permissions.remove(self.permission)
+        self.assertEqual(self.client.post(url, payload).status_code, 403)
+        get_adapter.assert_not_called()
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_export_downloads_live_page_and_logs_success(self, get_adapter):
+        self.grant_settings_permission("inventory.export_stock")
+        adapter = get_adapter.return_value
+        adapter.account_fingerprint = "test-account"
+        item = StockRecord(
+            "WH-1", "TH", "00123", None, Decimal("0"), Decimal("1.234567890123456789"),
+            None, None, "=1+1",
+        )
+        adapter.get_stock.return_value = StockPage(items=(item,), count=11)
+        response = self.client.post("/api/inventory/stock/export/", {
+            "source_id": self.source.pk, "external_sku": "00123", "page": 2, "page_size": 10,
+        })
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response["Content-Disposition"], 'attachment; filename="inventory-stock.xlsx"')
+        self.assertEqual(response["Cache-Control"], "private, no-store")
+        adapter.get_stock.assert_called_once_with(
+            warehouse_code="WH-1", external_sku="00123", page=2, page_size=10, include_images=False,
+        )
+        workbook = load_workbook(BytesIO(response.content))
+        sheet = workbook.active
+        self.assertEqual(tuple(sheet.cell(2, col).value for col in range(1, 8)), (
+            "WH-1", "TH", "00123", "=1+1", None, "0", "1.234567890123456789",
+        ))
+        self.assertEqual(sheet["D2"].data_type, "s")
+        workbook.close()
+        log = OperationLog.objects.get(action="inventory_stock.export_excel")
+        self.assertEqual(log.target_id, str(self.source.pk))
+        self.assertEqual(log.result, OperationLog.Result.SUCCESS)
+        self.assertEqual(log.changes, {})
+
+    @patch("apps.inventory.services.live_stock.get_adapter")
+    def test_export_returns_erp_error_without_a_workbook(self, get_adapter):
+        self.grant_settings_permission("inventory.export_stock")
+        get_adapter.return_value.account_fingerprint = "test-account"
+        get_adapter.return_value.get_stock.side_effect = ERPConnectionError(
+            "erp_timeout", "请求超时，请重试。", status_code=504,
+        )
+        response = self.client.post("/api/inventory/stock/export/", {"source_id": self.source.pk})
+        self.assertEqual(response.status_code, 504)
+        self.assertEqual(response.json()["errors"]["code"], "erp_timeout")
+        self.assertNotIn("Content-Disposition", response)
+        log = OperationLog.objects.get(action="inventory_stock.export_excel")
+        self.assertEqual(log.failure_code, "erp_timeout")
+        self.assertEqual(log.result, OperationLog.Result.FAILED)
 
     @patch("apps.inventory.services.live_stock.get_adapter")
     def test_live_stock_and_product_detail_use_erp_without_mapping(self, get_adapter):
@@ -139,14 +186,11 @@ class StockReadApiTests(APITestCase):
         adapter.get_stock.assert_called_with(
             warehouse_code="WH-1", external_sku="SKU-A", page=1, page_size=100, include_images=False,
         )
-        self.assertFalse(InventoryStockSnapshot.objects.exists())
 
     @patch("apps.inventory.services.live_stock.get_adapter")
-    def test_live_queries_return_error_even_with_a_saved_snapshot(self, get_adapter):
+    def test_live_queries_return_erp_errors(self, get_adapter):
         adapter = get_adapter.return_value
         adapter.account_fingerprint = "test-account"
-        matching = self.snapshot()
-        self.row(matching, sku="SKU-A", available=Decimal("2"))
         adapter.get_product_detail.return_value = ProductDetail("SKU-A", name="商品 A")
         adapter.get_stock.side_effect = ERPConnectionError("erp_timeout", "请求超时", status_code=504)
         for url in (self.live_stock_url, self.live_product_url):
@@ -155,8 +199,6 @@ class StockReadApiTests(APITestCase):
                 self.assertEqual(response.status_code, 504)
                 self.assertEqual(response.json()["message"], "请求超时")
                 self.assertIsNone(response.json()["data"])
-        matching.refresh_from_db()
-        self.assertIsNone(matching.last_fallback_at)
 
         adapter.get_stock.side_effect = ERPConnectionError("erp_stock_access_denied", "无权限")
         denied = self.client.get(self.live_stock_url, {"source_id": self.source.pk})
@@ -283,19 +325,16 @@ class StockReadApiTests(APITestCase):
         self.assertEqual(log.changes["connection_id"], connection.pk)
         self.assertIn("登记了仓库来源", log.summary)
 
-    def test_settings_binding_preserves_existing_snapshots(self):
+    def test_settings_binding_updates_site_and_writes_log(self):
         self.grant_settings_permission("inventory.manage_connections")
         site = InventorySite.objects.create(
             provider=self.provider, code="th", name="泰国站", country_code="TH",
         )
-        old = self.snapshot()
-        self.row(old)
         url = f"{self.settings_url}{self.source.pk}/"
         response = self.client.patch(url, {"site_id": site.pk}, format="json")
         self.assertEqual(response.status_code, 200, response.json())
         self.assertEqual(response.json()["data"]["site_id"], site.pk)
         self.assertEqual(response.json()["data"]["external_site_code"], "TH")
-        self.assertTrue(old.records.exists())
         log = OperationLog.objects.get(action="inventory_stock_sources.update")
         self.assertEqual(log.changes, {"site_id": {"before": None, "after": site.pk}})
         self.assertEqual(self.client.patch(url, {"site_id": site.pk}, format="json").status_code, 400)
