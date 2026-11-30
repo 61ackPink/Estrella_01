@@ -3,7 +3,7 @@
 @File  : adapter.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 对外提供元仓连接测试
+@Desc  : 对外提供元仓连接测试和仓库读取
 """
 
 from dataclasses import dataclass
@@ -12,6 +12,7 @@ from time import perf_counter
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH
 from apps.overseas_warehouse.providers.yc.services.connection import validate_customer_warehouses
+from apps.overseas_warehouse.providers.yc.services.warehouses import build_warehouse_list
 
 
 @dataclass(frozen=True)
@@ -40,3 +41,8 @@ class YuanCangAdapter:
             authorization_ms=round((authorized - start) * 1000),
             warehouse_ms=round((perf_counter() - authorized) * 1000),
         )
+
+    def list_warehouses(self):
+        """读取当前元仓账号开通的仓库，查询时优先用已有 Token。"""
+        response = self._client.post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
+        return build_warehouse_list(response)

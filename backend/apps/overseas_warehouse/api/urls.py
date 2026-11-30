@@ -10,6 +10,7 @@ from django.urls import path
 
 from apps.overseas_warehouse.api.views.connection import ConnectionListCreateView, ConnectionUpdateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
+from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView
 
 
 app_name = "overseas_warehouse"
@@ -21,4 +22,10 @@ urlpatterns = [
     path("connections/<int:connection_id>/", ConnectionUpdateView.as_view(), name="connection-update"),
     # 用已保存的凭据验证元仓授权和仓库读取权限。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
+    # 配置页按连接读取账号开通的仓库。
+    path(
+        "connections/<int:connection_id>/warehouses/",
+        ConnectionWarehousesView.as_view(),
+        name="connection-warehouses",
+    ),
 ]

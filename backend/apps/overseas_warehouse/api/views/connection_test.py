@@ -12,6 +12,7 @@ from rest_framework import status
 
 from apps.audit.models import OperationLog
 from apps.audit.services import build_audit_context, create_operation_log
+from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.api.views.connection import ConnectionView
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.services.connection_test_service import test_saved_connection
@@ -19,15 +20,6 @@ from common.api.responses import CustomResponse
 
 
 logger = logging.getLogger(__name__)
-ERROR_STATUS = {
-    "connection_not_found": status.HTTP_404_NOT_FOUND,
-    "connection_inactive": status.HTTP_400_BAD_REQUEST,
-    "connection_changed": status.HTTP_409_CONFLICT,
-    "credential_key_invalid": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "credentials_unreadable": status.HTTP_503_SERVICE_UNAVAILABLE,
-    "yc_timeout": status.HTTP_504_GATEWAY_TIMEOUT,
-    "yc_rate_limited": status.HTTP_429_TOO_MANY_REQUESTS,
-}
 
 
 class ConnectionTestView(ConnectionView):
@@ -51,7 +43,7 @@ class ConnectionTestView(ConnectionView):
         except ConnectionServiceError as exc:
             return self._test_failed(
                 request, connection_id, audit_context, exc.code, str(exc),
-                ERROR_STATUS.get(exc.code, status.HTTP_502_BAD_GATEWAY),
+                connection_request_error_status(exc.code),
             )
         except Exception:
             # 底层网络或日志异常可能带请求信息，运行日志只记连接编号。

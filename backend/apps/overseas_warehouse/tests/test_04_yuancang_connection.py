@@ -24,6 +24,7 @@ from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient, _TOK
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH
 from apps.overseas_warehouse.providers.yc.config import BASE_URL, TOKEN_REUSE_SECONDS
 from apps.overseas_warehouse.services.connection_service import YuanCangCredentials, create_connection
+from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services.token_service import create_access_token
 
@@ -216,3 +217,75 @@ class ConnectionTestAPITests(TestCase):
         self.connection.is_active = False
         self.connection.save(update_fields=["is_active"])
         return {"data": []}
+
+    def test_lists_warehouses_with_token_reuse_and_safe_fields(self):
+        """同一连接查两次只授权一次，结果保留前导零并过滤仓库私有资料。"""
+        def warehouse_response():
+            """准备包含额外资料的元仓响应，确认只返回配置页需要的字段。"""
+            return supplier_response({"state": "000001", "data": [
+                {"code": "055", "name": " 示例仓 ", "siteCode": "TH", "contacts": APP_SECRET},
+                {"code": "007", "name": "", "address": TOKEN},
+            ]})
+
+        self.open.side_effect = [authorization(), warehouse_response(), warehouse_response()]
+        url = self.url.replace("/test/", "/warehouses/")
+        for _ in range(2):
+            response = self.client.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["data"], {"warehouses": [
+                {"warehouse_code": "055", "name": "示例仓", "site_code": "TH"},
+                {"warehouse_code": "007", "name": None, "site_code": None},
+            ]})
+            self.assert_safe(response)
+        self.assertEqual(self.open.call_count, 3)
+        self.assertFalse(OperationLog.objects.exists())
+
+    def test_empty_warehouse_list_is_distinct_from_supplier_failure(self):
+        """真实空清单返回 200，重复编码、格式错误和超时有各自的失败结果。"""
+        url = self.url.replace("/test/", "/warehouses/")
+        self.open.side_effect = [
+            authorization(),
+            supplier_response({"state": "000001", "data": []}),
+            supplier_response({"state": "000001", "data": [{"code": "ABC"}, {"code": "abc"}]}),
+            supplier_response({"state": "000001", "data": [{"code": "055", "name": 5}]}),
+            TimeoutError(APP_SECRET),
+        ]
+        empty = self.client.get(url)
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.json()["data"], {"warehouses": []})
+        for status_code, error_code in (
+            (502, "yc_invalid_response"), (502, "yc_invalid_response"), (504, "yc_timeout"),
+        ):
+            with self.subTest(error_code=error_code):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, status_code)
+                self.assertEqual(response.json()["errors"]["code"], error_code)
+                self.assert_safe(response)
+
+    def test_warehouse_lookup_checks_permission_and_connection_before_contacting_yc(self):
+        """只有连接管理员可读取，停用或不存在的连接也不会访问元仓。"""
+        url = self.url.replace("/test/", "/warehouses/")
+        role = Role.objects.create(name="仓库查看", code="warehouse_viewer")
+        role.permissions.add(Permission.objects.create(name="查看连接", code="overseas_warehouse.view"))
+        viewer = User.objects.create(username="warehouse-viewer", role=role, status=User.Status.ACTIVE)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(viewer)}")
+        self.assertEqual(self.client.get(url).status_code, 403)
+
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(self.root)}")
+        missing = self.client.get("/api/overseas-warehouse/connections/999/warehouses/")
+        self.assertEqual(missing.status_code, 404)
+        self.connection.is_active = False
+        self.connection.save(update_fields=["is_active"])
+        inactive = self.client.get(url)
+        self.assertEqual(inactive.status_code, 400)
+        self.assertEqual(inactive.json()["errors"]["code"], "connection_inactive")
+        self.open.assert_not_called()
+
+    def test_warehouse_lookup_rejects_results_when_connection_changes(self):
+        """查仓时连接被停用，要提示重查而不是交付过时清单。"""
+        url = self.url.replace("/test/", "/warehouses/")
+        with patch("apps.overseas_warehouse.providers.yc.adapter.YuanCangClient.post_authenticated") as request:
+            request.side_effect = self.disable_during_request
+            response = self.client.get(url)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "connection_changed")
