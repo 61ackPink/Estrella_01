@@ -61,7 +61,7 @@ SYSTEM_PAGES = [
         "name": "操作日志",
         "code": "system_audit",
         "route_path": "/admin/audit-logs",
-        "icon": "history",
+        "icon": "file-text",
         "component_key": "audit-log-management",
         "sort_order": 5,
     },
