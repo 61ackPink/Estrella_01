@@ -49,6 +49,11 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
     permissionCode: 'products_taxonomy.view',
   },
+  'overseas-warehouse-configuration': {
+    label: '海外仓配置',
+    component: () => import('@/views/overseas-warehouse/OverseasWarehouseConfigurationView.vue'),
+    permissionCode: 'overseas_warehouse.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(
