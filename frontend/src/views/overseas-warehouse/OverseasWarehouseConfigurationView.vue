@@ -1,10 +1,11 @@
 <script setup lang="ts">
-// 这个页面负责：分页查看海外仓连接，并让有管理权限的用户新增连接。
+// 这个页面负责：查看、新增、编辑和测试海外仓连接。
 
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -19,8 +20,14 @@ import { useMessage } from '@/composables/useMessage'
 import {
   createOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
+  testOverseasWarehouseConnection,
+  updateOverseasWarehouseConnection,
 } from '@/modules/overseas-warehouse/api'
-import type { OverseasWarehouseConnectionListData } from '@/modules/overseas-warehouse/types'
+import type {
+  OverseasWarehouseConnection,
+  OverseasWarehouseConnectionListData,
+  OverseasWarehouseConnectionUpdatePayload,
+} from '@/modules/overseas-warehouse/types'
 import { usePermissionStore } from '@/stores/permission'
 
 const pageSize = 20
@@ -31,8 +38,27 @@ const loadError = ref('')
 const message = useMessage()
 let latestRequestId = 0
 
+type ConnectionTestState =
+  | { status: 'testing' }
+  | { status: 'success'; testedAt: string }
+  | { status: 'failed'; message: string }
+
+// 测试接口没有保存历史状态。结果只跟随当前页面里的连接编号。
+const connectionTests = reactive<Partial<Record<number, ConnectionTestState>>>({})
+const visibleConnections = computed(() =>
+  (pageData.value?.results ?? []).map((connection) => ({
+    connection,
+    test: connectionTests[connection.id],
+  })),
+)
+const testTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
 const permissionStore = usePermissionStore()
-const canCreate = computed(() =>
+const canManageConnections = computed(() =>
   permissionStore.hasPermission('overseas_warehouse.manage_connections'),
 )
 const providerOptions = [{ label: '元仓', value: 'yc' }]
@@ -40,12 +66,13 @@ const credentialFields = [
   { key: 'app_key', label: 'App Key' },
   { key: 'app_secret', label: 'App Secret' },
 ] as const
-const createFields = ['name', 'provider_code', 'app_key', 'app_secret', 'is_active'] as const
+const connectionFields = ['name', 'provider_code', 'app_key', 'app_secret', 'is_active'] as const
 const form = reactive({ name: '', app_key: '', app_secret: '', is_active: true })
-const formErrors = ref<Partial<Record<(typeof createFields)[number], string>>>({})
-const createFormElement = ref<HTMLFormElement | null>(null)
-const isCreateOpen = ref(false)
-const isCreating = ref(false)
+const formErrors = ref<Partial<Record<(typeof connectionFields)[number], string>>>({})
+const connectionFormElement = ref<HTMLFormElement | null>(null)
+const editTarget = shallowRef<OverseasWarehouseConnection | null>(null)
+const isFormOpen = ref(false)
+const isSaving = ref(false)
 const {
   isDiscardOpen,
   captureInitialState,
@@ -55,8 +82,8 @@ const {
   closeAfterSave,
   focusFirstInvalidField,
 } = useFormModalGuard({
-  isOpen: isCreateOpen,
-  isSubmitting: isCreating,
+  isOpen: isFormOpen,
+  isSubmitting: isSaving,
   // 关闭提醒只需要知道有没有输入过凭据，快照里不保存凭据原文。
   getSnapshot: () => ({
     name: form.name,
@@ -69,10 +96,10 @@ const {
 /**
  * 读取指定页，默认刷新当前页。翻页成功后再更新页码，避免失败时页码和列表对不上。
  */
-async function loadConnections(page = pageData.value?.page ?? 1, afterCreate = false) {
-  if (isUpdating.value && !afterCreate) return
+async function loadConnections(page = pageData.value?.page ?? 1, afterSave = false) {
+  if (isUpdating.value && !afterSave) return
 
-  // 新增后发出的刷新要盖过旧请求，否则慢一点返回的旧数据可能把新结果覆盖掉。
+  // 保存后发出的刷新要盖过旧请求，否则慢一点返回的旧数据可能把新结果覆盖掉。
   const requestId = ++latestRequestId
   isUpdating.value = true
   isLoading.value = pageData.value === null
@@ -101,75 +128,130 @@ async function loadConnections(page = pageData.value?.page ?? 1, afterCreate = f
   }
 }
 
-// ============ 新增海外仓连接 ============
+// ============ 新增和编辑海外仓连接 ============
 /** 清空表单和错误，避免下次打开时带出上一轮填写的凭据。 */
-function resetCreateForm() {
+function resetConnectionForm() {
   Object.assign(form, { name: '', app_key: '', app_secret: '', is_active: true })
   formErrors.value = {}
 }
 
-/** 有管理权限才打开新增弹窗，每次都从空表单开始。 */
-function openCreate() {
-  if (!canCreate.value) return
-  resetCreateForm()
+/** 打开连接表单。编辑时只带入名称和状态，凭据框一直从空白开始。 */
+function openConnectionForm(connection: OverseasWarehouseConnection | null = null) {
+  if (!canManageConnections.value || isFormOpen.value || isSaving.value) return
+  if (connection && connectionTests[connection.id]?.status === 'testing') return
+  resetConnectionForm()
+  editTarget.value = connection
+  if (connection) {
+    form.name = connection.name
+    form.is_active = connection.is_active
+  }
   captureInitialState()
-  isCreateOpen.value = true
+  isFormOpen.value = true
 }
 
 /** 用户确认放弃后立即清掉输入，再关闭弹窗。 */
-function discardCreateForm() {
-  resetCreateForm()
+function discardConnectionForm() {
+  resetConnectionForm()
   discardChanges()
 }
 
-/** 切换新连接的启用状态，并清掉这个字段上一次的错误。 */
-function toggleCreateActive() {
+/** 切换连接的启用状态，并清掉这个字段上一次的错误。 */
+function toggleConnectionActive() {
   form.is_active = !form.is_active
   delete formErrors.value.is_active
 }
 
-/** 检查必填项并提交。后端保存成功后才清空表单并刷新列表。 */
-async function submitCreate() {
-  if (!canCreate.value || !isCreateOpen.value || isCreating.value || isDiscardOpen.value) return
+/** 校验表单，再按新增或编辑调用对应接口。保存成功后清空表单并刷新当前页。 */
+async function saveConnection() {
+  if (!canManageConnections.value || !isFormOpen.value || isSaving.value || isDiscardOpen.value)
+    return
 
+  const target = editTarget.value
   formErrors.value = {}
   const name = form.name.trim()
   if (!name) formErrors.value.name = '请填写连接名称。'
-  for (const field of credentialFields) {
-    if (!form[field.key].trim()) formErrors.value[field.key] = `请填写 ${field.label}。`
+  const replacingCredentials = Boolean(form.app_key.trim() || form.app_secret.trim())
+  if (!target || replacingCredentials) {
+    for (const field of credentialFields) {
+      if (!form[field.key].trim()) formErrors.value[field.key] = `请填写 ${field.label}。`
+    }
   }
   if (Object.keys(formErrors.value).length) {
-    await focusFirstInvalidField(createFormElement.value)
+    await focusFirstInvalidField(connectionFormElement.value)
     return
   }
 
-  isCreating.value = true
+  const changes: OverseasWarehouseConnectionUpdatePayload = {}
+  if (target) {
+    // PATCH 只提交实际修改的字段。凭据两项留空时省略它们，后端就会保留原值。
+    if (name !== target.name) changes.name = name
+    if (form.is_active !== target.is_active) changes.is_active = form.is_active
+    if (replacingCredentials) {
+      changes.app_key = form.app_key
+      changes.app_secret = form.app_secret
+    }
+    if (!Object.keys(changes).length) {
+      message.warning('连接配置没有变化。')
+      return
+    }
+  }
+
+  isSaving.value = true
   try {
-    const response = await createOverseasWarehouseConnection({
-      name,
-      provider_code: 'yc',
-      // 只用去空格后的值判断是否为空，凭据提交时保留供应商签发的原样。
-      app_key: form.app_key,
-      app_secret: form.app_secret,
-      is_active: form.is_active,
-    })
-    resetCreateForm()
+    // 去空格只是用来判断凭据是否为空，实际提交仍使用供应商签发的原文。
+    const response = target
+      ? await updateOverseasWarehouseConnection(target.id, changes)
+      : await createOverseasWarehouseConnection({
+          name,
+          provider_code: 'yc',
+          app_key: form.app_key,
+          app_secret: form.app_secret,
+          is_active: form.is_active,
+        })
+    // 编辑后旧结果可能对应旧凭据或状态，提醒用户按新配置重新测试。
+    if (target) delete connectionTests[target.id]
+    resetConnectionForm()
     closeAfterSave()
     message.success(response.message)
     void loadConnections(undefined, true)
   } catch (error) {
     const errors = getApiFieldErrors(error)
-    for (const field of createFields) {
+    for (const field of connectionFields) {
       if (errors[field]) formErrors.value[field] = errors[field]
     }
     if (Object.keys(formErrors.value).length) {
-      isCreating.value = false
-      await focusFirstInvalidField(createFormElement.value)
+      isSaving.value = false
+      await focusFirstInvalidField(connectionFormElement.value)
     } else {
       message.error(getApiErrorMessage(error))
     }
   } finally {
-    isCreating.value = false
+    isSaving.value = false
+  }
+}
+
+// ============ 测试已保存的海外仓连接 ============
+/** 按项目业务时区显示后端返回的测试时间。 */
+function formatTestTime(testedAt: string) {
+  const time = new Date(testedAt)
+  return Number.isNaN(time.getTime()) ? testedAt : testTimeFormatter.format(time)
+}
+
+/** 只提交已保存的连接编号，按本次响应更新对应行。 */
+async function runConnectionTest(connection: OverseasWarehouseConnection) {
+  if (!canManageConnections.value || connectionTests[connection.id]?.status === 'testing') return
+  if (!connection.is_active) {
+    message.warning('请先启用这条海外仓连接。')
+    return
+  }
+
+  // 一开始就替换旧结果，避免重新测试期间仍把上次成功当成本次结果。
+  connectionTests[connection.id] = { status: 'testing' }
+  try {
+    const response = await testOverseasWarehouseConnection(connection.id)
+    connectionTests[connection.id] = { status: 'success', testedAt: response.data.tested_at }
+  } catch (error) {
+    connectionTests[connection.id] = { status: 'failed', message: getApiErrorMessage(error) }
   }
 }
 
@@ -181,7 +263,7 @@ onMounted(loadConnections)
     <AppResponsiveFilterBar class="connection-toolbar" :mobile-filters="false">
       <template #tools>
         <div class="connection-tools">
-          <AppButton v-if="canCreate" @click="openCreate">
+          <AppButton v-if="canManageConnections" @click="openConnectionForm()">
             <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
             新增连接
           </AppButton>
@@ -207,7 +289,12 @@ onMounted(loadConnections)
       @retry="loadConnections()"
     >
       <ul class="connection-list">
-        <li v-for="connection in pageData?.results" :key="connection.id" class="connection-row">
+        <li
+          v-for="{ connection, test } in visibleConnections"
+          :key="connection.id"
+          class="connection-row"
+          :class="{ 'has-actions': canManageConnections }"
+        >
           <strong class="connection-name">{{ connection.name }}</strong>
           <div class="connection-provider">
             <span class="field-label">服务商</span>
@@ -224,6 +311,42 @@ onMounted(loadConnections)
             <AppStatusBadge :variant="connection.credentials_configured ? 'info' : 'warning'">
               {{ connection.credentials_configured ? '已配置' : '未配置' }}
             </AppStatusBadge>
+          </div>
+          <div v-if="canManageConnections" class="connection-actions">
+            <AppIconButton
+              :label="`编辑连接：${connection.name}`"
+              :disabled="test?.status === 'testing'"
+              @click="openConnectionForm(connection)"
+            >
+              <i class="bi bi-pencil" aria-hidden="true"></i>
+            </AppIconButton>
+            <AppIconButton
+              :label="`测试连接：${connection.name}`"
+              :title="connection.is_active ? '测试连接' : '请先启用这条海外仓连接'"
+              :aria-disabled="!connection.is_active || undefined"
+              :loading="test?.status === 'testing'"
+              @click="runConnectionTest(connection)"
+            >
+              <i class="bi bi-plug" aria-hidden="true"></i>
+            </AppIconButton>
+          </div>
+          <div
+            v-if="canManageConnections"
+            class="connection-test-feedback"
+            role="status"
+            :aria-label="`连接测试结果：${connection.name}`"
+          >
+            <span v-if="test?.status === 'testing'">测试中…</span>
+            <template v-else-if="test?.status === 'success'">
+              <AppStatusBadge variant="success" compact>测试成功</AppStatusBadge>
+              <time :datetime="test.testedAt">
+                {{ formatTestTime(test.testedAt) }}
+              </time>
+            </template>
+            <template v-else-if="test?.status === 'failed'">
+              <AppStatusBadge variant="danger" compact>测试失败</AppStatusBadge>
+              <span>{{ test.message }}</span>
+            </template>
           </div>
         </li>
       </ul>
@@ -244,21 +367,21 @@ onMounted(loadConnections)
     </AppDataRegion>
 
     <AppModal
-      :model-value="isCreateOpen"
-      title="新增海外仓连接"
+      :model-value="isFormOpen"
+      :title="editTarget ? '编辑海外仓连接' : '新增海外仓连接'"
       size="medium"
       initial-focus="#warehouse-connection-name"
-      :close-disabled="isCreating"
+      :close-disabled="isSaving"
       :suspended="isDiscardOpen"
       @update:model-value="handleModelUpdate"
     >
       <form
-        id="warehouse-connection-create-form"
-        ref="createFormElement"
+        id="warehouse-connection-form"
+        ref="connectionFormElement"
         class="app-entity-form"
         autocomplete="off"
         novalidate
-        @submit.prevent="submitCreate"
+        @submit.prevent="saveConnection"
       >
         <AppFormField
           v-slot="{ invalid, describedBy }"
@@ -274,7 +397,7 @@ onMounted(loadConnections)
             maxlength="100"
             required
             :class="{ 'is-error': invalid }"
-            :disabled="isCreating"
+            :disabled="isSaving"
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
             @input="delete formErrors.name"
@@ -293,7 +416,7 @@ onMounted(loadConnections)
             class="app-field-control"
             model-value="yc"
             :options="providerOptions"
-            :disabled="isCreating"
+            :disabled="isSaving || Boolean(editTarget)"
             :class="{ 'is-error': invalid }"
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
@@ -306,7 +429,12 @@ onMounted(loadConnections)
           v-slot="{ invalid, describedBy }"
           :control-id="`warehouse-connection-${field.key}`"
           :label="field.label"
-          required
+          :required="!editTarget"
+          :helper="
+            editTarget && field.key === 'app_key'
+              ? '两项留空会保留原凭据。需要更换时请填写两项。'
+              : undefined
+          "
           :error="formErrors[field.key]"
         >
           <input
@@ -316,8 +444,8 @@ onMounted(loadConnections)
             type="password"
             autocomplete="new-password"
             maxlength="1024"
-            required
-            :disabled="isCreating"
+            :required="!editTarget"
+            :disabled="isSaving"
             :class="{ 'is-error': invalid }"
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
@@ -341,8 +469,8 @@ onMounted(loadConnections)
               :aria-invalid="invalid"
               :aria-describedby="describedBy"
               :class="{ 'is-on': form.is_active }"
-              :disabled="isCreating"
-              @click="toggleCreateActive"
+              :disabled="isSaving"
+              @click="toggleConnectionActive"
             >
               <span></span>
             </button>
@@ -350,11 +478,11 @@ onMounted(loadConnections)
         </AppFormField>
       </form>
       <template #footer>
-        <AppButton variant="secondary" :disabled="isCreating" @click="requestClose">取消</AppButton>
+        <AppButton variant="secondary" :disabled="isSaving" @click="requestClose">取消</AppButton>
         <AppButton
           type="submit"
-          form="warehouse-connection-create-form"
-          :loading="isCreating"
+          form="warehouse-connection-form"
+          :loading="isSaving"
           loading-text="正在保存"
           >保存连接</AppButton
         >
@@ -363,15 +491,15 @@ onMounted(loadConnections)
 
     <AppConfirmModal
       v-model="isDiscardOpen"
-      title="放弃新增连接"
+      :title="editTarget ? '放弃编辑连接' : '放弃新增连接'"
       heading="确定关闭连接表单？"
       description="当前填写的内容还没有保存，关闭后将清空表单。"
       variant="warning"
-      confirm-text="放弃新增"
+      :confirm-text="editTarget ? '放弃修改' : '放弃新增'"
       cancel-text="继续填写"
       handoff
       keep-mounted
-      @confirm="discardCreateForm"
+      @confirm="discardConnectionForm"
     />
   </section>
 </template>
@@ -413,6 +541,30 @@ onMounted(loadConnections)
   background: var(--color-surface);
 }
 
+.connection-row.has-actions {
+  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+}
+
+.connection-actions {
+  display: flex;
+  justify-self: end;
+}
+
+.connection-test-feedback {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.connection-test-feedback:empty {
+  position: absolute;
+}
+
 .connection-name {
   min-width: 0;
   color: var(--color-heading);
@@ -435,6 +587,17 @@ onMounted(loadConnections)
       'provider credentials';
     gap: var(--space-2) var(--space-3);
     padding: var(--space-3);
+  }
+
+  .connection-row.has-actions {
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas:
+      'name active actions'
+      'provider credentials credentials';
+  }
+
+  .connection-actions {
+    grid-area: actions;
   }
 
   .connection-name {

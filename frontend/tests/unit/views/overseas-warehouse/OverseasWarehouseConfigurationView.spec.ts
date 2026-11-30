@@ -1,4 +1,4 @@
-// 这个文件负责：用模拟接口检查海外仓连接列表和新增表单。
+// 这个文件负责：用模拟接口检查海外仓连接列表、新增、编辑和测试。
 
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   createOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
+  testOverseasWarehouseConnection,
+  updateOverseasWarehouseConnection,
 } from '@/modules/overseas-warehouse/api'
 import type { OverseasWarehouseConnectionListData } from '@/modules/overseas-warehouse/types'
 import { pageComponentRegistry } from '@/router/pageComponents'
@@ -15,11 +17,15 @@ import OverseasWarehouseConfigurationView from '@/views/overseas-warehouse/Overs
 vi.mock('@/modules/overseas-warehouse/api', () => ({
   getOverseasWarehouseConnectionList: vi.fn<typeof getOverseasWarehouseConnectionList>(),
   createOverseasWarehouseConnection: vi.fn<typeof createOverseasWarehouseConnection>(),
+  updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
+  testOverseasWarehouseConnection: vi.fn<typeof testOverseasWarehouseConnection>(),
 }))
 const hasPermission = vi.hoisted(() => vi.fn<(code: string) => boolean>())
 vi.mock('@/stores/permission', () => ({ usePermissionStore: () => ({ hasPermission }) }))
 const getList = vi.mocked(getOverseasWarehouseConnectionList)
 const createConnection = vi.mocked(createOverseasWarehouseConnection)
+const updateConnection = vi.mocked(updateOverseasWarehouseConnection)
+const testConnection = vi.mocked(testOverseasWarehouseConnection)
 
 /** 构造带分页信息的模拟响应。传空名称时模拟空库。 */
 function listResponse(name: string, page = 1) {
@@ -82,6 +88,8 @@ describe('海外仓连接只读列表', () => {
     expect(view.text()).toContain('正在加载海外仓连接')
     await flushPromises()
     expect(view.text()).not.toContain('新增连接')
+    expect(view.find('button[aria-label^="编辑连接"]').exists()).toBe(false)
+    expect(view.find('button[aria-label^="测试连接"]').exists()).toBe(false)
     expect(getList).toHaveBeenCalledWith({ page: 1, page_size: 20 })
     for (const field of ['元仓主账号', '元仓', '已启用', '已配置']) {
       expect(view.get('li').text()).toContain(field)
@@ -127,6 +135,151 @@ describe('海外仓连接只读列表', () => {
     await flushPromises()
     expect(view.text()).toContain('暂无海外仓连接')
     expect(view.text()).toContain('共 0 条连接')
+    view.unmount()
+  })
+})
+
+describe('编辑海外仓连接', () => {
+  beforeEach(() => {
+    getList.mockReset().mockResolvedValue(listResponse('元仓主账号'))
+    updateConnection.mockReset()
+    hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
+  })
+
+  /** 模拟列表加载完成后，点击已有连接上的编辑入口。 */
+  async function openEditForm() {
+    const view = mountView()
+    await flushPromises()
+    await view.get('button[aria-label="编辑连接：元仓主账号"]').trigger('click')
+    return view
+  }
+
+  it('服务商不可修改，凭据留空只发送普通字段并刷新列表', async () => {
+    const refreshed = listResponse('元仓新名称')
+    updateConnection.mockResolvedValueOnce({
+      code: 200,
+      message: '海外仓连接已修改。',
+      data: refreshed.data.results[0]!,
+    })
+    getList.mockResolvedValueOnce(listResponse('元仓主账号')).mockResolvedValueOnce(refreshed)
+    const view = await openEditForm()
+    expect(view.get('#warehouse-connection-provider').attributes('disabled')).toBeDefined()
+    expect(view.get<HTMLInputElement>('#warehouse-connection-name').element.value).toBe(
+      '元仓主账号',
+    )
+    expect(view.get('#warehouse-connection-active').attributes('aria-checked')).toBe('true')
+    for (const input of view.findAll<HTMLInputElement>('input[type="password"]')) {
+      expect(input.element.value).toBe('')
+      expect(input.attributes('required')).toBeUndefined()
+    }
+
+    await view.get('form').trigger('submit')
+    expect(updateConnection).not.toHaveBeenCalled()
+    await view.get('#warehouse-connection-name').setValue(' 元仓新名称 ')
+    await view.get('#warehouse-connection-active').trigger('click')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(updateConnection).toHaveBeenCalledWith(1, { name: '元仓新名称', is_active: false })
+    expect(getList).toHaveBeenCalledTimes(2)
+    expect(view.get('li').text()).toContain('元仓新名称')
+    expect(view.find('form').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('只填一项时拒绝提交，成对填写时保留凭据原文并显示后端错误', async () => {
+    updateConnection.mockRejectedValueOnce(
+      new axios.AxiosError('保存失败', undefined, undefined, undefined, {
+        data: { errors: { app_secret: ['请检查 App Secret。'] } },
+      } as import('axios').AxiosResponse),
+    )
+    const view = await openEditForm()
+    const secret = view.get('#warehouse-connection-app_secret')
+    Object.assign(secret.element, { scrollIntoView: () => undefined })
+    await view.get('#warehouse-connection-app_key').setValue(' fake-new-key ')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(view.text()).toContain('请填写 App Secret。')
+    expect(updateConnection).not.toHaveBeenCalled()
+
+    await secret.setValue('fake-new-secret')
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(updateConnection).toHaveBeenCalledWith(1, {
+      app_key: ' fake-new-key ',
+      app_secret: 'fake-new-secret',
+    })
+    expect(view.text()).toContain('请检查 App Secret。')
+    expect(getList).toHaveBeenCalledTimes(1)
+    view.unmount()
+  })
+})
+
+describe('测试已保存的海外仓连接', () => {
+  beforeEach(() => {
+    const response = listResponse('元仓主账号')
+    response.data.results.push(...listResponse('元仓停用账号', 2).data.results)
+    getList.mockReset().mockResolvedValue(response)
+    testConnection.mockReset()
+    hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
+  })
+
+  it('只测试指定连接，等待响应时禁止重复请求，成功后展示后端时间', async () => {
+    const response = {
+      code: 200,
+      message: '连接测试成功。',
+      data: { status: 'success' as const, tested_at: '2026-11-30T10:06:00+08:00' },
+    }
+    let resolveTest!: (value: typeof response) => void
+    testConnection.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveTest = resolve
+      }),
+    )
+    const view = mountView()
+    await flushPromises()
+    const button = view.get('button[aria-label="测试连接：元仓主账号"]')
+    await button.trigger('click')
+    await button.trigger('click')
+    expect(testConnection).toHaveBeenCalledExactlyOnceWith(1)
+    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain('测试中')
+    expect(view.get('[aria-label="连接测试结果：元仓停用账号"]').text()).toBe('')
+    resolveTest(response)
+    await flushPromises()
+    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain('测试成功')
+    expect(view.get('time').attributes('datetime')).toBe(response.data.tested_at)
+    expect(view.get('time').text()).toContain('10:06:00')
+    view.unmount()
+  })
+
+  it('停用连接不发请求，重测失败会用后端提示替换成功时间', async () => {
+    testConnection
+      .mockResolvedValueOnce({
+        code: 200,
+        message: '连接测试成功。',
+        data: { status: 'success', tested_at: '2026-11-30T10:06:00+08:00' },
+      })
+      .mockRejectedValueOnce(
+        new axios.AxiosError('测试失败', undefined, undefined, undefined, {
+          data: { errors: { code: 'yc_timeout', message: '请求元仓超时，请稍后重试。' } },
+        } as import('axios').AxiosResponse),
+      )
+    const view = mountView()
+    await flushPromises()
+    const disabledTest = view.get('button[aria-label="测试连接：元仓停用账号"]')
+    expect(disabledTest.attributes('aria-disabled')).toBe('true')
+    await disabledTest.trigger('click')
+    expect(testConnection).not.toHaveBeenCalled()
+
+    const button = view.get('button[aria-label="测试连接：元仓主账号"]')
+    await button.trigger('click')
+    await flushPromises()
+    expect(view.find('time').exists()).toBe(true)
+    await button.trigger('click')
+    await flushPromises()
+    expect(view.find('time').exists()).toBe(false)
+    expect(view.get('[aria-label="连接测试结果：元仓主账号"]').text()).toContain(
+      '请求元仓超时，请稍后重试。',
+    )
     view.unmount()
   })
 })
