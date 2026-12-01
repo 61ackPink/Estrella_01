@@ -6,23 +6,11 @@
 @Desc  : 对外提供元仓连接测试、查仓、查库存和查商品图片
 """
 
-from dataclasses import dataclass
-from time import perf_counter
-
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, STOCK_PATH
 from apps.overseas_warehouse.providers.yc.services import products
-from apps.overseas_warehouse.providers.yc.services.connection import validate_customer_warehouses
 from apps.overseas_warehouse.providers.yc.services.stock import normalize_stock_page
 from apps.overseas_warehouse.providers.yc.services.warehouses import build_warehouse_list
-
-
-@dataclass(frozen=True)
-class ConnectionTimings:
-    """只保留两次请求的耗时，方便联调时区分慢在哪一步。"""
-
-    authorization_ms: int
-    warehouse_ms: int
 
 
 class YuanCangAdapter:
@@ -32,17 +20,10 @@ class YuanCangAdapter:
         """用当前凭据和缓存标识创建客户端，不需要访问数据库。"""
         self._client = YuanCangClient(credentials, cache_key)
 
-    def test_connection(self):
-        """重新授权，再读取客户仓库。两步都成功后返回分段耗时。"""
-        start = perf_counter()
-        token = self._client.authorize(verify_credentials=True)
-        authorized = perf_counter()
-        response = self._client.post_authenticated(CUSTOMER_WAREHOUSES_PATH, {}, token=token)
-        validate_customer_warehouses(response)
-        return ConnectionTimings(
-            authorization_ms=round((authorized - start) * 1000),
-            warehouse_ms=round((perf_counter() - authorized) * 1000),
-        )
+    def verify_authorization(self):
+        """向元仓重新申请 Token，确认当前凭据能通过授权。"""
+        # 手动测试要验证这一次的凭据。直接使用缓存会把上一次授权成功当成当前结果。
+        self._client.authorize(verify_credentials=True)
 
     def list_warehouses(self):
         """读取当前元仓账号开通的仓库，查询时优先用已有 Token。"""

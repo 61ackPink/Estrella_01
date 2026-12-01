@@ -20,10 +20,14 @@ from apps.overseas_warehouse.services.connection_access import (
 
 
 def test_saved_connection(*, connection_id, operator, audit_context):
-    """验证当前连接的授权和查仓权限，记录成功时间和各段耗时。"""
+    """验证已保存的凭据能获取 Token，记录授权耗时和测试结果。"""
     started = perf_counter()
     connection = get_active_connection(connection_id)
-    timings = build_provider_adapter(connection).test_connection()
+    adapter = build_provider_adapter(connection)
+    auth_started = perf_counter()
+    adapter.verify_authorization()
+    authorization_ms = round((perf_counter() - auth_started) * 1000)
+    # 等待授权时可能有人停用连接或换密，旧凭据的结果不能作为当前测试结果。
     if not connection_is_current(connection):
         raise ConnectionServiceError("connection_changed", "测试期间连接已变更，请重新测试。")
 
@@ -34,8 +38,7 @@ def test_saved_connection(*, connection_id, operator, audit_context):
         target_type="overseas_warehouse_connection", target_id=connection.pk,
         target_name=connection.name, audit_context=audit_context,
         changes={
-            "authorization_ms": timings.authorization_ms,
-            "warehouse_ms": timings.warehouse_ms,
+            "authorization_ms": authorization_ms,
             "test_duration_ms": round((perf_counter() - started) * 1000),
         },
     )

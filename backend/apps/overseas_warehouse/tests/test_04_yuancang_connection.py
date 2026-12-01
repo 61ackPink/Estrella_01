@@ -151,29 +151,29 @@ class ConnectionTestAPITests(TestCase):
 
     def test_success_uses_saved_credentials_and_returns_only_status_and_time(self):
         """确认测试读取已保存的凭据、手动测试每次授权，并记录安全耗时。"""
-        self.open.side_effect = [authorization(), warehouses(), authorization(), warehouses()]
+        self.open.side_effect = [authorization(), authorization()]
         for _ in range(2):
             response = self.client.post(self.url)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["data"]["status"], "success")
             self.assertEqual(set(response.json()["data"]), {"status", "tested_at"})
             self.assert_safe(response)
-        login = self.open.call_args_list[0].args[0]
-        warehouse_request = self.open.call_args_list[1].args[0]
-        self.assertEqual(json.loads(login.data), {"appKey": APP_KEY, "appSecret": APP_SECRET})
-        self.assertEqual(warehouse_request.get_header("Authorization"), f"Bearer {TOKEN}")
-        self.assertEqual(self.open.call_count, 4)
+        self.assertEqual(self.open.call_count, 2)
+        for call in self.open.call_args_list:
+            login = call.args[0]
+            self.assertTrue(login.full_url.endswith(LOGIN_PATH))
+            self.assertEqual(json.loads(login.data), {"appKey": APP_KEY, "appSecret": APP_SECRET})
         log = OperationLog.objects.order_by("-id").first()
         self.assertEqual(log.action, "overseas_warehouse_connections.test")
         self.assertEqual(log.summary, "测试了海外仓连接【测试账号】")
-        self.assertEqual(set(log.changes), {"authorization_ms", "warehouse_ms", "test_duration_ms"})
+        self.assertEqual(set(log.changes), {"authorization_ms", "test_duration_ms"})
 
-    def test_authorization_failure_timeout_and_warehouse_denial_are_safe(self):
-        """分别验证凭据错误、网络超时和仓库权限不足的可读错误。"""
+    def test_authorization_failure_timeout_and_invalid_token_are_safe(self):
+        """分别验证凭据错误、授权超时和收到无效 Token 时的安全错误。"""
         cases = (
             ([supplier_response({"state": "000400", "msg": APP_SECRET})], 502, "yc_authorization_failed"),
             ([TimeoutError(APP_SECRET)], 504, "yc_timeout"),
-            ([authorization(), supplier_response({"state": "000403", "msg": TOKEN})], 502, "yc_warehouse_forbidden"),
+            ([supplier_response({"state": "000001", "data": {"tokenType": "Bearer"}})], 502, "yc_invalid_response"),
         )
         for calls, status, code in cases:
             with self.subTest(code=code):
@@ -205,16 +205,19 @@ class ConnectionTestAPITests(TestCase):
 
     def test_connection_changed_during_request_does_not_report_success(self):
         """测试期间停用连接时，旧请求的成功结果不能当成当前结果。"""
-        with patch("apps.overseas_warehouse.providers.yc.adapter.YuanCangClient.post_authenticated") as request:
-            request.side_effect = self.disable_during_request
-            self.open.side_effect = [authorization()]
-            response = self.client.post(self.url)
+        def authorize_after_disabling(*args, **kwargs):
+            """让连接在授权请求返回前被停用。"""
+            self.disable_during_request()
+            return authorization()
+
+        self.open.side_effect = authorize_after_disabling
+        response = self.client.post(self.url)
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["errors"]["code"], "connection_changed")
         self.assertFalse(OperationLog.objects.filter(result="success").exists())
 
     def disable_during_request(self, *args, **kwargs):
-        """模拟仓库请求返回前，有人在配置页停用了连接。"""
+        """模拟等服务商响应时，有人在配置页停用了连接。"""
         self.connection.is_active = False
         self.connection.save(update_fields=["is_active"])
         return {"data": []}

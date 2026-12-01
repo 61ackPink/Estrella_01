@@ -62,9 +62,9 @@ class YuanCangClient:
         """获取可用 Token。手动测试时向元仓再次验证当前保存的凭据。"""
         return self._get_token(force=verify_credentials)
 
-    def post_authenticated(self, path, payload, *, token=None):
+    def post_authenticated(self, path, payload):
         """发起业务请求。鉴权失效时最多重新授权和重试各一次。"""
-        token = token or self._get_token()
+        token = self._get_token()
         try:
             return self._post(path, payload, token=token)
         except ConnectionServiceError as exc:

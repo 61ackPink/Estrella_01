@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 class ConnectionTestView(ConnectionView):
-    """让授权管理员验证当前保存的元仓账号是否可用。"""
+    """让连接管理员验证当前凭据能否通过服务商授权。"""
 
     permission_map = {"POST": "overseas_warehouse.manage_connections"}
 

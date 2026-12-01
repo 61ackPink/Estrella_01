@@ -31,7 +31,7 @@ urlpatterns = [
     path("connections/", ConnectionListCreateView.as_view(), name="connection-list-create"),
     # 按编号查看、修改或删除连接。
     path("connections/<int:connection_id>/", ConnectionDetailView.as_view(), name="connection-update"),
-    # 用已保存的凭据验证元仓授权和仓库读取权限。
+    # 用已保存的凭据验证能否获取服务商 Token。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
     # 配置页按连接读取账号开通的仓库。
     path(
