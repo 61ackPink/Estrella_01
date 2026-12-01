@@ -3,7 +3,7 @@
 @File  : stock.py
 @Author: 61ackPink
 @Time  : 2026/12/01
-@Desc  : 提供只读单仓库存分页接口
+@Desc  : 提供只读单仓库存分页和整仓读取接口
 """
 
 import logging
@@ -12,8 +12,8 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.inventory.api.serializers.stock import StockQuerySerializer
-from apps.inventory.services.live_stock_service import read_warehouse_stock_page
+from apps.inventory.api.serializers.stock import StockQuerySerializer, WarehouseStockQuerySerializer
+from apps.inventory.services.live_stock_service import read_warehouse_stock, read_warehouse_stock_page
 from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.rbac.permissions import HasRBACPermission
@@ -21,27 +21,31 @@ from common.api.responses import CustomResponse
 
 
 logger = logging.getLogger(__name__)
+STOCK_ERROR_STATUSES = {
+    "warehouse_inactive": status.HTTP_400_BAD_REQUEST,
+    "warehouse_not_available": status.HTTP_400_BAD_REQUEST,
+    "stock_page_out_of_range": status.HTTP_404_NOT_FOUND,
+    "stock_total_changed": status.HTTP_409_CONFLICT,
+    "stock_full_limit_exceeded": status.HTTP_422_UNPROCESSABLE_ENTITY,
+}
 
 
 class StockView(APIView):
-    """授权用户可按连接和仓库读取当前库存。"""
+    """授权用户可按连接和仓库读取指定页。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {"GET": "inventory.view"}
+    query_serializer_class = StockQuerySerializer
+    read_stock = staticmethod(read_warehouse_stock_page)
 
     def get(self, request):
-        """校验仓库选择，并返回实时分页数据或安全错误。"""
-        serializer = StockQuerySerializer(data=request.query_params)
+        """校验查询参数，库存读取成功才返回数据，失败统一返回可读错误。"""
+        serializer = self.query_serializer_class(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         try:
-            stock = read_warehouse_stock_page(**serializer.validated_data)
+            stock = self.read_stock(**serializer.validated_data)
         except ConnectionServiceError as exc:
-            if exc.code == "stock_page_out_of_range":
-                response_status = status.HTTP_404_NOT_FOUND
-            elif exc.code in ("warehouse_inactive", "warehouse_not_available"):
-                response_status = status.HTTP_400_BAD_REQUEST
-            else:
-                response_status = connection_request_error_status(exc.code)
+            response_status = STOCK_ERROR_STATUSES.get(exc.code) or connection_request_error_status(exc.code)
             return CustomResponse(
                 data={"code": exc.code, "message": str(exc)}, message=str(exc), status=response_status,
             )
@@ -54,3 +58,10 @@ class StockView(APIView):
                 message=message, status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
         return CustomResponse(data=stock, message="实时库存读取成功。")
+
+
+class WarehouseStockView(StockView):
+    """沿用库存查看权限，一次返回所选仓库的完整库存。"""
+
+    query_serializer_class = WarehouseStockQuerySerializer
+    read_stock = staticmethod(read_warehouse_stock)

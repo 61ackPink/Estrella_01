@@ -25,6 +25,7 @@ from apps.users.services.token_service import create_access_token
 
 
 URL = "/api/inventory/stock/"
+WAREHOUSE_STOCK_URL = "/api/inventory/stock/all/"
 SECRET = "test-secret-never-log"
 TOKEN = "test-upstream-token"
 
@@ -69,13 +70,90 @@ class StockAPITests(TestCase):
         """保留仓库编码的前导零，按测试需要传入分页参数。"""
         return self.client.get(URL, {"connection_id": self.connection.pk, "warehouse_code": code, **pagination})
 
-    def mock_upstream(self, response):
-        """先让账号顺利登录、读取仓库，再由测试决定库存响应。"""
+    def mock_upstream(self, *responses):
+        """先让账号顺利登录、读取仓库，再按测试需要提供一页或多页库存。"""
         self.opener.side_effect = [
             supplier({"token": TOKEN, "tokenType": "Bearer"}),
             supplier([{"code": "055", "siteCode": "TH", "name": "测试仓"}]),
-            response,
+            *responses,
         ]
+
+    def get_warehouse_stock(self, **query):
+        """通过整仓接口读取测试仓，可附加错误参数来检查校验。"""
+        return self.client.get(WAREHOUSE_STOCK_URL, {
+            "connection_id": self.connection.pk, "warehouse_code": "055", **query,
+        })
+
+    def mock_stock_rows(self, count):
+        """生成顺序可验证的库存明细，并保留一条重复 SKU 来检查合并规则。"""
+        return [
+            {"warehouseCode": "055", "customerSku": f"SKU-{max(0, index - 1)}", "inventory": index}
+            for index in range(count)
+        ]
+
+    def test_warehouse_stock_reads_three_pages_with_one_warehouse_lookup(self):
+        """230 条库存合成一次响应，保留元仓顺序和同 SKU 的明细。"""
+        rows = self.mock_stock_rows(230)
+        self.mock_upstream(*[
+            supplier(stock_data(rows[start:start + 100], count=230, page=page, page_size=100))
+            for page, start in enumerate(range(0, 230, 100), start=1)
+        ])
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(set(data), {"connection_id", "warehouse", "fetched_at", "count", "results"})
+        self.assertEqual(data["count"], 230)
+        self.assertEqual([row["total_quantity"] for row in data["results"]], [str(i) for i in range(230)])
+        self.assertEqual([row["external_sku"] for row in data["results"][:2]], ["SKU-0", "SKU-0"])
+        requests = [call.args[0] for call in self.opener.call_args_list]
+        self.assertTrue(requests[0].full_url.endswith(LOGIN_PATH))
+        self.assertTrue(requests[1].full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
+        self.assertEqual([json.loads(request.data) for request in requests[2:]], [
+            {"warehouseCode": "055", "page": page, "prePage": 100} for page in (1, 2, 3)
+        ])
+
+    def test_warehouse_stock_stops_after_first_page_for_empty_or_large_warehouse(self):
+        """空仓正常返回，超过整仓上限时只查第一页就提示改用分页。"""
+        self.mock_upstream(supplier(stock_data([], page_size=100)))
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"]["results"], [])
+        self.assertEqual(self.opener.call_count, 3)
+
+        _TOKEN_CACHE.clear()
+        self.opener.reset_mock()
+        self.mock_upstream(supplier(stock_data(self.mock_stock_rows(100), count=1001, page_size=100)))
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(response.json()["errors"]["code"], "stock_full_limit_exceeded")
+        self.assertEqual(self.opener.call_count, 3)
+
+    def test_warehouse_stock_discards_partial_data_if_later_page_fails_or_total_changes(self):
+        """第二页报错或总数变化时，已经读到的第一页不能当作整仓返回。"""
+        first_page = self.mock_stock_rows(100)
+        for second_page, upstream_status, expected_status, expected_code in (
+            ({}, "000403", 502, "yc_stock_forbidden"),
+            (stock_data(first_page[:2], count=102, page=2, page_size=100), "000001", 409, "stock_total_changed"),
+        ):
+            with self.subTest(expected_code=expected_code):
+                _TOKEN_CACHE.clear()
+                self.mock_upstream(
+                    supplier(stock_data(first_page, count=101, page_size=100)),
+                    supplier(second_page, state=upstream_status),
+                )
+                response = self.get_warehouse_stock()
+                self.assertEqual(response.status_code, expected_status)
+                self.assertEqual(response.json()["errors"]["code"], expected_code)
+                self.assertNotIn("SKU-0", response.content.decode())
+
+    def test_warehouse_stock_checks_parameters_permissions_and_warehouse_switch(self):
+        """没有库存权限、传入页码或请求禁用仓时，均不会请求元仓。"""
+        self.assertEqual(self.get_warehouse_stock(page=1).status_code, 400)
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
+        self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_inactive")
+        self.client.credentials()
+        self.assertEqual(self.get_warehouse_stock().status_code, 401)
+        self.opener.assert_not_called()
 
     def test_loads_first_page_from_selected_warehouse_using_same_token(self):
         """只请求所选仓的一页，返回普通库存字段，并保留空值与同 SKU 明细。"""

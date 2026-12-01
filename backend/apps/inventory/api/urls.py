@@ -8,7 +8,7 @@
 
 from django.urls import path
 
-from apps.inventory.api.views.stock import StockView
+from apps.inventory.api.views.stock import StockView, WarehouseStockView
 from apps.inventory.api.views.stock_options import StockConnectionOptionsView, StockWarehouseOptionsView
 
 
@@ -24,4 +24,6 @@ urlpatterns = [
     ),
     # 直接读取选中仓库的指定页。
     path("stock/", StockView.as_view(), name="stock"),
+    # 整仓接口供前端拿齐后做本地搜索和分页。
+    path("stock/all/", WarehouseStockView.as_view(), name="warehouse-stock"),
 ]

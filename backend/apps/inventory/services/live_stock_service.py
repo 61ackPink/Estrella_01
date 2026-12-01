@@ -17,8 +17,49 @@ from apps.overseas_warehouse.services.connection_access import (
 )
 
 
+# 元仓已实测能接收每批 100 条。整仓读取最多拉 10 页，控制等待时间和返回体积。
+WAREHOUSE_STOCK_BATCH_SIZE = 100
+WAREHOUSE_STOCK_MAX_ROWS = 1000
+
+
 def read_warehouse_stock_page(*, connection_id, warehouse_code, page, page_size):
     """确认仓库归属和启用状态，只读取用户请求的那一页。"""
+    connection, adapter, warehouse = _prepare_stock_read(connection_id, warehouse_code)
+    stock_page = adapter.read_stock_page(
+        warehouse_code=warehouse_code, site_code=warehouse["site_code"], page=page, page_size=page_size,
+    )
+    result = _finish_stock_read(connection, warehouse, **stock_page)
+    # 库存实时变化，点下一页时末页可能已经提前。空仓第一页仍然有效。
+    if page > stock_page["total_pages"]:
+        raise ConnectionServiceError("stock_page_out_of_range", "库存页码超过当前范围，请返回第一页重查。")
+    return result
+
+
+def read_warehouse_stock(*, connection_id, warehouse_code):
+    """按元仓的顺序读完所选仓库，全部页都通过校验后才返回。"""
+    connection, adapter, warehouse = _prepare_stock_read(connection_id, warehouse_code)
+    query = {
+        "warehouse_code": warehouse_code, "site_code": warehouse["site_code"], "page_size": WAREHOUSE_STOCK_BATCH_SIZE,
+    }
+    first_page = adapter.read_stock_page(page=1, **query)
+    count = first_page["count"]
+    if count > WAREHOUSE_STOCK_MAX_ROWS:
+        raise ConnectionServiceError(
+            "stock_full_limit_exceeded", f"该仓库存明细超过 {WAREHOUSE_STOCK_MAX_ROWS} 条，请使用分页查看。",
+        )
+
+    results = first_page["results"]
+    for page in range(2, first_page["total_pages"] + 1):
+        current_page = adapter.read_stock_page(page=page, **query)
+        # 拉取期间总数变化时，各页可能已对不上。终止本次读取，避免前端拿半份数据做搜索。
+        if current_page["count"] != count:
+            raise ConnectionServiceError("stock_total_changed", "读取期间库存明细总数已变化，请刷新重试。")
+        results.extend(current_page["results"])
+    return _finish_stock_read(connection, warehouse, count=count, results=results)
+
+
+def _prepare_stock_read(connection_id, warehouse_code):
+    """确认仓库在账号下且已启用，让清单和库存请求共用适配器及 Token。"""
     connection = get_active_connection(connection_id)
     _require_warehouse_enabled(connection_id, warehouse_code)
     adapter = build_yuancang_adapter(connection)
@@ -27,24 +68,20 @@ def read_warehouse_stock_page(*, connection_id, warehouse_code, page, page_size)
     )
     if warehouse is None:
         raise ConnectionServiceError("warehouse_not_available", "该账号未开通所选仓库，请重新选择。")
+    return connection, adapter, warehouse
 
-    # 仓库归属由 ERP 清单确认。清单和库存共用同一个适配器及其 Token。
-    stock_page = adapter.read_stock_page(
-        warehouse_code=warehouse_code, site_code=warehouse["site_code"], page=page, page_size=page_size,
-    )
+
+def _finish_stock_read(connection, warehouse, **stock):
+    """最后确认连接和仓库状态，再附上本次库存读取完成的时间。"""
     # 等 ERP 时如果管理员停用仓库或更换凭据，不能继续把旧结果发给页面。
     if not connection_is_current(connection):
         raise ConnectionServiceError("connection_changed", "查询期间连接已变更，请重新选择仓库。")
-    _require_warehouse_enabled(connection_id, warehouse_code)
-    # 库存实时变化，点下一页时末页可能已经提前。和项目通用分页一样，越界返回 404。
-    # 空仓的第一页仍然有效，前端可以正常显示空列表。
-    if page > stock_page["total_pages"]:
-        raise ConnectionServiceError("stock_page_out_of_range", "库存页码超过当前范围，请返回第一页重查。")
+    _require_warehouse_enabled(connection.pk, warehouse["warehouse_code"])
     return {
-        "connection_id": connection_id,
+        "connection_id": connection.pk,
         "warehouse": warehouse,
         "fetched_at": timezone.localtime().isoformat(),
-        **stock_page,
+        **stock,
     }
 
 
