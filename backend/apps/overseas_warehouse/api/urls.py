@@ -8,7 +8,7 @@
 
 from django.urls import path
 
-from apps.overseas_warehouse.api.views.connection import ConnectionListCreateView, ConnectionUpdateView
+from apps.overseas_warehouse.api.views.connection import ConnectionDetailView, ConnectionListCreateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
 from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView
 from apps.overseas_warehouse.api.views.warehouse_binding import WarehouseBindingListCreateView
@@ -19,8 +19,8 @@ app_name = "overseas_warehouse"
 urlpatterns = [
     # 分页查看连接或新建连接。
     path("connections/", ConnectionListCreateView.as_view(), name="connection-list-create"),
-    # 修改连接配置或删除这条连接。
-    path("connections/<int:connection_id>/", ConnectionUpdateView.as_view(), name="connection-update"),
+    # 按编号查看、修改或删除连接。
+    path("connections/<int:connection_id>/", ConnectionDetailView.as_view(), name="connection-update"),
     # 用已保存的凭据验证元仓授权和仓库读取权限。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
     # 配置页按连接读取账号开通的仓库。

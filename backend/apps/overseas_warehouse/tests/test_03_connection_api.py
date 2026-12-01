@@ -70,6 +70,38 @@ class ConnectionAPITests(TestCase):
         for secret in (APP_KEY, APP_SECRET, *extra):
             self.assertNotIn(secret, content)
 
+    def test_viewer_can_open_disabled_connection_detail_without_loading_ciphertext(self):
+        """只读账号可打开停用连接，详情只查普通配置，也不新增操作日志。"""
+        created = self.create(is_active=False)
+        self.assertEqual(created.status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+
+        with patch.dict(os.environ, {KEY_SETTING: ""}), CaptureQueriesContext(connection) as queries:
+            response = self.client.get(f"{URL}{row.pk}/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"], created.json()["data"])
+        self.assertFalse(response.json()["data"]["is_active"])
+        self.assertTrue(response.json()["data"]["credentials_configured"])
+        self.assertTrue(any("overseas_warehouse_connection" in item["sql"] for item in queries))
+        self.assertFalse(any("credential_ciphertext" in item["sql"] for item in queries))
+        self.assert_safe(response.json(), row.credential_ciphertext)
+        self.assertEqual(OperationLog.objects.count(), 1)
+
+    def test_connection_detail_requires_view_permission_and_returns_not_found(self):
+        """未登录或无查看权限时拦住详情，已授权但记录不存在时返回 404。"""
+        self.assertEqual(self.create().status_code, 201)
+        row = OverseasWarehouseConnection.objects.get()
+        self.client.credentials()
+        self.assertEqual(self.client.get(f"{URL}{row.pk}/").status_code, 401)
+        self.authenticate(User.objects.get(username="warehouse_other"))
+        self.assertEqual(self.client.get(f"{URL}{row.pk}/").status_code, 403)
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+        missing = self.client.get(f"{URL}999/")
+        self.assertEqual(missing.status_code, 404)
+        self.assertEqual(missing.json()["errors"]["code"], "connection_not_found")
+
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""
         self.authenticate(User.objects.get(username="warehouse_manager"))

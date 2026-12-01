@@ -41,6 +41,13 @@ ACTION_NAMES = {
 }
 
 
+def connection_info_queryset():
+    """给列表和详情共用。只取展示所需的字段，密文不用从数据库读出来。"""
+    return OverseasWarehouseConnection.objects.only(
+        "id", "name", "provider_code", "is_active", "credentials_configured_at", "created_at", "updated_at",
+    )
+
+
 class ConnectionView(APIView):
     """给连接接口统一做登录校验，并处理创建和编辑的共同流程。"""
     permission_classes = [IsAuthenticated, HasRBACPermission]
@@ -125,11 +132,8 @@ class ConnectionListCreateView(ConnectionView):
 
     def get(self, request):
         """按页返回连接普通信息。凭据是否已配置由设置时间判断。"""
-        connections = OverseasWarehouseConnection.objects.only(
-            "id", "name", "provider_code", "is_active", "credentials_configured_at", "created_at", "updated_at",
-        )
         paginator = StandardPageNumberPagination()
-        page = paginator.paginate_queryset(connections, request, view=self)
+        page = paginator.paginate_queryset(connection_info_queryset(), request, view=self)
         return paginator.get_paginated_response(ConnectionInfoSerializer(page, many=True).data)
 
     def post(self, request):
@@ -139,12 +143,28 @@ class ConnectionListCreateView(ConnectionView):
         )
 
 
-class ConnectionUpdateView(ConnectionView):
-    """负责按编号修改或删除一条已有连接。"""
+class ConnectionDetailView(ConnectionView):
+    """负责按编号查看、修改或删除一条已有连接。"""
     permission_map = {
+        "GET": "overseas_warehouse.view",
         "PATCH": "overseas_warehouse.manage_connections",
         "DELETE": "overseas_warehouse.manage_connections",
     }
+
+    def get(self, request, connection_id):
+        """读取普通配置，停用的连接也能查看，方便管理员排查。"""
+        connection = connection_info_queryset().filter(pk=connection_id).first()
+        if connection is None:
+            message = "海外仓连接不存在。"
+            return CustomResponse(
+                data={"code": "connection_not_found", "message": message},
+                message=message,
+                status=status.HTTP_404_NOT_FOUND,
+            )
+        return CustomResponse(
+            data=ConnectionInfoSerializer(connection).data,
+            message="获取海外仓连接详情成功。",
+        )
 
     def patch(self, request, connection_id):
         """只修改请求中提交的配置，留空的凭据由连接服务原样保留。"""

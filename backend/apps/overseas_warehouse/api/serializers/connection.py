@@ -14,7 +14,7 @@ from apps.overseas_warehouse.models import OverseasWarehouseConnection
 
 
 class ConnectionInfoSerializer(serializers.ModelSerializer):
-    """规定浏览器能看到哪些字段，创建、编辑和列表共用这份字段清单。"""
+    """统一规定连接列表、详情和保存结果可以返回的字段。"""
     credentials_configured = serializers.SerializerMethodField()
 
     class Meta:
@@ -23,7 +23,7 @@ class ConnectionInfoSerializer(serializers.ModelSerializer):
 
     def get_credentials_configured(self, connection):
         """用凭据设置时间告诉页面是否已经保存过凭据。"""
-        # 设置时间和密文一起写入，这里只看时间，列表不用把密文从数据库读出来。
+        # 设置时间和密文一起写入，列表和详情只看时间就能判断是否已配置。
         return connection.credentials_configured_at is not None
 
 
