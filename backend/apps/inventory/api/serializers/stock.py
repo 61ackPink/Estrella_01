@@ -36,7 +36,7 @@ class WarehouseStockQuerySerializer(serializers.Serializer):
         return super().to_internal_value(data)
 
 
-class StockQuerySerializer(WarehouseStockQuerySerializer):
+class StockPageQuerySerializer(WarehouseStockQuerySerializer):
     """在选仓参数外接收页码，每页条数沿用项目通用设置。"""
 
     page = serializers.IntegerField(min_value=1, max_value=2**31 - 1, default=1)
