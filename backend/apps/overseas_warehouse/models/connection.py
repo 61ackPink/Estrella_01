@@ -29,6 +29,9 @@ class OverseasWarehouseConnection(models.Model):
     credential_ciphertext = models.TextField("凭据密文", editable=False)
     credentials_configured_at = models.DateTimeField("凭据设置时间", editable=False)
     is_active = models.BooleanField("是否启用", default=True)
+    # 默认地区和仓库只记 ERP 编码，账号新开仓也不需要先做本地绑定。
+    default_site_code = models.CharField("默认地区编码", max_length=100, null=True, blank=True)
+    default_warehouse_code = models.CharField("默认仓库编码", max_length=100, null=True, blank=True)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 

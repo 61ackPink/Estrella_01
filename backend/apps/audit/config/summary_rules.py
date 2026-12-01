@@ -158,6 +158,9 @@ ACTION_SUMMARY_RULES = {
 }
 
 FIELD_NAMES = {
+    "default_connection_id": "默认账号编号",
+    "default_site_code": "默认地区",
+    "default_warehouse_code": "默认仓库",
     "warehouse_code": "仓库编码",
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",

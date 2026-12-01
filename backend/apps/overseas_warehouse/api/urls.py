@@ -11,12 +11,21 @@ from django.urls import path
 from apps.overseas_warehouse.api.views.connection import ConnectionDetailView, ConnectionListCreateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
 from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView, WarehouseStatusView
+from apps.overseas_warehouse.api.views.inventory_defaults import ConnectionInventoryDefaultsView, InventoryDefaultsView
 from apps.overseas_warehouse.api.views.warehouse_binding import WarehouseBindingListCreateView
 
 
 app_name = "overseas_warehouse"
 
 urlpatterns = [
+    # 库存页的平台默认账号。
+    path("inventory-defaults/", InventoryDefaultsView.as_view(), name="inventory-defaults"),
+    # 指定账号的默认地区和仓库。
+    path(
+        "connections/<int:connection_id>/inventory-defaults/",
+        ConnectionInventoryDefaultsView.as_view(),
+        name="connection-inventory-defaults",
+    ),
     # 分页查看连接或新建连接。
     path("connections/", ConnectionListCreateView.as_view(), name="connection-list-create"),
     # 按编号查看、修改或删除连接。
