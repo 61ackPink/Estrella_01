@@ -16,6 +16,8 @@ vi.mock('@/api/request', () => ({
 import {
   createOverseasWarehouseConnection,
   deleteOverseasWarehouseConnection,
+  getAvailableWarehouses,
+  getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
@@ -27,6 +29,19 @@ describe('overseas warehouse connection api', () => {
     requestMock.patch.mockReset()
     requestMock.post.mockReset()
     requestMock.delete.mockReset()
+  })
+
+  it('查看账号仓库只发送指定连接的 GET，并保留编码原文', async () => {
+    const response = {
+      code: 200,
+      data: { warehouses: [{ warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH' }] },
+    }
+    requestMock.get.mockResolvedValue({ data: response })
+    await expect(getAvailableWarehouses(9)).resolves.toEqual(response)
+    expect(requestMock.get).toHaveBeenCalledExactlyOnceWith(
+      '/overseas-warehouse/connections/9/warehouses/',
+    )
+    expect(requestMock.post).not.toHaveBeenCalled()
   })
 
   it('分页读取海外仓连接普通信息', async () => {
@@ -46,6 +61,14 @@ describe('overseas warehouse connection api', () => {
 
     await expect(getOverseasWarehouseConnectionList(params)).resolves.toEqual(response)
     expect(requestMock.get).toHaveBeenCalledWith('/overseas-warehouse/connections/', { params })
+  })
+
+  it('按连接编号读取详情，不发送请求体', async () => {
+    const response = { code: 200, data: { id: 9, name: '元仓主账号' } }
+    requestMock.get.mockResolvedValue({ data: response })
+
+    await expect(getOverseasWarehouseConnectionDetail(9)).resolves.toEqual(response)
+    expect(requestMock.get).toHaveBeenCalledExactlyOnceWith('/overseas-warehouse/connections/9/')
   })
 
   it('新建连接时提交服务商和完整凭据', async () => {

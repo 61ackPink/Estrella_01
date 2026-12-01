@@ -1,0 +1,312 @@
+<script setup lang="ts">
+// 这个详情面板负责：查看海外仓连接的基本信息，以及这个账号开通的仓库。
+
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+
+import { getApiErrorMessage } from '@/api/error'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import {
+  getAvailableWarehouses,
+  getOverseasWarehouseConnectionDetail,
+} from '@/modules/overseas-warehouse/api'
+import type {
+  AvailableWarehouse,
+  OverseasWarehouseConnection,
+} from '@/modules/overseas-warehouse/types'
+
+const props = defineProps<{
+  modelValue: boolean
+  connectionId: number
+  canManage: boolean
+}>()
+const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
+const basicTab = { value: 'basic', label: '基本信息' }
+const warehousesTab = { value: 'warehouses', label: '仓库' }
+const tabs = computed(() => (props.canManage ? [basicTab, warehousesTab] : [basicTab]))
+const activeTab = ref(basicTab.value)
+const detail = shallowRef<OverseasWarehouseConnection | null>(null)
+const isDetailLoading = ref(false)
+const detailError = ref('')
+const warehouses = shallowRef<AvailableWarehouse[] | null>(null)
+const isWarehousesLoading = ref(false)
+const warehousesError = ref('')
+let revision = 0
+
+const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+
+/** 按上海时区显示连接时间，时间无效时显示短横线。 */
+function formatConnectionTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '—' : dateTimeFormatter.format(date)
+}
+
+/** 只接收当前打开的连接的响应，关窗或切换后忽略旧请求。 */
+function isCurrentRequest(requestRevision: number, connectionId: number) {
+  return requestRevision === revision && props.modelValue && props.connectionId === connectionId
+}
+
+/** 读取这条连接的基本信息，失败时留在面板里提示并允许重试。 */
+async function loadDetail() {
+  if (!props.modelValue || isDetailLoading.value) return
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  isDetailLoading.value = true
+  detailError.value = ''
+  try {
+    const response = await getOverseasWarehouseConnectionDetail(connectionId)
+    if (isCurrentRequest(requestRevision, connectionId)) detail.value = response.data
+  } catch (error) {
+    if (isCurrentRequest(requestRevision, connectionId))
+      detailError.value = getApiErrorMessage(error)
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId)) isDetailLoading.value = false
+  }
+}
+
+/** 读取账号的全部仓库，沿用后端返回的顺序和文本编码。 */
+async function loadWarehouses() {
+  if (
+    !props.modelValue ||
+    !props.canManage ||
+    activeTab.value !== warehousesTab.value ||
+    isWarehousesLoading.value
+  )
+    return
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  isWarehousesLoading.value = true
+  warehousesError.value = ''
+  try {
+    const response = await getAvailableWarehouses(connectionId)
+    if (props.canManage && isCurrentRequest(requestRevision, connectionId)) {
+      warehouses.value = response.data.warehouses
+    }
+  } catch (error) {
+    if (isCurrentRequest(requestRevision, connectionId))
+      warehousesError.value = getApiErrorMessage(error)
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId)) isWarehousesLoading.value = false
+  }
+}
+
+/** 打开或切换连接时，从基本信息重新开始，清掉上个账号的结果。 */
+function resetDetail() {
+  revision += 1
+  // 关闭时先作废请求，保留当前画面直到面板退场结束。
+  if (!props.modelValue) return
+  activeTab.value = basicTab.value
+  detail.value = null
+  detailError.value = ''
+  isDetailLoading.value = false
+  warehouses.value = null
+  warehousesError.value = ''
+  isWarehousesLoading.value = false
+  void loadDetail()
+}
+
+watch([() => props.modelValue, () => props.connectionId, () => props.canManage], resetDetail, {
+  immediate: true,
+})
+
+/** 首次打开仓库 Tab 才发请求，空清单和失败也会保留，失败可手动重试。 */
+function loadWarehousesOnFirstVisit() {
+  if (warehouses.value === null && !warehousesError.value) void loadWarehouses()
+}
+
+watch(activeTab, loadWarehousesOnFirstVisit)
+
+onBeforeUnmount(() => {
+  // 页面卸载后，旧请求也不能再更新清单。
+  revision += 1
+})
+</script>
+
+<template>
+  <AppModal
+    :model-value="modelValue"
+    title="连接详情"
+    size="medium"
+    @update:model-value="emit('update:modelValue', $event)"
+  >
+    <!-- 连接变化时一起替换两个 Tab 的内容，避免过渡期间露出旧账号。 -->
+    <div :key="connectionId" class="connection-detail">
+      <AppTabs v-model="activeTab" :options="tabs" variant="underline" aria-label="连接详情切换" />
+      <Transition name="app-fade-slide" mode="out-in">
+        <section
+          v-if="activeTab === basicTab.value || !canManage"
+          key="basic"
+          class="detail-tab-panel"
+          role="tabpanel"
+          aria-label="基本信息"
+        >
+          <Transition name="app-fade-slide" mode="out-in">
+            <AppDataState
+              v-if="isDetailLoading"
+              title="正在读取连接详情"
+              variant="loading"
+              icon="bi bi-arrow-repeat"
+              compact
+              embedded
+            />
+            <AppDataState
+              v-else-if="detailError"
+              title="连接详情读取失败"
+              variant="error"
+              :description="detailError"
+              action-text="重试"
+              compact
+              embedded
+              @action="loadDetail"
+            />
+            <AppDetailFields v-else-if="detail">
+              <div class="is-full">
+                <dt>连接名称</dt>
+                <dd>{{ detail.name }}</dd>
+              </div>
+              <div>
+                <dt>服务商</dt>
+                <dd>{{ detail.provider_code === 'yc' ? '元仓' : detail.provider_code }}</dd>
+              </div>
+              <div>
+                <dt>启用状态</dt>
+                <dd>
+                  <AppStatusBadge :variant="detail.is_active ? 'success' : 'neutral'">
+                    {{ detail.is_active ? '已启用' : '已停用' }}
+                  </AppStatusBadge>
+                </dd>
+              </div>
+              <div class="is-full">
+                <dt>凭据状态</dt>
+                <dd>
+                  <AppStatusBadge :variant="detail.credentials_configured ? 'info' : 'warning'">
+                    {{ detail.credentials_configured ? '已配置' : '未配置' }}
+                  </AppStatusBadge>
+                </dd>
+              </div>
+              <div>
+                <dt>创建时间</dt>
+                <dd>{{ formatConnectionTime(detail.created_at) }}</dd>
+              </div>
+              <div>
+                <dt>更新时间</dt>
+                <dd>{{ formatConnectionTime(detail.updated_at) }}</dd>
+              </div>
+            </AppDetailFields>
+          </Transition>
+        </section>
+        <section
+          v-else
+          key="warehouses"
+          class="detail-tab-panel account-warehouses"
+          role="tabpanel"
+          aria-label="仓库"
+        >
+          <AppStatusBadge v-if="warehouses" class="warehouse-count" variant="neutral">
+            共 {{ warehouses.length }} 个仓库
+          </AppStatusBadge>
+          <Transition name="app-fade-slide" mode="out-in">
+            <AppDataState
+              v-if="isWarehousesLoading"
+              title="正在读取元仓仓库"
+              variant="loading"
+              icon="bi bi-arrow-repeat"
+              compact
+              embedded
+            />
+            <AppDataState
+              v-else-if="warehousesError"
+              title="元仓仓库读取失败"
+              variant="error"
+              :description="warehousesError"
+              action-text="重试"
+              compact
+              embedded
+              @action="loadWarehouses"
+            />
+            <AppDataState
+              v-else-if="!warehouses?.length"
+              title="该账号暂无可用仓库"
+              compact
+              embedded
+            />
+            <ul v-else class="account-warehouse-list">
+              <li v-for="warehouse in warehouses" :key="warehouse.warehouse_code">
+                <strong>{{ warehouse.name || '未命名仓库' }}</strong>
+                <div class="warehouse-row-meta">
+                  <span>编码 {{ warehouse.warehouse_code }}</span>
+                  <AppStatusBadge v-if="warehouse.site_code" variant="neutral" compact>
+                    {{ warehouse.site_code }}
+                  </AppStatusBadge>
+                </div>
+              </li>
+            </ul>
+          </Transition>
+        </section>
+      </Transition>
+    </div>
+  </AppModal>
+</template>
+
+<style scoped>
+.connection-detail {
+  display: flex;
+  /* 居中弹窗会随内容定高，给加载、空清单和短清单留同一块可用空间。 */
+  min-block-size: 50dvh;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.detail-tab-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.warehouse-count {
+  align-self: flex-start;
+  margin-block-end: var(--space-3);
+}
+
+.warehouse-row-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+.account-warehouse-list {
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  list-style: none;
+}
+
+.account-warehouse-list li {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  overflow-wrap: anywhere;
+}
+
+.account-warehouse-list li + li {
+  border-top: 1px solid var(--color-divider);
+}
+
+.account-warehouse-list li > strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+</style>

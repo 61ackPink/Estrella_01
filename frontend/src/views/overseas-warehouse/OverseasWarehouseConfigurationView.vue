@@ -29,6 +29,7 @@ import type {
   OverseasWarehouseConnectionUpdatePayload,
 } from '@/modules/overseas-warehouse/types'
 import { usePermissionStore } from '@/stores/permission'
+import OverseasWarehouseConnectionDetail from '@/views/overseas-warehouse/OverseasWarehouseConnectionDetail.vue'
 
 const pageSize = 20
 const pageData = shallowRef<OverseasWarehouseConnectionListData | null>(null)
@@ -47,6 +48,7 @@ const testTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
 })
 
 const permissionStore = usePermissionStore()
+const canViewConnections = computed(() => permissionStore.hasPermission('overseas_warehouse.view'))
 const canManageConnections = computed(() =>
   permissionStore.hasPermission('overseas_warehouse.manage_connections'),
 )
@@ -65,6 +67,8 @@ const isSaving = ref(false)
 const deleteTarget = shallowRef<OverseasWarehouseConnection | null>(null)
 const isDeleteOpen = ref(false)
 const isDeleting = ref(false)
+const detailConnectionId = ref<number | null>(null)
+const isDetailOpen = ref(false)
 const {
   isDiscardOpen,
   captureInitialState,
@@ -233,11 +237,18 @@ function getConnectionActions(connection: OverseasWarehouseConnection) {
   ]
 }
 
-/** 根据三点菜单选项打开编辑或删除确认，也可以直接发起连接测试。 */
+/** 根据三点菜单选项打开对应操作。 */
 function handleConnectionAction(action: string | number, connection: OverseasWarehouseConnection) {
   if (action === 'edit') openConnectionForm(connection)
   if (action === 'test') void runConnectionTest(connection)
   if (action === 'delete') openDeleteConfirmation(connection)
+}
+
+/** 点击连接行时打开详情，只让有查看权限的账号进入。 */
+function openConnectionDetail(connectionId: number) {
+  if (!canViewConnections.value) return
+  detailConnectionId.value = connectionId
+  isDetailOpen.value = true
 }
 
 // ============ 测试已保存的海外仓连接 ============
@@ -345,6 +356,15 @@ onMounted(loadConnections)
           class="connection-row"
           :class="{ 'has-actions': canManageConnections }"
         >
+          <!-- 用一个铺满行的原生按钮打开详情，让三点菜单保留自己的焦点和点击行为。 -->
+          <button
+            v-if="canViewConnections"
+            type="button"
+            class="connection-detail-trigger"
+            aria-haspopup="dialog"
+            :aria-label="`查看连接详情：${connection.name}`"
+            @click="openConnectionDetail(connection.id)"
+          ></button>
           <strong class="connection-name">{{ connection.name }}</strong>
           <div class="connection-provider">
             <span class="field-label">服务商</span>
@@ -516,6 +536,13 @@ onMounted(loadConnections)
       </template>
     </AppModal>
 
+    <OverseasWarehouseConnectionDetail
+      v-if="detailConnectionId !== null"
+      :model-value="isDetailOpen && canViewConnections"
+      :connection-id="detailConnectionId"
+      :can-manage="canManageConnections"
+      @update:model-value="isDetailOpen = $event"
+    />
     <AppConfirmModal
       v-model="isDiscardOpen"
       :title="editTarget ? '放弃编辑连接' : '放弃新增连接'"
@@ -570,6 +597,7 @@ onMounted(loadConnections)
 }
 
 .connection-row {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: center;
@@ -578,6 +606,7 @@ onMounted(loadConnections)
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
   background: var(--color-surface);
+  transition: var(--transition-hover);
 }
 
 .connection-row.has-actions {
@@ -585,6 +614,8 @@ onMounted(loadConnections)
 }
 
 .connection-actions {
+  /* 三点菜单盖在整行按钮上方，点击菜单时只执行快捷操作。 */
+  z-index: 1;
   justify-self: end;
 }
 
@@ -593,6 +624,33 @@ onMounted(loadConnections)
   color: var(--color-heading);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.connection-detail-trigger {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.connection-row:has(.connection-detail-trigger:focus-visible) {
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+
+.connection-detail-trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+@media (hover: hover) {
+  .connection-row:has(.connection-detail-trigger:hover) {
+    background: var(--color-hover-background);
+    box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+  }
 }
 
 .field-label {

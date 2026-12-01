@@ -1,7 +1,8 @@
-// 这个文件负责：调用海外仓连接列表、新增、编辑、测试和删除接口。
+// 这个文件负责：调用海外仓连接管理和账号仓库查询接口。
 
 import request from '@/api/request'
 import type {
+  AvailableWarehouse,
   OverseasWarehouseConnection,
   OverseasWarehouseConnectionCreatePayload,
   OverseasWarehouseConnectionDeleteResult,
@@ -23,6 +24,16 @@ export async function getOverseasWarehouseConnectionList(
   const response = await request.get<ApiResponse<OverseasWarehouseConnectionListData>>(
     '/overseas-warehouse/connections/',
     { params },
+  )
+
+  return response.data
+}
+
+// ============ 获取海外仓连接详情 ============
+/** 按连接编号读取详情。凭据只返回是否已配置。 */
+export async function getOverseasWarehouseConnectionDetail(connectionId: number) {
+  const response = await request.get<ApiResponse<OverseasWarehouseConnection>>(
+    `/overseas-warehouse/connections/${connectionId}/`,
   )
 
   return response.data
@@ -79,6 +90,16 @@ export async function testOverseasWarehouseConnection(connectionId: number) {
 export async function deleteOverseasWarehouseConnection(connectionId: number) {
   const response = await request.delete<ApiResponse<OverseasWarehouseConnectionDeleteResult>>(
     `/overseas-warehouse/connections/${connectionId}/`,
+  )
+
+  return response.data
+}
+
+// ============ 读取元仓可用仓库 ============
+/** 读取这一个连接下的元仓清单，仓库编码保持接口返回的文本。 */
+export async function getAvailableWarehouses(connectionId: number) {
+  const response = await request.get<ApiResponse<{ warehouses: AvailableWarehouse[] }>>(
+    `/overseas-warehouse/connections/${connectionId}/warehouses/`,
   )
 
   return response.data
