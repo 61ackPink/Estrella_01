@@ -28,7 +28,7 @@ def read_warehouse_stock_page(*, connection_id, warehouse_code, page, page_size)
     stock_page = adapter.fetch_stock_page(
         warehouse_code=warehouse_code, site_code=warehouse["site_code"], page=page, page_size=page_size,
     )
-    _add_stock_images(adapter, stock_page["results"])
+    _attach_product_images(adapter, stock_page["results"])
     result = _build_verified_stock_result(connection, warehouse, **stock_page)
     # 库存实时变化，点下一页时末页可能已经提前。空仓第一页仍然有效。
     if page > stock_page["total_pages"]:
@@ -56,14 +56,16 @@ def read_all_warehouse_stock(*, connection_id, warehouse_code):
         if current_page["count"] != count:
             raise ConnectionServiceError("stock_total_changed", "读取期间库存明细总数已变化，请刷新重试。")
         results.extend(current_page["results"])
-    _add_stock_images(adapter, results)
+    _attach_product_images(adapter, results)
     return _build_verified_stock_result(connection, warehouse, count=count, results=results)
 
 
-def _add_stock_images(adapter, rows):
-    """等库存行都确认后再按 SKU 查一次图片，同 SKU 的明细共用一张图。"""
-    images = adapter.fetch_stock_images({row["external_sku"] for row in rows})
-    for row in rows:
+def _attach_product_images(adapter, stock_rows):
+    """把商品图片按客户 SKU 填到要返回的库存行上。"""
+    # 先把这次要返回的库存读齐，再去查图。同一个 SKU 有多条明细时，查到的图片可以共用。
+    skus = {row["external_sku"] for row in stock_rows}
+    images = adapter.fetch_product_images_by_sku(skus)
+    for row in stock_rows:
         row["image_url"] = images.get(row["external_sku"])
 
 
