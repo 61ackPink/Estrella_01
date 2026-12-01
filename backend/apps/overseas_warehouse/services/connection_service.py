@@ -86,7 +86,10 @@ def update_connection(
         # 先确认当前主密钥能读原凭据，避免部署误配后把旧凭据覆盖掉。
         read_credentials(connection)
         _set_credentials(connection, credentials)
-        changed_fields.extend(["credential_ciphertext", "credentials_configured_at"])
+        # 新凭据可能指向另一个账号，原账号查到的仓库不能继续作为开仓依据。
+        connection.warehouses_synced_at = None
+        connection.synced_warehouses.filter(is_available=True).update(is_available=False)
+        changed_fields.extend(["credential_ciphertext", "credentials_configured_at", "warehouses_synced_at"])
         changes["credentials_replaced"] = True
 
     if not changed_fields and operator is not None:

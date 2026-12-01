@@ -10,7 +10,9 @@ from django.urls import path
 
 from apps.overseas_warehouse.api.views.connection import ConnectionDetailView, ConnectionListCreateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
-from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView, WarehouseStatusView
+from apps.overseas_warehouse.api.views.connection_warehouses import (
+    ConnectionWarehousesView, WarehouseStatusView, WarehouseSyncView,
+)
 from apps.overseas_warehouse.api.views.inventory_defaults import ConnectionInventoryDefaultsView, InventoryDefaultsView
 
 
@@ -37,6 +39,7 @@ urlpatterns = [
         ConnectionWarehousesView.as_view(),
         name="connection-warehouses",
     ),
+    path("connections/<int:connection_id>/warehouses/sync/", WarehouseSyncView.as_view(), name="warehouse-sync"),
     # 保存当前账号下单个仓库的启用开关。
     path(
         "connections/<int:connection_id>/warehouses/status/",

@@ -15,6 +15,7 @@ def connection_request_error_status(code):
         "connection_not_found": status.HTTP_404_NOT_FOUND,
         "connection_inactive": status.HTTP_400_BAD_REQUEST,
         "connection_changed": status.HTTP_409_CONFLICT,
+        "warehouse_sync_conflict": status.HTTP_409_CONFLICT,
         "credential_key_invalid": status.HTTP_503_SERVICE_UNAVAILABLE,
         "credentials_unreadable": status.HTTP_503_SERVICE_UNAVAILABLE,
         "yc_timeout": status.HTTP_504_GATEWAY_TIMEOUT,

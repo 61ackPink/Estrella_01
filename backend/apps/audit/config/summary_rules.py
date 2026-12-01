@@ -32,6 +32,10 @@ ACTION_SUMMARY_RULES = {
         "template": "测试了海外仓连接{target}",
         "failed_template": "测试海外仓连接{target}",
     },
+    "overseas_warehouse_connections.sync_warehouses": {
+        "template": "同步了海外仓连接{target}的仓库清单",
+        "failed_template": "同步海外仓连接{target}的仓库清单",
+    },
     "roles.create": {
         "template": "新增了角色{target}",
     },
@@ -162,6 +166,8 @@ FIELD_NAMES = {
     "default_site_code": "默认地区",
     "default_warehouse_code": "默认仓库",
     "warehouse_code": "仓库编码",
+    "warehouse_count": "同步后开通仓库数",
+    "removed_warehouse_count": "本次撤销仓库数",
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",
     "credentials_replaced": "已替换凭据",

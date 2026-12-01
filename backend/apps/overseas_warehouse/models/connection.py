@@ -32,6 +32,8 @@ class OverseasWarehouseConnection(models.Model):
     # 默认地区和仓库只记 ERP 编码，账号新开仓也不需要先做本地绑定。
     default_site_code = models.CharField("默认地区编码", max_length=100, null=True, blank=True)
     default_warehouse_code = models.CharField("默认仓库编码", max_length=100, null=True, blank=True)
+    # 用时间区分尚未同步和已同步但账号下没有仓库。
+    warehouses_synced_at = models.DateTimeField("仓库最近同步时间", null=True, blank=True, editable=False)
     created_at = models.DateTimeField("创建时间", auto_now_add=True)
     updated_at = models.DateTimeField("更新时间", auto_now=True)
 

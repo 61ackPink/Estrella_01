@@ -7,8 +7,9 @@
 """
 
 from apps.overseas_warehouse.models.connection import OverseasWarehouseConnection
+from apps.overseas_warehouse.models.connection_warehouse import ConnectionWarehouse
 from apps.overseas_warehouse.models.inventory_defaults import InventoryDefaults
 from apps.overseas_warehouse.models.warehouse_visibility import DisabledWarehouse
 
 
-__all__ = ["DisabledWarehouse", "InventoryDefaults", "OverseasWarehouseConnection"]
+__all__ = ["ConnectionWarehouse", "DisabledWarehouse", "InventoryDefaults", "OverseasWarehouseConnection"]

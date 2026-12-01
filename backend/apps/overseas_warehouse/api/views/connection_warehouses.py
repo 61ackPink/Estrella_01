@@ -18,6 +18,7 @@ from apps.overseas_warehouse.api.serializers.warehouse_status import WarehouseSt
 from apps.overseas_warehouse.api.views.connection import ConnectionView
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.services.warehouse_query_service import list_connection_warehouses
+from apps.overseas_warehouse.services.warehouse_sync_service import sync_connection_warehouses
 from apps.overseas_warehouse.services.warehouse_visibility_service import set_warehouse_status
 from common.api.responses import CustomResponse
 
@@ -50,6 +51,40 @@ class ConnectionWarehousesView(ConnectionView):
                 status=status.HTTP_500_INTERNAL_SERVER_ERROR,
             )
         return CustomResponse(data={"warehouses": warehouses}, message="仓库清单读取成功。")
+
+
+class WarehouseSyncView(ConnectionView):
+    """让连接管理员手动更新该账号保存在本地的仓库清单。"""
+
+    permission_map = {"POST": "overseas_warehouse.manage_connections"}
+
+    def post(self, request, connection_id):
+        """用路径指定的连接同步仓库，返回同步时间和开通仓数量。"""
+        audit_context = build_audit_context(request)
+        # 只信服务商查到的清单，不接收页面提交的仓库资料或凭据。
+        if request.body:
+            return self._fail(
+                request, "sync_warehouses", connection_id, audit_context,
+                "warehouse_sync_body_not_allowed", "同步仓库请不要提交请求体。",
+            )
+        try:
+            result = sync_connection_warehouses(
+                connection_id=connection_id, operator=request.user, audit_context=audit_context,
+            )
+        except ConnectionServiceError as exc:
+            return self._fail(
+                request, "sync_warehouses", connection_id, audit_context, exc.code, str(exc),
+                response_status=connection_request_error_status(exc.code),
+            )
+        except Exception:
+            # 数据库和元仓异常可能带内部信息，日志只记连接编号。
+            logger.error("同步海外仓仓库失败 connection_id=%s", connection_id)
+            return self._fail(
+                request, "sync_warehouses", connection_id, audit_context,
+                "warehouse_sync_failed", "仓库同步失败，请稍后重试。",
+                response_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return CustomResponse(data=result, message="仓库同步成功。")
 
 
 class WarehouseStatusView(ConnectionView):

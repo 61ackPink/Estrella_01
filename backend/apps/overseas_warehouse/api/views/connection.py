@@ -38,6 +38,7 @@ ACTION_NAMES = {
     "create": "创建海外仓连接",
     "update": "修改海外仓连接",
     "delete": "删除海外仓连接",
+    "sync_warehouses": "同步海外仓仓库",
 }
 
 
@@ -104,7 +105,7 @@ class ConnectionView(APIView):
         self, request, action, connection_id, audit_context, code, message, *,
         errors=None, response_status=status.HTTP_400_BAD_REQUEST,
     ):
-        """记录一次保存失败，并返回前端能直接展示的安全错误。"""
+        """记录一次连接操作失败，并返回前端能直接展示的安全错误。"""
         # 失败记录只用固定错误和路径编号，避免把校验输入或凭据放进日志。
         try:
             create_operation_log(
