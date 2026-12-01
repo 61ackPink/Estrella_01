@@ -8,7 +8,7 @@
 
 from django.urls import path
 
-from apps.inventory.api.views.stock import StockFirstPageView
+from apps.inventory.api.views.stock import StockView
 from apps.inventory.api.views.stock_options import StockConnectionOptionsView, StockWarehouseOptionsView
 
 
@@ -22,6 +22,6 @@ urlpatterns = [
         StockWarehouseOptionsView.as_view(),
         name="stock-warehouse-options",
     ),
-    # 查选定仓库的实时库存第一页。
-    path("stock/", StockFirstPageView.as_view(), name="stock-first-page"),
+    # 直接读取选中仓库的指定页。
+    path("stock/", StockView.as_view(), name="stock"),
 ]

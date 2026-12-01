@@ -34,12 +34,12 @@ def supplier(data, state="000001"):
     return BytesIO(json.dumps({"state": state, "msg": SECRET, "data": data}).encode("utf-8"))
 
 
-def stock_data(rows, *, count=None):
-    """生成符合元仓字段名的第一页响应，测试可覆盖总数制造异常分页。"""
-    return {"list": rows, "page": 1, "prePage": 20, "total": len(rows) if count is None else count}
+def stock_data(rows, *, count=None, page=1, page_size=20):
+    """用元仓的字段名生成指定页，也可指定总数来模拟异常分页。"""
+    return {"list": rows, "page": page, "prePage": page_size, "total": len(rows) if count is None else count}
 
 
-class StockFirstPageAPITests(TestCase):
+class StockAPITests(TestCase):
     """使用真实 JWT、隔离数据库和模拟元仓请求验证接口。"""
 
     def setUp(self):
@@ -65,9 +65,9 @@ class StockFirstPageAPITests(TestCase):
         """为测试请求签发项目 JWT，让正式权限类判断访问权限。"""
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(user)}")
 
-    def get_stock(self, code="055"):
-        """用文本编码查询当前测试连接中的仓库。"""
-        return self.client.get(URL, {"connection_id": self.connection.pk, "warehouse_code": code})
+    def get_stock(self, code="055", **pagination):
+        """保留仓库编码的前导零，按测试需要传入分页参数。"""
+        return self.client.get(URL, {"connection_id": self.connection.pk, "warehouse_code": code, **pagination})
 
     def mock_upstream(self, response):
         """先让账号顺利登录、读取仓库，再由测试决定库存响应。"""
@@ -136,9 +136,14 @@ class StockFirstPageAPITests(TestCase):
         self.assertEqual(empty.json()["data"]["results"], [])
 
     def test_stock_permission_and_parameters_are_checked_before_erp(self):
-        """区分库存权限和配置权限，拒绝未开放的分页参数和重复参数。"""
-        self.assertEqual(self.client.get(f"{URL}?connection_id=1&warehouse_code=055&page=2").status_code, 400)
-        self.assertEqual(self.client.get(f"{URL}?connection_id=1&warehouse_code=055&warehouse_code=008").status_code, 400)
+        """区分库存权限和配置权限，错误参数在请求元仓之前拦住。"""
+        for query in (
+            "page=0", "page=-1", "page=2.5", "page=2147483648", "page=", "page_size=0", "page_size=101",
+            "page_size=", "page=1&page=2", "warehouse_code=008", "keyword=SKU-A",
+        ):
+            with self.subTest(query=query):
+                url = f"{URL}?connection_id={self.connection.pk}&warehouse_code=055&{query}"
+                self.assertEqual(self.client.get(url).status_code, 400)
         self.client.credentials()
         self.assertEqual(self.get_stock().status_code, 401)
         role = Role.objects.create(name="配置管理", code="warehouse_manager")
@@ -149,6 +154,38 @@ class StockFirstPageAPITests(TestCase):
         self.authenticate(other)
         self.assertEqual(self.get_stock().status_code, 403)
         self.opener.assert_not_called()
+
+    def test_reads_requested_page_and_short_last_page(self):
+        """直接查第 2 页和末页，前面的库存页不需要先拉一遍。"""
+        for page, skus in ((2, ["SKU-C", "SKU-D"]), (3, ["SKU-E"])):
+            with self.subTest(page=page):
+                _TOKEN_CACHE.clear()
+                self.opener.reset_mock()
+                rows = [{"warehouseCode": "055", "customerSku": sku} for sku in skus]
+                self.mock_upstream(supplier(stock_data(rows, count=5, page=page, page_size=2)))
+                response = self.get_stock(page=page, page_size=2)
+                self.assertEqual(response.status_code, 200)
+                data = response.json()["data"]
+                self.assertEqual((data["count"], data["page"], data["page_size"], data["total_pages"]), (5, page, 2, 3))
+                self.assertEqual([row["external_sku"] for row in data["results"]], skus)
+                self.assertEqual(self.opener.call_count, 3)
+                request = self.opener.call_args.args[0]
+                self.assertTrue(request.full_url.endswith(STOCK_PATH))
+                self.assertEqual(json.loads(request.data), {"warehouseCode": "055", "page": page, "prePage": 2})
+
+    def test_distinguishes_out_of_range_from_wrong_upstream_page(self):
+        """正常的越界空页返回 404，元仓回错页时返回上游错误。"""
+        for upstream, status_code, error_code in (
+            (stock_data([], count=5, page=4, page_size=2), 404, "stock_page_out_of_range"),
+            (stock_data([], count=0, page=4, page_size=2), 404, "stock_page_out_of_range"),
+            (stock_data([], count=0, page=1, page_size=2), 502, "yc_invalid_stock_response"),
+        ):
+            with self.subTest(upstream=upstream):
+                _TOKEN_CACHE.clear()
+                self.mock_upstream(supplier(upstream))
+                response = self.get_stock(page=4, page_size=2)
+                self.assertEqual(response.status_code, status_code)
+                self.assertEqual(response.json()["errors"]["code"], error_code)
 
     def test_reports_stock_permission_denial_without_returning_supplier_message(self):
         """供应商拒绝读取库存时，使用库存专属错误，不透传供应商消息。"""

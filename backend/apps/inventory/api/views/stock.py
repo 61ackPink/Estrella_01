@@ -3,7 +3,7 @@
 @File  : stock.py
 @Author: 61ackPink
 @Time  : 2026/12/01
-@Desc  : 提供只读单仓库存第一页接口
+@Desc  : 提供只读单仓库存分页接口
 """
 
 import logging
@@ -13,7 +13,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from apps.inventory.api.serializers.stock import StockQuerySerializer
-from apps.inventory.services.live_stock_service import read_warehouse_first_page
+from apps.inventory.services.live_stock_service import read_warehouse_stock_page
 from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.rbac.permissions import HasRBACPermission
@@ -23,7 +23,7 @@ from common.api.responses import CustomResponse
 logger = logging.getLogger(__name__)
 
 
-class StockFirstPageView(APIView):
+class StockView(APIView):
     """授权用户可按连接和仓库读取当前库存。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
@@ -34,12 +34,14 @@ class StockFirstPageView(APIView):
         serializer = StockQuerySerializer(data=request.query_params)
         serializer.is_valid(raise_exception=True)
         try:
-            stock = read_warehouse_first_page(**serializer.validated_data)
+            stock = read_warehouse_stock_page(**serializer.validated_data)
         except ConnectionServiceError as exc:
-            response_status = (
-                status.HTTP_400_BAD_REQUEST if exc.code in ("warehouse_inactive", "warehouse_not_available")
-                else connection_request_error_status(exc.code)
-            )
+            if exc.code == "stock_page_out_of_range":
+                response_status = status.HTTP_404_NOT_FOUND
+            elif exc.code in ("warehouse_inactive", "warehouse_not_available"):
+                response_status = status.HTTP_400_BAD_REQUEST
+            else:
+                response_status = connection_request_error_status(exc.code)
             return CustomResponse(
                 data={"code": exc.code, "message": str(exc)}, message=str(exc), status=response_status,
             )
