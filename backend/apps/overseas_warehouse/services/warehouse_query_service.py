@@ -7,6 +7,7 @@
 """
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.models import DisabledWarehouse
 from apps.overseas_warehouse.services.connection_access import (
     build_yuancang_adapter,
     connection_is_current,
@@ -21,4 +22,9 @@ def list_connection_warehouses(connection_id):
     warehouses = build_yuancang_adapter(connection).list_warehouses()
     if not connection_is_current(connection):
         raise ConnectionServiceError("connection_changed", "查询期间连接已变更，请重新读取仓库。")
-    return warehouses
+    # 一次取完这个账号的禁用设置。详情仍显示所有仓库，让管理员能重新启用。
+    disabled_codes = set(DisabledWarehouse.objects.filter(connection=connection).values_list("warehouse_code", flat=True))
+    return [
+        {**warehouse, "is_active": warehouse["warehouse_code"].casefold() not in disabled_codes}
+        for warehouse in warehouses
+    ]

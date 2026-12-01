@@ -10,6 +10,9 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "overseas_warehouse_warehouses.change_status": {
+        "failed_template": "修改海外仓仓库状态{target}",
+    },
     "overseas_warehouse_connections.create": {
         "template": "新增了海外仓连接{target}",
         "failed_template": "新增海外仓连接{target}",
