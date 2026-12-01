@@ -9,3 +9,4 @@
 LOGIN_PATH = "/api/openPlatform/authorization/login"
 CUSTOMER_WAREHOUSES_PATH = "/api/openPlatform/baseData/customerWarehouse"
 STOCK_PATH = "/api/openPlatform/stock/list"
+PRODUCT_LIST_PATH = "/api/openPlatform/product/list"

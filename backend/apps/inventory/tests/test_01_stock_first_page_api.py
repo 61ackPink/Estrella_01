@@ -17,7 +17,9 @@ from rest_framework.test import APIClient
 
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
-from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, STOCK_PATH
+from apps.overseas_warehouse.providers.yc.api.endpoints import (
+    CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
+)
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
@@ -28,6 +30,7 @@ URL = "/api/inventory/stock/"
 WAREHOUSE_STOCK_URL = "/api/inventory/stock/all/"
 SECRET = "test-secret-never-log"
 TOKEN = "test-upstream-token"
+IMAGE_URL = "https://images.example.com/demo.jpg"
 
 
 def supplier(data, state="000001"):
@@ -94,10 +97,13 @@ class StockAPITests(TestCase):
     def test_warehouse_stock_reads_three_pages_with_one_warehouse_lookup(self):
         """230 条库存合成一次响应，保留元仓顺序和同 SKU 的明细。"""
         rows = self.mock_stock_rows(230)
-        self.mock_upstream(*[
+        stock_pages = [
             supplier(stock_data(rows[start:start + 100], count=230, page=page, page_size=100))
             for page, start in enumerate(range(0, 230, 100), start=1)
-        ])
+        ]
+        self.mock_upstream(*stock_pages, supplier(stock_data([
+            {"customerSku": "SKU-0", "productImages": [IMAGE_URL]},
+        ], page_size=100)))
         response = self.get_warehouse_stock()
         self.assertEqual(response.status_code, 200)
         data = response.json()["data"]
@@ -105,12 +111,15 @@ class StockAPITests(TestCase):
         self.assertEqual(data["count"], 230)
         self.assertEqual([row["total_quantity"] for row in data["results"]], [str(i) for i in range(230)])
         self.assertEqual([row["external_sku"] for row in data["results"][:2]], ["SKU-0", "SKU-0"])
+        self.assertEqual([row["image_url"] for row in data["results"][:2]], [IMAGE_URL, IMAGE_URL])
         requests = [call.args[0] for call in self.opener.call_args_list]
         self.assertTrue(requests[0].full_url.endswith(LOGIN_PATH))
         self.assertTrue(requests[1].full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
-        self.assertEqual([json.loads(request.data) for request in requests[2:]], [
+        self.assertEqual([json.loads(request.data) for request in requests[2:5]], [
             {"warehouseCode": "055", "page": page, "prePage": 100} for page in (1, 2, 3)
         ])
+        self.assertEqual(len(requests), 6)
+        self.assertTrue(requests[5].full_url.endswith(PRODUCT_LIST_PATH))
 
     def test_warehouse_stock_stops_after_first_page_for_empty_or_large_warehouse(self):
         """空仓正常返回，超过整仓上限时只查第一页就提示改用分页。"""
@@ -159,9 +168,12 @@ class StockAPITests(TestCase):
         """只请求所选仓的一页，返回普通库存字段，并保留空值与同 SKU 明细。"""
         row = {
             "warehouseCode": "055", "siteCode": "TH", "customerSku": "SKU-A", "customerSkuName": "测试商品",
-            "inventory": "12.50", "available": 0, "ownerName": SECRET,
+            "inventory": "12.50", "available": 0, "prepare": 0, "transfer": 6, "ownerName": SECRET,
         }
-        self.mock_upstream(supplier(stock_data([row, {**row, "available": 2}])))
+        self.mock_upstream(
+            supplier(stock_data([row, {**row, "available": 2, "prepare": "4.50"}])),
+            supplier(stock_data([{"customerSku": "SKU-A", "productImages": [IMAGE_URL]}], page_size=100)),
+        )
         response = self.get_stock()
         self.assertEqual(response.status_code, 200)
         data = response.json()["data"]
@@ -170,16 +182,45 @@ class StockAPITests(TestCase):
         self.assertTrue(data["fetched_at"])
         self.assertEqual(data["results"][0], {
             "external_sku": "SKU-A", "product_name": "测试商品", "total_quantity": "12.50",
-            "available_quantity": "0", "waiting_for_shelf_quantity": None,
+            "available_quantity": "0", "in_transit_quantity": "0", "waiting_for_shelf_quantity": None,
+            "image_url": IMAGE_URL,
         })
         self.assertEqual(data["results"][1]["available_quantity"], "2")
+        self.assertEqual(data["results"][1]["in_transit_quantity"], "4.50")
         requests = [call.args[0] for call in self.opener.call_args_list]
-        for request, path in zip(requests, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH), strict=True):
+        for request, path in zip(requests, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH, PRODUCT_LIST_PATH), strict=True):
             self.assertTrue(request.full_url.endswith(path))
-        self.assertEqual(json.loads(requests[-1].data), {"warehouseCode": "055", "page": 1, "prePage": 20})
+        self.assertEqual(json.loads(requests[-2].data), {"warehouseCode": "055", "page": 1, "prePage": 20})
         self.assertEqual(requests[-1].get_header("Authorization"), f"Bearer {TOKEN}")
         self.assertNotIn(SECRET, response.content.decode())
         self.assertNotIn(TOKEN, response.content.decode())
+
+    def test_warehouse_stock_matches_images_across_product_pages(self):
+        """在商品第二页也能找到图，缺少头程在途和不可直接展示的图片返回空值。"""
+        rows = [{"warehouseCode": "055", "customerSku": sku, "transfer": 5} for sku in ("A", "B")]
+        first_products = [{"customerSku": "A", "productImages": ["http://images.example.com/a.jpg"]}]
+        first_products.extend({"customerSku": f"other-{index}"} for index in range(99))
+        self.mock_upstream(
+            supplier(stock_data(rows, page_size=100)),
+            supplier(stock_data(first_products, page_size=100, count=101)),
+            supplier(stock_data([{"customerSku": "B", "productImages": [IMAGE_URL]}], page=2, page_size=100, count=101)),
+        )
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual([(row["image_url"], row["in_transit_quantity"]) for row in response.json()["data"]["results"]], [
+            (None, None), (IMAGE_URL, None),
+        ])
+
+    def test_warehouse_stock_keeps_available_quantity_if_product_list_fails(self):
+        """商品权限失败时，库存和头程在途照常返回。"""
+        self.mock_upstream(
+            supplier(stock_data([{"warehouseCode": "055", "customerSku": "A", "available": 3, "prepare": 2}], page_size=100)),
+            supplier({}, state="000403"),
+        )
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 200)
+        row = response.json()["data"]["results"][0]
+        self.assertEqual((row["image_url"], row["available_quantity"], row["in_transit_quantity"]), (None, "3", "2"))
 
     def test_denies_disabled_connection_and_warehouse_without_sending_erp_request(self):
         """停用连接或仓库时直接拒绝，连真实 ERP 请求也无需发送。"""
@@ -240,14 +281,17 @@ class StockAPITests(TestCase):
                 _TOKEN_CACHE.clear()
                 self.opener.reset_mock()
                 rows = [{"warehouseCode": "055", "customerSku": sku} for sku in skus]
-                self.mock_upstream(supplier(stock_data(rows, count=5, page=page, page_size=2)))
+                self.mock_upstream(
+                    supplier(stock_data(rows, count=5, page=page, page_size=2)),
+                    supplier(stock_data([], page_size=100)),
+                )
                 response = self.get_stock(page=page, page_size=2)
                 self.assertEqual(response.status_code, 200)
                 data = response.json()["data"]
                 self.assertEqual((data["count"], data["page"], data["page_size"], data["total_pages"]), (5, page, 2, 3))
                 self.assertEqual([row["external_sku"] for row in data["results"]], skus)
-                self.assertEqual(self.opener.call_count, 3)
-                request = self.opener.call_args.args[0]
+                self.assertEqual(self.opener.call_count, 4)
+                request = self.opener.call_args_list[2].args[0]
                 self.assertTrue(request.full_url.endswith(STOCK_PATH))
                 self.assertEqual(json.loads(request.data), {"warehouseCode": "055", "page": page, "prePage": 2})
 

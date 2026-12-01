@@ -7,6 +7,7 @@
 """
 
 from decimal import Decimal, InvalidOperation
+from urllib.parse import urlsplit
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 
@@ -55,8 +56,47 @@ def _normalize_stock_row(row, warehouse_code, site_code):
         "product_name": name,
         "total_quantity": _format_stock_quantity(row.get("inventory")),
         "available_quantity": _format_stock_quantity(row.get("available")),
+        # prepare 是头程在途，transfer 是调拨在途，待上架由 waitShelf 单独返回。
+        "in_transit_quantity": _format_stock_quantity(row.get("prepare")),
         "waiting_for_shelf_quantity": _format_stock_quantity(row.get("waitShelf")),
     }
+
+
+def normalize_stock_image_page(response, *, page, page_size, wanted_skus):
+    """从商品列表的一页挑出所需 SKU 的第一张可展示图片。"""
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return {}, False
+    rows = data.get("list")
+    total = data.get("total")
+    if (
+        not isinstance(rows, list) or type(total) is not int or total < 0
+        or data.get("page") != page or data.get("prePage") != page_size
+    ):
+        return {}, False
+
+    images = {}
+    for row in rows:
+        sku = row.get("customerSku") if isinstance(row, dict) else None
+        if isinstance(sku, str) and sku in wanted_skus:
+            images[sku] = _first_https_image(row.get("productImages"))
+    return images, bool(rows) and page * page_size < total
+
+
+def _first_https_image(images):
+    """取元仓按顺序给的第一张 HTTPS 图片，空值或无法直用的链接让页面显示占位图。"""
+    if not isinstance(images, list):
+        return None
+    for url in images:
+        if not isinstance(url, str) or not url or any(char.isspace() for char in url):
+            continue
+        try:
+            parts = urlsplit(url)
+            if parts.scheme == "https" and parts.hostname and parts.username is None:
+                return url
+        except ValueError:
+            continue
+    return None
 
 
 def _format_stock_quantity(value):

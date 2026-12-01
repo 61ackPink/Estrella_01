@@ -10,10 +10,15 @@ from dataclasses import dataclass
 from time import perf_counter
 
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient
-from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, STOCK_PATH
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, PRODUCT_LIST_PATH, STOCK_PATH
 from apps.overseas_warehouse.providers.yc.services.connection import validate_customer_warehouses
-from apps.overseas_warehouse.providers.yc.services.stock import normalize_stock_page
+from apps.overseas_warehouse.providers.yc.services.stock import normalize_stock_image_page, normalize_stock_page
 from apps.overseas_warehouse.providers.yc.services.warehouses import build_warehouse_list
+
+
+PRODUCT_IMAGE_PAGE_SIZE = 100
+PRODUCT_IMAGE_MAX_PAGES = 5
 
 
 @dataclass(frozen=True)
@@ -56,3 +61,25 @@ class YuanCangAdapter:
         return normalize_stock_page(
             response, warehouse_code=warehouse_code, site_code=site_code, page=page, page_size=page_size,
         )
+
+    def fetch_stock_images(self, skus):
+        """用同一账号查商品列表，按库存 SKU 找图，图片失败时保留已经找到的图片。"""
+        wanted_skus = set(skus)
+        images = {}
+        # 元仓商品列表没有多 SKU 查询。逐页匹配，最多读五页，避免为找图一直等下去。
+        for page in range(1, PRODUCT_IMAGE_MAX_PAGES + 1):
+            if not wanted_skus:
+                break
+            try:
+                response = self._client.post_authenticated(PRODUCT_LIST_PATH, {"page": page, "prePage": PRODUCT_IMAGE_PAGE_SIZE})
+            except ConnectionServiceError:
+                # 没有商品权限或元仓商品接口暂时不可用时，库存数量仍可展示。
+                break
+            matched, has_next_page = normalize_stock_image_page(
+                response, page=page, page_size=PRODUCT_IMAGE_PAGE_SIZE, wanted_skus=wanted_skus,
+            )
+            images.update(matched)
+            wanted_skus.difference_update(matched)
+            if not has_next_page:
+                break
+        return images
