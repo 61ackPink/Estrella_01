@@ -11,11 +11,13 @@ const props = withDefaults(defineProps<{
   mobileFilterLabel?: string
   canReset?: boolean
   mobileFilters?: boolean
+  wrapOnDesktop?: boolean
 }>(), {
   activeFilterCount: 0,
   mobileFilterLabel: '筛选',
   canReset: false,
   mobileFilters: true,
+  wrapOnDesktop: false,
 })
 
 const emit = defineEmits<{
@@ -27,6 +29,7 @@ const isMobileFiltersOpen = ref(false)
 const isMobileViewport = ref(false)
 const hasPrimary = computed(() => Boolean(slots.primary))
 const hasTools = computed(() => Boolean(slots.tools))
+const hasMobileFilterActions = computed(() => props.mobileFilters && Boolean(slots['mobile-filter-actions']))
 let mobileMediaQuery: MediaQueryList | null = null
 
 const filterButtonText = computed(() => (
@@ -67,6 +70,8 @@ onUnmounted(() => {
         'has-primary': hasPrimary,
         'has-tools': hasTools,
         'has-mobile-filters': mobileFilters,
+        'has-mobile-filter-actions': hasMobileFilterActions,
+        'wrap-on-desktop': wrapOnDesktop,
       }"
     >
       <div v-if="hasPrimary" class="filter-primary">
@@ -85,6 +90,11 @@ onUnmounted(() => {
         </template>
         {{ filterButtonText }}
       </AppButton>
+
+      <!-- 手机需要在筛选按钮旁保留一个常用控件时，把其余工具放到下一行。 -->
+      <div v-if="isMobileViewport && hasMobileFilterActions" class="mobile-filter-actions">
+        <slot name="mobile-filter-actions"></slot>
+      </div>
 
       <div v-if="!isMobileViewport" class="filter-controls">
         <slot name="filters"></slot>
@@ -168,6 +178,12 @@ onUnmounted(() => {
   display: none;
 }
 
+@media (min-width: 821px) {
+  .app-responsive-filter-bar.wrap-on-desktop {
+    flex-wrap: wrap;
+  }
+}
+
 @media (min-width: 821px) and (max-width: 1480px) {
   .app-responsive-filter-bar.has-primary {
     align-items: stretch;
@@ -213,6 +229,20 @@ onUnmounted(() => {
     grid-template-areas: 'tools tools';
   }
 
+  .app-responsive-filter-bar.has-mobile-filter-actions {
+    grid-template-areas:
+      'primary primary'
+      'toggle filter-actions'
+      'tools tools';
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .app-responsive-filter-bar.has-mobile-filter-actions:not(.has-primary) {
+    grid-template-areas:
+      'toggle filter-actions'
+      'tools tools';
+  }
+
   .filter-primary {
     width: 100%;
     grid-area: primary;
@@ -226,6 +256,11 @@ onUnmounted(() => {
     display: inline-flex;
     min-width: 0;
     grid-area: toggle;
+  }
+
+  .mobile-filter-actions {
+    min-width: 0;
+    grid-area: filter-actions;
   }
 
   .filter-tools {

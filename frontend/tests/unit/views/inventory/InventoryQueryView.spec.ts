@@ -105,6 +105,11 @@ function mountPage(allowed = true, useMobileFilters = false) {
   return { view, permission }
 }
 
+/** 按控件名称查找下拉框，测试不依赖它在页面上的位置。 */
+function findSelect(view: ReturnType<typeof mountPage>['view'], label: string) {
+  return view.findAllComponents(AppSelect).find((select) => select.props('ariaLabel') === label)!
+}
+
 describe('库存查询', () => {
   beforeEach(() => {
     useMessage().clear()
@@ -197,7 +202,7 @@ describe('库存查询', () => {
       await view.get('button[aria-label="卡片视图"]').trigger('click')
       expect(view.findAll('.inventory-row')).toHaveLength(21)
       expect(view.get('.inventory-list').attributes('style')).toContain('--card-columns: 7')
-      const sizeSelect = view.findAllComponents(AppSelect)[2]!
+      const sizeSelect = findSelect(view, '每页库存条数')
       expect(sizeSelect.props('options').map((option) => option.value)).toEqual(['14', '21', '42'])
       sizeSelect.vm.$emit('update:modelValue', '42')
       await flushPromises()
@@ -287,7 +292,7 @@ describe('库存查询', () => {
     view.unmount()
   })
 
-  it('手机端通过公共筛选弹窗切换仓库，搜索保留在页面顶部', async () => {
+  it('手机端搜索独立，排序在筛选旁，刷新和视图切换保留在工具区', async () => {
     vi.stubGlobal('matchMedia', () => ({
       matches: true,
       addEventListener: vi.fn<MediaQueryList['addEventListener']>(),
@@ -299,8 +304,13 @@ describe('库存查询', () => {
       await flushPromises()
       expect(view.find('header input[type="search"]').exists()).toBe(true)
       expect(view.find('button[aria-label="选择库存仓库"]').exists()).toBe(false)
-      const filters = view.get('button[aria-expanded="false"]')
+      const filters = view.get('.mobile-filter-toggle')
       expect(filters.text()).toContain('库存筛选')
+      expect(view.find('header button[aria-label="库存排序"]').exists()).toBe(false)
+      expect(filters.element.nextElementSibling?.classList.contains('mobile-filter-actions')).toBe(true)
+      expect(view.find('.mobile-filter-actions button[aria-label="库存排序"]').exists()).toBe(true)
+      expect(view.find('.filter-tools button[aria-label="刷新库存"]').exists()).toBe(true)
+      expect(view.find('.filter-tools [aria-label="库存显示方式"]').exists()).toBe(true)
       await filters.trigger('click')
       await view.get('button[aria-label="选择库存仓库"]').trigger('click')
       const warehouse = view.findAll('[role="option"]').find((option) =>
@@ -356,7 +366,7 @@ describe('库存查询', () => {
     await search.setValue('咖啡杯')
     expect(view.findAll('.inventory-row')).toHaveLength(1)
     await search.setValue('')
-    view.findAllComponents(AppSelect)[2]!.vm.$emit('update:modelValue', '5')
+    findSelect(view, '每页库存条数').vm.$emit('update:modelValue', '5')
     await flushPromises()
     expect(view.findAll('.inventory-row')).toHaveLength(5)
     expect(allStock).toHaveBeenCalledTimes(1)
@@ -365,6 +375,67 @@ describe('库存查询', () => {
     await flushPromises()
     expect(allStock).toHaveBeenCalledTimes(2)
     expect(view.get('time').attributes('datetime')).toBe('2026-12-01T11:00:00+08:00')
+    view.unmount()
+  })
+
+  it('整仓排序先搜索再翻页，保留库存小数精度并把空值放最后', async () => {
+    const sample = result().data.results[0]!
+    const quantities: Record<number, string> = {
+      1: '0',
+      2: '2',
+      10: '10',
+      24: '10000000000000000.100',
+      25: '10000000000000000.200',
+    }
+    const rows = Array.from({ length: 25 }, (_, index) => ({
+      ...sample,
+      external_sku: `SKU-${index + 1}`,
+      product_name: index === 24 ? 'Z 其它商品' : `A 筛中商品 ${index + 1}`,
+      total_quantity: quantities[index + 1] ?? null,
+    })).reverse()
+    allStock.mockResolvedValueOnce(result({ count: rows.length, results: rows }))
+    const { view } = mountPage()
+    await flushPromises()
+    const sort = findSelect(view, '库存排序')
+    expect(
+      sort.element.nextElementSibling?.querySelector('button[aria-label="每页库存条数"]'),
+    ).toBeTruthy()
+    expect(sort.props('options').map((option) => option.label)).toEqual([
+      '默认排序',
+      '商品名称 A-Z',
+      '总库存 高-低',
+      '总库存 低-高',
+    ])
+    expect(view.get('.inventory-row').text()).toContain('SKU-25')
+    await view.get('button[aria-label="下一页"]').trigger('click')
+    expect(view.text()).toContain('2 / 2')
+    sort.vm.$emit('update:modelValue', 'name')
+    await flushPromises()
+    expect(view.text()).toContain('1 / 2')
+    expect(view.findAll('.inventory-product span').slice(0, 2).map((sku) => sku.text())).toEqual([
+      'SKU-1',
+      'SKU-2',
+    ])
+
+    sort.vm.$emit('update:modelValue', 'total-high')
+    await flushPromises()
+    expect(view.findAll('.inventory-product span').slice(0, 2).map((sku) => sku.text())).toEqual([
+      'SKU-25',
+      'SKU-24',
+    ])
+    await view.get('input[type="search"]').setValue('筛中')
+    expect(view.get('.inventory-row').text()).toContain('SKU-24')
+    sort.vm.$emit('update:modelValue', 'total-low')
+    await flushPromises()
+    expect(view.findAll('.inventory-product span').slice(0, 5).map((sku) => sku.text())).toEqual([
+      'SKU-1',
+      'SKU-2',
+      'SKU-10',
+      'SKU-24',
+      'SKU-23',
+    ])
+    expect(allStock).toHaveBeenCalledTimes(1)
+    expect(stock).not.toHaveBeenCalled()
     view.unmount()
   })
 
@@ -377,6 +448,7 @@ describe('库存查询', () => {
     const { view } = mountPage()
     await flushPromises()
     expect(view.text()).toContain('整仓搜索已停用')
+    expect(findSelect(view, '库存排序').props('disabled')).toBe(true)
     expect(view.get('[aria-label="整仓库存明细统计"] dl').text()).toBe(
       '商品总数21可用—在途—',
     )
@@ -387,7 +459,7 @@ describe('库存查询', () => {
     await flushPromises()
     expect(stock.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 1])
     expect(view.text()).toContain('1 / 1')
-    view.findAllComponents(AppSelect)[2]!.vm.$emit('update:modelValue', '5')
+    findSelect(view, '每页库存条数').vm.$emit('update:modelValue', '5')
     await flushPromises()
     expect(stock).toHaveBeenLastCalledWith({
       connection_id: 1,
@@ -431,7 +503,8 @@ describe('库存查询', () => {
     await flushPromises()
     expect(view.text()).toContain('请选择仓库查看实时库存')
     expect(allStock).not.toHaveBeenCalled()
-    const [accountSelect, warehouseSelect] = view.findAllComponents(AppSelect)
+    const accountSelect = findSelect(view, '库存账号')
+    const warehouseSelect = findSelect(view, '选择库存仓库')
     expect(warehouseSelect!.props('options')).toContainEqual({
       value: '055',
       label: 'YCTH-FULIN · 泰国',

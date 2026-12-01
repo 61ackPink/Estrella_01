@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个页面负责：读取所选仓的整仓库存，在页面内搜索和翻页。
+// 这个页面负责：读取所选仓的整仓库存，在页面内搜索、排序和翻页。
 
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 
@@ -50,6 +50,15 @@ const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagi
 const connectionId = ref<number | null>(null)
 const warehouseCode = ref('')
 const keyword = ref('')
+const sortOptions = [
+  { label: '默认排序', value: 'original' },
+  { label: '商品名称 A-Z', value: 'name', field: 'product_name', direction: 1 },
+  { label: '总库存 高-低', value: 'total-high', field: 'total_quantity', direction: -1 },
+  { label: '总库存 低-高', value: 'total-low', field: 'total_quantity', direction: 1 },
+] as const
+const sortSelectOptions = sortOptions.map(({ label, value }) => ({ label, value }))
+const sortOrder = ref<(typeof sortOptions)[number]['value']>('original')
+const textSorter = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 const localPage = ref(1)
 const pendingPage = ref(1)
 const loading = ref(false)
@@ -104,6 +113,23 @@ const filteredStock = computed(() => {
     )
     : rows
 })
+const sortedStock = computed(() => {
+  const rows = filteredStock.value
+  const option = sortOptions.find((item) => item.value === sortOrder.value)
+  if (!option || !('field' in option)) return rows
+
+  const { field, direction } = option
+  return [...rows].sort((first, second) => {
+    const left = first[field]
+    const right = second[field]
+    // 空值始终放在末尾，数量为零的明细参与正常排序。
+    if (left === null || right === null) return Number(left === null) - Number(right === null)
+    const comparison = field === 'product_name'
+      ? textSorter.compare(left, right)
+      : compareStockQuantity(left, right)
+    return direction * comparison
+  })
+})
 const currentPage = computed(() => pagedStock.value?.page ?? localPage.value)
 const displayedPageSize = computed(() => pagedStock.value?.page_size ?? pageSize.value)
 const totalItems = computed(() => pagedStock.value?.count ?? filteredStock.value.length)
@@ -113,7 +139,7 @@ const totalPages = computed(
 const visibleRows = computed(() => {
   if (pagedStock.value) return pagedStock.value.results
   const start = (localPage.value - 1) * pageSize.value
-  return filteredStock.value.slice(start, start + pageSize.value)
+  return sortedStock.value.slice(start, start + pageSize.value)
 })
 const connectionOptions = computed(() =>
   (connections.value?.connections ?? []).map((item) => ({
@@ -139,6 +165,16 @@ const emptyTitle = computed(() => {
   if (normalizedKeyword.value && fullStock.value?.results.length) return '没有匹配的库存明细'
   return '该仓暂无库存明细'
 })
+
+/** 把小数位补齐后按整数比较，避免把精确的库存数量转成浮点数。 */
+function compareStockQuantity(left: string, right: string) {
+  const [leftWhole, leftFraction = ''] = left.split('.')
+  const [rightWhole, rightFraction = ''] = right.split('.')
+  const precision = Math.max(leftFraction.length, rightFraction.length)
+  const leftValue = BigInt(leftWhole + leftFraction.padEnd(precision, '0'))
+  const rightValue = BigInt(rightWhole + rightFraction.padEnd(precision, '0'))
+  return Number(leftValue > rightValue) - Number(leftValue < rightValue)
+}
 
 /** 按上海时区显示接口返回的读取完成时间。 */
 function formatFetchedTime(value: string, formatter = fetchedTimeFormatter) {
@@ -326,6 +362,14 @@ function changeKeyword(value: string) {
   localPage.value = 1
 }
 
+/** 按新顺序重排当前搜索结果，从第一页开始。 */
+function changeSortOrder(value: string) {
+  const option = sortOptions.find((item) => item.value === value)
+  if (!fullStock.value || !option || option.value === sortOrder.value) return
+  sortOrder.value = option.value
+  localPage.value = 1
+}
+
 /** 整仓本地翻页，超限回退时才请求下一页。 */
 function changePage(page: number) {
   if (pagedFallback.value) void loadStockPage(page)
@@ -374,7 +418,7 @@ onBeforeUnmount(() => {
           placeholder="搜索 SKU 或商品名" aria-label="搜索库存 SKU 或商品名" @update:model-value="changeKeyword" />
       </header>
 
-      <AppResponsiveFilterBar mobile-filter-label="库存筛选">
+      <AppResponsiveFilterBar mobile-filter-label="库存筛选" wrap-on-desktop>
         <template #filters>
           <AppFilterField label="库存账号">
             <AppSelect class="inventory-account-filter" :model-value="connectionId === null ? '' : String(connectionId)"
@@ -386,19 +430,21 @@ onBeforeUnmount(() => {
               :disabled="!warehouseOptions.length" placeholder="选择仓库" aria-label="选择库存仓库"
               @update:model-value="chooseWarehouse" />
           </AppFilterField>
-          <time
-            v-if="stock"
-            class="inventory-meta inventory-filter-time"
-            data-desktop-filter-only
-            :datetime="stock.fetched_at"
-            :title="`库存读取时间 ${stockReadTime}`"
-            :aria-label="`库存读取时间 ${stockReadTime}`"
-          >
+          <time v-if="stock" class="inventory-meta inventory-filter-time" data-desktop-filter-only
+            :datetime="stock.fetched_at" :title="`库存读取时间 ${stockReadTime}`" :aria-label="`库存读取时间 ${stockReadTime}`">
             <span class="inventory-full-time">读取 {{ stockReadTime }}</span>
             <span class="inventory-short-time">{{ stockReadClock }}</span>
           </time>
         </template>
+        <template #mobile-filter-actions>
+          <AppSelect class="inventory-sort-mobile" :model-value="pagedFallback ? '' : sortOrder" :options="sortSelectOptions"
+            :disabled="!fullStock || pagedFallback" placeholder="不可排序" aria-label="库存排序"
+            @update:model-value="changeSortOrder" />
+        </template>
         <template #tools>
+          <AppSelect class="inventory-sort-desktop" :model-value="pagedFallback ? '' : sortOrder" :options="sortSelectOptions"
+            :disabled="!fullStock || pagedFallback" placeholder="不可排序" aria-label="库存排序"
+            @update:model-value="changeSortOrder" />
           <AppSelect class="inventory-page-size-filter" :model-value="String(pageSize)" :options="pageSizeOptions"
             :disabled="!warehouseCode || (pagedFallback && loading)" aria-label="每页库存条数"
             @update:model-value="changePageSize" />
@@ -414,18 +460,18 @@ onBeforeUnmount(() => {
         <time v-if="stock" class="inventory-mobile-time" :datetime="stock.fetched_at">读取 {{ stockReadTime }}</time>
       </div>
       <p v-if="pagedFallback" class="inventory-meta" role="status">
-        该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。
+        该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用，排序也已停用。
       </p>
     </template>
 
     <AppDataRegion class="inventory-data" :loading="loading && !stock" :updating="loading && !!stock"
       :error="canView ? error : '当前账号没有库存查看权限。'" :empty="!visibleRows.length"
-      :content-key="`${viewMode}-${connectionId}-${warehouseCode}-${contentVersion}-${currentPage}-${displayedPageSize}-${normalizedKeyword}`"
+      :content-key="`${viewMode}-${connectionId}-${warehouseCode}-${contentVersion}-${currentPage}-${displayedPageSize}-${normalizedKeyword}-${sortOrder}`"
       aria-label="单仓实时库存" loading-title="正在读取库存数据" :error-title="!canView || denied ? '无法查看库存' : '库存数据读取失败'"
       :empty-title="emptyTitle" :empty-description="warehouses?.synced_at === null ? '请联系管理员同步仓库。' : ''"
       :retry-text="!canView || denied ? '' : needsRefresh ? '刷新库存' : '重新加载'" @retry="retry">
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="库存明细">
-        <!-- 元仓可能返回重复 SKU，按服务器顺序逐条展示。 -->
+        <!-- 元仓可能返回重复 SKU，每条明细都各自展示。 -->
         <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
           <div class="inventory-product">
             <div class="inventory-thumbnail" aria-hidden="true">
@@ -435,7 +481,7 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <strong>{{ item.product_name || '未提供商品名称' }}</strong>
-              <span>SKU {{ item.external_sku }}</span>
+              <span>{{ item.external_sku }}</span>
             </div>
           </div>
           <dl class="inventory-quantities">
@@ -488,7 +534,18 @@ onBeforeUnmount(() => {
 
 .inventory-search {
   width: min(320px, 100%);
+  min-width: 0;
   margin-inline-start: auto;
+}
+
+.inventory-sort-desktop {
+  width: 172px;
+  flex: 0 0 auto;
+}
+
+.inventory-sort-mobile {
+  width: 100%;
+  min-width: 0;
 }
 
 .inventory-account-filter {
@@ -717,6 +774,7 @@ onBeforeUnmount(() => {
   }
 
   .inventory-page-size-filter,
+  .inventory-sort-desktop,
   .inventory-filter-time {
     display: none;
   }
