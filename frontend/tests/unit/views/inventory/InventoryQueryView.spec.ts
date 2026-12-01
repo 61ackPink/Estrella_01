@@ -5,6 +5,7 @@ import axios from 'axios'
 import { createPinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import {
   getInventoryConnectionOptions,
@@ -125,6 +126,44 @@ describe('库存查询', () => {
     allStock.mockReset().mockResolvedValue(result({ count: 2 }))
   })
 
+  it('按整仓明细统计，切换视图不请求后端，手动刷新保留旧内容直到新结果到达', async () => {
+    const { view } = mountPage()
+    await flushPromises()
+    const stats = view.get('[aria-label="整仓库存明细统计"]')
+    expect(stats.get('dl').text()).toBe('库存明细2有可用库存1有头程在途0')
+    expect(view.find('.inventory-list.is-list').exists()).toBe(true)
+    await view.get('button[aria-label="卡片视图"]').trigger('click')
+    expect(view.find('.inventory-list.is-grid').exists()).toBe(true)
+    expect(allStock).toHaveBeenCalledTimes(1)
+
+    let finishRefresh!: (value: ReturnType<typeof result>) => void
+    allStock.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRefresh = resolve
+      }),
+    )
+    const region = view.getComponent(AppDataRegion)
+    const previousVersion = region.props('contentKey')
+    await view.get('button[aria-label="刷新库存"]').trigger('click')
+    expect(allStock).toHaveBeenLastCalledWith({ connection_id: 1, warehouse_code: '055' })
+    expect(allStock).toHaveBeenCalledTimes(2)
+    expect(region.props('loading')).toBe(false)
+    expect(region.props('updating')).toBe(true)
+    expect(region.props('contentKey')).toBe(previousVersion)
+    expect(view.text()).toContain('商品 A')
+    expect(stats.get('dl').text()).toBe('库存明细2有可用库存1有头程在途0')
+    const sample = result().data.results[0]!
+    finishRefresh(
+      result({ count: 1, results: [{ ...sample, product_name: '更新后', in_transit_quantity: '12' }] }),
+    )
+    await flushPromises()
+    expect(region.props('updating')).toBe(false)
+    expect(region.props('contentKey')).not.toBe(previousVersion)
+    expect(view.text()).toContain('更新后')
+    expect(stats.get('dl').text()).toBe('库存明细1有可用库存0有头程在途1')
+    view.unmount()
+  })
+
   it('055 仓展示图片和头程在途，缺图或加载失败时使用占位', async () => {
     const { view } = mountPage()
     await flushPromises()
@@ -198,7 +237,7 @@ describe('库存查询', () => {
       await warehouse!.trigger('click')
       await flushPromises()
       expect(allStock).toHaveBeenLastCalledWith({ connection_id: 1, warehouse_code: '008' })
-      expect(view.get('header').text()).toContain('元仓马来西亚')
+      expect(view.get('.inventory-readout').text()).toContain('元仓马来西亚')
     } finally {
       view.unmount()
       vi.unstubAllGlobals()
@@ -265,6 +304,9 @@ describe('库存查询', () => {
     const { view } = mountPage()
     await flushPromises()
     expect(view.text()).toContain('整仓搜索已停用')
+    expect(view.get('[aria-label="整仓库存明细统计"] dl').text()).toBe(
+      '库存明细21有可用库存—有头程在途—',
+    )
     expect(view.get('input[type="search"]').attributes('disabled')).toBeDefined()
     expect(view.get('.inventory-row img').attributes('src')).toBe('https://example.test/sku-1.png')
     expect(view.get('.inventory-row').text()).toContain('头程在途0')
