@@ -89,6 +89,9 @@ const warehouseOptions = computed(() =>
     label: `${item.name || `仓库 ${item.warehouse_code}`} · ${regionLabel(item.site_code)}`,
   })),
 )
+const selectedWarehouseLabel = computed(() =>
+  warehouseOptions.value.find((option) => option.value === warehouseCode.value)?.label,
+)
 const emptyTitle = computed(() => {
   if (!connectionOptions.value.length) return '暂无启用的海外仓账号'
   if (connectionId.value === null) return '请选择库存账号'
@@ -318,11 +321,32 @@ onBeforeUnmount(() => {
 
 <template>
   <section class="inventory-page">
-    <AppResponsiveFilterBar v-if="canView && !denied" :mobile-filters="false">
-      <template #primary>
-        <div class="inventory-pickers">
+    <template v-if="canView && !denied">
+      <header class="inventory-header">
+        <div v-if="stock || selectedWarehouseLabel" class="inventory-meta">
+          <span v-if="selectedWarehouseLabel" class="inventory-current-warehouse">
+            {{ selectedWarehouseLabel }}
+          </span>
+          <span v-if="stock">
+            库存读取时间
+            <time :datetime="stock.fetched_at">{{ formatFetchedTime(stock.fetched_at) }}</time>
+          </span>
+        </div>
+        <AppSearchInput
+          class="inventory-search"
+          :model-value="keyword"
+          :disabled="!fullStock || pagedFallback"
+          placeholder="搜索 SKU 或商品名"
+          aria-label="搜索库存 SKU 或商品名"
+          @update:model-value="changeKeyword"
+        />
+      </header>
+
+      <AppResponsiveFilterBar mobile-filter-label="库存筛选">
+        <template #filters>
           <AppFilterField label="库存账号">
             <AppSelect
+              class="inventory-account-filter"
               :model-value="connectionId === null ? '' : String(connectionId)"
               :options="connectionOptions"
               :disabled="!connectionOptions.length"
@@ -333,6 +357,7 @@ onBeforeUnmount(() => {
           </AppFilterField>
           <AppFilterField label="仓库">
             <AppSelect
+              class="inventory-warehouse-filter"
               :model-value="warehouseCode"
               :options="warehouseOptions"
               :disabled="!warehouseOptions.length"
@@ -341,45 +366,30 @@ onBeforeUnmount(() => {
               @update:model-value="chooseWarehouse"
             />
           </AppFilterField>
-          <AppSearchInput
-            class="inventory-search"
-            :model-value="keyword"
-            :disabled="!fullStock || pagedFallback"
-            placeholder="搜索 SKU 或商品名"
-            aria-label="搜索库存 SKU 或商品名"
-            @update:model-value="changeKeyword"
+          <AppSelect
+            class="inventory-page-size-filter"
+            data-desktop-filter-only
+            :model-value="String(pageSize)"
+            :options="pageSizeOptions"
+            :disabled="!warehouseCode"
+            aria-label="每页库存条数"
+            @update:model-value="changePageSize"
           />
-        </div>
-      </template>
-      <template #filters>
-        <AppSelect
-          data-desktop-filter-only
-          :model-value="String(pageSize)"
-          :options="pageSizeOptions"
-          :disabled="!warehouseCode"
-          aria-label="每页库存条数"
-          @update:model-value="changePageSize"
-        />
-      </template>
-      <template #tools>
-        <AppRefreshButton
-          label="刷新库存"
-          :disabled="!warehouseCode"
-          :loading="loading"
-          @refresh="loadFullStock"
-        />
-      </template>
-    </AppResponsiveFilterBar>
+        </template>
+        <template #tools>
+          <AppRefreshButton
+            label="刷新库存"
+            :disabled="!warehouseCode"
+            :loading="loading"
+            @refresh="loadFullStock"
+          />
+        </template>
+      </AppResponsiveFilterBar>
 
-    <div v-if="stock || pagedFallback" class="inventory-meta">
-      <span v-if="pagedFallback" role="status"
-        >该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。</span
-      >
-      <span v-if="stock"
-        >库存读取时间
-        <time :datetime="stock.fetched_at">{{ formatFetchedTime(stock.fetched_at) }}</time></span
-      >
-    </div>
+      <p v-if="pagedFallback" class="inventory-meta" role="status">
+        该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。
+      </p>
+    </template>
 
     <AppDataRegion
       class="inventory-data"
@@ -435,25 +445,47 @@ onBeforeUnmount(() => {
 <style scoped>
 .inventory-page {
   display: flex;
-  min-height: 0;
-  flex: 1;
+  width: 100%;
+  min-height: var(--admin-page-min-height);
   flex-direction: column;
   gap: var(--space-4);
+  font-family: var(--font-family-base);
 }
 
-.inventory-pickers {
+.inventory-header {
   display: flex;
-  flex-wrap: wrap;
+  min-width: 0;
   align-items: center;
+  justify-content: space-between;
   gap: var(--space-3);
 }
 
+.inventory-search {
+  width: min(320px, 100%);
+  margin-inline-start: auto;
+}
+
+.inventory-account-filter {
+  width: 180px;
+}
+
+.inventory-warehouse-filter {
+  width: 220px;
+}
+
+.inventory-page-size-filter {
+  width: 150px;
+}
+
 .inventory-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2) var(--space-4);
+  min-width: 0;
+  margin: 0;
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+}
+
+.inventory-current-warehouse {
+  display: none;
 }
 
 .inventory-list {
@@ -473,7 +505,7 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
@@ -481,10 +513,14 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.inventory-product,
-.quantity-label {
+.inventory-product {
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+}
+
+.quantity-label {
+  color: var(--list-label-color);
+  font-size: var(--font-size-caption);
 }
 
 .inventory-product strong,
@@ -495,16 +531,40 @@ onBeforeUnmount(() => {
 
 .inventory-product strong {
   color: var(--color-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600;
 }
 
-@media (max-width: 640px) {
-  .inventory-pickers,
-  .inventory-search {
+@media (max-width: 820px) {
+  .inventory-header {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .inventory-search,
+  .inventory-account-filter,
+  .inventory-warehouse-filter {
     width: 100%;
     min-width: 0;
   }
+
+  .inventory-header .inventory-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .inventory-current-warehouse {
+    display: inline;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
   .inventory-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
   }
   .inventory-product {
     grid-column: 1 / -1;

@@ -78,19 +78,21 @@ function failure(status: number, code: string, message: string) {
   } as import('axios').AxiosResponse)
 }
 
-/** 挂载实际库存页，只简化测试环境缺少的响应式外壳。 */
-function mountPage(allowed = true) {
+/** 挂载库存页。测试手机筛选时保留公共筛选栏和弹窗。 */
+function mountPage(allowed = true, useMobileFilters = false) {
   const pinia = createPinia()
   const permission = usePermissionStore(pinia)
   permission.permissionCodes = allowed ? ['inventory.view'] : []
   const view = mount(InventoryQueryView, {
     global: {
       plugins: [pinia],
-      stubs: {
-        AppResponsiveFilterBar: {
-          template: '<div><slot name="primary"/><slot name="filters"/><slot name="tools"/></div>',
-        },
-      },
+      stubs: useMobileFilters
+        ? { Teleport: true }
+        : {
+            AppResponsiveFilterBar: {
+              template: '<div><slot name="filters"/><slot name="tools"/></div>',
+            },
+          },
     },
   })
   return { view, permission }
@@ -115,6 +117,36 @@ describe('库存查询', () => {
     })
     stock.mockReset().mockResolvedValue(result())
     allStock.mockReset().mockResolvedValue(result({ count: 2 }))
+  })
+
+  it('手机端通过公共筛选弹窗切换仓库，搜索保留在页面顶部', async () => {
+    vi.stubGlobal('matchMedia', () => ({
+      matches: true,
+      addEventListener: vi.fn<MediaQueryList['addEventListener']>(),
+      removeEventListener: vi.fn<MediaQueryList['removeEventListener']>(),
+    }))
+    const { view } = mountPage(true, true)
+
+    try {
+      await flushPromises()
+      expect(view.find('header input[type="search"]').exists()).toBe(true)
+      expect(view.find('button[aria-label="选择库存仓库"]').exists()).toBe(false)
+      const filters = view.get('button[aria-expanded="false"]')
+      expect(filters.text()).toContain('库存筛选')
+      await filters.trigger('click')
+      await view.get('button[aria-label="选择库存仓库"]').trigger('click')
+      const warehouse = view.findAll('[role="option"]').find((option) =>
+        option.text().includes('元仓马来西亚'),
+      )
+      expect(warehouse).toBeDefined()
+      await warehouse!.trigger('click')
+      await flushPromises()
+      expect(allStock).toHaveBeenLastCalledWith({ connection_id: 1, warehouse_code: '008' })
+      expect(view.get('header').text()).toContain('元仓马来西亚')
+    } finally {
+      view.unmount()
+      vi.unstubAllGlobals()
+    }
   })
 
   it('自动加载 055 后在 230 条数据上搜索和翻页，手动刷新才再取整仓', async () => {
