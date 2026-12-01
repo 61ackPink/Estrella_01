@@ -19,10 +19,13 @@ _PROVIDER_ADAPTERS = {
 }
 
 
-def get_active_connection(connection_id):
-    """按编号读取连接，找不到或已停用时直接报错。"""
+def get_active_connection(connection_id, *, for_update=False):
+    """读取启用连接，保存配置时可以在事务里锁住它。"""
+    connections = (
+        OverseasWarehouseConnection.objects.select_for_update() if for_update else OverseasWarehouseConnection.objects
+    )
     try:
-        connection = OverseasWarehouseConnection.objects.get(pk=connection_id)
+        connection = connections.get(pk=connection_id)
     except OverseasWarehouseConnection.DoesNotExist:
         raise ConnectionServiceError("connection_not_found", "海外仓连接不存在。") from None
     if not connection.is_active:
@@ -48,9 +51,12 @@ def connection_cache_key(connection):
     return f"{connection.pk}:{version}"
 
 
-def connection_is_current(connection):
-    """确认请求期间连接没有被删除、停用或替换凭据。"""
+def connection_is_current(connection, *, check_warehouse_catalog=False):
+    """确认连接和凭据仍然有效，使用本地仓库清单的请求还会核对同步时间。"""
     # 等元仓响应时不锁数据库。结果返回前再核对，避免把旧账号的数据交给页面。
-    return OverseasWarehouseConnection.objects.filter(
+    current = OverseasWarehouseConnection.objects.filter(
         pk=connection.pk, is_active=True, credential_ciphertext=connection.credential_ciphertext,
-    ).exists()
+    )
+    if check_warehouse_catalog:
+        current = current.filter(warehouses_synced_at=connection.warehouses_synced_at)
+    return current.exists()

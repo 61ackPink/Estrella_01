@@ -16,6 +16,7 @@ from rest_framework.test import APIClient
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.models import DisabledWarehouse
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
+from apps.overseas_warehouse.tests.warehouse_fixtures import seed_synced_warehouses
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services.token_service import create_access_token
@@ -31,22 +32,22 @@ WAREHOUSES = [
 
 
 class InventoryDefaultsAPITests(TestCase):
-    """验证管理员保存、普通账号查看及上游仓库校验。"""
+    """验证管理员保存、普通账号查看，以及使用本地清单校验默认仓。"""
 
     def setUp(self):
-        """为每项测试准备两个账号和同一份模拟仓库清单。"""
+        """准备两条连接，其中主账号已有本地仓库清单。"""
         self.enterContext(patch.dict(os.environ, {
             "OVERSEAS_WAREHOUSE_CREDENTIAL_KEY": Fernet.generate_key().decode(),
         }))
         self.primary = create_connection(provider_code="yc", name="主账号", app_key="test-key", app_secret="test-secret")
         self.other = create_connection(provider_code="yc", name="备用账号", app_key="test-key", app_secret="test-secret")
+        seed_synced_warehouses(self.primary, *WAREHOUSES)
         self.url = f"{BASE}connections/{self.primary.pk}/inventory-defaults/"
         self.client = APIClient()
         self.root = User.objects.create(username="defaults-root", is_root=True, status=User.Status.ACTIVE)
         self.authenticate(self.root)
         self.upstream = self.enterContext(patch(
             "apps.overseas_warehouse.providers.yc.adapter.YuanCangAdapter.list_warehouses",
-            return_value=WAREHOUSES,
         ))
 
     def authenticate(self, user):
@@ -88,7 +89,6 @@ class InventoryDefaultsAPITests(TestCase):
         empty = {"default_site_code": None, "default_warehouse_code": None}
         self.assertEqual(self.client.get(other_url).json()["data"], empty)
         self.assertEqual(self.save_local("TH", None).status_code, 200)
-        self.upstream.reset_mock()
         self.assertEqual(self.save_local(None, None).json()["data"], empty)
         self.upstream.assert_not_called()
         self.assertEqual(OperationLog.objects.filter(action="overseas_warehouse_defaults.update_connection").count(), 3)
@@ -110,6 +110,16 @@ class InventoryDefaultsAPITests(TestCase):
         self.assertEqual(self.client.get(self.url).json()["data"], {
             "default_site_code": "TH", "default_warehouse_code": "055",
         })
+        self.upstream.assert_not_called()
+
+    def test_requires_synchronized_catalog_when_saving_default_warehouse(self):
+        """尚未同步时不能设置默认仓，管理员仍可以清空旧默认值。"""
+        self.url = f"{BASE}connections/{self.other.pk}/inventory-defaults/"
+        response = self.save_local("TH", "055")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "warehouse_catalog_not_synced")
+        self.assertEqual(self.save_local(None, None).status_code, 200)
+        self.upstream.assert_not_called()
 
     def test_rejects_inactive_default_account_and_numeric_warehouse_code(self):
         """停用账号不能设为默认。仓库编码只接受文本。"""

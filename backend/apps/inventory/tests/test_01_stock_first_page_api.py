@@ -13,14 +13,16 @@ from unittest.mock import patch
 
 from cryptography.fernet import Fernet
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import (
-    CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
+    LOGIN_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
 )
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
+from apps.overseas_warehouse.tests.warehouse_fixtures import seed_synced_warehouses
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services.token_service import create_access_token
@@ -56,6 +58,7 @@ class StockAPITests(TestCase):
         self.connection = create_connection(
             provider_code="yc", name="库存测试账号", app_key="example-key", app_secret=SECRET,
         )
+        seed_synced_warehouses(self.connection, {"warehouse_code": "055", "site_code": "TH", "name": "测试仓"})
         role = Role.objects.create(name="库存查看", code="inventory_reader")
         role.permissions.add(Permission.objects.create(name="查看库存", code="inventory.view"))
         self.viewer = User.objects.create(username="stock-viewer", role=role, status=User.Status.ACTIVE)
@@ -74,10 +77,9 @@ class StockAPITests(TestCase):
         return self.client.get(URL, {"connection_id": self.connection.pk, "warehouse_code": code, **pagination})
 
     def mock_upstream(self, *responses):
-        """先让账号顺利登录、读取仓库，再按测试需要提供一页或多页库存。"""
+        """模拟授权和库存请求，仓库清单从测试数据库读取。"""
         self.opener.side_effect = [
             supplier({"token": TOKEN, "tokenType": "Bearer"}),
-            supplier([{"code": "055", "siteCode": "TH", "name": "测试仓"}]),
             *responses,
         ]
 
@@ -94,7 +96,7 @@ class StockAPITests(TestCase):
             for index in range(count)
         ]
 
-    def test_warehouse_stock_reads_three_pages_with_one_warehouse_lookup(self):
+    def test_warehouse_stock_reads_three_pages_without_upstream_warehouse_lookup(self):
         """230 条库存合成一次响应，保留元仓顺序和同 SKU 的明细。"""
         rows = self.mock_stock_rows(230)
         stock_pages = [
@@ -114,12 +116,11 @@ class StockAPITests(TestCase):
         self.assertEqual([row["image_url"] for row in data["results"][:2]], [IMAGE_URL, IMAGE_URL])
         requests = [call.args[0] for call in self.opener.call_args_list]
         self.assertTrue(requests[0].full_url.endswith(LOGIN_PATH))
-        self.assertTrue(requests[1].full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
-        self.assertEqual([json.loads(request.data) for request in requests[2:5]], [
+        self.assertEqual([json.loads(request.data) for request in requests[1:4]], [
             {"warehouseCode": "055", "page": page, "prePage": 100} for page in (1, 2, 3)
         ])
-        self.assertEqual(len(requests), 6)
-        self.assertTrue(requests[5].full_url.endswith(PRODUCT_LIST_PATH))
+        self.assertEqual(len(requests), 5)
+        self.assertTrue(requests[4].full_url.endswith(PRODUCT_LIST_PATH))
 
     def test_warehouse_stock_stops_after_first_page_for_empty_or_large_warehouse(self):
         """空仓正常返回，超过整仓上限时只查第一页就提示改用分页。"""
@@ -127,7 +128,7 @@ class StockAPITests(TestCase):
         response = self.get_warehouse_stock()
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["data"]["results"], [])
-        self.assertEqual(self.opener.call_count, 3)
+        self.assertEqual(self.opener.call_count, 2)
 
         _TOKEN_CACHE.clear()
         self.opener.reset_mock()
@@ -135,7 +136,7 @@ class StockAPITests(TestCase):
         response = self.get_warehouse_stock()
         self.assertEqual(response.status_code, 422)
         self.assertEqual(response.json()["errors"]["code"], "stock_full_limit_exceeded")
-        self.assertEqual(self.opener.call_count, 3)
+        self.assertEqual(self.opener.call_count, 2)
 
     def test_warehouse_stock_discards_partial_data_if_later_page_fails_or_total_changes(self):
         """第二页报错或总数变化时，已经读到的第一页不能当作整仓返回。"""
@@ -188,7 +189,7 @@ class StockAPITests(TestCase):
         self.assertEqual(data["results"][1]["available_quantity"], "2")
         self.assertEqual(data["results"][1]["in_transit_quantity"], "4.50")
         requests = [call.args[0] for call in self.opener.call_args_list]
-        for request, path in zip(requests, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH, PRODUCT_LIST_PATH), strict=True):
+        for request, path in zip(requests, (LOGIN_PATH, STOCK_PATH, PRODUCT_LIST_PATH), strict=True):
             self.assertTrue(request.full_url.endswith(path))
         self.assertEqual(json.loads(requests[-2].data), {"warehouseCode": "055", "page": 1, "prePage": 20})
         self.assertEqual(requests[-1].get_header("Authorization"), f"Bearer {TOKEN}")
@@ -230,13 +231,12 @@ class StockAPITests(TestCase):
         self.assertEqual(self.get_stock().json()["errors"]["code"], "connection_inactive")
         self.opener.assert_not_called()
 
-    def test_unknown_warehouse_only_checks_the_account_warehouse_list(self):
-        """仓库不属于账号时，只核对清单，不能继续调用库存接口。"""
-        self.mock_upstream(supplier(stock_data([])))
+    def test_unknown_warehouse_is_rejected_without_upstream_call(self):
+        """仓库不在本地开通清单时，直接拒绝库存查询。"""
         response = self.get_stock("008")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["errors"]["code"], "warehouse_not_available")
-        self.assertEqual(self.opener.call_count, 2)
+        self.opener.assert_not_called()
 
     def test_bad_upstream_page_is_not_reported_as_empty_stock(self):
         """错误分页或不同仓的数据要报错，真实零条则返回正常空结果。"""
@@ -290,8 +290,8 @@ class StockAPITests(TestCase):
                 data = response.json()["data"]
                 self.assertEqual((data["count"], data["page"], data["page_size"], data["total_pages"]), (5, page, 2, 3))
                 self.assertEqual([row["external_sku"] for row in data["results"]], skus)
-                self.assertEqual(self.opener.call_count, 4)
-                request = self.opener.call_args_list[2].args[0]
+                self.assertEqual(self.opener.call_count, 3)
+                request = self.opener.call_args_list[1].args[0]
                 self.assertTrue(request.full_url.endswith(STOCK_PATH))
                 self.assertEqual(json.loads(request.data), {"warehouseCode": "055", "page": page, "prePage": 2})
 
@@ -348,15 +348,13 @@ class StockAPITests(TestCase):
     def test_warehouse_options_filter_disabled_and_resolve_defaults_from_selected_account(self):
         """只返回启用仓，默认地区只有一仓时自动选中，禁用旧默认仓后保留地区。"""
         DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="008")
-        candidates = [
-            {"code": "055", "name": "泰国仓", "siteCode": "TH"},
-            {"code": "008", "name": "马来仓", "siteCode": "MY"},
-            {"code": "009", "name": "马来备用仓", "siteCode": "MY"},
-        ]
-        self.opener.side_effect = [
-            supplier({"token": TOKEN, "tokenType": "Bearer"}),
-            supplier(candidates), supplier(candidates), supplier(candidates),
-        ]
+        seed_synced_warehouses(
+            self.connection,
+            {"warehouse_code": "055", "name": "泰国仓", "site_code": "TH"},
+            {"warehouse_code": "008", "name": "马来仓", "site_code": "MY"},
+            {"warehouse_code": "009", "name": "马来备用仓", "site_code": "MY"},
+            {"warehouse_code": "099", "is_available": False},
+        )
         url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
         # 地区是 MY，但 008 已禁用。先验证历史默认值不会自动换成 009。
         OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(
@@ -366,9 +364,10 @@ class StockAPITests(TestCase):
         self.assertEqual(result, {
             "connection_id": self.connection.pk,
             "warehouses": [
-                {"warehouse_code": "055", "name": "泰国仓", "site_code": "TH"},
                 {"warehouse_code": "009", "name": "马来备用仓", "site_code": "MY"},
+                {"warehouse_code": "055", "name": "泰国仓", "site_code": "TH"},
             ],
+            "synced_at": timezone.localtime(self.connection.warehouses_synced_at).isoformat(),
             "default_site_code": "MY",
             "default_warehouse_code": None,
         })
@@ -376,21 +375,17 @@ class StockAPITests(TestCase):
         self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "009")
         OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(default_warehouse_code="009")
         self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "009")
-        self.assertEqual(self.opener.call_count, 4)
+        self.opener.assert_not_called()
 
     def test_warehouse_options_choose_single_warehouse_and_do_not_query_stock(self):
         """没保存默认值但只剩一个仓时直接给默认仓，接口不发库存请求。"""
-        self.opener.side_effect = [
-            supplier({"token": TOKEN, "tokenType": "Bearer"}),
-            supplier([{"code": "055", "name": "泰国仓", "siteCode": "TH"}]),
-        ]
         url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
         result = self.client.get(url).json()["data"]
         self.assertEqual((result["default_site_code"], result["default_warehouse_code"]), ("TH", "055"))
-        self.assertEqual(self.opener.call_count, 2)
+        self.opener.assert_not_called()
 
-    def test_stock_reuses_selection_warehouses_and_checks_current_switch(self):
-        """选完仓直接查库存时只查一次仓库清单，后来禁用仓仍会马上拦住。"""
+    def test_stock_reads_local_catalog_and_checks_current_switch(self):
+        """选仓和库存都从本地确认仓库，后来禁用仓仍会马上拦住。"""
         self.mock_upstream(supplier(stock_data([], page_size=100)))
         url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
         self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "055")
@@ -398,32 +393,29 @@ class StockAPITests(TestCase):
 
         DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
         self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_inactive")
-        self.assertEqual(self.opener.call_count, 3)
-        for call, path in zip(self.opener.call_args_list, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH), strict=True):
+        self.assertEqual(self.opener.call_count, 2)
+        for call, path in zip(self.opener.call_args_list, (LOGIN_PATH, STOCK_PATH), strict=True):
             self.assertTrue(call.args[0].full_url.endswith(path))
 
-    def test_stock_fetches_live_warehouses_after_selection_cache_expires(self):
-        """上次选仓的清单过期后，要以服务商当前清单重新核对归属。"""
-        self.mock_upstream(supplier([]))
-        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
-        with patch("apps.overseas_warehouse.services.warehouse_query_service.STOCK_WAREHOUSE_LIST_CACHE_SECONDS", 0):
-            self.assertEqual(self.client.get(url).status_code, 200)
+    def test_stock_rejects_a_warehouse_marked_unavailable_after_sync(self):
+        """服务商撤仓后，不管页面是否已经选中了这个仓都不能查询。"""
+        self.connection.synced_warehouses.update(is_available=False)
         self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_not_available")
-        self.assertEqual(self.opener.call_count, 3)
-        self.assertTrue(self.opener.call_args.args[0].full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
+        self.opener.assert_not_called()
 
     def test_stock_does_not_use_previous_credentials_warehouse_list(self):
-        """换密后重新查新账号开通的仓，旧清单仍在缓存也不能用。"""
-        self.mock_upstream(supplier({"token": "replacement-token", "tokenType": "Bearer"}), supplier([]))
+        """换密后要先重新同步仓库，旧账号清单不能继续用。"""
         url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
         self.assertEqual(self.client.get(url).status_code, 200)
         update_connection(connection_id=self.connection.pk, app_key="replacement-key", app_secret="replacement-secret")
 
-        self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_not_available")
-        self.assertEqual(self.opener.call_count, 4)
-        last_request = self.opener.call_args.args[0]
-        self.assertTrue(last_request.full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
-        self.assertEqual(last_request.get_header("Authorization"), "Bearer replacement-token")
+        options = self.client.get(url).json()["data"]
+        self.assertEqual(options["warehouses"], [])
+        self.assertIsNone(options["synced_at"])
+        response = self.get_warehouse_stock()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "warehouse_catalog_not_synced")
+        self.opener.assert_not_called()
 
     def test_stock_options_require_inventory_permission(self):
         """未登录或仅有配置权限的用户不能获取库存选项。"""

@@ -15,7 +15,7 @@ from apps.overseas_warehouse.services.connection_access import (
     connection_is_current,
     get_active_connection,
 )
-from apps.overseas_warehouse.services.warehouse_query_service import list_warehouses_for_stock
+from apps.overseas_warehouse.services.warehouse_query_service import get_synced_warehouse
 
 
 # 元仓已实测能接收每批 100 条。整仓读取最多拉 10 页，控制等待时间和返回体积。
@@ -73,22 +73,19 @@ def _attach_product_images(adapter, stock_rows):
 def _resolve_stock_source(connection_id, warehouse_code):
     """返回本次读库存要用的连接、适配器和仓库资料。"""
     connection = get_active_connection(connection_id)
-    # 先拦住本地已禁用的仓，再用服务商清单确认这个仓确实由当前账号开通。
-    # 前端传来的仓库编码只能用来查找，不能据此认定仓库归属。
-    _require_warehouse_enabled(connection_id, warehouse_code)
-    adapter = build_provider_adapter(connection)
-    warehouses = list_warehouses_for_stock(connection, adapter)
-    warehouse = next((row for row in warehouses if row["warehouse_code"] == warehouse_code), None)
-    if warehouse is None:
-        raise ConnectionServiceError("warehouse_not_available", "该账号未开通所选仓库，请重新选择。")
-    return connection, adapter, warehouse
+    # 只认当前账号已同步的仓库和站点资料。仓库核对通过后才创建客户端去查库存。
+    warehouse = get_synced_warehouse(connection, warehouse_code)
+    _require_warehouse_enabled(connection_id, warehouse.warehouse_code)
+    return connection, build_provider_adapter(connection), {
+        "warehouse_code": warehouse.warehouse_code, "name": warehouse.name, "site_code": warehouse.site_code,
+    }
 
 
 def _build_verified_stock_result(connection, warehouse, **stock):
     """最后确认连接和仓库状态，再附上本次库存读取完成的时间。"""
-    # 等 ERP 时如果管理员停用仓库或更换凭据，不能继续把旧结果发给页面。
-    if not connection_is_current(connection):
-        raise ConnectionServiceError("connection_changed", "查询期间连接已变更，请重新选择仓库。")
+    # 如果等库存时有人换密或重新同步，旧清单对应的库存结果要重新查。
+    if not connection_is_current(connection, check_warehouse_catalog=True):
+        raise ConnectionServiceError("connection_changed", "查询期间连接或仓库清单已变更，请重新选择仓库。")
     _require_warehouse_enabled(connection.pk, warehouse["warehouse_code"])
     return {
         "connection_id": connection.pk,

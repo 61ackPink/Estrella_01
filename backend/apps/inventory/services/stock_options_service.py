@@ -8,7 +8,7 @@
 
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.inventory_defaults_service import read_connection_defaults, read_inventory_defaults
-from apps.overseas_warehouse.services.warehouse_query_service import list_connection_warehouses
+from apps.overseas_warehouse.services.warehouse_query_service import read_connection_warehouses
 
 
 def list_stock_connections():
@@ -28,17 +28,18 @@ def list_stock_connections():
 
 
 def list_stock_warehouses(connection_id):
-    """只请求选中账号的仓库清单，过滤禁用仓后再核对默认值。"""
+    """从本地清单挑出库存页可选的仓，再核对默认值。"""
+    catalog = read_connection_warehouses(connection_id)
     warehouses = [
         {
             "warehouse_code": row["warehouse_code"],
             "name": row["name"],
             "site_code": row["site_code"],
         }
-        for row in list_connection_warehouses(connection_id, remember_for_stock=True) if row["is_active"]
+        for row in catalog["warehouses"] if row["is_active"]
     ]
     defaults = _resolve_warehouse_defaults(warehouses, read_connection_defaults(connection_id))
-    return {"connection_id": connection_id, "warehouses": warehouses, **defaults}
+    return {"connection_id": connection_id, "warehouses": warehouses, "synced_at": catalog["synced_at"], **defaults}
 
 
 def _resolve_warehouse_defaults(warehouses, saved):

@@ -10,8 +10,8 @@ from django.db import transaction
 
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
-from apps.overseas_warehouse.services.connection_access import build_provider_adapter, get_active_connection
+from apps.overseas_warehouse.models import InventoryDefaults, OverseasWarehouseConnection
+from apps.overseas_warehouse.services.warehouse_query_service import list_synced_warehouses, require_warehouse_catalog
 
 
 def read_inventory_defaults():
@@ -61,31 +61,19 @@ def read_connection_defaults(connection_id):
     return defaults
 
 
+@transaction.atomic
 def save_connection_defaults(*, connection_id, default_site_code, default_warehouse_code, operator, audit_context):
-    """保存一组地区和仓库默认值。清除默认值时不需要访问 ERP。"""
+    """按本地清单校验并保存默认地区和仓库，清除默认值时可以跳过仓库校验。"""
     if default_site_code is None and default_warehouse_code is not None:
         raise ConnectionServiceError("default_site_required", "请先选择默认地区。")
-    original = None
-    warehouses = []
-    if default_site_code is not None:
-        original = get_active_connection(connection_id)
-        # ERP 可能响应较慢，先取清单，再锁住连接做最终校验和保存。
-        warehouses = build_provider_adapter(original).list_warehouses()
-    return _save_connection_defaults(
-        connection_id, original, warehouses, default_site_code, default_warehouse_code, operator, audit_context,
-    )
-
-
-@transaction.atomic
-def _save_connection_defaults(connection_id, original, warehouses, site_code, warehouse_code, operator, audit_context):
-    """锁住连接复核账号和仓库开关，再将默认值和审计一起保存。"""
+    # 和同步仓库使用同一把连接行锁，校验到的仓库要在保存默认值时仍可用。
     current = _locked_connection(connection_id)
-    if original is not None:
-        if not current.is_active or original.credential_ciphertext != current.credential_ciphertext:
-            raise ConnectionServiceError("connection_changed", "设置期间连接已变更，请重新选择默认仓库。")
-        _validate_region_and_warehouse(current, warehouses, site_code, warehouse_code)
+    if default_site_code is not None:
+        if not current.is_active:
+            raise ConnectionServiceError("connection_inactive", "请先启用这条海外仓连接。")
+        _validate_region_and_warehouse(current, default_site_code, default_warehouse_code)
 
-    defaults = {"default_site_code": site_code, "default_warehouse_code": warehouse_code}
+    defaults = {"default_site_code": default_site_code, "default_warehouse_code": default_warehouse_code}
     changes = {}
     for field, value in defaults.items():
         before = getattr(current, field)
@@ -111,12 +99,12 @@ def _locked_connection(connection_id):
     return current
 
 
-def _validate_region_and_warehouse(connection, warehouses, site_code, warehouse_code):
+def _validate_region_and_warehouse(connection, site_code, warehouse_code):
     """只允许选当前账号下仍启用、且归属地区正确的仓库。"""
-    disabled = set(DisabledWarehouse.objects.filter(connection=connection).values_list("warehouse_code", flat=True))
+    require_warehouse_catalog(connection)
     enabled_in_region = {
-        warehouse["warehouse_code"] for warehouse in warehouses
-        if warehouse["site_code"] == site_code and warehouse["warehouse_code"].casefold() not in disabled
+        warehouse["warehouse_code"] for warehouse in list_synced_warehouses(connection)
+        if warehouse["site_code"] == site_code and warehouse["is_active"]
     }
     if not enabled_in_region:
         raise ConnectionServiceError("default_site_unavailable", "该地区没有可用仓库，请重新选择。")

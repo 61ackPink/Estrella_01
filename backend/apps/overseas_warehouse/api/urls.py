@@ -33,7 +33,7 @@ urlpatterns = [
     path("connections/<int:connection_id>/", ConnectionDetailView.as_view(), name="connection-update"),
     # 用已保存的凭据验证能否获取服务商 Token。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
-    # 配置页按连接读取账号开通的仓库。
+    # 配置页按连接读取上次同步的仓库清单。
     path(
         "connections/<int:connection_id>/warehouses/",
         ConnectionWarehousesView.as_view(),

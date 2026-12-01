@@ -69,7 +69,7 @@ class DefaultsView(ConnectionView):
         except ConnectionServiceError as exc:
             return _business_error(exc)
         except Exception:
-            # 默认地区校验会请求 ERP，避免把底层异常和请求资料直接输出。
+            # 保存失败只记连接编号，避免把数据库异常和请求资料直接输出。
             logger.error("保存库存默认配置失败 connection_id=%s", route_params.get("connection_id"))
             return _error(
                 "inventory_defaults_save_failed", "库存默认配置保存失败，请稍后重试。",

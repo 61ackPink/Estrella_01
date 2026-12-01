@@ -41,7 +41,7 @@ class StockWarehouseOptionsView(StockOptionsView):
     """读取一个账号开通且已启用的仓库。"""
 
     def get(self, request, connection_id):
-        """查询实时仓库清单，返回有效默认值或安全错误。"""
+        """读取本地仓库清单，返回可选仓和有效默认值。"""
         try:
             result = list_stock_warehouses(connection_id)
         except ConnectionServiceError as exc:
