@@ -9,6 +9,7 @@ import {
   createOverseasWarehouseConnection,
   deleteOverseasWarehouseConnection,
   getAvailableWarehouses,
+  getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
@@ -24,6 +25,7 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   createOverseasWarehouseConnection: vi.fn<typeof createOverseasWarehouseConnection>(),
   deleteOverseasWarehouseConnection: vi.fn<typeof deleteOverseasWarehouseConnection>(),
   getAvailableWarehouses: vi.fn<typeof getAvailableWarehouses>(),
+  getConnectionInventoryDefaults: vi.fn<typeof getConnectionInventoryDefaults>(),
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
   updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
@@ -161,45 +163,60 @@ describe('海外仓连接只读列表', () => {
   })
 })
 
-it.each([true, false])('通过整行按钮打开详情，管理权限为 %s 时显示对应的 Tab', async (canManage) => {
-  getList.mockReset().mockResolvedValueOnce(listResponse('元仓主账号'))
-  hasPermission.mockImplementation((code) =>
-    code === 'overseas_warehouse.view' ||
-    (canManage && code === 'overseas_warehouse.manage_connections'),
-  )
-  const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail)
-  getDetail.mockReset().mockResolvedValueOnce({
-    code: 200,
-    message: '连接详情读取成功。',
-    data: listResponse('详情接口中的名称').data.results[0]!,
-  })
-  const available = vi.mocked(getAvailableWarehouses)
-  available.mockReset().mockResolvedValueOnce({
-    code: 200,
-    message: '仓库清单读取成功。',
-    data: { warehouses: [{ warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true }] },
-  })
-  const view = mountView()
-  await flushPromises()
-  expect(available).not.toHaveBeenCalled()
-  if (canManage) await openConnectionActions(view, '元仓主账号')
-  expect(getDetail).not.toHaveBeenCalled()
-  await view.get('.connection-row .connection-detail-trigger').trigger('click')
-  await flushPromises()
-  expect(getDetail).toHaveBeenCalledExactlyOnceWith(1)
-  expect(view.get('[role="tabpanel"]').text()).toContain('详情接口中的名称')
-  expect(available).not.toHaveBeenCalled()
-  const tabs = view.findAll('[role="tab"]')
-  expect(tabs.map((tab) => tab.text())).toEqual(canManage ? ['基本信息', '仓库'] : ['基本信息'])
-  if (canManage) {
-    await view.get('[role="tab"]:last-child').trigger('click')
+it.each([true, false])(
+  '通过整行按钮打开详情，管理权限为 %s 时显示对应的 Tab',
+  async (canManage) => {
+    getList.mockReset().mockResolvedValueOnce(listResponse('元仓主账号'))
+    hasPermission.mockImplementation(
+      (code) =>
+        code === 'overseas_warehouse.view' ||
+        (canManage && code === 'overseas_warehouse.manage_connections'),
+    )
+    const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail)
+    getDetail.mockReset().mockResolvedValueOnce({
+      code: 200,
+      message: '连接详情读取成功。',
+      data: listResponse('详情接口中的名称').data.results[0]!,
+    })
+    const available = vi.mocked(getAvailableWarehouses)
+    vi.mocked(getConnectionInventoryDefaults).mockResolvedValue({
+      code: 200,
+      message: '',
+      data: { default_site_code: null, default_warehouse_code: null },
+    })
+    available.mockReset().mockResolvedValueOnce({
+      code: 200,
+      message: '仓库清单读取成功。',
+      data: {
+        warehouses: [
+          { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true },
+        ],
+      },
+    })
+    const view = mountView()
     await flushPromises()
-  }
-  expect(available.mock.calls).toEqual(canManage ? [[1]] : [])
-  expect(view.findAll('.account-warehouse-list li').map((item) => item.get('strong').text()))
-    .toEqual(canManage ? ['YCTH-FULIN'] : [])
-  view.unmount()
-})
+    expect(available).not.toHaveBeenCalled()
+    expect(view.text()).not.toContain('库存默认账号')
+    if (canManage) await openConnectionActions(view, '元仓主账号')
+    expect(getDetail).not.toHaveBeenCalled()
+    await view.get('.connection-row .connection-detail-trigger').trigger('click')
+    await flushPromises()
+    expect(getDetail).toHaveBeenCalledExactlyOnceWith(1)
+    expect(view.get('[role="tabpanel"]').text()).toContain('详情接口中的名称')
+    expect(available).not.toHaveBeenCalled()
+    const tabs = view.findAll('[role="tab"]')
+    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
+    if (canManage) {
+      await view.get('[role="tab"]:last-child').trigger('click')
+      await flushPromises()
+    }
+    expect(available.mock.calls).toEqual(canManage ? [[1]] : [])
+    expect(
+      view.findAll('.account-warehouse-list li').map((item) => item.get('strong').text()),
+    ).toEqual(canManage ? ['YCTH-FULIN'] : [])
+    view.unmount()
+  },
+)
 
 describe('编辑海外仓连接', () => {
   beforeEach(() => {

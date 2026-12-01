@@ -17,11 +17,13 @@ import {
   createOverseasWarehouseConnection,
   deleteOverseasWarehouseConnection,
   getAvailableWarehouses,
+  getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
   updateWarehouseStatus,
+  updateConnectionInventoryDefaults,
 } from '@/modules/overseas-warehouse/api'
 
 describe('overseas warehouse connection api', () => {
@@ -32,10 +34,27 @@ describe('overseas warehouse connection api', () => {
     requestMock.delete.mockReset()
   })
 
+  it('按连接读取和保存默认仓库，提交带前导零的编码', async () => {
+    requestMock.get.mockResolvedValue({ data: { code: 200 } })
+    requestMock.patch.mockResolvedValue({ data: { code: 200 } })
+    const connectionPath = '/overseas-warehouse/connections/9/inventory-defaults/'
+    const defaults = { default_site_code: 'TH', default_warehouse_code: '008' }
+
+    await getConnectionInventoryDefaults(9)
+    await updateConnectionInventoryDefaults(9, defaults)
+
+    expect(requestMock.get).toHaveBeenCalledExactlyOnceWith(connectionPath)
+    expect(requestMock.patch).toHaveBeenCalledExactlyOnceWith(connectionPath, defaults)
+  })
+
   it('查看账号仓库只发送指定连接的 GET，并保留编码原文', async () => {
     const response = {
       code: 200,
-      data: { warehouses: [{ warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true }] },
+      data: {
+        warehouses: [
+          { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true },
+        ],
+      },
     }
     requestMock.get.mockResolvedValue({ data: response })
     await expect(getAvailableWarehouses(9)).resolves.toEqual(response)

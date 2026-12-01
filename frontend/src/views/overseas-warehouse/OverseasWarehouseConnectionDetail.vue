@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// 这个详情面板负责：查看连接资料，读取账号仓库并管理单仓启用状态。
+// 这个详情面板负责：查看连接资料，设置库存默认仓并管理单仓状态。
 
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
@@ -12,11 +13,14 @@ import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   getAvailableWarehouses,
+  getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
+  updateConnectionInventoryDefaults,
   updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
 import type {
   AvailableWarehouse,
+  ConnectionInventoryDefaults,
   OverseasWarehouseConnection,
 } from '@/modules/overseas-warehouse/types'
 
@@ -28,7 +32,7 @@ const props = defineProps<{
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 const basicTab = { value: 'basic', label: '基本信息' }
 const warehousesTab = { value: 'warehouses', label: '仓库' }
-const tabs = computed(() => (props.canManage ? [basicTab, warehousesTab] : [basicTab]))
+const tabs = [basicTab, warehousesTab]
 const activeTab = ref(basicTab.value)
 const detail = shallowRef<OverseasWarehouseConnection | null>(null)
 const isDetailLoading = ref(false)
@@ -37,6 +41,10 @@ const warehouses = shallowRef<AvailableWarehouse[] | null>(null)
 const isWarehousesLoading = ref(false)
 const warehousesError = ref('')
 const savingWarehouseCodes = ref(new Set<string>())
+const savedDefaults = shallowRef<ConnectionInventoryDefaults | null>(null)
+const loadingDefaults = ref(false)
+const savingDefaultCode = ref<string | null>(null)
+const defaultsError = ref('')
 const message = useMessage()
 let revision = 0
 
@@ -101,6 +109,62 @@ async function loadWarehouses() {
   }
 }
 
+/** 读取本地保存的默认值，只读账号也能执行这一步。 */
+async function loadDefaults() {
+  if (!props.modelValue || loadingDefaults.value) return
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  loadingDefaults.value = true
+  defaultsError.value = ''
+  try {
+    const { data } = await getConnectionInventoryDefaults(connectionId)
+    if (isCurrentRequest(requestRevision, connectionId)) savedDefaults.value = data
+  } catch (error) {
+    if (isCurrentRequest(requestRevision, connectionId))
+      defaultsError.value = getApiErrorMessage(error)
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId)) loadingDefaults.value = false
+  }
+}
+
+/** 判断这行是不是后端已保存的默认仓，禁用后也能找到并取消。 */
+function isDefaultWarehouse(warehouse: AvailableWarehouse) {
+  return savedDefaults.value?.default_warehouse_code === warehouse.warehouse_code
+}
+
+/** 设置或取消当前行的默认仓，等后端确认后再更新标记。 */
+async function saveWarehouseDefault(warehouse: AvailableWarehouse) {
+  if (
+    !props.modelValue ||
+    !props.canManage ||
+    activeTab.value !== warehousesTab.value ||
+    !savedDefaults.value ||
+    savingDefaultCode.value !== null
+  )
+    return
+  const clearing = isDefaultWarehouse(warehouse)
+  // 设为默认需要有效地区和启用状态。取消默认只清除已保存的两项值。
+  if (!clearing && (!warehouse.is_active || !warehouse.site_code)) return
+
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  // 每个连接只有一个默认仓，保存时暂时停用其他默认按钮，启停开关仍独立工作。
+  savingDefaultCode.value = warehouse.warehouse_code
+  try {
+    const { data } = await updateConnectionInventoryDefaults(connectionId, {
+      default_site_code: clearing ? null : warehouse.site_code,
+      default_warehouse_code: clearing ? null : warehouse.warehouse_code,
+    })
+    if (!isCurrentRequest(requestRevision, connectionId)) return
+    savedDefaults.value = data
+    message.success(clearing ? '已取消默认仓库' : '已设为默认仓库')
+  } catch (error) {
+    if (isCurrentRequest(requestRevision, connectionId)) message.error(getApiErrorMessage(error))
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId)) savingDefaultCode.value = null
+  }
+}
+
 /** 保存一座仓库的开关，拿到后端结果后再更新这一行。 */
 async function saveWarehouseStatus(warehouse: AvailableWarehouse) {
   const warehouseCode = warehouse.warehouse_code
@@ -152,6 +216,10 @@ function resetDetail() {
   warehousesError.value = ''
   isWarehousesLoading.value = false
   savingWarehouseCodes.value.clear()
+  savedDefaults.value = null
+  loadingDefaults.value = false
+  savingDefaultCode.value = null
+  defaultsError.value = ''
   void loadDetail()
 }
 
@@ -159,8 +227,10 @@ watch([() => props.modelValue, () => props.connectionId, () => props.canManage],
   immediate: true,
 })
 
-/** 首次打开仓库 Tab 才发请求，空清单和失败也会保留，失败可手动重试。 */
+/** 首次打开仓库 Tab 时读取默认设置，只有管理员另外请求实时仓库。 */
 function loadWarehousesOnFirstVisit() {
+  if (activeTab.value !== warehousesTab.value) return
+  if (!savedDefaults.value && !defaultsError.value) void loadDefaults()
   if (warehouses.value === null && !warehousesError.value) void loadWarehouses()
 }
 
@@ -178,6 +248,7 @@ onBeforeUnmount(() => {
     title="连接详情"
     size="medium"
     stable-body
+    :close-disabled="savingDefaultCode !== null"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <!-- 连接变化时一起替换两个 Tab 的内容，避免过渡期间露出旧账号。 -->
@@ -185,7 +256,7 @@ onBeforeUnmount(() => {
       <AppTabs v-model="activeTab" :options="tabs" variant="underline" aria-label="连接详情切换" />
       <Transition name="app-fade-slide" mode="out-in">
         <section
-          v-if="activeTab === basicTab.value || !canManage"
+          v-if="activeTab === basicTab.value"
           key="basic"
           class="detail-tab-panel"
           role="tabpanel"
@@ -253,10 +324,34 @@ onBeforeUnmount(() => {
           role="tabpanel"
           aria-label="仓库"
         >
-          <AppStatusBadge v-if="warehouses" class="warehouse-count" variant="neutral">
+          <AppDataState
+            v-if="loadingDefaults"
+            title="正在读取默认仓库"
+            variant="loading"
+            icon="bi bi-arrow-repeat"
+            compact
+            embedded
+          />
+          <AppDataState
+            v-else-if="defaultsError"
+            title="默认仓库读取失败"
+            variant="error"
+            :description="defaultsError"
+            action-text="重试"
+            compact
+            embedded
+            @action="loadDefaults"
+          />
+          <AppDetailFields v-else-if="savedDefaults && !canManage">
+            <div class="is-full">
+              <dt>库存默认仓库</dt>
+              <dd>{{ savedDefaults.default_warehouse_code ?? '未设置' }}</dd>
+            </div>
+          </AppDetailFields>
+          <AppStatusBadge v-if="canManage && warehouses" class="warehouse-count" variant="neutral">
             共 {{ warehouses.length }} 个仓库
           </AppStatusBadge>
-          <Transition name="app-fade-slide" mode="out-in">
+          <Transition v-if="canManage" name="app-fade-slide" mode="out-in">
             <AppDataState
               v-if="isWarehousesLoading"
               title="正在读取元仓仓库"
@@ -294,8 +389,30 @@ onBeforeUnmount(() => {
                     <AppStatusBadge v-if="warehouse.site_code" variant="neutral" compact>
                       {{ warehouse.site_code }}
                     </AppStatusBadge>
+                    <AppStatusBadge v-if="isDefaultWarehouse(warehouse)" variant="info" compact>
+                      默认
+                    </AppStatusBadge>
                   </div>
                 </div>
+                <AppButton
+                  v-if="savedDefaults && (warehouse.is_active || isDefaultWarehouse(warehouse))"
+                  class="warehouse-default-action"
+                  variant="secondary"
+                  :disabled="
+                    savingDefaultCode !== null ||
+                    (!warehouse.site_code && !isDefaultWarehouse(warehouse))
+                  "
+                  :loading="savingDefaultCode === warehouse.warehouse_code"
+                  loading-text="保存中"
+                  :title="
+                    !warehouse.site_code && !isDefaultWarehouse(warehouse)
+                      ? '仓库缺少地区编码'
+                      : undefined
+                  "
+                  @click="saveWarehouseDefault(warehouse)"
+                >
+                  {{ isDefaultWarehouse(warehouse) ? '取消默认' : '设为默认' }}
+                </AppButton>
                 <div class="warehouse-switch">
                   <span>{{ warehouse.is_active ? '已启用' : '已禁用' }}</span>
                   <button
@@ -361,6 +478,7 @@ onBeforeUnmount(() => {
 .warehouse-identity {
   display: grid;
   min-width: 0;
+  flex: 1;
   gap: var(--space-1);
   overflow-wrap: anywhere;
 }
@@ -391,5 +509,30 @@ onBeforeUnmount(() => {
 .warehouse-switch button:disabled {
   opacity: 0.65;
   cursor: wait;
+}
+
+.warehouse-default-action {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .warehouse-row:has(.warehouse-default-action) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'identity switch' 'default switch';
+    gap: var(--space-2) var(--space-3);
+  }
+
+  .warehouse-row .warehouse-identity {
+    grid-area: identity;
+  }
+  .warehouse-default-action {
+    grid-area: default;
+    justify-self: start;
+  }
+  .warehouse-row .warehouse-switch {
+    grid-area: switch;
+  }
 }
 </style>

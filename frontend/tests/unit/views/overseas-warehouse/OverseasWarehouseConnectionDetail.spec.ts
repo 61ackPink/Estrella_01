@@ -7,8 +7,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { useMessage } from '@/composables/useMessage'
 import {
   getAvailableWarehouses,
+  getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   updateWarehouseStatus,
+  updateConnectionInventoryDefaults,
 } from '@/modules/overseas-warehouse/api'
 import type {
   AvailableWarehouse,
@@ -18,6 +20,8 @@ import OverseasWarehouseConnectionDetail from '@/views/overseas-warehouse/Overse
 
 vi.mock('@/modules/overseas-warehouse/api', () => ({
   getAvailableWarehouses: vi.fn<typeof getAvailableWarehouses>(),
+  getConnectionInventoryDefaults: vi.fn<typeof getConnectionInventoryDefaults>(),
+  updateConnectionInventoryDefaults: vi.fn<typeof updateConnectionInventoryDefaults>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
 }))
@@ -25,6 +29,8 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
 const available = vi.mocked(getAvailableWarehouses)
 const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail)
 const saveStatus = vi.mocked(updateWarehouseStatus)
+const getDefaults = vi.mocked(getConnectionInventoryDefaults)
+const updateDefaults = vi.mocked(updateConnectionInventoryDefaults)
 const connection: OverseasWarehouseConnection = {
   id: 1,
   name: '元仓账号一',
@@ -79,6 +85,12 @@ describe('海外仓连接详情', () => {
   beforeEach(() => {
     available.mockReset()
     saveStatus.mockReset()
+    getDefaults.mockReset().mockResolvedValue({
+      code: 200,
+      message: '',
+      data: { default_site_code: null, default_warehouse_code: null },
+    })
+    updateDefaults.mockReset()
     getDetail.mockReset().mockImplementation(async (id) => ({
       code: 200,
       message: '连接详情读取成功。',
@@ -124,8 +136,6 @@ describe('海外仓连接详情', () => {
       ['另一个站点的仓库', '编码 003', 'MY'],
       ['未命名仓库', '编码 007', ''],
     ])
-    expect(view.find('form').exists()).toBe(false)
-    expect(view.find('button[type="submit"]').exists()).toBe(false)
     await view.get('[role="tab"]:first-of-type').trigger('click')
     await openWarehouses(view)
     expect(available).toHaveBeenCalledTimes(1)
@@ -279,7 +289,7 @@ describe('海外仓连接详情', () => {
     expect(view.text()).toContain(reason)
     expect(view.text()).not.toContain('暂无可用仓库')
     expect(view.text()).not.toContain('共 0 个仓库')
-    await view.get('[role="tabpanel"] button').trigger('click')
+    await view.get('.app-data-state button').trigger('click')
     await flushPromises()
     expect(available.mock.calls).toEqual([[1], [1]])
     expect(view.text()).toContain('该账号暂无可用仓库')
@@ -288,11 +298,16 @@ describe('海外仓连接详情', () => {
     view.unmount()
   })
 
-  it('只读账号能查看基本信息和上海时区的时间，仓库 Tab 隐藏', async () => {
+  it('只读账号能查看基本信息和保存值，且不请求实时仓库', async () => {
+    getDefaults.mockResolvedValueOnce({
+      code: 200,
+      message: '',
+      data: { default_site_code: 'TH', default_warehouse_code: '055' },
+    })
     const view = mountDialog(false)
     await flushPromises()
     expect(getDetail).toHaveBeenCalledExactlyOnceWith(1)
-    expect(view.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['基本信息'])
+    expect(view.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
     const fields = view.findAll('dd').map((field) => field.text())
     expect(fields).toEqual([
       '元仓账号一',
@@ -302,8 +317,97 @@ describe('海外仓连接详情', () => {
       '2026/11/30 10:00:00',
       '2026/11/30 11:00:00',
     ])
+    await openWarehouses(view)
+    await flushPromises()
+    expect(getDefaults).toHaveBeenCalledExactlyOnceWith(1)
+    expect(view.findAll('dd').map((field) => field.text())).toEqual(['055'])
+    expect(view.find('.warehouse-default-action').exists()).toBe(false)
     expect(available).not.toHaveBeenCalled()
     expect(saveStatus).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('在行内设置默认仓，回读后可取消，保留编码前导零', async () => {
+    const th = { ...firstWarehouse, warehouse_code: '008' }
+    const my = { ...firstWarehouse, warehouse_code: '006', site_code: 'MY' }
+    const noSite = { ...firstWarehouse, warehouse_code: '004', site_code: null }
+    available.mockResolvedValue(response(th, my, secondWarehouse, noSite))
+    let saved: Awaited<ReturnType<typeof getConnectionInventoryDefaults>>['data'] = {
+      default_site_code: 'TH',
+      default_warehouse_code: '008',
+    }
+    getDefaults.mockImplementation(async () => ({ code: 200, message: '', data: saved }))
+    updateDefaults.mockImplementation(async (_id, data) => {
+      saved = data
+      return { code: 200, message: '', data }
+    })
+    const view = mountDialog()
+    await openWarehouses(view)
+    await flushPromises()
+    const [first, second, disabled, missingSite] = view.findAll('.warehouse-row')
+    expect(view.find('form').exists()).toBe(false)
+    expect(view.findAll('[role="switch"]')).toHaveLength(4)
+    expect(first!.get('.warehouse-default-action').text()).toBe('取消默认')
+    expect(second!.get('.warehouse-default-action').text()).toBe('设为默认')
+    expect(disabled!.find('.warehouse-default-action').exists()).toBe(false)
+    expect(missingSite!.get('.warehouse-default-action').attributes('disabled')).toBeDefined()
+    await second!.get('.warehouse-default-action').trigger('click')
+    await flushPromises()
+    expect(first!.get('.warehouse-default-action').text()).toBe('设为默认')
+    expect(second!.findAll('.app-status-badge').map((badge) => badge.text())).toEqual([
+      'MY',
+      '默认',
+    ])
+    view.unmount()
+    const reopened = mountDialog()
+    await openWarehouses(reopened)
+    await flushPromises()
+    const action = reopened.findAll('.warehouse-row')[1]!.get('.warehouse-default-action')
+    expect(action.text()).toBe('取消默认')
+    await action.trigger('click')
+    await flushPromises()
+    expect(action.text()).toBe('设为默认')
+    expect(updateDefaults.mock.calls).toEqual([
+      [1, { default_site_code: 'MY', default_warehouse_code: '006' }],
+      [1, { default_site_code: null, default_warehouse_code: null }],
+    ])
+    reopened.unmount()
+  })
+
+  it('保存失败保留原标记，已禁用的原默认仓仍可取消', async () => {
+    const reason = '该仓库不在所选地区的可用仓库中。'
+    available.mockResolvedValue(response(firstWarehouse, secondWarehouse))
+    getDefaults.mockResolvedValueOnce({
+      code: 200,
+      message: '',
+      data: { default_site_code: 'MY', default_warehouse_code: '003' },
+    })
+    const view = mountDialog()
+    await openWarehouses(view)
+    await flushPromises()
+    let rejectSave!: (error: unknown) => void
+    updateDefaults.mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        rejectSave = reject
+      }),
+    )
+    const [newAction, oldAction] = view.findAll('.warehouse-default-action')
+    expect(oldAction!.text()).toBe('取消默认')
+    await newAction!.trigger('click')
+    expect(oldAction!.attributes('disabled')).toBeDefined()
+    expect(getWarehouseSwitch(view, '003').attributes('disabled')).toBeUndefined()
+    rejectSave(
+      new axios.AxiosError('保存失败', undefined, undefined, undefined, {
+        status: 400,
+        data: { errors: { code: 'default_warehouse_unavailable', message: reason } },
+      } as import('axios').AxiosResponse),
+    )
+    await flushPromises()
+    expect(useMessage().messages.value[0]).toMatchObject({ text: reason, type: 'error' })
+    expect(oldAction!.text()).toBe('取消默认')
+    expect(oldAction!.attributes('disabled')).toBeUndefined()
+    expect(newAction!.text()).toBe('设为默认')
+    useMessage().clear()
     view.unmount()
   })
 })

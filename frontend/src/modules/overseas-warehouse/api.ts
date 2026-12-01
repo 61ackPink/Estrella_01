@@ -3,6 +3,7 @@
 import request from '@/api/request'
 import type {
   AvailableWarehouse,
+  ConnectionInventoryDefaults,
   OverseasWarehouseConnection,
   OverseasWarehouseConnectionCreatePayload,
   OverseasWarehouseConnectionDeleteResult,
@@ -114,5 +115,27 @@ export async function updateWarehouseStatus(connectionId: number, payload: Wareh
     payload,
   )
 
+  return response.data
+}
+
+// ============ 读取账号默认地区和仓库 ============
+/** 读取指定账号已保存的默认地区和仓库，两项都可以为空。 */
+export async function getConnectionInventoryDefaults(connectionId: number) {
+  const response = await request.get<ApiResponse<ConnectionInventoryDefaults>>(
+    `/overseas-warehouse/connections/${connectionId}/inventory-defaults/`,
+  )
+  return response.data
+}
+
+// ============ 保存账号默认地区和仓库 ============
+/** 成组保存地区和仓库，编码原样提交，留空的值传 null。 */
+export async function updateConnectionInventoryDefaults(
+  connectionId: number,
+  payload: ConnectionInventoryDefaults,
+) {
+  const response = await request.patch<ApiResponse<ConnectionInventoryDefaults>>(
+    `/overseas-warehouse/connections/${connectionId}/inventory-defaults/`,
+    payload,
+  )
   return response.data
 }

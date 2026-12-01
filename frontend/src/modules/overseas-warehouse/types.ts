@@ -58,3 +58,8 @@ export interface AvailableWarehouse extends WarehouseStatus {
   name: string | null
   site_code: string | null
 }
+
+export interface ConnectionInventoryDefaults {
+  default_site_code: string | null
+  default_warehouse_code: string | null
+}
