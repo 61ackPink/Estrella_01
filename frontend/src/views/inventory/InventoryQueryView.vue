@@ -683,18 +683,18 @@ onBeforeUnmount(() => {
 }
 
 .quantity-available dd {
-  color: var(--color-success-hover);
-  background: var(--color-success-soft);
+  color: var(--color-status-success);
+  background: var(--color-status-success-background);
 }
 
 .quantity-transit dd {
-  color: var(--color-primary-hover);
-  background: var(--color-info-soft);
+  color: var(--color-status-info);
+  background: var(--color-status-info-background);
 }
 
 .quantity-pending dd {
-  color: var(--color-warning-hover);
-  background: var(--color-warning-soft);
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-background);
 }
 
 .is-grid .inventory-quantities {
