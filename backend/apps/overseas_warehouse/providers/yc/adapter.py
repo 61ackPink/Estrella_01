@@ -3,15 +3,16 @@
 @File  : adapter.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 对外提供元仓连接测试和仓库读取
+@Desc  : 对外提供元仓连接测试、仓库读取和库存查询
 """
 
 from dataclasses import dataclass
 from time import perf_counter
 
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient
-from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH
+from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, STOCK_PATH
 from apps.overseas_warehouse.providers.yc.services.connection import validate_customer_warehouses
+from apps.overseas_warehouse.providers.yc.services.stock import build_stock_page
 from apps.overseas_warehouse.providers.yc.services.warehouses import build_warehouse_list
 
 
@@ -46,3 +47,12 @@ class YuanCangAdapter:
         """读取当前元仓账号开通的仓库，查询时优先用已有 Token。"""
         response = self._client.post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
         return build_warehouse_list(response)
+
+    def read_stock_page(self, *, warehouse_code, site_code, page, page_size):
+        """按元仓分页规则读取一页库存，再核对响应属于当前仓库。"""
+        response = self._client.post_authenticated(STOCK_PATH, {
+            "warehouseCode": warehouse_code, "page": page, "prePage": page_size,
+        })
+        return build_stock_page(
+            response, warehouse_code=warehouse_code, site_code=site_code, page=page, page_size=page_size,
+        )

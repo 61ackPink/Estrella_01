@@ -7,6 +7,7 @@
 """
 
 import json
+from decimal import Decimal
 from dataclasses import dataclass
 from http.client import HTTPException
 from threading import Lock
@@ -17,7 +18,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from django.core.cache.backends.locmem import LocMemCache
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.providers.yc.api.endpoints import LOGIN_PATH
+from apps.overseas_warehouse.providers.yc.api.endpoints import LOGIN_PATH, STOCK_PATH
 from apps.overseas_warehouse.providers.yc.config import (
     BASE_URL,
     MAX_RESPONSE_BYTES,
@@ -137,7 +138,7 @@ class YuanCangClient:
             error_status = exc.code
             exc.close()
             if error_status in (400, 401, 403, 422, 429):
-                raise _request_error(f"{error_status:06d}", authorized=bool(token)) from None
+                raise _request_error(f"{error_status:06d}", path=path, authorized=bool(token)) from None
             raise ConnectionServiceError("yc_request_failed", "元仓接口暂时无法完成请求。") from None
         except TimeoutError:
             raise ConnectionServiceError("yc_timeout", "请求元仓超时，请稍后重试。") from None
@@ -151,17 +152,18 @@ class YuanCangClient:
         if len(body) > MAX_RESPONSE_BYTES:
             raise ConnectionServiceError("yc_invalid_response", "元仓响应超出允许大小。")
         try:
-            result = json.loads(body)
+            # 库存数量可能有小数，解析时保留原始精度，避免先经过浮点数。
+            result = json.loads(body, parse_float=Decimal if path == STOCK_PATH else float)
         except (ValueError, RecursionError):
             raise ConnectionServiceError("yc_invalid_response", "元仓响应格式不正确。") from None
         if not isinstance(result, dict) or not isinstance(result.get("state"), str):
             raise ConnectionServiceError("yc_invalid_response", "元仓响应格式不正确。")
         if result["state"] != "000001":
-            raise _request_error(result["state"], authorized=bool(token))
+            raise _request_error(result["state"], path=path, authorized=bool(token))
         return result
 
 
-def _request_error(state, *, authorized):
+def _request_error(state, *, path, authorized):
     """识别鉴权、权限和限流问题，元仓原始消息不传给调用方。"""
     if state == "000429":
         return ConnectionServiceError("yc_rate_limited", "元仓请求过于频繁，请稍后重试。")
@@ -170,5 +172,7 @@ def _request_error(state, *, authorized):
     if authorized and state == "000401":
         return ConnectionServiceError("yc_token_rejected", "元仓授权已失效，请稍后重试。")
     if authorized and state == "000403":
+        if path == STOCK_PATH:
+            return ConnectionServiceError("yc_stock_forbidden", "元仓账号没有读取库存的权限。")
         return ConnectionServiceError("yc_warehouse_forbidden", "元仓账号没有读取客户仓库的权限。")
     return ConnectionServiceError("yc_request_failed", "元仓接口暂时无法完成请求。")

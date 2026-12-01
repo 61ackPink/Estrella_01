@@ -25,6 +25,8 @@ urlpatterns = [
 
     # 海外仓接入
     path("api/overseas-warehouse/", include("apps.overseas_warehouse.api.urls")),
+    # 实时库存
+    path("api/inventory/", include("apps.inventory.api.urls")),
 ]
 
 # 只有使用本地存储时才由 Django 提供上传文件。

@@ -136,10 +136,25 @@ OVERSEAS_WAREHOUSE_PAGES = (
         "component_key": "overseas-warehouse-configuration",
         "sort_order": 1,
     },
+    {
+        "name": "库存查询",
+        "code": "overseas_warehouse_inventory",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/inventory",
+        "icon": "box-seam",
+        "component_key": "inventory-query",
+        "sort_order": 2,
+    },
 )
 
 
 SYSTEM_PERMISSIONS = [
+    {
+        "name": "查看库存",
+        "code": "inventory.view",
+        "page_code": "overseas_warehouse_inventory",
+        "description": "查看已启用仓库的实时库存。",
+    },
     {
         "name": "查看海外仓连接",
         "code": "overseas_warehouse.view",
@@ -476,18 +491,20 @@ class Command(BaseCommand):
         parent = None
         for page_data in OVERSEAS_WAREHOUSE_PAGES:
             code = page_data["code"]
+            defaults = {
+                **{key: value for key, value in page_data.items() if key != "code"},
+                "parent": parent,
+                "is_active": True,
+            }
             page, created = Page.objects.update_or_create(
                 code=code,
-                defaults={
-                    **{key: value for key, value in page_data.items() if key != "code"},
-                    "parent": parent,
-                    # 前端组件交付后再开放菜单，现在只登记页面和权限。
-                    "is_visible": False,
-                    "is_active": True,
-                },
+                defaults=defaults,
+                # 新入口先隐藏。重复初始化时，保留已交付页面的当前可见状态。
+                create_defaults={**defaults, "is_visible": False},
             )
             pages[code] = page
-            parent = page
+            if page.page_type == Page.Type.DIRECTORY:
+                parent = page
             if created:
                 page_created_count += 1
             else:

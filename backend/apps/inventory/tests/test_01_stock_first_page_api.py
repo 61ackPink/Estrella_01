@@ -1,0 +1,159 @@
+"""
+-*- coding: utf-8 -*-
+@File  : test_01_stock_first_page_api.py
+@Author: 61ackPink
+@Time  : 2026/12/01
+@Desc  : 验证库存查询与元仓响应边界
+"""
+
+import json
+import os
+from io import BytesIO
+from unittest.mock import patch
+
+from cryptography.fernet import Fernet
+from django.test import TestCase
+from rest_framework.test import APIClient
+
+from apps.overseas_warehouse.models import DisabledWarehouse
+from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
+from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, STOCK_PATH
+from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
+from apps.rbac.models import Permission, Role
+from apps.users.models import User
+from apps.users.services.token_service import create_access_token
+
+
+URL = "/api/inventory/stock/"
+SECRET = "test-secret-never-log"
+TOKEN = "test-upstream-token"
+
+
+def supplier(data, state="000001"):
+    """构造会由真实元仓客户端解析的模拟 HTTP 返回。"""
+    return BytesIO(json.dumps({"state": state, "msg": SECRET, "data": data}).encode("utf-8"))
+
+
+def stock_data(rows, *, count=None):
+    """生成符合元仓字段名的第一页响应，测试可覆盖总数制造异常分页。"""
+    return {"list": rows, "page": 1, "prePage": 20, "total": len(rows) if count is None else count}
+
+
+class StockFirstPageAPITests(TestCase):
+    """使用真实 JWT、隔离数据库和模拟元仓请求验证接口。"""
+
+    def setUp(self):
+        """准备启用连接、可查看库存的普通账号和隔离的 Token 缓存。"""
+        _TOKEN_CACHE.clear()
+        self.addCleanup(_TOKEN_CACHE.clear)
+        self.enterContext(patch.dict(os.environ, {
+            "OVERSEAS_WAREHOUSE_CREDENTIAL_KEY": Fernet.generate_key().decode(),
+        }))
+        self.connection = create_connection(
+            provider_code="yc", name="库存测试账号", app_key="example-key", app_secret=SECRET,
+        )
+        role = Role.objects.create(name="库存查看", code="inventory_reader")
+        role.permissions.add(Permission.objects.create(name="查看库存", code="inventory.view"))
+        self.viewer = User.objects.create(username="stock-viewer", role=role, status=User.Status.ACTIVE)
+        self.client = APIClient()
+        self.authenticate(self.viewer)
+        self.opener = self.enterContext(patch(
+            "apps.overseas_warehouse.providers.yc.api.client.build_opener",
+        )).return_value.open
+
+    def authenticate(self, user):
+        """为测试请求签发项目 JWT，让正式权限类判断访问权限。"""
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {create_access_token(user)}")
+
+    def get_stock(self, code="055"):
+        """用文本编码查询当前测试连接中的仓库。"""
+        return self.client.get(URL, {"connection_id": self.connection.pk, "warehouse_code": code})
+
+    def mock_upstream(self, response):
+        """先让账号顺利登录、读取仓库，再由测试决定库存响应。"""
+        self.opener.side_effect = [
+            supplier({"token": TOKEN, "tokenType": "Bearer"}),
+            supplier([{"code": "055", "siteCode": "TH", "name": "测试仓"}]),
+            response,
+        ]
+
+    def test_loads_first_page_from_selected_warehouse_using_same_token(self):
+        """只请求所选仓的一页，返回普通库存字段，并保留空值与同 SKU 明细。"""
+        row = {
+            "warehouseCode": "055", "siteCode": "TH", "customerSku": "SKU-A", "customerSkuName": "测试商品",
+            "inventory": "12.50", "available": 0, "ownerName": SECRET,
+        }
+        self.mock_upstream(supplier(stock_data([row, {**row, "available": 2}])))
+        response = self.get_stock()
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["warehouse"], {"warehouse_code": "055", "site_code": "TH", "name": "测试仓"})
+        self.assertEqual((data["count"], data["page"], data["page_size"], data["total_pages"]), (2, 1, 20, 1))
+        self.assertTrue(data["fetched_at"])
+        self.assertEqual(data["results"][0], {
+            "external_sku": "SKU-A", "product_name": "测试商品", "total_quantity": "12.50",
+            "available_quantity": "0", "waiting_for_shelf_quantity": None,
+        })
+        self.assertEqual(data["results"][1]["available_quantity"], "2")
+        requests = [call.args[0] for call in self.opener.call_args_list]
+        for request, path in zip(requests, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH), strict=True):
+            self.assertTrue(request.full_url.endswith(path))
+        self.assertEqual(json.loads(requests[-1].data), {"warehouseCode": "055", "page": 1, "prePage": 20})
+        self.assertEqual(requests[-1].get_header("Authorization"), f"Bearer {TOKEN}")
+        self.assertNotIn(SECRET, response.content.decode())
+        self.assertNotIn(TOKEN, response.content.decode())
+
+    def test_denies_disabled_connection_and_warehouse_without_sending_erp_request(self):
+        """停用连接或仓库时直接拒绝，连真实 ERP 请求也无需发送。"""
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
+        self.assertEqual(self.get_stock().json()["errors"]["code"], "warehouse_inactive")
+        update_connection(connection_id=self.connection.pk, is_active=False)
+        self.assertEqual(self.get_stock().json()["errors"]["code"], "connection_inactive")
+        self.opener.assert_not_called()
+
+    def test_unknown_warehouse_only_checks_the_account_warehouse_list(self):
+        """仓库不属于账号时，只核对清单，不能继续调用库存接口。"""
+        self.mock_upstream(supplier(stock_data([])))
+        response = self.get_stock("008")
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["code"], "warehouse_not_available")
+        self.assertEqual(self.opener.call_count, 2)
+
+    def test_bad_upstream_page_is_not_reported_as_empty_stock(self):
+        """错误分页或不同仓的数据要报错，真实零条则返回正常空结果。"""
+        wrong_warehouse = {"warehouseCode": "008", "siteCode": "MY", "customerSku": "A"}
+        for upstream in (stock_data([], count=20), stock_data([wrong_warehouse])):
+            with self.subTest(upstream=upstream):
+                _TOKEN_CACHE.clear()
+                self.mock_upstream(supplier(upstream))
+                response = self.get_stock()
+                self.assertEqual(response.status_code, 502)
+                self.assertEqual(response.json()["errors"]["code"], "yc_invalid_stock_response")
+        _TOKEN_CACHE.clear()
+        self.mock_upstream(supplier(stock_data([])))
+        empty = self.get_stock()
+        self.assertEqual(empty.status_code, 200)
+        self.assertEqual(empty.json()["data"]["results"], [])
+
+    def test_stock_permission_and_parameters_are_checked_before_erp(self):
+        """区分库存权限和配置权限，拒绝未开放的分页参数和重复参数。"""
+        self.assertEqual(self.client.get(f"{URL}?connection_id=1&warehouse_code=055&page=2").status_code, 400)
+        self.assertEqual(self.client.get(f"{URL}?connection_id=1&warehouse_code=055&warehouse_code=008").status_code, 400)
+        self.client.credentials()
+        self.assertEqual(self.get_stock().status_code, 401)
+        role = Role.objects.create(name="配置管理", code="warehouse_manager")
+        role.permissions.add(Permission.objects.create(
+            name="管理连接", code="overseas_warehouse.manage_connections",
+        ))
+        other = User.objects.create(username="stock-non-viewer", status=User.Status.ACTIVE, role=role)
+        self.authenticate(other)
+        self.assertEqual(self.get_stock().status_code, 403)
+        self.opener.assert_not_called()
+
+    def test_reports_stock_permission_denial_without_returning_supplier_message(self):
+        """供应商拒绝读取库存时，使用库存专属错误，不透传供应商消息。"""
+        self.mock_upstream(supplier({}, state="000403"))
+        response = self.get_stock()
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.json()["errors"]["code"], "yc_stock_forbidden")
+        self.assertNotIn(SECRET, response.content.decode())
