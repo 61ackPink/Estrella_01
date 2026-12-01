@@ -134,6 +134,7 @@ onBeforeUnmount(() => {
     :model-value="modelValue"
     title="连接详情"
     size="medium"
+    stable-body
     @update:model-value="emit('update:modelValue', $event)"
   >
     <!-- 连接变化时一起替换两个 Tab 的内容，避免过渡期间露出旧账号。 -->
@@ -258,8 +259,7 @@ onBeforeUnmount(() => {
 <style scoped>
 .connection-detail {
   display: flex;
-  /* 居中弹窗会随内容定高，给加载、空清单和短清单留同一块可用空间。 */
-  min-block-size: 50dvh;
+  flex: 1 0 auto;
   flex-direction: column;
   gap: var(--space-4);
 }

@@ -488,7 +488,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     </AppDataRegion>
 
     <!-- ============ 权限详情 ============ -->
-    <AppModal v-model="isDetailOpen" title="权限详情" size="medium">
+    <AppModal v-model="isDetailOpen" title="权限详情" size="medium" stable-body="compact">
       <div v-if="detailTarget" class="detail-content app-tabbed-detail">
         <header><span><i class="bi" :class="getPermissionIcon(detailTarget)"></i></span>
           <div>

@@ -933,7 +933,7 @@ onUnmounted(() => {
     </AppDataRegion>
 
     <!-- ============ 查看角色详情 ============ -->
-    <AppModal v-model="isDetailOpen" title="角色详情" size="medium">
+    <AppModal v-model="isDetailOpen" title="角色详情" size="medium" stable-body>
       <div v-if="detailTarget" class="role-detail app-tabbed-detail">
         <header>
           <span>{{ detailTarget.name.trim().slice(0, 1).toUpperCase() }}</span>

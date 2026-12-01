@@ -609,7 +609,7 @@ onUnmounted(() => {
     </AppDataRegion>
 
     <!-- ============ 页面详情 ============ -->
-    <AppModal v-model="isDetailOpen" title="页面详情" size="medium">
+    <AppModal v-model="isDetailOpen" title="页面详情" size="medium" stable-body>
       <div v-if="isDetailLoading" class="detail-state app-tabbed-detail"><i
           class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面详情</strong></div>
       <div v-else-if="detailError" class="detail-state app-tabbed-detail is-error"><i
