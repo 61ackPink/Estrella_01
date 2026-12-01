@@ -1,4 +1,4 @@
-// 这个文件负责：描述库存查询三个只读接口的数据。
+// 这个文件负责：描述库存选项、整仓库存和分页库存的接口数据。
 
 export interface InventoryConnectionOptions {
   connections: { id: number; name: string; provider_code: string }[]
@@ -18,21 +18,21 @@ export interface InventoryWarehouseOptions {
   default_warehouse_code: string | null
 }
 
-export interface InventoryStockQuery {
+export interface InventoryStockSelection {
   connection_id: number
   warehouse_code: string
+}
+
+export interface InventoryStockQuery extends InventoryStockSelection {
   page: number
   page_size: number
 }
 
-export interface InventoryStockPage {
+export interface InventoryStockSnapshot {
   connection_id: number
   warehouse: InventoryWarehouse
   fetched_at: string
   count: number
-  page: number
-  page_size: number
-  total_pages: number
   results: {
     external_sku: string
     product_name: string | null
@@ -40,4 +40,10 @@ export interface InventoryStockPage {
     available_quantity: string | null
     waiting_for_shelf_quantity: string | null
   }[]
+}
+
+export interface InventoryStockPage extends InventoryStockSnapshot {
+  page: number
+  page_size: number
+  total_pages: number
 }

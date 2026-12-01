@@ -9,6 +9,7 @@ import AppSelect from '@/components/forms/AppSelect.vue'
 import {
   getInventoryConnectionOptions,
   getInventoryStock,
+  getInventoryStockAll,
   getInventoryWarehouseOptions,
 } from '@/modules/inventory/api'
 import type { InventoryStockPage } from '@/modules/inventory/types'
@@ -21,11 +22,13 @@ vi.mock('@/modules/inventory/api', () => ({
   getInventoryConnectionOptions: vi.fn<typeof getInventoryConnectionOptions>(),
   getInventoryWarehouseOptions: vi.fn<typeof getInventoryWarehouseOptions>(),
   getInventoryStock: vi.fn<typeof getInventoryStock>(),
+  getInventoryStockAll: vi.fn<typeof getInventoryStockAll>(),
 }))
 
 const accounts = vi.mocked(getInventoryConnectionOptions)
 const warehouseList = vi.mocked(getInventoryWarehouseOptions)
 const stock = vi.mocked(getInventoryStock)
+const allStock = vi.mocked(getInventoryStockAll)
 const first = { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH' }
 const second = { warehouse_code: '008', name: '元仓马来西亚', site_code: 'MY' }
 const connections = [
@@ -85,7 +88,7 @@ function mountPage(allowed = true) {
       plugins: [pinia],
       stubs: {
         AppResponsiveFilterBar: {
-          template: '<div><slot name="primary"/><slot name="filters"/></div>',
+          template: '<div><slot name="primary"/><slot name="filters"/><slot name="tools"/></div>',
         },
       },
     },
@@ -95,13 +98,11 @@ function mountPage(allowed = true) {
 
 describe('库存查询', () => {
   beforeEach(() => {
-    accounts
-      .mockReset()
-      .mockResolvedValue({
-        code: 200,
-        message: '',
-        data: { connections, default_connection_id: 1 },
-      })
+    accounts.mockReset().mockResolvedValue({
+      code: 200,
+      message: '',
+      data: { connections, default_connection_id: 1 },
+    })
     warehouseList.mockReset().mockResolvedValue({
       code: 200,
       message: '',
@@ -113,47 +114,70 @@ describe('库存查询', () => {
       },
     })
     stock.mockReset().mockResolvedValue(result())
+    allStock.mockReset().mockResolvedValue(result({ count: 2 }))
   })
 
-  it('登记动态权限并自动加载 055，每页 20 条，按返回总数翻页', async () => {
+  it('自动加载 055 后在 230 条数据上搜索和翻页，手动刷新才再取整仓', async () => {
     expect(pageComponentRegistry['inventory-query']?.permissionCode).toBe('inventory.view')
     expect(await pageComponentRegistry['inventory-query']?.component()).toHaveProperty(
       'default',
       InventoryQueryView,
     )
-    stock.mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ page: 2 }))
+    const sample = result().data.results[0]!
+    const rows = Array.from({ length: 230 }, (_, index) => ({
+      ...sample,
+      external_sku: `SKU-${index + 1}`,
+      product_name: index === 224 ? '第三批咖啡杯' : `库存商品 ${index + 1}`,
+    }))
+    allStock
+      .mockResolvedValueOnce(result({ count: 230, results: rows }))
+      .mockResolvedValueOnce(
+        result({ count: 230, results: rows, fetched_at: '2026-12-01T11:00:00+08:00' }),
+      )
     const { view } = mountPage()
     expect(view.text()).toContain('正在读取库存数据')
     await flushPromises()
     expect(warehouseList).toHaveBeenCalledExactlyOnceWith(1)
-    expect(stock).toHaveBeenCalledExactlyOnceWith({
+    expect(allStock).toHaveBeenCalledExactlyOnceWith({
       connection_id: 1,
       warehouse_code: '055',
-      page: 1,
-      page_size: 20,
     })
-    expect(view.findAll('.inventory-row')).toHaveLength(2)
+    expect(view.findAll('.inventory-row')).toHaveLength(20)
     expect(view.get('.inventory-row').text()).toContain('10.5可用库存0待上架—')
-    expect(view.text()).toContain('共 21 条库存明细')
+    expect(view.text()).toContain('共 230 条库存明细')
+    expect(view.get('time').attributes('datetime')).toBe('2026-12-01T10:00:00+08:00')
     await view.get('button[aria-label="下一页"]').trigger('click')
+    expect(view.text()).toContain('2 / 12')
+    const search = view.get('input[type="search"]')
+    await search.setValue(' sku-225 ')
+    expect(view.findAll('.inventory-row')).toHaveLength(1)
+    expect(view.text()).toContain('第三批咖啡杯')
+    expect(view.text()).toContain('1 / 1')
+    await search.setValue('咖啡杯')
+    expect(view.findAll('.inventory-row')).toHaveLength(1)
+    await search.setValue('')
+    view.findAllComponents(AppSelect)[2]!.vm.$emit('update:modelValue', '5')
     await flushPromises()
-    expect(stock).toHaveBeenLastCalledWith({
-      connection_id: 1,
-      warehouse_code: '055',
-      page: 2,
-      page_size: 20,
-    })
-    expect(view.text()).toContain('2 / 2')
+    expect(view.findAll('.inventory-row')).toHaveLength(5)
+    expect(allStock).toHaveBeenCalledTimes(1)
+    expect(stock).not.toHaveBeenCalled()
+    await view.get('button[aria-label="刷新库存"]').trigger('click')
+    await flushPromises()
+    expect(allStock).toHaveBeenCalledTimes(2)
+    expect(view.get('time').attributes('datetime')).toBe('2026-12-01T11:00:00+08:00')
     view.unmount()
   })
 
-  it('越界后回第一页，并在修改条数时从第一页查询', async () => {
+  it('整仓超限才回退到服务端分页，禁止搜索并保留分页越界处理', async () => {
+    allStock.mockRejectedValueOnce(failure(422, 'stock_full_limit_exceeded', '超过整仓上限。'))
     stock
       .mockResolvedValueOnce(result())
       .mockRejectedValueOnce(failure(404, 'stock_page_out_of_range', '已超出库存页码。'))
       .mockResolvedValueOnce(result({ count: 2, total_pages: 1 }))
     const { view } = mountPage()
     await flushPromises()
+    expect(view.text()).toContain('整仓搜索已停用')
+    expect(view.get('input[type="search"]').attributes('disabled')).toBeDefined()
     await view.get('button[aria-label="下一页"]').trigger('click')
     await flushPromises()
     expect(stock.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 1])
@@ -166,6 +190,7 @@ describe('库存查询', () => {
       page: 1,
       page_size: 5,
     })
+    expect(allStock).toHaveBeenCalledTimes(1)
     view.unmount()
   })
 
@@ -181,7 +206,7 @@ describe('库存查询', () => {
       },
     })
     let receiveOldStock!: (data: ReturnType<typeof result>) => void
-    stock
+    allStock
       .mockReturnValueOnce(
         new Promise((resolve) => {
           receiveOldStock = resolve
@@ -191,7 +216,7 @@ describe('库存查询', () => {
     const { view } = mountPage()
     await flushPromises()
     expect(view.text()).toContain('请选择仓库查看实时库存')
-    expect(stock).not.toHaveBeenCalled()
+    expect(allStock).not.toHaveBeenCalled()
     const [accountSelect, warehouseSelect] = view.findAllComponents(AppSelect)
     expect(warehouseSelect!.props('options')).toContainEqual({
       value: '055',
@@ -204,11 +229,9 @@ describe('库存查询', () => {
     await flushPromises()
     expect(view.text()).toContain('该仓暂无库存明细')
     expect(view.text()).not.toContain('商品 A')
-    expect(stock).toHaveBeenLastCalledWith({
+    expect(allStock).toHaveBeenLastCalledWith({
       connection_id: 1,
       warehouse_code: '008',
-      page: 1,
-      page_size: 20,
     })
     warehouseList.mockResolvedValueOnce({
       code: 200,
@@ -222,17 +245,15 @@ describe('库存查询', () => {
     })
     accountSelect!.vm.$emit('update:modelValue', '2')
     await flushPromises()
-    expect(stock).toHaveBeenLastCalledWith({
+    expect(allStock).toHaveBeenLastCalledWith({
       connection_id: 2,
       warehouse_code: '008',
-      page: 1,
-      page_size: 20,
     })
     view.unmount()
   })
 
   it('普通失败可重试，403 清掉库存和查询入口', async () => {
-    stock
+    allStock
       .mockRejectedValueOnce(failure(504, 'yc_timeout', '元仓请求超时。'))
       .mockRejectedValueOnce(failure(403, 'forbidden', '没有库存权限。'))
     const { view } = mountPage()
@@ -240,10 +261,24 @@ describe('库存查询', () => {
     expect(view.text()).toContain('元仓请求超时。')
     await view.get('.app-data-state button').trigger('click')
     await flushPromises()
-    expect(stock).toHaveBeenCalledTimes(2)
+    expect(allStock).toHaveBeenCalledTimes(2)
+    expect(stock).not.toHaveBeenCalled()
     expect(view.text()).toContain('没有库存权限。')
     expect(view.findAllComponents(AppSelect)).toHaveLength(0)
     expect(view.find('.app-data-state button').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('整仓总数变化时提示刷新，不回退到原分页', async () => {
+    allStock.mockRejectedValueOnce(failure(409, 'stock_total_changed', '库存总数变化。'))
+    const { view } = mountPage()
+    await flushPromises()
+    expect(view.text()).toContain('读取期间库存明细总数发生变化，请刷新库存。')
+    expect(stock).not.toHaveBeenCalled()
+    await view.get('.app-data-state button').trigger('click')
+    await flushPromises()
+    expect(allStock).toHaveBeenCalledTimes(2)
+    expect(view.findAll('.inventory-row')).toHaveLength(2)
     view.unmount()
   })
 
@@ -254,6 +289,7 @@ describe('库存查询', () => {
     expect(accounts).not.toHaveBeenCalled()
     expect(warehouseList).not.toHaveBeenCalled()
     expect(stock).not.toHaveBeenCalled()
+    expect(allStock).not.toHaveBeenCalled()
     view.unmount()
   })
 })

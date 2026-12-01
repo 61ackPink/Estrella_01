@@ -5,6 +5,8 @@ import type {
   InventoryConnectionOptions,
   InventoryStockPage,
   InventoryStockQuery,
+  InventoryStockSelection,
+  InventoryStockSnapshot,
   InventoryWarehouseOptions,
 } from '@/modules/inventory/types'
 import type { ApiResponse } from '@/types/api'
@@ -25,8 +27,17 @@ export async function getInventoryWarehouseOptions(connectionId: number) {
   return response.data
 }
 
-// ============ 读取单仓实时库存 ============
-/** 按页读取选中仓的实时库存，仓库编码保持原始字符串。 */
+// ============ 读取整仓实时库存 ============
+/** 一次读取该仓完整库存，供页面本地搜索和分页。 */
+export async function getInventoryStockAll(params: InventoryStockSelection) {
+  const response = await request.get<ApiResponse<InventoryStockSnapshot>>('/inventory/stock/all/', {
+    params,
+  })
+  return response.data
+}
+
+// ============ 读取单仓实时库存分页 ============
+/** 整仓超限时按页读取库存，仓库编码保持原始字符串。 */
 export async function getInventoryStock(params: InventoryStockQuery) {
   const response = await request.get<ApiResponse<InventoryStockPage>>('/inventory/stock/', {
     params,

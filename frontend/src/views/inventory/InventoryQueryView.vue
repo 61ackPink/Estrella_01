@@ -1,22 +1,26 @@
 <script setup lang="ts">
-// 这个页面负责：选择库存账号和仓库，按页读取实时库存。
+// 这个页面负责：读取所选仓的整仓库存，在页面内搜索和翻页。
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppFilterField from '@/components/forms/AppFilterField.vue'
+import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import {
   getInventoryConnectionOptions,
   getInventoryStock,
+  getInventoryStockAll,
   getInventoryWarehouseOptions,
 } from '@/modules/inventory/api'
 import type {
   InventoryConnectionOptions,
   InventoryStockPage,
+  InventoryStockSnapshot,
   InventoryWarehouseOptions,
 } from '@/modules/inventory/types'
 import { usePermissionStore } from '@/stores/permission'
@@ -25,14 +29,19 @@ const permissionStore = usePermissionStore()
 const canView = computed(() => permissionStore.hasPermission('inventory.view'))
 const connections = shallowRef<InventoryConnectionOptions | null>(null)
 const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
-const stock = shallowRef<InventoryStockPage | null>(null)
+const fullStock = shallowRef<InventoryStockSnapshot | null>(null)
+const pagedStock = shallowRef<InventoryStockPage | null>(null)
+const pagedFallback = ref(false)
 const connectionId = ref<number | null>(null)
 const warehouseCode = ref('')
 const pageSize = ref(20)
+const keyword = ref('')
+const localPage = ref(1)
 const pendingPage = ref(1)
 const loading = ref(false)
 const denied = ref(false)
 const error = ref('')
+const needsRefresh = ref(false)
 let revision = 0
 
 const pageSizeOptions = [5, 20, 50, 100].map((size) => ({
@@ -40,6 +49,34 @@ const pageSizeOptions = [5, 20, 50, 100].map((size) => ({
   value: String(size),
 }))
 const regionNames = new Intl.DisplayNames('zh-CN', { type: 'region', fallback: 'none' })
+const fetchedTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  dateStyle: 'short',
+  timeStyle: 'medium',
+})
+const stock = computed(() => fullStock.value ?? pagedStock.value)
+const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
+const filteredStock = computed(() => {
+  const rows = fullStock.value?.results ?? []
+  const term = normalizedKeyword.value
+  return term
+    ? rows.filter(
+        (item) =>
+          item.external_sku.toLowerCase().includes(term) ||
+          item.product_name?.toLowerCase().includes(term),
+      )
+    : rows
+})
+const currentPage = computed(() => pagedStock.value?.page ?? localPage.value)
+const totalItems = computed(() => pagedStock.value?.count ?? filteredStock.value.length)
+const totalPages = computed(
+  () => pagedStock.value?.total_pages ?? Math.max(1, Math.ceil(totalItems.value / pageSize.value)),
+)
+const visibleRows = computed(() => {
+  if (pagedStock.value) return pagedStock.value.results
+  const start = (localPage.value - 1) * pageSize.value
+  return filteredStock.value.slice(start, start + pageSize.value)
+})
 const connectionOptions = computed(() =>
   (connections.value?.connections ?? []).map((item) => ({
     value: String(item.id),
@@ -57,8 +94,25 @@ const emptyTitle = computed(() => {
   if (connectionId.value === null) return '请选择库存账号'
   if (!warehouseOptions.value.length) return '该账号暂无可用仓库'
   if (!warehouseCode.value) return '请选择仓库查看实时库存'
+  if (normalizedKeyword.value && fullStock.value?.results.length) return '没有匹配的库存明细'
   return '该仓暂无库存明细'
 })
+
+/** 按上海时区显示接口返回的读取完成时间。 */
+function formatFetchedTime(value: string) {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? value : fetchedTimeFormatter.format(date)
+}
+
+/** 清空当前仓的查询结果和搜索词，换仓时不沿用旧仓状态。 */
+function clearStock() {
+  fullStock.value = null
+  pagedStock.value = null
+  pagedFallback.value = false
+  keyword.value = ''
+  localPage.value = 1
+  pendingPage.value = 1
+}
 
 /** 地区有对应的中文名称就展示名称，缺失时给出清楚的提示。 */
 function regionLabel(code: string | null) {
@@ -70,6 +124,7 @@ function regionLabel(code: string | null) {
 function beginRequest() {
   loading.value = true
   error.value = ''
+  needsRefresh.value = false
   return ++revision
 }
 
@@ -86,7 +141,7 @@ function showError(cause: unknown) {
     denied.value = true
     connections.value = null
     warehouses.value = null
-    stock.value = null
+    clearStock()
   }
 }
 
@@ -114,8 +169,7 @@ async function loadWarehouses(id: number) {
   connectionId.value = id
   warehouses.value = null
   warehouseCode.value = ''
-  stock.value = null
-  pendingPage.value = 1
+  clearStock()
   try {
     const { data } = await getInventoryWarehouseOptions(id)
     if (!isCurrent(requestRevision)) return
@@ -131,8 +185,43 @@ async function loadWarehouses(id: number) {
   }
 }
 
-/** 查询选中仓的指定页。越界时只回查一次第一页，避免重复请求。 */
-async function loadStock(page: number) {
+/** 打开仓库或刷新时读整仓，只有明确超限才改用按页查询。 */
+async function loadFullStock() {
+  if (connectionId.value === null || !warehouseCode.value || !canView.value || denied.value) return
+  const requestRevision = beginRequest()
+  pagedFallback.value = false
+  pagedStock.value = null
+  try {
+    const { data } = await getInventoryStockAll({
+      connection_id: connectionId.value,
+      warehouse_code: warehouseCode.value,
+    })
+    if (!isCurrent(requestRevision)) return
+    fullStock.value = data
+    localPage.value = 1
+  } catch (cause) {
+    if (!isCurrent(requestRevision)) return
+    const code = getApiErrorCode(cause)
+    if (code === 'stock_full_limit_exceeded') {
+      // 旧整仓结果和新分页结果不能混用，也不能搜索当前页然后当成全仓结果。
+      clearStock()
+      pagedFallback.value = true
+      void loadStockPage(1)
+      return
+    }
+    if (code === 'stock_total_changed') {
+      needsRefresh.value = true
+      error.value = '读取期间库存明细总数发生变化，请刷新库存。'
+      return
+    }
+    showError(cause)
+  } finally {
+    if (isCurrent(requestRevision)) loading.value = false
+  }
+}
+
+/** 整仓超限后才按页请求，越界时只回查一次第一页。 */
+async function loadStockPage(page: number) {
   if (connectionId.value === null || !warehouseCode.value || !canView.value || denied.value) return
   const requestRevision = beginRequest()
   pendingPage.value = page
@@ -143,13 +232,13 @@ async function loadStock(page: number) {
       page,
       page_size: pageSize.value,
     })
-    if (isCurrent(requestRevision)) stock.value = data
+    if (isCurrent(requestRevision)) pagedStock.value = data
   } catch (cause) {
     if (!isCurrent(requestRevision)) return
     if (page > 1 && getApiErrorCode(cause) === 'stock_page_out_of_range') {
       // 实时总数可能缩小，旧页已无效，回第一页重新取总数和数据。
-      stock.value = null
-      void loadStock(1)
+      pagedStock.value = null
+      void loadStockPage(1)
       return
     }
     showError(cause)
@@ -169,11 +258,23 @@ function chooseWarehouse(code: string) {
   if (code === warehouseCode.value || !warehouseOptions.value.some((item) => item.value === code))
     return
   warehouseCode.value = code
-  stock.value = null
-  void loadStock(1)
+  clearStock()
+  void loadFullStock()
 }
 
-/** 调整每页条数时回第一页，旧页对应的范围不再适用。 */
+/** 搜索在完整清单上进行，词变了就从搜索结果第一页开始。 */
+function changeKeyword(value: string) {
+  keyword.value = value
+  localPage.value = 1
+}
+
+/** 整仓本地翻页，超限回退时才请求下一页。 */
+function changePage(page: number) {
+  if (pagedFallback.value) void loadStockPage(page)
+  else localPage.value = page
+}
+
+/** 调整每页条数后回第一页，只有回退模式需要重新查。 */
 function changePageSize(value: string) {
   if (
     !warehouseCode.value ||
@@ -182,7 +283,7 @@ function changePageSize(value: string) {
   )
     return
   pageSize.value = Number(value)
-  void loadStock(1)
+  changePage(1)
 }
 
 /** 从上次失败的步骤继续，已经成功的选项无需重新读取。 */
@@ -190,7 +291,8 @@ function retry() {
   if (denied.value || !canView.value || loading.value) return
   if (!connections.value) void loadConnections()
   else if (!warehouses.value && connectionId.value !== null) void loadWarehouses(connectionId.value)
-  else void loadStock(pendingPage.value)
+  else if (pagedFallback.value) void loadStockPage(pendingPage.value)
+  else void loadFullStock()
 }
 
 /** 权限变化时作废旧请求，取得查看权限后从账号选项开始。 */
@@ -198,12 +300,13 @@ function resetAccess(allowed: boolean) {
   revision += 1
   connections.value = null
   warehouses.value = null
-  stock.value = null
+  clearStock()
   connectionId.value = null
   warehouseCode.value = ''
   loading.value = false
   denied.value = false
   error.value = ''
+  needsRefresh.value = false
   if (allowed) void loadConnections()
 }
 
@@ -238,6 +341,14 @@ onBeforeUnmount(() => {
               @update:model-value="chooseWarehouse"
             />
           </AppFilterField>
+          <AppSearchInput
+            class="inventory-search"
+            :model-value="keyword"
+            :disabled="!fullStock || pagedFallback"
+            placeholder="搜索 SKU 或商品名"
+            aria-label="搜索库存 SKU 或商品名"
+            @update:model-value="changeKeyword"
+          />
         </div>
       </template>
       <template #filters>
@@ -250,25 +361,43 @@ onBeforeUnmount(() => {
           @update:model-value="changePageSize"
         />
       </template>
+      <template #tools>
+        <AppRefreshButton
+          label="刷新库存"
+          :disabled="!warehouseCode"
+          :loading="loading"
+          @refresh="loadFullStock"
+        />
+      </template>
     </AppResponsiveFilterBar>
+
+    <div v-if="stock || pagedFallback" class="inventory-meta">
+      <span v-if="pagedFallback" role="status"
+        >该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。</span
+      >
+      <span v-if="stock"
+        >库存读取时间
+        <time :datetime="stock.fetched_at">{{ formatFetchedTime(stock.fetched_at) }}</time></span
+      >
+    </div>
 
     <AppDataRegion
       class="inventory-data"
       :loading="loading && !stock"
       :updating="loading && !!stock"
       :error="canView ? error : '当前账号没有库存查看权限。'"
-      :empty="!stock?.results.length"
-      :content-key="`${connectionId}-${warehouseCode}-${stock?.page ?? 1}-${stock?.page_size ?? pageSize}`"
+      :empty="!visibleRows.length"
+      :content-key="`${connectionId}-${warehouseCode}-${currentPage}-${pageSize}-${normalizedKeyword}`"
       aria-label="单仓实时库存"
       loading-title="正在读取库存数据"
       :error-title="!canView || denied ? '无法查看库存' : '库存数据读取失败'"
       :empty-title="emptyTitle"
-      :retry-text="canView && !denied ? '重新加载' : ''"
+      :retry-text="!canView || denied ? '' : needsRefresh ? '刷新库存' : '重新加载'"
       @retry="retry"
     >
       <ul class="inventory-list" aria-label="库存明细">
         <!-- 元仓可能返回重复 SKU，按服务器顺序逐条展示。 -->
-        <li v-for="(item, index) in stock?.results" :key="index" class="inventory-row">
+        <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
           <div class="inventory-product">
             <strong>{{ item.product_name || '未提供商品名称' }}</strong>
             <span>SKU {{ item.external_sku }}</span>
@@ -289,14 +418,14 @@ onBeforeUnmount(() => {
       <template #footer>
         <AppPagination
           v-if="stock && !error"
-          :current-page="stock.page"
-          :total-pages="stock.total_pages"
-          :total-items="stock.count"
-          :page-size="stock.page_size"
+          :current-page="currentPage"
+          :total-pages="totalPages"
+          :total-items="totalItems"
+          :page-size="pagedStock?.page_size ?? pageSize"
           :disabled="loading"
           item-label="条库存明细"
           aria-label="库存分页"
-          @change="loadStock"
+          @change="changePage"
         />
       </template>
     </AppDataRegion>
@@ -315,7 +444,16 @@ onBeforeUnmount(() => {
 .inventory-pickers {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
+}
+
+.inventory-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
 }
 
 .inventory-list {
@@ -360,6 +498,11 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
+  .inventory-pickers,
+  .inventory-search {
+    width: 100%;
+    min-width: 0;
+  }
   .inventory-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
