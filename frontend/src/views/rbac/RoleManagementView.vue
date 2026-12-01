@@ -31,6 +31,7 @@ import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
+import { useCardPagination } from '@/composables/useCardPagination'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   createRole,
@@ -64,11 +65,17 @@ const errorMessage = ref('')
 const searchKeyword = ref('')
 const statusFilter = ref<RoleStatusFilter>('all')
 const page = ref(1)
-const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.role-management.view-mode')
+const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
+  viewMode,
+  [[1301, 4], [1001, 3], [701, 2], [0, 1]],
+  [8, 12, 20],
+  12,
+)
+const loadedPageSize = ref(pageSize.value)
 const stats = reactive<{ total: number | null; active: number | null; disabled: number | null }>({ total: null, active: null, disabled: null })
 const statItems = computed(() => [
   { label: '角色总数', value: stats.total, icon: 'bi bi-person-badge' },
@@ -81,12 +88,6 @@ const permissionStore = usePermissionStore()
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let latestRequestId = 0
-
-const pageSizeOptions = [
-  { label: '每页 8 条', value: '8' },
-  { label: '每页 12 条', value: '12' },
-  { label: '每页 20 条', value: '20' },
-]
 
 const statusTabs: Array<{ label: string; value: RoleStatusFilter }> = [
   { label: '全部角色', value: 'all' },
@@ -146,6 +147,7 @@ async function loadRoles() {
     count.value = result.data.count
     page.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
+    loadedPageSize.value = result.data.page_size
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
@@ -172,11 +174,10 @@ function selectStatus(value: RoleStatusFilter) {
   loadRoles()
 }
 
-function changePageSize(value: string) {
-  pageSize.value = Number(value)
+watch(pageSize, () => {
   page.value = 1
   loadRoles()
-}
+})
 
 function changePage(nextPage: number) {
   if (nextPage < 1 || nextPage > totalPages.value || nextPage === page.value) return
@@ -887,7 +888,7 @@ onUnmounted(() => {
       empty-title="没有符合条件的角色" empty-description="可以调整搜索内容或状态筛选。"
       empty-icon="bi bi-person-badge" aria-label="角色列表数据区" @retry="loadRoles">
         <div class="role-collection"
-          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]" :style="cardGridStyle">
           <article v-for="role in roles" :key="role.id" class="role-card"
             :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
             :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
@@ -926,7 +927,7 @@ onUnmounted(() => {
           </article>
         </div>
       <template #footer>
-        <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+        <AppPagination :current-page="page" :total-pages="totalPages" :total-items="count" :page-size="loadedPageSize"
           item-label="个角色" :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="角色列表分页"
           @change="changePage" />
       </template>
@@ -1267,7 +1268,7 @@ onUnmounted(() => {
 
 .role-collection.is-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
   gap: 18px
 }
 
@@ -2048,10 +2049,6 @@ onUnmounted(() => {
 }
 
 @media(max-width:1300px) {
-  .role-collection.is-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .is-list .role-card {
     grid-template-columns: minmax(220px, 1fr) minmax(180px, 1fr) auto minmax(145px, .6fr)
   }
@@ -2065,10 +2062,6 @@ onUnmounted(() => {
 
   .role-header-actions {
     justify-content: space-between
-  }
-
-  .role-collection.is-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr))
   }
 
   .role-toolbar {
@@ -2117,7 +2110,6 @@ onUnmounted(() => {
   }
 
   .role-collection.is-grid {
-    grid-template-columns: 1fr;
     gap: 11px
   }
 

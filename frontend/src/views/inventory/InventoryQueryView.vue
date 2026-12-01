@@ -13,6 +13,7 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
+import { useCardPagination } from '@/composables/useCardPagination'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
@@ -40,9 +41,14 @@ const pagedStock = shallowRef<InventoryStockPage | null>(null)
 const failedImages = reactive(new WeakSet<InventoryStockSnapshot['results'][number]>())
 const pagedFallback = computed(() => pagedStock.value !== null)
 const viewMode = useStoredViewMode('estrella.inventory-query.view-mode', 'list')
+const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
+  viewMode,
+  [[2200, 10], [1940, 8], [1720, 7], [1510, 6], [1300, 5], [1100, 4], [661, 3], [0, 2]],
+  [5, 20, 50, 100],
+  20,
+)
 const connectionId = ref<number | null>(null)
 const warehouseCode = ref('')
-const pageSize = ref(20)
 const keyword = ref('')
 const localPage = ref(1)
 const pendingPage = ref(1)
@@ -54,10 +60,6 @@ const contentVersion = ref(0)
 let revision = 0
 let retryPagedStock = false
 
-const pageSizeOptions = [5, 20, 50, 100].map((size) => ({
-  label: `每页 ${size} 条`,
-  value: String(size),
-}))
 const regionNames = new Intl.DisplayNames('zh-CN', { type: 'region', fallback: 'none' })
 const fetchedTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -330,17 +332,8 @@ function changePage(page: number) {
   else localPage.value = page
 }
 
-/** 调整每页条数后回第一页，只有回退模式需要重新查。 */
-function changePageSize(value: string) {
-  if (
-    !warehouseCode.value ||
-    !pageSizeOptions.some((item) => item.value === value) ||
-    Number(value) === pageSize.value
-  )
-    return
-  pageSize.value = Number(value)
-  changePage(1)
-}
+// 改每页条数、切换视图或跨过屏幕断点时，从新规格的第一页开始。
+watch(pageSize, () => changePage(1))
 
 /** 从上次失败的步骤继续，已经成功的选项无需重新读取。 */
 function retry() {
@@ -431,7 +424,7 @@ onBeforeUnmount(() => {
       aria-label="单仓实时库存" loading-title="正在读取库存数据" :error-title="!canView || denied ? '无法查看库存' : '库存数据读取失败'"
       :empty-title="emptyTitle" :empty-description="warehouses?.synced_at === null ? '请联系管理员同步仓库。' : ''"
       :retry-text="!canView || denied ? '' : needsRefresh ? '刷新库存' : '重新加载'" @retry="retry">
-      <ul class="inventory-list" :class="`is-${viewMode}`" aria-label="库存明细">
+      <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="库存明细">
         <!-- 元仓可能返回重复 SKU，按服务器顺序逐条展示。 -->
         <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
           <div class="inventory-product">
@@ -540,7 +533,7 @@ onBeforeUnmount(() => {
 }
 
 .inventory-list.is-grid {
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
   align-content: start;
 }
 
@@ -667,46 +660,10 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-/* 侧边栏伸缩时只调整卡片宽度。列数跟着窗口宽度走，避免正方形图片和整行高度突然跳变。 */
 @media (min-width: 821px) {
-  .inventory-list.is-grid {
-    grid-template-columns: repeat(var(--inventory-card-columns, 3), minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1100px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 4;
-  }
-}
-
-@media (min-width: 1300px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 5;
-  }
-}
-
-@media (min-width: 1510px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 6;
-  }
-}
-
-@media (min-width: 1720px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 7;
-  }
-}
-
-@media (min-width: 1940px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 8;
-  }
-}
-
-@media (min-width: 2200px) {
-  .inventory-list.is-grid {
-    --inventory-card-columns: 10;
+  .is-grid .inventory-thumbnail {
+    width: min(100%, 168px);
+    justify-self: center;
   }
 }
 
@@ -777,7 +734,6 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .inventory-list.is-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: var(--space-2);
   }
 

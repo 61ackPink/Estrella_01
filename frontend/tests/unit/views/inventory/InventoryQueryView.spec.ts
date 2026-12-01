@@ -180,6 +180,50 @@ describe('库存查询', () => {
     view.unmount()
   })
 
+  it('七列卡片按整行分页，改窗口宽度后重新匹配列数，列表恢复原每页条数', async () => {
+    const originalWidth = Object.getOwnPropertyDescriptor(window, 'innerWidth')!
+    let width = 1920
+    Object.defineProperty(window, 'innerWidth', { configurable: true, get: () => width })
+    const sample = result().data.results[0]!
+    const rows = Array.from({ length: 80 }, (_, index) => ({
+      ...sample,
+      external_sku: `SKU-${index + 1}`,
+    }))
+    allStock.mockResolvedValueOnce(result({ count: rows.length, results: rows }))
+    const { view } = mountPage()
+
+    try {
+      await flushPromises()
+      await view.get('button[aria-label="卡片视图"]').trigger('click')
+      expect(view.findAll('.inventory-row')).toHaveLength(21)
+      expect(view.get('.inventory-list').attributes('style')).toContain('--card-columns: 7')
+      const sizeSelect = view.findAllComponents(AppSelect)[2]!
+      expect(sizeSelect.props('options').map((option) => option.value)).toEqual(['14', '21', '42'])
+      sizeSelect.vm.$emit('update:modelValue', '42')
+      await flushPromises()
+      expect(view.findAll('.inventory-row')).toHaveLength(42)
+      await view.get('button[aria-label="下一页"]').trigger('click')
+      expect(view.get('.inventory-row').text()).toContain('SKU-43')
+      width = 1440
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+      expect(view.get('.inventory-list').attributes('style')).toContain('--card-columns: 5')
+      expect(view.findAll('.inventory-row')).toHaveLength(30)
+      expect(view.get('.inventory-row').text()).toContain('SKU-1')
+      width = 393
+      window.dispatchEvent(new Event('resize'))
+      await flushPromises()
+      expect(view.get('.inventory-list').attributes('style')).toContain('--card-columns: 2')
+      expect(view.findAll('.inventory-row')).toHaveLength(24)
+      await view.get('button[aria-label="列表视图"]').trigger('click')
+      expect(view.findAll('.inventory-row')).toHaveLength(20)
+      expect(allStock).toHaveBeenCalledTimes(1)
+    } finally {
+      view.unmount()
+      Object.defineProperty(window, 'innerWidth', originalWidth)
+    }
+  })
+
   it('手动刷新失败时用公共消息显示后端提示', async () => {
     const { view } = mountPage()
     await flushPromises()
@@ -350,6 +394,14 @@ describe('库存查询', () => {
       warehouse_code: '055',
       page: 1,
       page_size: 5,
+    })
+    await view.get('button[aria-label="卡片视图"]').trigger('click')
+    await flushPromises()
+    expect(stock).toHaveBeenLastCalledWith({
+      connection_id: 1,
+      warehouse_code: '055',
+      page: 1,
+      page_size: 9,
     })
     expect(allStock).toHaveBeenCalledTimes(1)
     view.unmount()

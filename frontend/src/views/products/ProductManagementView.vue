@@ -32,6 +32,7 @@ import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.v
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import { useCardPagination } from '@/composables/useCardPagination'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { useMessage } from '@/composables/useMessage'
 import {
@@ -148,6 +149,13 @@ const isBatchSubmitting = computed(() => (
   || isBatchDeleteSubmitting.value
 ))
 const viewMode = useStoredViewMode('estrella.product-management.view-mode', 'list')
+const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
+  viewMode,
+  [[2200, 10], [1441, 8], [1101, 6], [641, 4], [0, 2]],
+  [12, 20, 40],
+  20,
+  '件',
+)
 
 const filters = reactive({
   keyword: '',
@@ -155,12 +163,12 @@ const filters = reactive({
   categoryId: '',
   tagId: '',
   page: 1,
-  pageSize: 20,
 })
 
 const pagination = reactive({
   count: 0,
   totalPages: 1,
+  pageSize: pageSize.value,
 })
 
 const stats = reactive<{ total: number | null; draft: number | null; active: number | null; disabled: number | null }>({
@@ -176,11 +184,6 @@ const statusTabs: Array<{ label: string; value: ProductStatus | '' }> = [
   { label: '正常', value: 'active' },
   { label: '停用', value: 'disabled' },
 ]
-
-const pageSizeOptions = [12, 20, 40].map((value) => ({
-  label: `每页 ${value} 件`,
-  value: String(value),
-}))
 
 const excelActionOptions = computed(() => [
   ...(canImportExcel.value ? [{ label: '导入商品', value: 'import' }] : []),
@@ -288,7 +291,7 @@ function getListParams(): ProductListParams {
     category_id: getPositiveInteger(filters.categoryId),
     tag_id: getPositiveInteger(filters.tagId),
     page: filters.page,
-    page_size: filters.pageSize,
+    page_size: pageSize.value,
   }
 }
 
@@ -310,6 +313,7 @@ async function loadProducts() {
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
+    pagination.pageSize = result.data.page_size
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestListRequestId) return
@@ -371,11 +375,6 @@ function changeStatus(value: string) {
   resetAndLoad()
 }
 
-function changePageSize(value: string) {
-  filters.pageSize = Number(value)
-  resetAndLoad()
-}
-
 function changePage(page: number) {
   if (
     page < 1
@@ -406,6 +405,7 @@ function clearSecondaryFilters() {
 }
 
 watch(() => filters.keyword, scheduleSearch)
+watch(pageSize, resetAndLoad)
 
 // ============ 分类和标签远程筛选选项 ============
 function createTaxonomyFilter(
@@ -1188,7 +1188,7 @@ onUnmounted(() => {
         </AppButton>
         <AppSelect
           data-desktop-filter-only
-          :model-value="String(filters.pageSize)"
+          :model-value="String(pageSize)"
           class="page-size-filter"
           :options="pageSizeOptions"
           aria-label="选择每页商品数量"
@@ -1225,7 +1225,7 @@ onUnmounted(() => {
       aria-label="商品列表"
       @retry="loadProducts"
     >
-      <div class="product-list" :class="`is-${viewMode}`">
+      <div class="product-list" :class="`is-${viewMode}`" :style="cardGridStyle">
         <article
           v-for="product in products"
           :key="product.id"
@@ -1263,7 +1263,7 @@ onUnmounted(() => {
           :current-page="filters.page"
           :total-pages="pagination.totalPages"
           :total-items="pagination.count"
-          :page-size="filters.pageSize"
+          :page-size="pagination.pageSize"
           item-label="件商品"
           :disabled="isLoading || isUpdating"
           :loading="isLoading"
@@ -1505,7 +1505,7 @@ onUnmounted(() => {
 
 .product-list.is-grid {
   gap: var(--space-2);
-  grid-template-columns: repeat(8, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
 }
 
 .product-row {
@@ -1559,24 +1559,6 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-@media (min-width: 2200px) {
-  .product-list.is-grid {
-    grid-template-columns: repeat(10, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 1101px) and (max-width: 1440px) {
-  .product-list.is-grid {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-  }
-}
-
-@media (min-width: 821px) and (max-width: 1100px) {
-  .product-list.is-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-
 @media (max-width: 1380px) {
   .page-header {
     align-items: stretch;
@@ -1595,10 +1577,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 820px) {
-  .product-list.is-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-
   .header-actions {
     display: grid;
     width: 100%;
@@ -1627,11 +1605,6 @@ onUnmounted(() => {
 }
 
 @media (max-width: 640px) {
-  .product-list.is-grid {
-    gap: var(--space-2);
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .desktop-batch-actions {
     display: none;
   }

@@ -22,6 +22,7 @@ import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
+import { useCardPagination } from '@/composables/useCardPagination'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { resolveBootstrapIcon } from '@/config/icons'
 import {
@@ -50,11 +51,17 @@ const statusFilter = ref<StatusFilter>('all')
 const pageFilter = ref('')
 const activeSecondaryFilterCount = computed(() => pageFilter.value ? 1 : 0)
 const currentPage = ref(1)
-const pageSize = ref(12)
 const count = ref(0)
 const totalPages = ref(1)
 const contentVersion = ref(0)
 const viewMode = useStoredViewMode('estrella.permission-management.view-mode')
+const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
+  viewMode,
+  [[1351, 4], [951, 3], [621, 2], [0, 1]],
+  [8, 12, 20],
+  12,
+)
+const loadedPageSize = ref(pageSize.value)
 const stats = reactive<{ total: number | null; active: number | null; disabled: number | null }>({ total: null, active: null, disabled: null })
 const statItems = computed(() => [
   { label: '权限总数', value: stats.total, icon: 'bi bi-shield-check' },
@@ -77,7 +84,6 @@ const statusTabs = [
   { label: '正常', value: 'active' },
   { label: '已停用', value: 'disabled' },
 ]
-const pageSizeOptions = [8, 12, 20].map((value) => ({ label: `每页 ${value} 条`, value: String(value) }))
 const pageOptions = computed(() => [
   { label: '全部所属页面', value: '' },
   ...availablePages.value.map((item) => ({
@@ -116,6 +122,7 @@ async function loadPermissions() {
     count.value = result.data.count
     currentPage.value = result.data.page
     totalPages.value = Math.max(result.data.total_pages, 1)
+    loadedPageSize.value = result.data.page_size
     if (!firstLoad) contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
@@ -168,6 +175,8 @@ function resetAndLoad() {
   currentPage.value = 1
   loadPermissions()
 }
+
+watch(pageSize, resetAndLoad)
 
 function clearSecondaryFilters() {
   pageFilter.value = ''
@@ -426,7 +435,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
             @update:model-value="pageFilter = String($event); resetAndLoad()" />
         </AppFilterField>
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
-          data-desktop-filter-only @update:model-value="pageSize = Number($event); resetAndLoad()" />
+          data-desktop-filter-only @update:model-value="changePageSize" />
       </template>
       <template #tools>
         <div class="toolbar-actions">
@@ -445,7 +454,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
       empty-title="没有符合条件的操作权限" empty-description="可以调整搜索或筛选条件。"
       empty-icon="bi bi-shield-x" aria-label="权限列表数据区" @retry="loadPermissions">
         <div class="permission-collection"
-          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]">
+          :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]" :style="cardGridStyle">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card"
             :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
             @keydown.enter.self="openDetail(permission)">
@@ -481,7 +490,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
           </article>
         </div>
       <template #footer>
-        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="pageSize"
+        <AppPagination :current-page="currentPage" :total-pages="totalPages" :total-items="count" :page-size="loadedPageSize"
           item-label="个操作权限" :disabled="isLoading || isUpdating" :loading="isLoading"
           aria-label="操作权限列表分页" @change="changePage" />
       </template>
@@ -668,7 +677,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .permission-collection.is-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
   gap: 18px
 }
 
@@ -921,10 +930,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 @media(max-width:1350px) {
-  .permission-collection.is-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr))
-  }
-
   .is-list .permission-card {
     grid-template-columns: minmax(220px, 1fr) minmax(200px, 1fr) minmax(180px, .8fr) minmax(210px, .9fr) var(--control-height-default)
   }
@@ -955,10 +960,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
   .toolbar-right {
     justify-content: space-between
-  }
-
-  .permission-collection.is-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr))
   }
 
   .permission-collection.is-list {
@@ -1030,10 +1031,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   .toolbar-actions {
     grid-column: 1/-1;
     justify-self: end
-  }
-
-  .permission-collection.is-grid {
-    grid-template-columns: 1fr
   }
 
 }
