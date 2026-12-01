@@ -49,8 +49,12 @@ export interface OverseasWarehouseConnectionDeleteResult {
   deleted_connection_id: number
 }
 
-export interface AvailableWarehouse {
+export interface WarehouseStatus {
   warehouse_code: string
+  is_active: boolean
+}
+
+export interface AvailableWarehouse extends WarehouseStatus {
   name: string | null
   site_code: string | null
 }

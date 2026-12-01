@@ -13,6 +13,7 @@ import {
   getOverseasWarehouseConnectionList,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
+  updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
 import type { OverseasWarehouseConnectionListData } from '@/modules/overseas-warehouse/types'
 import { pageComponentRegistry } from '@/router/pageComponents'
@@ -23,6 +24,7 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   createOverseasWarehouseConnection: vi.fn<typeof createOverseasWarehouseConnection>(),
   deleteOverseasWarehouseConnection: vi.fn<typeof deleteOverseasWarehouseConnection>(),
   getAvailableWarehouses: vi.fn<typeof getAvailableWarehouses>(),
+  updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
   updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
   testOverseasWarehouseConnection: vi.fn<typeof testOverseasWarehouseConnection>(),
@@ -175,7 +177,7 @@ it.each([true, false])('通过整行按钮打开详情，管理权限为 %s 时�
   available.mockReset().mockResolvedValueOnce({
     code: 200,
     message: '仓库清单读取成功。',
-    data: { warehouses: [{ warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH' }] },
+    data: { warehouses: [{ warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true }] },
   })
   const view = mountView()
   await flushPromises()

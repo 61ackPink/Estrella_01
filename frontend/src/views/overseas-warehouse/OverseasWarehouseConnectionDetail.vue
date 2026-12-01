@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个详情面板负责：查看海外仓连接的基本信息，以及这个账号开通的仓库。
+// 这个详情面板负责：查看连接资料，读取账号仓库并管理单仓启用状态。
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
@@ -9,9 +9,11 @@ import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
+import { useMessage } from '@/composables/useMessage'
 import {
   getAvailableWarehouses,
   getOverseasWarehouseConnectionDetail,
+  updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
 import type {
   AvailableWarehouse,
@@ -34,6 +36,8 @@ const detailError = ref('')
 const warehouses = shallowRef<AvailableWarehouse[] | null>(null)
 const isWarehousesLoading = ref(false)
 const warehousesError = ref('')
+const savingWarehouseCodes = ref(new Set<string>())
+const message = useMessage()
 let revision = 0
 
 const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
@@ -97,6 +101,44 @@ async function loadWarehouses() {
   }
 }
 
+/** 保存一座仓库的开关，拿到后端结果后再更新这一行。 */
+async function saveWarehouseStatus(warehouse: AvailableWarehouse) {
+  const warehouseCode = warehouse.warehouse_code
+  if (
+    !props.modelValue ||
+    !props.canManage ||
+    activeTab.value !== warehousesTab.value ||
+    savingWarehouseCodes.value.has(warehouseCode)
+  )
+    return
+
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  // 按文本编码锁住当前仓，其他仓可以独立保存。
+  savingWarehouseCodes.value.add(warehouseCode)
+  try {
+    const { data } = await updateWarehouseStatus(connectionId, {
+      warehouse_code: warehouseCode,
+      is_active: !warehouse.is_active,
+    })
+    if (!props.canManage || !isCurrentRequest(requestRevision, connectionId)) return
+
+    // 用最新清单替换这一行，避免覆盖其他仓库先返回的结果。
+    if (warehouses.value) {
+      warehouses.value = warehouses.value.map((item) =>
+        item.warehouse_code === warehouseCode ? { ...item, is_active: data.is_active } : item,
+      )
+    }
+  } catch (error) {
+    if (props.canManage && isCurrentRequest(requestRevision, connectionId)) {
+      message.error(getApiErrorMessage(error))
+    }
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId))
+      savingWarehouseCodes.value.delete(warehouseCode)
+  }
+}
+
 /** 打开或切换连接时，从基本信息重新开始，清掉上个账号的结果。 */
 function resetDetail() {
   revision += 1
@@ -109,6 +151,7 @@ function resetDetail() {
   warehouses.value = null
   warehousesError.value = ''
   isWarehousesLoading.value = false
+  savingWarehouseCodes.value.clear()
   void loadDetail()
 }
 
@@ -239,13 +282,34 @@ onBeforeUnmount(() => {
               embedded
             />
             <ul v-else class="account-warehouse-list">
-              <li v-for="warehouse in warehouses" :key="warehouse.warehouse_code">
-                <strong>{{ warehouse.name || '未命名仓库' }}</strong>
-                <div class="warehouse-row-meta">
-                  <span>编码 {{ warehouse.warehouse_code }}</span>
-                  <AppStatusBadge v-if="warehouse.site_code" variant="neutral" compact>
-                    {{ warehouse.site_code }}
-                  </AppStatusBadge>
+              <li
+                v-for="warehouse in warehouses"
+                :key="warehouse.warehouse_code"
+                class="app-switch-row warehouse-row"
+              >
+                <div class="warehouse-identity">
+                  <strong>{{ warehouse.name || '未命名仓库' }}</strong>
+                  <div class="warehouse-row-meta">
+                    <span>编码 {{ warehouse.warehouse_code }}</span>
+                    <AppStatusBadge v-if="warehouse.site_code" variant="neutral" compact>
+                      {{ warehouse.site_code }}
+                    </AppStatusBadge>
+                  </div>
+                </div>
+                <div class="warehouse-switch">
+                  <span>{{ warehouse.is_active ? '已启用' : '已禁用' }}</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    :aria-label="`启用仓库 ${warehouse.warehouse_code}`"
+                    :aria-checked="warehouse.is_active"
+                    :aria-busy="savingWarehouseCodes.has(warehouse.warehouse_code) || undefined"
+                    :disabled="savingWarehouseCodes.has(warehouse.warehouse_code) || !canManage"
+                    :class="{ 'is-on': warehouse.is_active }"
+                    @click="saveWarehouseStatus(warehouse)"
+                  >
+                    <span></span>
+                  </button>
                 </div>
               </li>
             </ul>
@@ -294,19 +358,38 @@ onBeforeUnmount(() => {
   list-style: none;
 }
 
-.account-warehouse-list li {
+.warehouse-identity {
   display: grid;
+  min-width: 0;
   gap: var(--space-1);
-  padding: var(--space-3);
   overflow-wrap: anywhere;
+}
+
+.warehouse-row {
+  padding: var(--space-3);
+  border-radius: 0;
+  background: transparent;
 }
 
 .account-warehouse-list li + li {
   border-top: 1px solid var(--color-divider);
 }
 
-.account-warehouse-list li > strong {
-  color: var(--color-heading);
+.warehouse-identity strong {
   font-size: var(--font-size-body);
+}
+
+.warehouse-switch {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-caption);
+}
+
+.warehouse-switch button:disabled {
+  opacity: 0.65;
+  cursor: wait;
 }
 </style>

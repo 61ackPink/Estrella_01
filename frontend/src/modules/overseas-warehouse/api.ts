@@ -10,6 +10,7 @@ import type {
   OverseasWarehouseConnectionListParams,
   OverseasWarehouseConnectionTestResult,
   OverseasWarehouseConnectionUpdatePayload,
+  WarehouseStatus,
 } from '@/modules/overseas-warehouse/types'
 import type { ApiResponse } from '@/types/api'
 
@@ -100,6 +101,17 @@ export async function deleteOverseasWarehouseConnection(connectionId: number) {
 export async function getAvailableWarehouses(connectionId: number) {
   const response = await request.get<ApiResponse<{ warehouses: AvailableWarehouse[] }>>(
     `/overseas-warehouse/connections/${connectionId}/warehouses/`,
+  )
+
+  return response.data
+}
+
+// ============ 修改仓库启用状态 ============
+/** 按连接保存一座仓库的开关，直接使用 ERP 返回的文本编码。 */
+export async function updateWarehouseStatus(connectionId: number, payload: WarehouseStatus) {
+  const response = await request.patch<ApiResponse<WarehouseStatus>>(
+    `/overseas-warehouse/connections/${connectionId}/warehouses/status/`,
+    payload,
   )
 
   return response.data
