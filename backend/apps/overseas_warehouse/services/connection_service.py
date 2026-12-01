@@ -114,9 +114,9 @@ def delete_connection(*, connection_id, operator, audit_context=None):
     try:
         connection.delete()
     except ProtectedError:
-        # 以后仓库用 PROTECT 绑定连接时，让管理员先处理绑定，再回来删除。
+        # 将来有其他业务保护这条连接时，告诉管理员先处理引用，别把外键异常直接返回。
         raise ConnectionServiceError(
-            "connection_in_use", "该连接仍被使用，请先更换连接或解除绑定。",
+            "connection_in_use", "该连接仍被其他业务使用，请先处理相关配置。",
         ) from None
 
     # 如果日志写不进去，整个事务回滚，避免连接已经消失却查不到删除记录。

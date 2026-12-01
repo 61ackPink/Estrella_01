@@ -15,14 +15,12 @@ from threading import Barrier
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
-from django.db import connection
 from django.test import SimpleTestCase, TestCase
-from django.test.utils import CaptureQueriesContext
 from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.models import DisabledWarehouse, OverseasWarehouseBinding
+from apps.overseas_warehouse.models import DisabledWarehouse
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient, _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH
 from apps.overseas_warehouse.providers.yc.config import BASE_URL, TOKEN_REUSE_SECONDS
@@ -265,10 +263,8 @@ class ConnectionTestAPITests(TestCase):
                 self.assertEqual(response.json()["errors"]["code"], error_code)
                 self.assert_safe(response)
 
-    def test_lists_all_account_warehouses_regardless_of_local_bindings(self):
-        """泰国仓有旧绑定、马来仓没有绑定时，两个仓都应出现在账号清单中。"""
-        OverseasWarehouseBinding.objects.create(connection=self.connection, warehouse_code="055")
-        OverseasWarehouseBinding.objects.create(connection=self.connection, warehouse_code="090")
+    def test_lists_all_account_warehouses_across_sites(self):
+        """元仓返回泰国和马来西亚的仓时，两个仓都显示在账号清单中。"""
         self.open.side_effect = [
             authorization(),
             supplier_response({"state": "000001", "data": [
@@ -277,15 +273,12 @@ class ConnectionTestAPITests(TestCase):
             ]}),
         ]
         url = self.url.replace("/test/", "/warehouses/")
-        with CaptureQueriesContext(connection) as queries:
-            response = self.client.get(url)
+        response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["data"]["warehouses"], [
             {"warehouse_code": "055", "name": "泰国仓", "site_code": "TH", "is_active": True},
             {"warehouse_code": "008", "name": "马来仓", "site_code": "MY", "is_active": True},
         ])
-        # 090 是旧绑定但不在实时清单里。接口既不会漏掉 008，也不用查询本地绑定表。
-        self.assertFalse(any("overseas_warehouse_binding" in item["sql"] for item in queries))
 
     def test_warehouse_status_persists_and_does_not_affect_other_warehouses_or_connections(self):
         """同一账号下两仓独立开关，其他账号下的相同编码也独立。"""

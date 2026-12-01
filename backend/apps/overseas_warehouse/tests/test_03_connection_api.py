@@ -228,8 +228,8 @@ class ConnectionAPITests(TestCase):
         self.assertEqual(log.target_id, str(row.pk))
         self.assert_safe([response.json(), log.changes], row.credential_ciphertext)
 
-    def test_delete_protected_connection_prompts_to_change_binding(self):
-        """模拟后续引用触发 Django 的保护异常，验证接口会提示先处理绑定。"""
+    def test_delete_protected_connection_reports_existing_reference(self):
+        """模拟其他业务保护连接时，接口提示先处理相关配置。"""
         self.assertEqual(self.create().status_code, 201)
         row = OverseasWarehouseConnection.objects.get()
         with patch.object(
@@ -238,6 +238,7 @@ class ConnectionAPITests(TestCase):
             response = self.client.delete(f"{URL}{row.pk}/")
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["errors"]["code"], "connection_in_use")
+        self.assertEqual(response.json()["message"], "该连接仍被其他业务使用，请先处理相关配置。")
         self.assertTrue(OverseasWarehouseConnection.objects.filter(pk=row.pk).exists())
         failure = OperationLog.objects.filter(failure_code="connection_in_use").values().get()
         self.assert_safe([response.json(), failure], row.credential_ciphertext)

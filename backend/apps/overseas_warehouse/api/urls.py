@@ -12,7 +12,6 @@ from apps.overseas_warehouse.api.views.connection import ConnectionDetailView, C
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
 from apps.overseas_warehouse.api.views.connection_warehouses import ConnectionWarehousesView, WarehouseStatusView
 from apps.overseas_warehouse.api.views.inventory_defaults import ConnectionInventoryDefaultsView, InventoryDefaultsView
-from apps.overseas_warehouse.api.views.warehouse_binding import WarehouseBindingListCreateView
 
 
 app_name = "overseas_warehouse"
@@ -43,11 +42,5 @@ urlpatterns = [
         "connections/<int:connection_id>/warehouses/status/",
         WarehouseStatusView.as_view(),
         name="warehouse-status",
-    ),
-    # 查本地已绑定的仓库，或保存管理员本次选择的仓库。
-    path(
-        "connections/<int:connection_id>/warehouse-bindings/",
-        WarehouseBindingListCreateView.as_view(),
-        name="warehouse-binding-list-create",
     ),
 ]

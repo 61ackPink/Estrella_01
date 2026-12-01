@@ -8,8 +8,7 @@
 
 from apps.overseas_warehouse.models.connection import OverseasWarehouseConnection
 from apps.overseas_warehouse.models.inventory_defaults import InventoryDefaults
-from apps.overseas_warehouse.models.warehouse_binding import OverseasWarehouseBinding
 from apps.overseas_warehouse.models.warehouse_visibility import DisabledWarehouse
 
 
-__all__ = ["DisabledWarehouse", "InventoryDefaults", "OverseasWarehouseBinding", "OverseasWarehouseConnection"]
+__all__ = ["DisabledWarehouse", "InventoryDefaults", "OverseasWarehouseConnection"]
