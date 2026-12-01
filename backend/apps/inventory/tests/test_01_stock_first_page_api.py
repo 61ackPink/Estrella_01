@@ -15,7 +15,7 @@ from cryptography.fernet import Fernet
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from apps.overseas_warehouse.models import DisabledWarehouse
+from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH, STOCK_PATH
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
@@ -157,3 +157,91 @@ class StockFirstPageAPITests(TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json()["errors"]["code"], "yc_stock_forbidden")
         self.assertNotIn(SECRET, response.content.decode())
+
+    def test_stock_connection_options_are_local_and_skip_disabled_accounts(self):
+        """连接列表只需要本地普通资料，唯一启用账号可直接选中。"""
+        other = create_connection(
+            provider_code="yc", name="停用账号", app_key="other-key", app_secret=SECRET, is_active=False,
+        )
+        url = "/api/inventory/options/"
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"], {
+            "connections": [{"id": self.connection.pk, "name": "库存测试账号", "provider_code": "yc"}],
+            "default_connection_id": self.connection.pk,
+        })
+        InventoryDefaults.objects.create(default_connection=other)
+        self.assertIsNone(self.client.get(url).json()["data"]["default_connection_id"])
+        self.assertNotIn(SECRET, response.content.decode())
+        self.opener.assert_not_called()
+
+    def test_stock_connection_options_respect_saved_account_with_multiple_choices(self):
+        """多个启用账号只有在保存默认值时自动选中。"""
+        other = create_connection(provider_code="yc", name="备用账号", app_key="other-key", app_secret=SECRET)
+        url = "/api/inventory/options/"
+        self.assertIsNone(self.client.get(url).json()["data"]["default_connection_id"])
+        InventoryDefaults.objects.create(default_connection=other)
+        selected = self.client.get(url).json()["data"]
+        self.assertEqual(len(selected["connections"]), 2)
+        self.assertEqual(selected["default_connection_id"], other.pk)
+        self.opener.assert_not_called()
+
+    def test_warehouse_options_filter_disabled_and_resolve_defaults_from_selected_account(self):
+        """只返回启用仓，默认地区只有一仓时自动选中，禁用旧默认仓后保留地区。"""
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="008")
+        candidates = [
+            {"code": "055", "name": "泰国仓", "siteCode": "TH"},
+            {"code": "008", "name": "马来仓", "siteCode": "MY"},
+            {"code": "009", "name": "马来备用仓", "siteCode": "MY"},
+        ]
+        self.opener.side_effect = [
+            supplier({"token": TOKEN, "tokenType": "Bearer"}),
+            supplier(candidates), supplier(candidates), supplier(candidates),
+        ]
+        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        # 地区是 MY，但 008 已禁用。先验证历史默认值不会自动换成 009。
+        OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(
+            default_site_code="MY", default_warehouse_code="008",
+        )
+        result = self.client.get(url).json()["data"]
+        self.assertEqual(result, {
+            "connection_id": self.connection.pk,
+            "warehouses": [
+                {"warehouse_code": "055", "name": "泰国仓", "site_code": "TH"},
+                {"warehouse_code": "009", "name": "马来备用仓", "site_code": "MY"},
+            ],
+            "default_site_code": "MY",
+            "default_warehouse_code": None,
+        })
+        OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(default_warehouse_code=None)
+        self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "009")
+        OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(default_warehouse_code="009")
+        self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "009")
+        self.assertEqual(self.opener.call_count, 4)
+
+    def test_warehouse_options_choose_single_warehouse_and_do_not_query_stock(self):
+        """没保存默认值但只剩一个仓时直接给默认仓，接口不发库存请求。"""
+        self.opener.side_effect = [
+            supplier({"token": TOKEN, "tokenType": "Bearer"}),
+            supplier([{"code": "055", "name": "泰国仓", "siteCode": "TH"}]),
+        ]
+        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        result = self.client.get(url).json()["data"]
+        self.assertEqual((result["default_site_code"], result["default_warehouse_code"]), ("TH", "055"))
+        self.assertEqual(self.opener.call_count, 2)
+
+    def test_stock_options_require_inventory_permission(self):
+        """未登录或仅有配置权限的用户不能获取库存选项。"""
+        self.client.credentials()
+        account_url = "/api/inventory/options/"
+        warehouse_url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        self.assertEqual(self.client.get(account_url).status_code, 401)
+        manager = Role.objects.create(name="配置管理员", code="config_manager")
+        manager.permissions.add(Permission.objects.create(
+            name="管理连接", code="overseas_warehouse.manage_connections",
+        ))
+        other = User.objects.create(username="stock-config-manager", status=User.Status.ACTIVE, role=manager)
+        self.authenticate(other)
+        self.assertEqual(self.client.get(account_url).status_code, 403)
+        self.assertEqual(self.client.get(warehouse_url).status_code, 403)
+        self.opener.assert_not_called()
