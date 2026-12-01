@@ -667,6 +667,49 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
+/* 侧边栏伸缩时只调整卡片宽度。列数跟着窗口宽度走，避免正方形图片和整行高度突然跳变。 */
+@media (min-width: 821px) {
+  .inventory-list.is-grid {
+    grid-template-columns: repeat(var(--inventory-card-columns, 3), minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1100px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 4;
+  }
+}
+
+@media (min-width: 1300px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 5;
+  }
+}
+
+@media (min-width: 1510px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 6;
+  }
+}
+
+@media (min-width: 1720px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 7;
+  }
+}
+
+@media (min-width: 1940px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 8;
+  }
+}
+
+@media (min-width: 2200px) {
+  .inventory-list.is-grid {
+    --inventory-card-columns: 10;
+  }
+}
+
 @media (min-width: 821px) and (max-width: 1150px) {
 
   .inventory-account-filter,
