@@ -20,6 +20,7 @@ import {
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
+  syncConnectionWarehouses,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
   updateWarehouseStatus,
@@ -51,6 +52,7 @@ describe('overseas warehouse connection api', () => {
     const response = {
       code: 200,
       data: {
+        synced_at: '2026-12-01T15:00:00+08:00',
         warehouses: [
           { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true },
         ],
@@ -62,6 +64,19 @@ describe('overseas warehouse connection api', () => {
       '/overseas-warehouse/connections/9/warehouses/',
     )
     expect(requestMock.post).not.toHaveBeenCalled()
+  })
+
+  it('同步仓库时只发送带连接编号的 POST，不携带请求体', async () => {
+    const response = {
+      code: 200,
+      data: { synced_at: '2026-12-01T15:00:00+08:00', warehouse_count: 1 },
+    }
+    requestMock.post.mockResolvedValue({ data: response })
+
+    await expect(syncConnectionWarehouses(9)).resolves.toEqual(response)
+    expect(requestMock.post).toHaveBeenCalledExactlyOnceWith(
+      '/overseas-warehouse/connections/9/warehouses/sync/',
+    )
   })
 
   it('按连接保存仓库状态，PATCH 请求保留编码前导零', async () => {

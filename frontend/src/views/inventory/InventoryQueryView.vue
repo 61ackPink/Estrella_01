@@ -95,6 +95,7 @@ const selectedWarehouseLabel = computed(() =>
 const emptyTitle = computed(() => {
   if (!connectionOptions.value.length) return '暂无启用的海外仓账号'
   if (connectionId.value === null) return '请选择库存账号'
+  if (warehouses.value?.synced_at === null) return '尚未同步仓库'
   if (!warehouseOptions.value.length) return '该账号暂无可用仓库'
   if (!warehouseCode.value) return '请选择仓库查看实时库存'
   if (normalizedKeyword.value && fullStock.value?.results.length) return '没有匹配的库存明细'
@@ -402,6 +403,7 @@ onBeforeUnmount(() => {
       loading-title="正在读取库存数据"
       :error-title="!canView || denied ? '无法查看库存' : '库存数据读取失败'"
       :empty-title="emptyTitle"
+      :empty-description="warehouses?.synced_at === null ? '请联系管理员同步仓库。' : ''"
       :retry-text="!canView || denied ? '' : needsRefresh ? '刷新库存' : '重新加载'"
       @retry="retry"
     >

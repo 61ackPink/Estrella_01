@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 这个详情面板负责：查看连接资料，设置库存默认仓并管理单仓状态。
 
-import { onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
@@ -15,12 +15,14 @@ import {
   getAvailableWarehouses,
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
+  syncConnectionWarehouses,
   updateConnectionInventoryDefaults,
   updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
 import type {
   AvailableWarehouse,
   ConnectionInventoryDefaults,
+  ConnectionWarehouseCatalog,
   OverseasWarehouseConnection,
 } from '@/modules/overseas-warehouse/types'
 
@@ -37,14 +39,24 @@ const activeTab = ref(basicTab.value)
 const detail = shallowRef<OverseasWarehouseConnection | null>(null)
 const isDetailLoading = ref(false)
 const detailError = ref('')
-const warehouses = shallowRef<AvailableWarehouse[] | null>(null)
+const warehouseCatalog = shallowRef<ConnectionWarehouseCatalog | null>(null)
 const isWarehousesLoading = ref(false)
+const isSyncingWarehouses = ref(false)
 const warehousesError = ref('')
 const savingWarehouseCodes = ref(new Set<string>())
 const savedDefaults = shallowRef<ConnectionInventoryDefaults | null>(null)
 const loadingDefaults = ref(false)
 const savingDefaultCode = ref<string | null>(null)
 const defaultsError = ref('')
+const canSyncWarehouses = computed(() =>
+  props.modelValue &&
+  props.canManage &&
+  activeTab.value === warehousesTab.value &&
+  !isWarehousesLoading.value &&
+  !isSyncingWarehouses.value &&
+  !savingWarehouseCodes.value.size &&
+  savingDefaultCode.value === null,
+)
 const message = useMessage()
 let revision = 0
 
@@ -83,15 +95,9 @@ async function loadDetail() {
   }
 }
 
-/** 读取账号的全部仓库，沿用后端返回的顺序和文本编码。 */
+/** 从本地读取账号仓库和最近同步时间，旧清单在重新读取时仍可显示。 */
 async function loadWarehouses() {
-  if (
-    !props.modelValue ||
-    !props.canManage ||
-    activeTab.value !== warehousesTab.value ||
-    isWarehousesLoading.value
-  )
-    return
+  if (!props.modelValue || !props.canManage || isWarehousesLoading.value) return
   const requestRevision = revision
   const connectionId = props.connectionId
   isWarehousesLoading.value = true
@@ -99,13 +105,34 @@ async function loadWarehouses() {
   try {
     const response = await getAvailableWarehouses(connectionId)
     if (props.canManage && isCurrentRequest(requestRevision, connectionId)) {
-      warehouses.value = response.data.warehouses
+      warehouseCatalog.value = response.data
     }
   } catch (error) {
     if (isCurrentRequest(requestRevision, connectionId))
       warehousesError.value = getApiErrorMessage(error)
   } finally {
     if (isCurrentRequest(requestRevision, connectionId)) isWarehousesLoading.value = false
+  }
+}
+
+/** 点击后同步当前账号，成功再回读本地清单，失败时保留上次结果。 */
+async function syncWarehouses() {
+  if (!canSyncWarehouses.value) return
+  const requestRevision = revision
+  const connectionId = props.connectionId
+  isSyncingWarehouses.value = true
+  try {
+    const { message: resultMessage } = await syncConnectionWarehouses(connectionId)
+    if (!isCurrentRequest(requestRevision, connectionId)) return
+
+    // 同步只返回时间和数量，清单和启停状态要重新读取。
+    await loadWarehouses()
+    if (isCurrentRequest(requestRevision, connectionId))
+      message.success(resultMessage || '仓库同步成功')
+  } catch (error) {
+    if (isCurrentRequest(requestRevision, connectionId)) message.error(getApiErrorMessage(error))
+  } finally {
+    if (isCurrentRequest(requestRevision, connectionId)) isSyncingWarehouses.value = false
   }
 }
 
@@ -138,6 +165,8 @@ async function saveWarehouseDefault(warehouse: AvailableWarehouse) {
     !props.modelValue ||
     !props.canManage ||
     activeTab.value !== warehousesTab.value ||
+    isSyncingWarehouses.value ||
+    isWarehousesLoading.value ||
     !savedDefaults.value ||
     savingDefaultCode.value !== null
   )
@@ -172,6 +201,8 @@ async function saveWarehouseStatus(warehouse: AvailableWarehouse) {
     !props.modelValue ||
     !props.canManage ||
     activeTab.value !== warehousesTab.value ||
+    isSyncingWarehouses.value ||
+    isWarehousesLoading.value ||
     savingWarehouseCodes.value.has(warehouseCode)
   )
     return
@@ -188,10 +219,13 @@ async function saveWarehouseStatus(warehouse: AvailableWarehouse) {
     if (!props.canManage || !isCurrentRequest(requestRevision, connectionId)) return
 
     // 用最新清单替换这一行，避免覆盖其他仓库先返回的结果。
-    if (warehouses.value) {
-      warehouses.value = warehouses.value.map((item) =>
-        item.warehouse_code === warehouseCode ? { ...item, is_active: data.is_active } : item,
-      )
+    if (warehouseCatalog.value) {
+      warehouseCatalog.value = {
+        ...warehouseCatalog.value,
+        warehouses: warehouseCatalog.value.warehouses.map((item) =>
+          item.warehouse_code === warehouseCode ? { ...item, is_active: data.is_active } : item,
+        ),
+      }
     }
   } catch (error) {
     if (props.canManage && isCurrentRequest(requestRevision, connectionId)) {
@@ -212,9 +246,10 @@ function resetDetail() {
   detail.value = null
   detailError.value = ''
   isDetailLoading.value = false
-  warehouses.value = null
+  warehouseCatalog.value = null
   warehousesError.value = ''
   isWarehousesLoading.value = false
+  isSyncingWarehouses.value = false
   savingWarehouseCodes.value.clear()
   savedDefaults.value = null
   loadingDefaults.value = false
@@ -227,11 +262,12 @@ watch([() => props.modelValue, () => props.connectionId, () => props.canManage],
   immediate: true,
 })
 
-/** 首次打开仓库 Tab 时读取默认设置，只有管理员另外请求实时仓库。 */
+/** 首次打开仓库 Tab 时读取默认设置，只有管理员另外读取本地仓库清单。 */
 function loadWarehousesOnFirstVisit() {
   if (activeTab.value !== warehousesTab.value) return
   if (!savedDefaults.value && !defaultsError.value) void loadDefaults()
-  if (warehouses.value === null && !warehousesError.value) void loadWarehouses()
+  if (warehouseCatalog.value === null && !warehousesError.value && !isSyncingWarehouses.value)
+    void loadWarehouses()
 }
 
 watch(activeTab, loadWarehousesOnFirstVisit)
@@ -248,7 +284,7 @@ onBeforeUnmount(() => {
     title="连接详情"
     size="medium"
     stable-body
-    :close-disabled="savingDefaultCode !== null"
+    :close-disabled="savingDefaultCode !== null || isSyncingWarehouses"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <!-- 连接变化时一起替换两个 Tab 的内容，避免过渡期间露出旧账号。 -->
@@ -348,12 +384,44 @@ onBeforeUnmount(() => {
               <dd>{{ savedDefaults.default_warehouse_code ?? '未设置' }}</dd>
             </div>
           </AppDetailFields>
-          <AppStatusBadge v-if="canManage && warehouses" class="warehouse-count" variant="neutral">
-            共 {{ warehouses.length }} 个仓库
-          </AppStatusBadge>
+          <div v-if="canManage" class="warehouse-toolbar">
+            <div v-if="warehouseCatalog?.synced_at" class="warehouse-sync-info">
+              <AppStatusBadge variant="neutral">
+                共 {{ warehouseCatalog.warehouses.length }} 个仓库
+              </AppStatusBadge>
+              <span>
+                最近同步
+                <time :datetime="warehouseCatalog.synced_at">
+                  {{ formatConnectionTime(warehouseCatalog.synced_at) }}
+                </time>
+              </span>
+            </div>
+            <AppButton
+              class="warehouse-sync-action"
+              variant="secondary"
+              :loading="isSyncingWarehouses"
+              :disabled="!canSyncWarehouses"
+              loading-text="正在同步"
+              @click="syncWarehouses"
+            >
+              <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+              同步仓库
+            </AppButton>
+          </div>
+          <!-- 同步或保存期间先收起重试，避免清单回读和写操作交叉。 -->
+          <AppDataState
+            v-if="canManage && warehousesError"
+            title="元仓仓库读取失败"
+            variant="error"
+            :description="warehousesError"
+            :action-text="canSyncWarehouses ? '重试' : ''"
+            compact
+            embedded
+            @action="loadWarehouses"
+          />
           <Transition v-if="canManage" name="app-fade-slide" mode="out-in">
             <AppDataState
-              v-if="isWarehousesLoading"
+              v-if="isWarehousesLoading && !warehouseCatalog"
               title="正在读取元仓仓库"
               variant="loading"
               icon="bi bi-arrow-repeat"
@@ -361,24 +429,14 @@ onBeforeUnmount(() => {
               embedded
             />
             <AppDataState
-              v-else-if="warehousesError"
-              title="元仓仓库读取失败"
-              variant="error"
-              :description="warehousesError"
-              action-text="重试"
-              compact
-              embedded
-              @action="loadWarehouses"
-            />
-            <AppDataState
-              v-else-if="!warehouses?.length"
-              title="该账号暂无可用仓库"
+              v-else-if="warehouseCatalog && !warehouseCatalog.warehouses.length"
+              :title="warehouseCatalog.synced_at === null ? '尚未同步仓库' : '该账号暂无可用仓库'"
               compact
               embedded
             />
-            <ul v-else class="account-warehouse-list">
+            <ul v-else-if="warehouseCatalog" class="account-warehouse-list">
               <li
-                v-for="warehouse in warehouses"
+                v-for="warehouse in warehouseCatalog.warehouses"
                 :key="warehouse.warehouse_code"
                 class="app-switch-row warehouse-row"
               >
@@ -400,6 +458,8 @@ onBeforeUnmount(() => {
                   variant="secondary"
                   :disabled="
                     savingDefaultCode !== null ||
+                    isSyncingWarehouses ||
+                    isWarehousesLoading ||
                     (!warehouse.site_code && !isDefaultWarehouse(warehouse))
                   "
                   :loading="savingDefaultCode === warehouse.warehouse_code"
@@ -421,7 +481,11 @@ onBeforeUnmount(() => {
                     :aria-label="`启用仓库 ${warehouse.warehouse_code}`"
                     :aria-checked="warehouse.is_active"
                     :aria-busy="savingWarehouseCodes.has(warehouse.warehouse_code) || undefined"
-                    :disabled="savingWarehouseCodes.has(warehouse.warehouse_code) || !canManage"
+                    :disabled="
+                      savingWarehouseCodes.has(warehouse.warehouse_code) ||
+                      isSyncingWarehouses ||
+                      isWarehousesLoading
+                    "
                     :class="{ 'is-on': warehouse.is_active }"
                     @click="saveWarehouseStatus(warehouse)"
                   >
@@ -451,9 +515,25 @@ onBeforeUnmount(() => {
   flex-direction: column;
 }
 
-.warehouse-count {
-  align-self: flex-start;
+.warehouse-toolbar,
+.warehouse-sync-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.warehouse-toolbar {
   margin-block-end: var(--space-3);
+}
+
+.warehouse-sync-info {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.warehouse-sync-action {
+  margin-inline-start: auto;
 }
 
 .warehouse-row-meta {

@@ -59,6 +59,16 @@ export interface AvailableWarehouse extends WarehouseStatus {
   site_code: string | null
 }
 
+export interface ConnectionWarehouseCatalog {
+  synced_at: string | null
+  warehouses: AvailableWarehouse[]
+}
+
+export interface WarehouseSyncResult {
+  synced_at: string
+  warehouse_count: number
+}
+
 export interface ConnectionInventoryDefaults {
   default_site_code: string | null
   default_warehouse_code: string | null

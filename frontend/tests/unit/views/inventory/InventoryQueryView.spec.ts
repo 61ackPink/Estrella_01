@@ -31,6 +31,7 @@ const stock = vi.mocked(getInventoryStock)
 const allStock = vi.mocked(getInventoryStockAll)
 const first = { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH' }
 const second = { warehouse_code: '008', name: '元仓马来西亚', site_code: 'MY' }
+const syncedAt = '2026-12-01T15:00:00+08:00'
 const connections = [
   { id: 1, name: '元仓主账号', provider_code: 'yc' },
   { id: 2, name: '元仓备用账号', provider_code: 'yc' },
@@ -111,12 +112,39 @@ describe('库存查询', () => {
       data: {
         connection_id: 1,
         warehouses: [first, second],
+        synced_at: syncedAt,
         default_site_code: 'TH',
         default_warehouse_code: '055',
       },
     })
     stock.mockReset().mockResolvedValue(result())
     allStock.mockReset().mockResolvedValue(result({ count: 2 }))
+  })
+
+  it.each([
+    { synced_at: null, title: '尚未同步仓库', description: true },
+    { synced_at: syncedAt, title: '该账号暂无可用仓库', description: false },
+  ])('库存页只读仓库选项并展示 $title', async ({ synced_at, title, description }) => {
+    warehouseList.mockResolvedValueOnce({
+      code: 200,
+      message: '',
+      data: {
+        connection_id: 1,
+        warehouses: [],
+        synced_at,
+        default_site_code: null,
+        default_warehouse_code: null,
+      },
+    })
+    const { view } = mountPage()
+    await flushPromises()
+    expect(accounts).toHaveBeenCalledTimes(1)
+    expect(warehouseList).toHaveBeenCalledExactlyOnceWith(1)
+    expect(view.text()).toContain(title)
+    expect(view.text().includes('请联系管理员同步仓库。')).toBe(description)
+    expect(allStock).not.toHaveBeenCalled()
+    expect(stock).not.toHaveBeenCalled()
+    view.unmount()
   })
 
   it('手机端通过公共筛选弹窗切换仓库，搜索保留在页面顶部', async () => {
@@ -233,6 +261,7 @@ describe('库存查询', () => {
       data: {
         connection_id: 1,
         warehouses: [first, second],
+        synced_at: syncedAt,
         default_site_code: 'TH',
         default_warehouse_code: '999',
       },
@@ -271,6 +300,7 @@ describe('库存查询', () => {
       data: {
         connection_id: 2,
         warehouses: [second],
+        synced_at: syncedAt,
         default_site_code: 'MY',
         default_warehouse_code: '008',
       },

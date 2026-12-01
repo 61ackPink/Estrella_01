@@ -188,6 +188,7 @@ it.each([true, false])(
       code: 200,
       message: '仓库清单读取成功。',
       data: {
+        synced_at: '2026-12-01T15:00:00+08:00',
         warehouses: [
           { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_active: true },
         ],

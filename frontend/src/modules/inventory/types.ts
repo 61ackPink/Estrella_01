@@ -14,6 +14,7 @@ export interface InventoryWarehouse {
 export interface InventoryWarehouseOptions {
   connection_id: number
   warehouses: InventoryWarehouse[]
+  synced_at: string | null
   default_site_code: string | null
   default_warehouse_code: string | null
 }

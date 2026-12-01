@@ -9,6 +9,7 @@ import {
   getAvailableWarehouses,
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
+  syncConnectionWarehouses,
   updateWarehouseStatus,
   updateConnectionInventoryDefaults,
 } from '@/modules/overseas-warehouse/api'
@@ -23,11 +24,13 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   getConnectionInventoryDefaults: vi.fn<typeof getConnectionInventoryDefaults>(),
   updateConnectionInventoryDefaults: vi.fn<typeof updateConnectionInventoryDefaults>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
+  syncConnectionWarehouses: vi.fn<typeof syncConnectionWarehouses>(),
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
 }))
 
 const available = vi.mocked(getAvailableWarehouses)
 const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail)
+const sync = vi.mocked(syncConnectionWarehouses)
 const saveStatus = vi.mocked(updateWarehouseStatus)
 const getDefaults = vi.mocked(getConnectionInventoryDefaults)
 const updateDefaults = vi.mocked(updateConnectionInventoryDefaults)
@@ -53,10 +56,15 @@ const secondWarehouse = {
   is_active: false,
 }
 const secondConnection = { ...connection, id: 2, name: '元仓账号二' }
+const syncedAt = '2026-12-01T15:00:00+08:00'
 
 /** 构造账号仓库 GET 返回值。 */
 function response(...warehouses: AvailableWarehouse[]) {
-  return { code: 200, message: '仓库清单读取成功。', data: { warehouses } }
+  return {
+    code: 200,
+    message: '仓库清单读取成功。',
+    data: { warehouses, synced_at: syncedAt as string | null },
+  }
 }
 
 /** 用实际列表组件验收，弹窗外壳在测试中直接显示内容。 */
@@ -84,6 +92,7 @@ function getWarehouseSwitch(view: ReturnType<typeof mountDialog>, code: string) 
 describe('海外仓连接详情', () => {
   beforeEach(() => {
     available.mockReset()
+    sync.mockReset()
     saveStatus.mockReset()
     getDefaults.mockReset().mockResolvedValue({
       code: 200,
@@ -122,6 +131,7 @@ describe('海外仓连接详情', () => {
     )
     await flushPromises()
     expect(available).toHaveBeenCalledExactlyOnceWith(1)
+    expect(sync).not.toHaveBeenCalled()
     expect(view.text()).toContain('共 3 个仓库')
     expect(
       view
@@ -140,6 +150,75 @@ describe('海外仓连接详情', () => {
     await openWarehouses(view)
     expect(available).toHaveBeenCalledTimes(1)
     expect(view.findAll('li')).toHaveLength(3)
+    view.unmount()
+  })
+
+  it('初次打开只读清单，手动同步一次后再读仓库和同步时间', async () => {
+    const unsynced = response()
+    unsynced.data.synced_at = null
+    let finishRead!: (value: ReturnType<typeof response>) => void
+    available.mockResolvedValueOnce(unsynced).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRead = resolve
+      }),
+    )
+    let finishSync!: (value: Awaited<ReturnType<typeof syncConnectionWarehouses>>) => void
+    sync.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishSync = resolve
+      }),
+    )
+    const view = mountDialog()
+    await openWarehouses(view)
+    await flushPromises()
+    expect(view.text()).toContain('尚未同步仓库')
+    expect(view.text()).not.toContain('该账号暂无可用仓库')
+    expect(available).toHaveBeenCalledExactlyOnceWith(1)
+    expect(sync).not.toHaveBeenCalled()
+    const button = view.get('button.warehouse-sync-action')
+    await button.trigger('click')
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    expect(sync).toHaveBeenCalledExactlyOnceWith(1)
+    expect(available).toHaveBeenCalledTimes(1)
+    finishSync({
+      code: 200,
+      message: '仓库同步成功。',
+      data: { synced_at: syncedAt, warehouse_count: 1 },
+    })
+    await flushPromises()
+    expect(available.mock.calls).toEqual([[1], [1]])
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    expect(sync).toHaveBeenCalledExactlyOnceWith(1)
+    finishRead(response(firstWarehouse))
+    await flushPromises()
+    expect(view.get('time').attributes('datetime')).toBe(syncedAt)
+    expect(view.text()).toContain('编码 055')
+    expect(button.attributes('disabled')).toBeUndefined()
+    useMessage().clear()
+    view.unmount()
+  })
+
+  it('同步失败时保留原清单和时间，展示后端错误', async () => {
+    const reason = '元仓请求超时，请稍后重试。'
+    available.mockResolvedValueOnce(response(firstWarehouse))
+    sync.mockRejectedValueOnce(
+      new axios.AxiosError('同步失败', undefined, undefined, undefined, {
+        status: 504,
+        data: { errors: { code: 'yc_timeout', message: reason } },
+      } as import('axios').AxiosResponse),
+    )
+    const view = mountDialog()
+    await openWarehouses(view)
+    await flushPromises()
+    await view.get('button.warehouse-sync-action').trigger('click')
+    await flushPromises()
+    expect(available).toHaveBeenCalledExactlyOnceWith(1)
+    expect(view.get('time').attributes('datetime')).toBe(syncedAt)
+    expect(view.text()).toContain('编码 055')
+    expect(useMessage().messages.value[0]).toMatchObject({ type: 'error', text: reason })
+    useMessage().clear()
     view.unmount()
   })
 
@@ -298,7 +377,7 @@ describe('海外仓连接详情', () => {
     view.unmount()
   })
 
-  it('只读账号能查看基本信息和保存值，且不请求实时仓库', async () => {
+  it('只读账号能查看基本信息和保存值，不能读取清单或同步仓库', async () => {
     getDefaults.mockResolvedValueOnce({
       code: 200,
       message: '',
@@ -323,6 +402,8 @@ describe('海外仓连接详情', () => {
     expect(view.findAll('dd').map((field) => field.text())).toEqual(['055'])
     expect(view.find('.warehouse-default-action').exists()).toBe(false)
     expect(available).not.toHaveBeenCalled()
+    expect(view.find('.warehouse-sync-action').exists()).toBe(false)
+    expect(sync).not.toHaveBeenCalled()
     expect(saveStatus).not.toHaveBeenCalled()
     view.unmount()
   })

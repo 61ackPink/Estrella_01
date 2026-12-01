@@ -2,8 +2,8 @@
 
 import request from '@/api/request'
 import type {
-  AvailableWarehouse,
   ConnectionInventoryDefaults,
+  ConnectionWarehouseCatalog,
   OverseasWarehouseConnection,
   OverseasWarehouseConnectionCreatePayload,
   OverseasWarehouseConnectionDeleteResult,
@@ -12,6 +12,7 @@ import type {
   OverseasWarehouseConnectionTestResult,
   OverseasWarehouseConnectionUpdatePayload,
   WarehouseStatus,
+  WarehouseSyncResult,
 } from '@/modules/overseas-warehouse/types'
 import type { ApiResponse } from '@/types/api'
 
@@ -97,11 +98,21 @@ export async function deleteOverseasWarehouseConnection(connectionId: number) {
   return response.data
 }
 
-// ============ 读取元仓可用仓库 ============
-/** 读取这一个连接下的元仓清单，仓库编码保持接口返回的文本。 */
+// ============ 读取本地仓库清单 ============
+/** 读取账号上次同步的仓库，仓库编码保持接口返回的文本。 */
 export async function getAvailableWarehouses(connectionId: number) {
-  const response = await request.get<ApiResponse<{ warehouses: AvailableWarehouse[] }>>(
+  const response = await request.get<ApiResponse<ConnectionWarehouseCatalog>>(
     `/overseas-warehouse/connections/${connectionId}/warehouses/`,
+  )
+
+  return response.data
+}
+
+// ============ 同步仓库 ============
+/** 管理员点击同步时才让后端从服务商更新仓库清单，POST 不带请求体。 */
+export async function syncConnectionWarehouses(connectionId: number) {
+  const response = await request.post<ApiResponse<WarehouseSyncResult>>(
+    `/overseas-warehouse/connections/${connectionId}/warehouses/sync/`,
   )
 
   return response.data
