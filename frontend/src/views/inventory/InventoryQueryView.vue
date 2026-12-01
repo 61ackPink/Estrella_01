@@ -571,7 +571,9 @@ onBeforeUnmount(() => {
 
 .is-grid .inventory-thumbnail {
   width: 100%;
-  height: clamp(80px, 10vw, 120px);
+  height: auto;
+  aspect-ratio: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
 
 .inventory-quantities {
