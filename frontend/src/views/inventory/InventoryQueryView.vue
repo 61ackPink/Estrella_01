@@ -5,6 +5,7 @@ import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppCopyText from '@/components/data-display/AppCopyText.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup, { type AppStatItem } from '@/components/data-display/AppStatGroup.vue'
@@ -481,7 +482,7 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <strong>{{ item.product_name || '未提供商品名称' }}</strong>
-              <span>{{ item.external_sku }}</span>
+              <AppCopyText :text="item.external_sku" :label="`复制 SKU ${item.external_sku}`" />
             </div>
           </div>
           <dl class="inventory-quantities">

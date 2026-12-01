@@ -145,8 +145,10 @@ describe('库存查询', () => {
       ),
     ).toBeTruthy()
     expect(view.find('.inventory-list.is-list').exists()).toBe(true)
+    expect(view.get('.inventory-row').find('button[aria-label="复制 SKU SKU-1"]').exists()).toBe(true)
     await view.get('button[aria-label="卡片视图"]').trigger('click')
     expect(view.find('.inventory-list.is-grid').exists()).toBe(true)
+    expect(view.get('.inventory-row').find('button[aria-label="复制 SKU SKU-1"]').exists()).toBe(true)
     expect(allStock).toHaveBeenCalledTimes(1)
 
     let finishRefresh!: (value: ReturnType<typeof result>) => void
@@ -412,14 +414,14 @@ describe('库存查询', () => {
     sort.vm.$emit('update:modelValue', 'name')
     await flushPromises()
     expect(view.text()).toContain('1 / 2')
-    expect(view.findAll('.inventory-product span').slice(0, 2).map((sku) => sku.text())).toEqual([
+    expect(view.findAll('.app-copy-text-value').slice(0, 2).map((sku) => sku.text())).toEqual([
       'SKU-1',
       'SKU-2',
     ])
 
     sort.vm.$emit('update:modelValue', 'total-high')
     await flushPromises()
-    expect(view.findAll('.inventory-product span').slice(0, 2).map((sku) => sku.text())).toEqual([
+    expect(view.findAll('.app-copy-text-value').slice(0, 2).map((sku) => sku.text())).toEqual([
       'SKU-25',
       'SKU-24',
     ])
@@ -427,7 +429,7 @@ describe('库存查询', () => {
     expect(view.get('.inventory-row').text()).toContain('SKU-24')
     sort.vm.$emit('update:modelValue', 'total-low')
     await flushPromises()
-    expect(view.findAll('.inventory-product span').slice(0, 5).map((sku) => sku.text())).toEqual([
+    expect(view.findAll('.app-copy-text-value').slice(0, 5).map((sku) => sku.text())).toEqual([
       'SKU-1',
       'SKU-2',
       'SKU-10',
