@@ -3,7 +3,7 @@
 @File  : connection_test_service.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 用已保存的凭据测试元仓连接并记录结果
+@Desc  : 用已保存的凭据测试海外仓连接并记录结果
 """
 
 from time import perf_counter
@@ -13,17 +13,17 @@ from django.utils import timezone
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.services.connection_access import (
-    build_yuancang_adapter,
+    build_provider_adapter,
     connection_is_current,
     get_active_connection,
 )
 
 
 def test_saved_connection(*, connection_id, operator, audit_context):
-    """读取当前连接，验证元仓权限，记录成功时间和各段耗时。"""
+    """验证当前连接的授权和查仓权限，记录成功时间和各段耗时。"""
     started = perf_counter()
     connection = get_active_connection(connection_id)
-    timings = build_yuancang_adapter(connection).test_connection()
+    timings = build_provider_adapter(connection).test_connection()
     if not connection_is_current(connection):
         raise ConnectionServiceError("connection_changed", "测试期间连接已变更，请重新测试。")
 

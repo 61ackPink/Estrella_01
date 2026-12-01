@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import DisabledWarehouse
 from apps.overseas_warehouse.services.connection_access import (
-    build_yuancang_adapter,
+    build_provider_adapter,
     connection_is_current,
     get_active_connection,
 )
@@ -75,7 +75,7 @@ def _resolve_stock_source(connection_id, warehouse_code):
     # 先拦住本地已禁用的仓，再用元仓清单确认这个仓确实由当前账号开通。
     # 前端传来的仓库编码只能用来查找，不能据此认定仓库归属。
     _require_warehouse_enabled(connection_id, warehouse_code)
-    adapter = build_yuancang_adapter(connection)
+    adapter = build_provider_adapter(connection)
     warehouse = next(
         (row for row in adapter.list_warehouses() if row["warehouse_code"] == warehouse_code), None,
     )

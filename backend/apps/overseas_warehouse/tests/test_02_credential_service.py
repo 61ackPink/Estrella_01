@@ -15,6 +15,7 @@ from django.test import TestCase
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
+from apps.overseas_warehouse.services.connection_access import build_provider_adapter
 from apps.overseas_warehouse.services.connection_service import (
     create_connection,
     read_credentials,
@@ -53,6 +54,15 @@ class CredentialServiceTests(TestCase):
         for value in (APP_KEY, APP_SECRET):
             self.assertNotIn(value, connection.credential_ciphertext)
             self.assertNotIn(value, repr(credentials))
+
+    def test_unknown_provider_is_rejected_without_reading_credentials(self):
+        """传入未接入的服务商时直接报错，凭据读取不会被调用。"""
+        connection = OverseasWarehouseConnection(provider_code="unknown")
+        with patch("apps.overseas_warehouse.services.connection_access.read_credentials") as read:
+            with self.assertRaises(ConnectionServiceError) as error:
+                build_provider_adapter(connection)
+        self.assertEqual(error.exception.code, "provider_unsupported")
+        read.assert_not_called()
 
     def test_ordinary_update_keeps_credentials_without_master_key(self):
         """验证只改名称和状态时无需主密钥，原凭据和设置时间会保留。"""

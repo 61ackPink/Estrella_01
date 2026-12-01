@@ -3,7 +3,7 @@
 @File  : connection_access.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 给海外仓请求准备连接和凭据，并在请求后核对配置
+@Desc  : 读取海外仓连接，按服务商创建适配器，并核对连接是否变更
 """
 
 from hashlib import sha256
@@ -12,6 +12,11 @@ from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.adapter import YuanCangAdapter
 from apps.overseas_warehouse.services.connection_service import read_credentials
+
+
+_PROVIDER_ADAPTERS = {
+    OverseasWarehouseConnection.Provider.YUANCANG: YuanCangAdapter,
+}
 
 
 def get_active_connection(connection_id):
@@ -25,12 +30,17 @@ def get_active_connection(connection_id):
     return connection
 
 
-def build_yuancang_adapter(connection):
-    """用已保存的凭据创建元仓适配器，让同一连接的请求共用 Token。"""
+def build_provider_adapter(connection):
+    """按连接上保存的服务商编码，用这条连接的凭据创建适配器。"""
+    adapter_class = _PROVIDER_ADAPTERS.get(connection.provider_code)
+    if adapter_class is None:
+        # 调用方只传连接，由这里认服务商。未知编码不尝试读取凭据。
+        raise ConnectionServiceError("provider_unsupported", "该海外仓服务商暂不支持读取凭据。")
+
     credentials = read_credentials(connection)
-    # 换密会生成新密文。用它的摘要区分凭据版本，缓存标识里不用放明文。
+    # 按连接和凭据版本区分 Token。换密或换账号时用新标识，避免继续用旧账号的授权。
     version = sha256(connection.credential_ciphertext.encode("ascii")).hexdigest()
-    return YuanCangAdapter(credentials=credentials, cache_key=f"{connection.pk}:{version}")
+    return adapter_class(credentials=credentials, cache_key=f"{connection.pk}:{version}")
 
 
 def connection_is_current(connection):

@@ -11,14 +11,14 @@ from django.db import transaction
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import DisabledWarehouse, OverseasWarehouseConnection
-from apps.overseas_warehouse.services.connection_access import build_yuancang_adapter, get_active_connection
+from apps.overseas_warehouse.services.connection_access import build_provider_adapter, get_active_connection
 
 
 def set_warehouse_status(*, connection_id, warehouse_code, is_active, operator, audit_context):
     """先确认仓库属于当前账号，再保存管理员要求的启用状态。"""
     connection = get_active_connection(connection_id)
     # 先等 ERP 返回，再锁数据库里的连接，避免查询慢时卡住配置修改。
-    warehouses = build_yuancang_adapter(connection).list_warehouses()
+    warehouses = build_provider_adapter(connection).list_warehouses()
     warehouse = next((row for row in warehouses if row["warehouse_code"] == warehouse_code), None)
     if warehouse is None:
         raise ConnectionServiceError(

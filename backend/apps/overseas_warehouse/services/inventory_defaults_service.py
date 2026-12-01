@@ -11,7 +11,7 @@ from django.db import transaction
 from apps.audit.services import create_operation_log
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
-from apps.overseas_warehouse.services.connection_access import build_yuancang_adapter, get_active_connection
+from apps.overseas_warehouse.services.connection_access import build_provider_adapter, get_active_connection
 
 
 def read_inventory_defaults():
@@ -70,7 +70,7 @@ def save_connection_defaults(*, connection_id, default_site_code, default_wareho
     if default_site_code is not None:
         original = get_active_connection(connection_id)
         # ERP 可能响应较慢，先取清单，再锁住连接做最终校验和保存。
-        warehouses = build_yuancang_adapter(original).list_warehouses()
+        warehouses = build_provider_adapter(original).list_warehouses()
     return _save_connection_defaults(
         connection_id, original, warehouses, default_site_code, default_warehouse_code, operator, audit_context,
     )
