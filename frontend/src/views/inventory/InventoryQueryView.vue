@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 这个页面负责：读取所选仓的整仓库存，在页面内搜索和翻页。
 
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorCode, getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
@@ -31,6 +31,8 @@ const connections = shallowRef<InventoryConnectionOptions | null>(null)
 const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
 const fullStock = shallowRef<InventoryStockSnapshot | null>(null)
 const pagedStock = shallowRef<InventoryStockPage | null>(null)
+// 只记住本次结果里加载失败的行。刷新拿到新结果后，图片可以重新尝试加载。
+const failedImages = reactive(new WeakSet<InventoryStockSnapshot['results'][number]>())
 const pagedFallback = ref(false)
 const connectionId = ref<number | null>(null)
 const warehouseCode = ref('')
@@ -411,8 +413,22 @@ onBeforeUnmount(() => {
         <!-- 元仓可能返回重复 SKU，按服务器顺序逐条展示。 -->
         <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
           <div class="inventory-product">
-            <strong>{{ item.product_name || '未提供商品名称' }}</strong>
-            <span>SKU {{ item.external_sku }}</span>
+            <div class="inventory-thumbnail" aria-hidden="true">
+              <img
+                v-if="item.image_url && !failedImages.has(item)"
+                :key="item.image_url"
+                :src="item.image_url"
+                alt=""
+                loading="lazy"
+                decoding="async"
+                @error="failedImages.add(item)"
+              />
+              <i v-else class="bi bi-image"></i>
+            </div>
+            <div>
+              <strong>{{ item.product_name || '未提供商品名称' }}</strong>
+              <span>SKU {{ item.external_sku }}</span>
+            </div>
           </div>
           <div>
             <span class="quantity-label">总库存</span><span>{{ item.total_quantity ?? '—' }}</span>
@@ -420,6 +436,10 @@ onBeforeUnmount(() => {
           <div>
             <span class="quantity-label">可用库存</span
             ><span>{{ item.available_quantity ?? '—' }}</span>
+          </div>
+          <div>
+            <span class="quantity-label">头程在途</span
+            ><span>{{ item.in_transit_quantity ?? '—' }}</span>
           </div>
           <div>
             <span class="quantity-label">待上架</span
@@ -505,7 +525,7 @@ onBeforeUnmount(() => {
 
 .inventory-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 2fr) repeat(4, minmax(0, 1fr));
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -516,8 +536,32 @@ onBeforeUnmount(() => {
 }
 
 .inventory-product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
+}
+
+.inventory-thumbnail {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.inventory-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
 }
 
 .quantity-label {
@@ -564,12 +608,18 @@ onBeforeUnmount(() => {
 
 @media (max-width: 640px) {
   .inventory-row {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: var(--space-2) var(--space-3);
     padding: var(--space-3);
   }
   .inventory-product {
     grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 480px) {
+  .inventory-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 </style>

@@ -37,8 +37,10 @@ export interface InventoryStockSnapshot {
   results: {
     external_sku: string
     product_name: string | null
+    image_url: string | null
     total_quantity: string | null
     available_quantity: string | null
+    in_transit_quantity: string | null
     waiting_for_shelf_quantity: string | null
   }[]
 }

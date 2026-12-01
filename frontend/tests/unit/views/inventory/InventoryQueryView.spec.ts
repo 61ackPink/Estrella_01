@@ -54,15 +54,19 @@ function result(overrides: Partial<InventoryStockPage> = {}) {
         {
           external_sku: 'SKU-1',
           product_name: '商品 A',
+          image_url: 'https://example.test/sku-1.png',
           total_quantity: '10.5',
           available_quantity: '0',
+          in_transit_quantity: '0',
           waiting_for_shelf_quantity: null,
         },
         {
           external_sku: 'SKU-1',
           product_name: '商品 B',
+          image_url: null,
           total_quantity: '1',
           available_quantity: '1',
+          in_transit_quantity: null,
           waiting_for_shelf_quantity: '0',
         },
       ],
@@ -119,6 +123,30 @@ describe('库存查询', () => {
     })
     stock.mockReset().mockResolvedValue(result())
     allStock.mockReset().mockResolvedValue(result({ count: 2 }))
+  })
+
+  it('055 仓展示图片和头程在途，缺图或加载失败时使用占位', async () => {
+    const { view } = mountPage()
+    await flushPromises()
+    const [firstRow, secondRow] = view.findAll('.inventory-row')
+    const image = firstRow!.get('img')
+    expect(image.attributes()).toMatchObject({
+      src: 'https://example.test/sku-1.png',
+      loading: 'lazy',
+    })
+    expect(firstRow!.text()).toContain('头程在途0')
+    expect(secondRow!.text()).toContain('头程在途—')
+    expect(secondRow!.find('.inventory-thumbnail .bi-image').exists()).toBe(true)
+
+    await image.trigger('error')
+    expect(firstRow!.find('img').exists()).toBe(false)
+    expect(firstRow!.find('.inventory-thumbnail .bi-image').exists()).toBe(true)
+
+    allStock.mockResolvedValueOnce(result({ count: 2 }))
+    await view.get('button[aria-label="刷新库存"]').trigger('click')
+    await flushPromises()
+    expect(view.find('.inventory-row img').exists()).toBe(true)
+    view.unmount()
   })
 
   it.each([
@@ -203,7 +231,7 @@ describe('库存查询', () => {
       warehouse_code: '055',
     })
     expect(view.findAll('.inventory-row')).toHaveLength(20)
-    expect(view.get('.inventory-row').text()).toContain('10.5可用库存0待上架—')
+    expect(view.get('.inventory-row').text()).toContain('10.5可用库存0头程在途0待上架—')
     expect(view.text()).toContain('共 230 条库存明细')
     expect(view.get('time').attributes('datetime')).toBe('2026-12-01T10:00:00+08:00')
     await view.get('button[aria-label="下一页"]').trigger('click')
@@ -238,6 +266,8 @@ describe('库存查询', () => {
     await flushPromises()
     expect(view.text()).toContain('整仓搜索已停用')
     expect(view.get('input[type="search"]').attributes('disabled')).toBeDefined()
+    expect(view.get('.inventory-row img').attributes('src')).toBe('https://example.test/sku-1.png')
+    expect(view.get('.inventory-row').text()).toContain('头程在途0')
     await view.get('button[aria-label="下一页"]').trigger('click')
     await flushPromises()
     expect(stock.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 1])
