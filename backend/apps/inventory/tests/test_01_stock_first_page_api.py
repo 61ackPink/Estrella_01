@@ -389,6 +389,42 @@ class StockAPITests(TestCase):
         self.assertEqual((result["default_site_code"], result["default_warehouse_code"]), ("TH", "055"))
         self.assertEqual(self.opener.call_count, 2)
 
+    def test_stock_reuses_selection_warehouses_and_checks_current_switch(self):
+        """选完仓直接查库存时只查一次仓库清单，后来禁用仓仍会马上拦住。"""
+        self.mock_upstream(supplier(stock_data([], page_size=100)))
+        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "055")
+        self.assertEqual(self.get_warehouse_stock().status_code, 200)
+
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
+        self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_inactive")
+        self.assertEqual(self.opener.call_count, 3)
+        for call, path in zip(self.opener.call_args_list, (LOGIN_PATH, CUSTOMER_WAREHOUSES_PATH, STOCK_PATH), strict=True):
+            self.assertTrue(call.args[0].full_url.endswith(path))
+
+    def test_stock_fetches_live_warehouses_after_selection_cache_expires(self):
+        """上次选仓的清单过期后，要以服务商当前清单重新核对归属。"""
+        self.mock_upstream(supplier([]))
+        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        with patch("apps.overseas_warehouse.services.warehouse_query_service.STOCK_WAREHOUSE_LIST_CACHE_SECONDS", 0):
+            self.assertEqual(self.client.get(url).status_code, 200)
+        self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_not_available")
+        self.assertEqual(self.opener.call_count, 3)
+        self.assertTrue(self.opener.call_args.args[0].full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
+
+    def test_stock_does_not_use_previous_credentials_warehouse_list(self):
+        """换密后重新查新账号开通的仓，旧清单仍在缓存也不能用。"""
+        self.mock_upstream(supplier({"token": "replacement-token", "tokenType": "Bearer"}), supplier([]))
+        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        self.assertEqual(self.client.get(url).status_code, 200)
+        update_connection(connection_id=self.connection.pk, app_key="replacement-key", app_secret="replacement-secret")
+
+        self.assertEqual(self.get_warehouse_stock().json()["errors"]["code"], "warehouse_not_available")
+        self.assertEqual(self.opener.call_count, 4)
+        last_request = self.opener.call_args.args[0]
+        self.assertTrue(last_request.full_url.endswith(CUSTOMER_WAREHOUSES_PATH))
+        self.assertEqual(last_request.get_header("Authorization"), "Bearer replacement-token")
+
     def test_stock_options_require_inventory_permission(self):
         """未登录或仅有配置权限的用户不能获取库存选项。"""
         self.client.credentials()

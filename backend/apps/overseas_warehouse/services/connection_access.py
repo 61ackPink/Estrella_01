@@ -38,9 +38,14 @@ def build_provider_adapter(connection):
         raise ConnectionServiceError("provider_unsupported", "该海外仓服务商暂不支持读取凭据。")
 
     credentials = read_credentials(connection)
+    return adapter_class(credentials=credentials, cache_key=connection_cache_key(connection))
+
+
+def connection_cache_key(connection):
+    """为同一条连接当前的凭据生成缓存标识，标识里只用密文的摘要。"""
     # 按连接和凭据版本区分 Token。换密或换账号时用新标识，避免继续用旧账号的授权。
     version = sha256(connection.credential_ciphertext.encode("ascii")).hexdigest()
-    return adapter_class(credentials=credentials, cache_key=f"{connection.pk}:{version}")
+    return f"{connection.pk}:{version}"
 
 
 def connection_is_current(connection):

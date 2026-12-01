@@ -35,7 +35,7 @@ def list_stock_warehouses(connection_id):
             "name": row["name"],
             "site_code": row["site_code"],
         }
-        for row in list_connection_warehouses(connection_id) if row["is_active"]
+        for row in list_connection_warehouses(connection_id, remember_for_stock=True) if row["is_active"]
     ]
     defaults = _resolve_warehouse_defaults(warehouses, read_connection_defaults(connection_id))
     return {"connection_id": connection_id, "warehouses": warehouses, **defaults}
