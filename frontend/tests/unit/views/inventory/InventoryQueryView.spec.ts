@@ -1,0 +1,259 @@
+// 这个文件负责：验收库存页默认进入、切仓、分页、错误和权限。
+
+import { flushPromises, mount } from '@vue/test-utils'
+import axios from 'axios'
+import { createPinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import AppSelect from '@/components/forms/AppSelect.vue'
+import {
+  getInventoryConnectionOptions,
+  getInventoryStock,
+  getInventoryWarehouseOptions,
+} from '@/modules/inventory/api'
+import type { InventoryStockPage } from '@/modules/inventory/types'
+import { pageComponentRegistry } from '@/router/pageComponents'
+import { usePermissionStore } from '@/stores/permission'
+import InventoryQueryView from '@/views/inventory/InventoryQueryView.vue'
+
+vi.mock('@/config/app', () => ({ appConfig: { apiBaseUrl: 'http://localhost' } }))
+vi.mock('@/modules/inventory/api', () => ({
+  getInventoryConnectionOptions: vi.fn<typeof getInventoryConnectionOptions>(),
+  getInventoryWarehouseOptions: vi.fn<typeof getInventoryWarehouseOptions>(),
+  getInventoryStock: vi.fn<typeof getInventoryStock>(),
+}))
+
+const accounts = vi.mocked(getInventoryConnectionOptions)
+const warehouseList = vi.mocked(getInventoryWarehouseOptions)
+const stock = vi.mocked(getInventoryStock)
+const first = { warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH' }
+const second = { warehouse_code: '008', name: '元仓马来西亚', site_code: 'MY' }
+const connections = [
+  { id: 1, name: '元仓主账号', provider_code: 'yc' },
+  { id: 2, name: '元仓备用账号', provider_code: 'yc' },
+]
+
+/** 构造库存接口的分页响应，模拟零值、缺失值和重复 SKU。 */
+function result(overrides: Partial<InventoryStockPage> = {}) {
+  return {
+    code: 200,
+    message: '',
+    data: {
+      connection_id: 1,
+      warehouse: first,
+      fetched_at: '2026-12-01T10:00:00+08:00',
+      page: 1,
+      page_size: 20,
+      count: 21,
+      total_pages: 2,
+      results: [
+        {
+          external_sku: 'SKU-1',
+          product_name: '商品 A',
+          total_quantity: '10.5',
+          available_quantity: '0',
+          waiting_for_shelf_quantity: null,
+        },
+        {
+          external_sku: 'SKU-1',
+          product_name: '商品 B',
+          total_quantity: '1',
+          available_quantity: '1',
+          waiting_for_shelf_quantity: '0',
+        },
+      ],
+      ...overrides,
+    },
+  }
+}
+
+/** 生成项目请求层能识别的后端错误。 */
+function failure(status: number, code: string, message: string) {
+  return new axios.AxiosError(message, undefined, undefined, undefined, {
+    status,
+    data: { errors: { code, message } },
+  } as import('axios').AxiosResponse)
+}
+
+/** 挂载实际库存页，只简化测试环境缺少的响应式外壳。 */
+function mountPage(allowed = true) {
+  const pinia = createPinia()
+  const permission = usePermissionStore(pinia)
+  permission.permissionCodes = allowed ? ['inventory.view'] : []
+  const view = mount(InventoryQueryView, {
+    global: {
+      plugins: [pinia],
+      stubs: {
+        AppResponsiveFilterBar: {
+          template: '<div><slot name="primary"/><slot name="filters"/></div>',
+        },
+      },
+    },
+  })
+  return { view, permission }
+}
+
+describe('库存查询', () => {
+  beforeEach(() => {
+    accounts
+      .mockReset()
+      .mockResolvedValue({
+        code: 200,
+        message: '',
+        data: { connections, default_connection_id: 1 },
+      })
+    warehouseList.mockReset().mockResolvedValue({
+      code: 200,
+      message: '',
+      data: {
+        connection_id: 1,
+        warehouses: [first, second],
+        default_site_code: 'TH',
+        default_warehouse_code: '055',
+      },
+    })
+    stock.mockReset().mockResolvedValue(result())
+  })
+
+  it('登记动态权限并自动加载 055，每页 20 条，按返回总数翻页', async () => {
+    expect(pageComponentRegistry['inventory-query']?.permissionCode).toBe('inventory.view')
+    expect(await pageComponentRegistry['inventory-query']?.component()).toHaveProperty(
+      'default',
+      InventoryQueryView,
+    )
+    stock.mockResolvedValueOnce(result()).mockResolvedValueOnce(result({ page: 2 }))
+    const { view } = mountPage()
+    expect(view.text()).toContain('正在读取库存数据')
+    await flushPromises()
+    expect(warehouseList).toHaveBeenCalledExactlyOnceWith(1)
+    expect(stock).toHaveBeenCalledExactlyOnceWith({
+      connection_id: 1,
+      warehouse_code: '055',
+      page: 1,
+      page_size: 20,
+    })
+    expect(view.findAll('.inventory-row')).toHaveLength(2)
+    expect(view.get('.inventory-row').text()).toContain('10.5可用库存0待上架—')
+    expect(view.text()).toContain('共 21 条库存明细')
+    await view.get('button[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    expect(stock).toHaveBeenLastCalledWith({
+      connection_id: 1,
+      warehouse_code: '055',
+      page: 2,
+      page_size: 20,
+    })
+    expect(view.text()).toContain('2 / 2')
+    view.unmount()
+  })
+
+  it('越界后回第一页，并在修改条数时从第一页查询', async () => {
+    stock
+      .mockResolvedValueOnce(result())
+      .mockRejectedValueOnce(failure(404, 'stock_page_out_of_range', '已超出库存页码。'))
+      .mockResolvedValueOnce(result({ count: 2, total_pages: 1 }))
+    const { view } = mountPage()
+    await flushPromises()
+    await view.get('button[aria-label="下一页"]').trigger('click')
+    await flushPromises()
+    expect(stock.mock.calls.map(([params]) => params.page)).toEqual([1, 2, 1])
+    expect(view.text()).toContain('1 / 1')
+    view.findAllComponents(AppSelect)[2]!.vm.$emit('update:modelValue', '5')
+    await flushPromises()
+    expect(stock).toHaveBeenLastCalledWith({
+      connection_id: 1,
+      warehouse_code: '055',
+      page: 1,
+      page_size: 5,
+    })
+    view.unmount()
+  })
+
+  it('无有效默认仓时提示选仓，切仓与切账号均忽略旧库存响应', async () => {
+    warehouseList.mockResolvedValueOnce({
+      code: 200,
+      message: '',
+      data: {
+        connection_id: 1,
+        warehouses: [first, second],
+        default_site_code: 'TH',
+        default_warehouse_code: '999',
+      },
+    })
+    let receiveOldStock!: (data: ReturnType<typeof result>) => void
+    stock
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          receiveOldStock = resolve
+        }),
+      )
+      .mockResolvedValueOnce(result({ warehouse: second, results: [] }))
+    const { view } = mountPage()
+    await flushPromises()
+    expect(view.text()).toContain('请选择仓库查看实时库存')
+    expect(stock).not.toHaveBeenCalled()
+    const [accountSelect, warehouseSelect] = view.findAllComponents(AppSelect)
+    expect(warehouseSelect!.props('options')).toContainEqual({
+      value: '055',
+      label: 'YCTH-FULIN · 泰国',
+    })
+    warehouseSelect!.vm.$emit('update:modelValue', '055')
+    warehouseSelect!.vm.$emit('update:modelValue', '008')
+    await flushPromises()
+    receiveOldStock(result())
+    await flushPromises()
+    expect(view.text()).toContain('该仓暂无库存明细')
+    expect(view.text()).not.toContain('商品 A')
+    expect(stock).toHaveBeenLastCalledWith({
+      connection_id: 1,
+      warehouse_code: '008',
+      page: 1,
+      page_size: 20,
+    })
+    warehouseList.mockResolvedValueOnce({
+      code: 200,
+      message: '',
+      data: {
+        connection_id: 2,
+        warehouses: [second],
+        default_site_code: 'MY',
+        default_warehouse_code: '008',
+      },
+    })
+    accountSelect!.vm.$emit('update:modelValue', '2')
+    await flushPromises()
+    expect(stock).toHaveBeenLastCalledWith({
+      connection_id: 2,
+      warehouse_code: '008',
+      page: 1,
+      page_size: 20,
+    })
+    view.unmount()
+  })
+
+  it('普通失败可重试，403 清掉库存和查询入口', async () => {
+    stock
+      .mockRejectedValueOnce(failure(504, 'yc_timeout', '元仓请求超时。'))
+      .mockRejectedValueOnce(failure(403, 'forbidden', '没有库存权限。'))
+    const { view } = mountPage()
+    await flushPromises()
+    expect(view.text()).toContain('元仓请求超时。')
+    await view.get('.app-data-state button').trigger('click')
+    await flushPromises()
+    expect(stock).toHaveBeenCalledTimes(2)
+    expect(view.text()).toContain('没有库存权限。')
+    expect(view.findAllComponents(AppSelect)).toHaveLength(0)
+    expect(view.find('.app-data-state button').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('没有库存权限时不请求任何数据', async () => {
+    const { view } = mountPage(false)
+    await flushPromises()
+    expect(view.text()).toContain('当前账号没有库存查看权限。')
+    expect(accounts).not.toHaveBeenCalled()
+    expect(warehouseList).not.toHaveBeenCalled()
+    expect(stock).not.toHaveBeenCalled()
+    view.unmount()
+  })
+})
