@@ -13,6 +13,7 @@ import AppSearchInput from '@/components/forms/AppSearchInput.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
 import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
+import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import {
   getInventoryConnectionOptions,
@@ -29,6 +30,7 @@ import type {
 import { usePermissionStore } from '@/stores/permission'
 
 const permissionStore = usePermissionStore()
+const message = useMessage()
 const canView = computed(() => permissionStore.hasPermission('inventory.view'))
 const connections = shallowRef<InventoryConnectionOptions | null>(null)
 const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
@@ -62,7 +64,13 @@ const fetchedTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   dateStyle: 'short',
   timeStyle: 'medium',
 })
+const fetchedClockFormatter = new Intl.DateTimeFormat('zh-CN', {
+  timeZone: 'Asia/Shanghai',
+  timeStyle: 'medium',
+})
 const stock = computed(() => fullStock.value ?? pagedStock.value)
+const stockReadTime = computed(() => stock.value && formatFetchedTime(stock.value.fetched_at))
+const stockReadClock = computed(() => stock.value && formatFetchedTime(stock.value.fetched_at, fetchedClockFormatter))
 const statItems = computed<AppStatItem[]>(() => {
   // 统计按全仓明细行计算，分页回退时只有接口给出的总数可用。
   const rows = fullStock.value?.results
@@ -131,9 +139,9 @@ const emptyTitle = computed(() => {
 })
 
 /** 按上海时区显示接口返回的读取完成时间。 */
-function formatFetchedTime(value: string) {
+function formatFetchedTime(value: string, formatter = fetchedTimeFormatter) {
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : fetchedTimeFormatter.format(date)
+  return Number.isNaN(date.getTime()) ? value : formatter.format(date)
 }
 
 /** 清空当前仓的查询结果和搜索词，换仓时不沿用旧仓状态。 */
@@ -231,27 +239,28 @@ async function loadFullStock() {
     pagedStock.value = null
     localPage.value = 1
     contentVersion.value += 1
+    return true
   } catch (cause) {
     if (!isCurrent(requestRevision)) return
     const code = getApiErrorCode(cause)
     if (code === 'stock_full_limit_exceeded') {
       // 等到分页结果回来再替换旧内容，避免刷新中间闪回首次加载。
-      void loadStockPage(1)
-      return
+      return loadStockPage(1)
     }
     if (code === 'stock_total_changed') {
       needsRefresh.value = true
       error.value = '读取期间库存明细总数发生变化，请刷新库存。'
-      return
+      return false
     }
     showError(cause)
+    return false
   } finally {
     if (isCurrent(requestRevision)) loading.value = false
   }
 }
 
 /** 整仓超限后才按页请求，越界时只回查一次第一页。 */
-async function loadStockPage(page: number) {
+async function loadStockPage(page: number): Promise<boolean | undefined> {
   if (connectionId.value === null || !warehouseCode.value || !canView.value || denied.value) return
   const requestRevision = beginRequest()
   retryPagedStock = true
@@ -269,17 +278,29 @@ async function loadStockPage(page: number) {
     keyword.value = ''
     pagedStock.value = data
     contentVersion.value += 1
+    return true
   } catch (cause) {
     if (!isCurrent(requestRevision)) return
     if (page > 1 && getApiErrorCode(cause) === 'stock_page_out_of_range') {
       // 实时总数可能缩小，旧页已无效，回第一页重新取总数和数据。
-      void loadStockPage(1)
-      return
+      return loadStockPage(1)
     }
     showError(cause)
+    return false
   } finally {
     if (isCurrent(requestRevision)) loading.value = false
   }
+}
+
+/** 只有点刷新才发消息，切仓和自动加载继续用页面里的状态提示。 */
+async function refreshStock() {
+  if (loading.value || !warehouseCode.value || !canView.value || denied.value) return
+  const notice = message.info('正在刷新库存')
+  const refreshed = await loadFullStock()
+  message.dismiss(notice)
+  // 切仓或离开页面后，旧请求不会再弹出结果提示。
+  if (refreshed === true) message.success('库存已刷新')
+  else if (refreshed === false) message.error(error.value)
 }
 
 /** 下拉框只接收服务端返回的账号编号。 */
@@ -372,28 +393,36 @@ onBeforeUnmount(() => {
               :disabled="!warehouseOptions.length" placeholder="选择仓库" aria-label="选择库存仓库"
               @update:model-value="chooseWarehouse" />
           </AppFilterField>
+          <time
+            v-if="stock"
+            class="inventory-meta inventory-filter-time"
+            data-desktop-filter-only
+            :datetime="stock.fetched_at"
+            :title="`库存读取时间 ${stockReadTime}`"
+            :aria-label="`库存读取时间 ${stockReadTime}`"
+          >
+            <span class="inventory-full-time">读取 {{ stockReadTime }}</span>
+            <span class="inventory-short-time">{{ stockReadClock }}</span>
+          </time>
         </template>
         <template #tools>
           <AppSelect class="inventory-page-size-filter" :model-value="String(pageSize)" :options="pageSizeOptions"
             :disabled="!warehouseCode || (pagedFallback && loading)" aria-label="每页库存条数"
             @update:model-value="changePageSize" />
-          <AppRefreshButton label="刷新库存" :disabled="!warehouseCode" :loading="loading" @refresh="loadFullStock" />
+          <AppRefreshButton label="刷新库存" :disabled="!warehouseCode" :loading="loading" @refresh="refreshStock" />
           <AppViewSwitch v-model="viewMode" aria-label="库存显示方式" />
         </template>
       </AppResponsiveFilterBar>
 
-      <div v-if="stock || selectedWarehouseLabel" class="inventory-meta inventory-readout">
-        <span v-if="selectedWarehouseLabel" class="inventory-current-warehouse">
+      <div v-if="selectedWarehouseLabel" class="inventory-meta inventory-readout">
+        <span class="inventory-current-warehouse">
           {{ selectedWarehouseLabel }}
         </span>
-        <span v-if="stock">
-          库存读取时间
-          <time :datetime="stock.fetched_at">{{ formatFetchedTime(stock.fetched_at) }}</time>
-        </span>
-        <span v-if="pagedFallback" role="status">
-          该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。
-        </span>
+        <time v-if="stock" class="inventory-mobile-time" :datetime="stock.fetched_at">读取 {{ stockReadTime }}</time>
       </div>
+      <p v-if="pagedFallback" class="inventory-meta" role="status">
+        该仓库存超过整仓读取上限，当前按页查看，整仓搜索已停用。
+      </p>
     </template>
 
     <AppDataRegion class="inventory-data" :loading="loading && !stock" :updating="loading && !!stock"
@@ -417,19 +446,19 @@ onBeforeUnmount(() => {
             </div>
           </div>
           <dl class="inventory-quantities">
-            <div>
+            <div class="quantity-total">
               <dt>总库存</dt>
               <dd>{{ item.total_quantity ?? '—' }}</dd>
             </div>
-            <div>
+            <div class="quantity-available">
               <dt>可用库存</dt>
               <dd>{{ item.available_quantity ?? '—' }}</dd>
             </div>
-            <div>
+            <div class="quantity-transit">
               <dt>头程在途</dt>
               <dd>{{ item.in_transit_quantity ?? '—' }}</dd>
             </div>
-            <div>
+            <div class="quantity-pending">
               <dt>待上架</dt>
               <dd>{{ item.waiting_for_shelf_quantity ?? '—' }}</dd>
             </div>
@@ -488,14 +517,18 @@ onBeforeUnmount(() => {
   font-size: var(--font-size-secondary);
 }
 
-.inventory-current-warehouse {
+.inventory-filter-time,
+.inventory-mobile-time {
+  white-space: nowrap;
+}
+
+.inventory-short-time,
+.inventory-readout {
   display: none;
 }
 
-.inventory-readout {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+.inventory-filter-time {
+  flex: 0 0 auto;
 }
 
 .inventory-list {
@@ -584,7 +617,33 @@ onBeforeUnmount(() => {
 }
 
 .inventory-quantities dd {
+  display: inline-block;
+  max-width: 100%;
   margin: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantity-total dd {
+  color: var(--color-heading);
+  background: var(--color-surface-muted);
+}
+
+.quantity-available dd {
+  color: var(--color-success-hover);
+  background: var(--color-success-soft);
+}
+
+.quantity-transit dd {
+  color: var(--color-primary-hover);
+  background: var(--color-info-soft);
+}
+
+.quantity-pending dd {
+  color: var(--color-warning-hover);
+  background: var(--color-warning-soft);
 }
 
 .is-grid .inventory-quantities {
@@ -612,7 +671,35 @@ onBeforeUnmount(() => {
 
   .inventory-account-filter,
   .inventory-warehouse-filter {
-    width: 150px;
+    width: 124px;
+    min-width: 0;
+  }
+
+  .inventory-page-size-filter {
+    width: 110px;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 821px) and (max-width: 960px) {
+  .inventory-account-filter {
+    width: 104px;
+  }
+
+  .inventory-warehouse-filter {
+    width: 116px;
+  }
+
+  .inventory-page-size-filter {
+    width: 102px;
+  }
+
+  .inventory-full-time {
+    display: none;
+  }
+
+  .inventory-short-time {
+    display: inline;
   }
 }
 
@@ -629,12 +716,18 @@ onBeforeUnmount(() => {
     min-width: 0;
   }
 
-  .inventory-page-size-filter {
+  .inventory-page-size-filter,
+  .inventory-filter-time {
     display: none;
   }
 
+  .inventory-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
   .inventory-current-warehouse {
-    display: inline;
     overflow-wrap: anywhere;
   }
 }

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
+import { useMessage } from '@/composables/useMessage'
 import {
   getInventoryConnectionOptions,
   getInventoryStock,
@@ -106,6 +107,7 @@ function mountPage(allowed = true, useMobileFilters = false) {
 
 describe('库存查询', () => {
   beforeEach(() => {
+    useMessage().clear()
     accounts.mockReset().mockResolvedValue({
       code: 200,
       message: '',
@@ -130,7 +132,13 @@ describe('库存查询', () => {
     const { view } = mountPage()
     await flushPromises()
     const stats = view.get('[aria-label="整仓库存明细统计"]')
-    expect(stats.get('dl').text()).toBe('库存明细2有可用库存1有头程在途0')
+    expect(stats.get('dl').text()).toBe('商品总数2可用1在途0')
+    expect(useMessage().messages.value.find((item) => !item.leaving)).toBeUndefined()
+    expect(
+      view.get('.inventory-filter-time').element.previousElementSibling?.querySelector(
+        '[aria-label="选择库存仓库"]',
+      ),
+    ).toBeTruthy()
     expect(view.find('.inventory-list.is-list').exists()).toBe(true)
     await view.get('button[aria-label="卡片视图"]').trigger('click')
     expect(view.find('.inventory-list.is-grid').exists()).toBe(true)
@@ -151,7 +159,11 @@ describe('库存查询', () => {
     expect(region.props('updating')).toBe(true)
     expect(region.props('contentKey')).toBe(previousVersion)
     expect(view.text()).toContain('商品 A')
-    expect(stats.get('dl').text()).toBe('库存明细2有可用库存1有头程在途0')
+    expect(stats.get('dl').text()).toBe('商品总数2可用1在途0')
+    expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
+      type: 'info',
+      text: '正在刷新库存',
+    })
     const sample = result().data.results[0]!
     finishRefresh(
       result({ count: 1, results: [{ ...sample, product_name: '更新后', in_transit_quantity: '12' }] }),
@@ -160,7 +172,24 @@ describe('库存查询', () => {
     expect(region.props('updating')).toBe(false)
     expect(region.props('contentKey')).not.toBe(previousVersion)
     expect(view.text()).toContain('更新后')
-    expect(stats.get('dl').text()).toBe('库存明细1有可用库存0有头程在途1')
+    expect(stats.get('dl').text()).toBe('商品总数1可用0在途1')
+    expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
+      type: 'success',
+      text: '库存已刷新',
+    })
+    view.unmount()
+  })
+
+  it('手动刷新失败时用公共消息显示后端提示', async () => {
+    const { view } = mountPage()
+    await flushPromises()
+    allStock.mockRejectedValueOnce(failure(504, 'yc_timeout', '元仓请求超时。'))
+    await view.get('button[aria-label="刷新库存"]').trigger('click')
+    await flushPromises()
+    expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
+      type: 'error',
+      text: '元仓请求超时。',
+    })
     view.unmount()
   })
 
@@ -305,7 +334,7 @@ describe('库存查询', () => {
     await flushPromises()
     expect(view.text()).toContain('整仓搜索已停用')
     expect(view.get('[aria-label="整仓库存明细统计"] dl').text()).toBe(
-      '库存明细21有可用库存—有头程在途—',
+      '商品总数21可用—在途—',
     )
     expect(view.get('input[type="search"]').attributes('disabled')).toBeDefined()
     expect(view.get('.inventory-row img').attributes('src')).toBe('https://example.test/sku-1.png')
