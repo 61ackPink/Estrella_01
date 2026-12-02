@@ -29,24 +29,42 @@ export interface InventoryStockQuery extends InventoryStockSelection {
   page_size: number
 }
 
+export interface InventoryStockRow {
+  external_sku: string
+  product_name: string | null
+  image_url: string | null
+  total_quantity: string | null
+  available_quantity: string | null
+  in_transit_quantity: string | null
+  waiting_for_shelf_quantity: string | null
+}
+
 export interface InventoryStockSnapshot {
   connection_id: number
   warehouse: InventoryWarehouse
   fetched_at: string
   count: number
-  results: {
-    external_sku: string
-    product_name: string | null
-    image_url: string | null
-    total_quantity: string | null
-    available_quantity: string | null
-    in_transit_quantity: string | null
-    waiting_for_shelf_quantity: string | null
-  }[]
+  results: InventoryStockRow[]
 }
 
 export interface InventoryStockPage extends InventoryStockSnapshot {
   page: number
   page_size: number
   total_pages: number
+}
+
+export interface InventoryProductDetail {
+  customer_sku: string
+  name: string | null
+  images: string[]
+  specifications: {
+    length: string | null
+    width: string | null
+    height: string | null
+    weight: string | null
+    package_length: string | null
+    package_width: string | null
+    package_height: string | null
+    package_weight: string | null
+  }
 }

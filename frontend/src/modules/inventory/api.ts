@@ -3,6 +3,7 @@
 import request from '@/api/request'
 import type {
   InventoryConnectionOptions,
+  InventoryProductDetail,
   InventoryStockPage,
   InventoryStockQuery,
   InventoryStockSelection,
@@ -15,6 +16,16 @@ import type { ApiResponse } from '@/types/api'
 /** 读取可查库存的账号和后端判定的默认账号。 */
 export async function getInventoryConnectionOptions() {
   const response = await request.get<ApiResponse<InventoryConnectionOptions>>('/inventory/options/')
+  return response.data
+}
+
+// ============ 读取库存商品详情 ============
+/** 从当前连接读取商品资料。SKU 原样放入查询参数，交给请求层编码。 */
+export async function getInventoryProductDetail(connectionId: number, customerSku: string) {
+  const response = await request.get<ApiResponse<InventoryProductDetail>>(
+    `/inventory/connections/${connectionId}/product-detail/`,
+    { params: { customer_sku: customerSku } },
+  )
   return response.data
 }
 

@@ -10,6 +10,7 @@ import AppSelect from '@/components/forms/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   getInventoryConnectionOptions,
+  getInventoryProductDetail,
   getInventoryStock,
   getInventoryStockAll,
   getInventoryWarehouseOptions,
@@ -22,12 +23,14 @@ import InventoryQueryView from '@/views/inventory/InventoryQueryView.vue'
 vi.mock('@/config/app', () => ({ appConfig: { apiBaseUrl: 'http://localhost' } }))
 vi.mock('@/modules/inventory/api', () => ({
   getInventoryConnectionOptions: vi.fn<typeof getInventoryConnectionOptions>(),
+  getInventoryProductDetail: vi.fn<typeof getInventoryProductDetail>(),
   getInventoryWarehouseOptions: vi.fn<typeof getInventoryWarehouseOptions>(),
   getInventoryStock: vi.fn<typeof getInventoryStock>(),
   getInventoryStockAll: vi.fn<typeof getInventoryStockAll>(),
 }))
 
 const accounts = vi.mocked(getInventoryConnectionOptions)
+const productDetail = vi.mocked(getInventoryProductDetail)
 const warehouseList = vi.mocked(getInventoryWarehouseOptions)
 const stock = vi.mocked(getInventoryStock)
 const allStock = vi.mocked(getInventoryStockAll)
@@ -77,6 +80,23 @@ function result(overrides: Partial<InventoryStockPage> = {}) {
   }
 }
 
+/** 构造只含商品资料的响应，库存数量仍由列表测试数据提供。 */
+function detailResult(name: string, sku = 'SKU-1') {
+  return {
+    code: 200,
+    message: '',
+    data: {
+      customer_sku: sku,
+      name,
+      images: ['https://example.test/product.png'],
+      specifications: {
+        length: '20.50', width: '10', height: '5', weight: '0',
+        package_length: null, package_width: '15', package_height: '7', package_weight: '120',
+      },
+    },
+  }
+}
+
 /** 生成项目请求层能识别的后端错误。 */
 function failure(status: number, code: string, message: string) {
   return new axios.AxiosError(message, undefined, undefined, undefined, {
@@ -93,13 +113,14 @@ function mountPage(allowed = true, useMobileFilters = false) {
   const view = mount(InventoryQueryView, {
     global: {
       plugins: [pinia],
-      stubs: useMobileFilters
-        ? { Teleport: true }
-        : {
-            AppResponsiveFilterBar: {
-              template: '<div><slot name="filters"/><slot name="tools"/></div>',
-            },
+      stubs: {
+        Teleport: true,
+        ...(!useMobileFilters && {
+          AppResponsiveFilterBar: {
+            template: '<div><slot name="filters"/><slot name="tools"/></div>',
           },
+        }),
+      },
     },
   })
   return { view, permission }
@@ -113,6 +134,7 @@ function findSelect(view: ReturnType<typeof mountPage>['view'], label: string) {
 describe('库存查询', () => {
   beforeEach(() => {
     useMessage().clear()
+    productDetail.mockReset()
     accounts.mockReset().mockResolvedValue({
       code: 200,
       message: '',
@@ -131,6 +153,88 @@ describe('库存查询', () => {
     })
     stock.mockReset().mockResolvedValue(result())
     allStock.mockReset().mockResolvedValue(result({ count: 2 }))
+  })
+
+  it('点击 055 的库存行后读取商品资料，SKU 原样传入且数量来自点击的行', async () => {
+    const sku = ' 055 +/? 中文 '
+    const sample = result().data.results[0]!
+    allStock.mockResolvedValueOnce(result({
+      count: 1,
+      results: [{ ...sample, external_sku: sku }],
+    }))
+    let finishDetail!: (value: ReturnType<typeof detailResult>) => void
+    productDetail.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishDetail = resolve
+      }),
+    )
+    const { view } = mountPage()
+    await flushPromises()
+    expect(productDetail).not.toHaveBeenCalled()
+    await view.get('.inventory-detail-trigger').trigger('click')
+    const dialog = view.get('[role="dialog"]')
+    expect(dialog.text()).toContain('正在读取商品资料')
+    finishDetail(detailResult('元仓商品资料', sku))
+    await flushPromises()
+    expect(productDetail).toHaveBeenCalledExactlyOnceWith(1, sku)
+    expect(dialog.text()).toContain('元仓商品资料')
+    expect(dialog.get('img').attributes('src')).toBe('https://example.test/product.png')
+    expect(dialog.get('section[aria-labelledby="inventory-detail-specs"]').text()).toContain('商品长度20.50')
+    expect(dialog.get('section[aria-labelledby="inventory-detail-stock"]').findAll('dd').map((item) => item.text()))
+      .toEqual(['10.5', '0', '0', '—'])
+    expect(allStock).toHaveBeenCalledTimes(1)
+    expect(stock).not.toHaveBeenCalled()
+    view.unmount()
+  })
+
+  it('商品资料失败可以重试，404 时保留库存并提示未找到', async () => {
+    productDetail
+      .mockRejectedValueOnce(failure(504, 'yc_timeout', '元仓请求超时。'))
+      .mockRejectedValueOnce(failure(404, 'product_not_found', '当前连接下没有该商品。'))
+    const { view } = mountPage()
+    await flushPromises()
+    await view.get('.inventory-detail-trigger').trigger('click')
+    await flushPromises()
+    const dialog = view.get('[role="dialog"]')
+    expect(dialog.text()).toContain('元仓请求超时。')
+    await dialog.get('.app-data-state button').trigger('click')
+    await flushPromises()
+    expect(dialog.text()).toContain('未找到商品资料')
+    expect(dialog.text()).toContain('当前连接下没有该商品。')
+    expect(dialog.text()).toContain('总库存10.5')
+    expect(dialog.find('.app-data-state button').exists()).toBe(false)
+    expect(productDetail.mock.calls).toEqual([[1, 'SKU-1'], [1, 'SKU-1']])
+    expect(allStock).toHaveBeenCalledTimes(1)
+    view.unmount()
+  })
+
+  it('切仓关闭旧详情，再打开同 SKU 时旧请求不可覆盖新仓详情', async () => {
+    const sample = result().data.results[0]!
+    let finishOldDetail!: (value: ReturnType<typeof detailResult>) => void
+    productDetail.mockReturnValueOnce(
+      new Promise((resolve) => { finishOldDetail = resolve }),
+    ).mockResolvedValueOnce(detailResult('新仓商品资料'))
+    allStock.mockResolvedValueOnce(result({ count: 1, results: [sample] }))
+      .mockResolvedValueOnce(result({
+        warehouse: second, count: 1, results: [{ ...sample, total_quantity: '8' }],
+      }))
+    const { view } = mountPage()
+    await flushPromises()
+    await view.get('.inventory-detail-trigger').trigger('click')
+    findSelect(view, '选择库存仓库').vm.$emit('update:modelValue', '008')
+    await flushPromises()
+    expect(view.find('[role="dialog"]').exists()).toBe(false)
+
+    await view.get('.inventory-detail-trigger').trigger('click')
+    await flushPromises()
+    finishOldDetail(detailResult('旧仓商品资料'))
+    await flushPromises()
+    const dialog = view.get('[role="dialog"]')
+    expect(dialog.text()).toContain('新仓商品资料')
+    expect(dialog.text()).toContain('总库存8')
+    expect(dialog.text()).not.toContain('旧仓商品资料')
+    expect(allStock).toHaveBeenCalledTimes(2)
+    view.unmount()
   })
 
   it('按整仓明细统计，切换视图不请求后端，手动刷新保留旧内容直到新结果到达', async () => {

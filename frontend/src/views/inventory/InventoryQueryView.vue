@@ -26,10 +26,12 @@ import {
 import type {
   InventoryConnectionOptions,
   InventoryStockPage,
+  InventoryStockRow,
   InventoryStockSnapshot,
   InventoryWarehouseOptions,
 } from '@/modules/inventory/types'
 import { usePermissionStore } from '@/stores/permission'
+import InventoryProductDetailDialog from '@/views/inventory/InventoryProductDetailDialog.vue'
 
 const permissionStore = usePermissionStore()
 const message = useMessage()
@@ -39,7 +41,9 @@ const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
 const fullStock = shallowRef<InventoryStockSnapshot | null>(null)
 const pagedStock = shallowRef<InventoryStockPage | null>(null)
 // 只记住本次结果里加载失败的行。刷新拿到新结果后，图片可以重新尝试加载。
-const failedImages = reactive(new WeakSet<InventoryStockSnapshot['results'][number]>())
+const failedImages = reactive(new WeakSet<InventoryStockRow>())
+const detailRow = shallowRef<InventoryStockRow | null>(null)
+const isDetailOpen = ref(false)
 const pagedFallback = computed(() => pagedStock.value !== null)
 const viewMode = useStoredViewMode('estrella.inventory-query.view-mode', 'list')
 const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
@@ -185,11 +189,20 @@ function formatFetchedTime(value: string, formatter = fetchedTimeFormatter) {
 
 /** 清空当前仓的查询结果和搜索词，换仓时不沿用旧仓状态。 */
 function clearStock() {
+  isDetailOpen.value = false
+  detailRow.value = null
   fullStock.value = null
   pagedStock.value = null
   keyword.value = ''
   localPage.value = 1
   pendingPage.value = 1
+}
+
+/** 只打开当前列表的行，切仓过渡期间还留在画面上的旧行不能打开。 */
+function openProductDetail(row: InventoryStockRow) {
+  if (!canView.value || denied.value || !visibleRows.value.includes(row)) return
+  detailRow.value = row
+  isDetailOpen.value = true
 }
 
 /** 地区有对应的中文名称就展示名称，缺失时给出清楚的提示。 */
@@ -474,6 +487,8 @@ onBeforeUnmount(() => {
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="库存明细">
         <!-- 元仓可能返回重复 SKU，每条明细都各自展示。 -->
         <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
+          <button type="button" class="inventory-detail-trigger" aria-haspopup="dialog"
+            :aria-label="`查看库存商品详情：${item.external_sku}`" @click="openProductDetail(item)" />
           <div class="inventory-product">
             <div class="inventory-thumbnail" aria-hidden="true">
               <img v-if="item.image_url && !failedImages.has(item)" :key="item.image_url" :src="item.image_url" alt=""
@@ -482,7 +497,7 @@ onBeforeUnmount(() => {
             </div>
             <div>
               <strong>{{ item.product_name || '未提供商品名称' }}</strong>
-              <AppCopyText :text="item.external_sku" :label="`复制 SKU ${item.external_sku}`" />
+              <AppCopyText class="inventory-sku" :text="item.external_sku" :label="`复制 SKU ${item.external_sku}`" />
             </div>
           </div>
           <dl class="inventory-quantities">
@@ -511,6 +526,9 @@ onBeforeUnmount(() => {
           aria-label="库存分页" @change="changePage" />
       </template>
     </AppDataRegion>
+
+    <InventoryProductDetailDialog v-model="isDetailOpen"
+      :connection-id="connectionId" :row="detailRow" :warehouse-label="selectedWarehouseLabel ?? ''" />
   </section>
 </template>
 
@@ -601,6 +619,7 @@ onBeforeUnmount(() => {
 }
 
 .inventory-row {
+  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   align-items: center;
@@ -610,6 +629,34 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-control);
   background: var(--color-surface);
   overflow-wrap: anywhere;
+}
+
+.inventory-detail-trigger {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.inventory-row:has(.inventory-detail-trigger:focus-visible) {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+@media (hover: hover) {
+  .inventory-row:has(.inventory-detail-trigger:hover) {
+    border-color: var(--color-hover-border);
+    box-shadow: var(--shadow-card-hover);
+  }
+}
+
+/* 复制 SKU 仍由自己的入口处理，不会同时打开详情。 */
+.inventory-sku {
+  position: relative;
+  z-index: 1;
 }
 
 .is-grid .inventory-row {
