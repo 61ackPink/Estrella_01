@@ -11,6 +11,7 @@ from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUS
 from apps.overseas_warehouse.providers.yc.services import products
 from apps.overseas_warehouse.providers.yc.services.stock import normalize_stock_page
 from apps.overseas_warehouse.providers.yc.services.warehouses import build_warehouse_list
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
 
 
 class YuanCangAdapter:
@@ -30,14 +31,60 @@ class YuanCangAdapter:
         response = self._client.post_authenticated(CUSTOMER_WAREHOUSES_PATH, {})
         return build_warehouse_list(response)
 
-    def fetch_stock_page(self, *, warehouse_code, site_code, page, page_size):
-        """按元仓分页规则读取一页库存，再核对响应属于当前仓库。"""
-        response = self._client.post_authenticated(STOCK_PATH, {
-            "warehouseCode": warehouse_code, "page": page, "prePage": page_size,
-        })
-        return normalize_stock_page(
-            response, warehouse_code=warehouse_code, site_code=site_code, page=page, page_size=page_size,
+    def fetch_stock_page(
+            self,
+            *,
+            warehouse_code: str,
+            site_code: str | None,
+            page: int,
+            page_size: int,
+            customer_skus: list[str] | None = None,
+    ) -> dict:
+        """
+        读取所选仓库的一页库存，也可以只查指定的客户 SKU。
+
+        Args:
+            warehouse_code: 用户选中的仓库编码，例如 "055"。
+            site_code: 仓库所属站点，用于核对元仓返回的库存归属。
+            page: 要读取的页码，从 1 开始。
+            page_size: 每页返回的库存明细条数。
+            customer_skus: 要查的子件客户 SKU。传 None 时按原来的方式查整仓分页。
+
+        Returns:
+            库存分页结果，包含总条数、总页数和当前页明细。
+        """
+        payload = {
+            "warehouseCode": warehouse_code,
+            "page": page,
+            "prePage": page_size,
+        }
+
+        if customer_skus is not None:
+            # 子件为空时直接报错，避免误发成整仓查询。
+            if not customer_skus:
+                raise ValueError("按子件查库存时至少要传一个客户 SKU。")
+            payload["customerSku"] = customer_skus
+
+        response = self._client.post_authenticated(STOCK_PATH, payload)
+        stock_page = normalize_stock_page(
+            response,
+            warehouse_code=warehouse_code,
+            site_code=site_code,
+            page=page,
+            page_size=page_size,
         )
+
+        if customer_skus is not None:
+            # 如果元仓忽略筛选条件，不能把额外返回的库存拿去算组合。
+            requested_skus = set(customer_skus)
+            for row in stock_page["results"]:
+                if row["external_sku"] not in requested_skus:
+                    raise ConnectionServiceError(
+                        "yc_stock_sku_filter_mismatch",
+                        "元仓返回了未请求的子件库存。",
+                    )
+
+        return stock_page
 
     def fetch_product_images_by_sku(self, skus):
         """用当前连接的客户端查商品图片，沿用相同的账号和 Token。"""

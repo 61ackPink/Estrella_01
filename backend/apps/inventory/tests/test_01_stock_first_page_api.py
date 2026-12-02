@@ -16,11 +16,13 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from apps.inventory.services.bundle_stock_service import read_bundle_stock_list
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import (
     LOGIN_PATH, PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
 )
+from apps.overseas_warehouse.services.bundle_mapping_service import save_bundle_mapping
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
 from apps.overseas_warehouse.tests.warehouse_fixtures import seed_synced_warehouses
 from apps.rbac.models import Permission, Role
@@ -183,6 +185,59 @@ class StockAPITests(TestCase):
             {"warehouseCode": "055", "customerSku": f"SKU-{max(0, index - 1)}", "inventory": index}
             for index in range(count)
         ]
+
+    def test_bundle_stock_list_reads_only_current_page_and_reuses_shared_component(self):
+        """同页两个组合共用 A，只按两个去重后的 SKU 查一次库存。"""
+        for sku, quantities in (
+            ("SET-001", {"A": 2, "B": 3}),
+            ("SET-002", {"A": 1}),
+            ("SET-003", {"C": 1}),
+        ):
+            save_bundle_mapping(self.connection.pk, {
+                "external_id": sku, "bundle_sku": sku, "name": sku, "required_quantities": quantities,
+            })
+
+        self.mock_upstream(supplier(stock_data([
+            {"warehouseCode": "055", "customerSku": "A", "available": 11},
+            {"warehouseCode": "055", "customerSku": "B", "available": 8},
+        ], page_size=100)))
+
+        result = read_bundle_stock_list(self.connection.pk, "055", page=1, page_size=2)
+
+        self.assertEqual((result["count"], result["total_pages"]), (3, 2))
+        self.assertEqual([
+            (row["bundle_sku"], row["available_quantity"]) for row in result["results"]
+        ], [("SET-001", 2), ("SET-002", 11)])
+        self.assertTrue(all(row["bundle_id"] for row in result["results"]))
+        self.assertEqual(self.opener.call_count, 2)
+        self.assertEqual(json.loads(self.opener.call_args.args[0].data), {
+            "warehouseCode": "055", "page": 1, "prePage": 100, "customerSku": ["A", "B"],
+        })
+
+        # 第二页只查 C。元仓没有 C 的库存记录时，这一页的组合按 0 套返回。
+        self.opener.reset_mock()
+        self.opener.side_effect = [supplier(stock_data([], page_size=100))]
+        second = read_bundle_stock_list(self.connection.pk, "055", page=2, page_size=2)
+        self.assertEqual(second["page"], 2)
+        self.assertEqual([
+            (row["bundle_sku"], row["available_quantity"]) for row in second["results"]
+        ], [("SET-003", 0)])
+        self.assertEqual(self.opener.call_count, 1)
+        self.assertEqual(json.loads(self.opener.call_args.args[0].data)["customerSku"], ["C"])
+
+    def test_bundle_stock_list_with_no_local_bundles_skips_provider(self):
+        """该账号还没有组合数据时，返回空列表，元仓不会收到库存请求。"""
+        other_connection = create_connection(
+            provider_code="yc", name="另一个组合账号", app_key="another-key", app_secret=SECRET,
+        )
+        save_bundle_mapping(other_connection.pk, {
+            "external_id": "OTHER-1", "bundle_sku": "OTHER-1", "name": "其他账号商品",
+            "required_quantities": {"A": 1},
+        })
+        result = read_bundle_stock_list(self.connection.pk, "055")
+        self.assertEqual(result["count"], 0)
+        self.assertEqual(result["results"], [])
+        self.opener.assert_not_called()
 
     def test_warehouse_stock_reads_three_pages_without_upstream_warehouse_lookup(self):
         """230 条库存合成一次响应，保留元仓顺序和同 SKU 的明细。"""

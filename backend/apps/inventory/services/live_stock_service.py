@@ -25,12 +25,12 @@ WAREHOUSE_STOCK_MAX_ROWS = 1000
 
 def read_warehouse_stock_page(*, connection_id, warehouse_code, page, page_size):
     """确认仓库归属和启用状态，只读取用户请求的那一页。"""
-    connection, adapter, warehouse = _resolve_stock_source(connection_id, warehouse_code)
+    connection, adapter, warehouse = resolve_stock_source(connection_id, warehouse_code)
     stock_page = adapter.fetch_stock_page(
         warehouse_code=warehouse_code, site_code=warehouse["site_code"], page=page, page_size=page_size,
     )
     _attach_product_images(adapter, stock_page["results"])
-    result = _build_verified_stock_result(connection, warehouse, **stock_page)
+    result = build_verified_stock_result(connection, warehouse, **stock_page)
     # 库存实时变化，点下一页时末页可能已经提前。空仓第一页仍然有效。
     if page > stock_page["total_pages"]:
         raise ConnectionServiceError("stock_page_out_of_range", "库存页码超过当前范围，请返回第一页重查。")
@@ -39,7 +39,7 @@ def read_warehouse_stock_page(*, connection_id, warehouse_code, page, page_size)
 
 def read_all_warehouse_stock(*, connection_id, warehouse_code):
     """按元仓的顺序读完所选仓库，全部页都通过校验后才返回。"""
-    connection, adapter, warehouse = _resolve_stock_source(connection_id, warehouse_code)
+    connection, adapter, warehouse = resolve_stock_source(connection_id, warehouse_code)
     query = {
         "warehouse_code": warehouse_code, "site_code": warehouse["site_code"], "page_size": WAREHOUSE_STOCK_BATCH_SIZE,
     }
@@ -58,7 +58,7 @@ def read_all_warehouse_stock(*, connection_id, warehouse_code):
             raise ConnectionServiceError("stock_total_changed", "读取期间库存明细总数已变化，请刷新重试。")
         results.extend(current_page["results"])
     _attach_product_images(adapter, results)
-    return _build_verified_stock_result(connection, warehouse, count=count, results=results)
+    return build_verified_stock_result(connection, warehouse, count=count, results=results)
 
 
 def _attach_product_images(adapter, stock_rows):
@@ -70,8 +70,17 @@ def _attach_product_images(adapter, stock_rows):
         row["image_url"] = images.get(row["external_sku"])
 
 
-def _resolve_stock_source(connection_id, warehouse_code):
-    """返回本次读库存要用的连接、适配器和仓库资料。"""
+def resolve_stock_source(connection_id, warehouse_code):
+    """
+    核对连接和仓库启用状态，找到本次查库存要用的服务商。
+
+    Args:
+        connection_id: 库存页选中的海外仓连接 ID。
+        warehouse_code: 该连接下的仓库编码，保留前导零。
+
+    Returns:
+        当前连接、服务商适配器和仓库资料。
+    """
     connection = get_active_connection(connection_id)
     # 只认当前账号已同步的仓库和站点资料。仓库核对通过后才创建客户端去查库存。
     warehouse = get_synced_warehouse(connection, warehouse_code)
@@ -81,8 +90,18 @@ def _resolve_stock_source(connection_id, warehouse_code):
     }
 
 
-def _build_verified_stock_result(connection, warehouse, **stock):
-    """最后确认连接和仓库状态，再附上本次库存读取完成的时间。"""
+def build_verified_stock_result(connection, warehouse, **stock):
+    """
+    返回库存前再次核对连接和仓库状态，附上本次读取完成时间。
+
+    Args:
+        connection: 开始查询时使用的海外仓连接。
+        warehouse: 开始查询时校验过的仓库资料。
+        stock: 本次要返回的库存和分页字段。
+
+    Returns:
+        带连接 ID、仓库资料和查询时间的库存结果。
+    """
     # 如果等库存时有人换密或重新同步，旧清单对应的库存结果要重新查。
     if not connection_is_current(connection, check_warehouse_catalog=True):
         raise ConnectionServiceError("connection_changed", "查询期间连接或仓库清单已变更，请重新选择仓库。")
