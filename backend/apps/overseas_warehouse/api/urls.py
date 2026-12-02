@@ -14,6 +14,7 @@ from apps.overseas_warehouse.api.views.connection_warehouses import (
     ConnectionWarehousesView, WarehouseStatusView, WarehouseSyncView,
 )
 from apps.overseas_warehouse.api.views.inventory_defaults import ConnectionInventoryDefaultsView, InventoryDefaultsView
+from apps.overseas_warehouse.api.views.web_account import ConnectionWebAccountView
 
 
 app_name = "overseas_warehouse"
@@ -31,6 +32,12 @@ urlpatterns = [
     path("connections/", ConnectionListCreateView.as_view(), name="connection-list-create"),
     # 按编号查看、修改或删除连接。
     path("connections/<int:connection_id>/", ConnectionDetailView.as_view(), name="connection-update"),
+    # 在当前连接下首次配置或替换网页采集账号。
+    path(
+        "connections/<int:connection_id>/web-account/",
+        ConnectionWebAccountView.as_view(),
+        name="connection-web-account",
+    ),
     # 用已保存的凭据验证能否获取服务商 Token。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),
     # 配置页按连接读取上次同步的仓库清单。

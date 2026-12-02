@@ -21,6 +21,7 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.data_collectors.models import WebCredential
+from apps.data_collectors.services.web_account_service import read_web_account
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.connection_service import read_credentials
 from apps.overseas_warehouse.services.credential_crypto import encrypt_credentials
@@ -33,6 +34,7 @@ URL = "/api/overseas-warehouse/connections/"
 KEY_SETTING = "OVERSEAS_WAREHOUSE_CREDENTIAL_KEY"
 APP_KEY = "unique-test-app-key"
 APP_SECRET = "unique-test-app-secret"
+WEB_ACCOUNT_ACTION = "overseas_warehouse_connections.save_web_account"
 
 
 class ConnectionAPITests(TestCase):
@@ -135,6 +137,79 @@ class ConnectionAPITests(TestCase):
         missing = self.client.get(f"{URL}999/")
         self.assertEqual(missing.status_code, 404)
         self.assertEqual(missing.json()["errors"]["code"], "connection_not_found")
+
+    def test_save_and_replace_web_account_only_changes_the_selected_connection(self):
+        """连接管理员可以保存和替换网页凭据，响应和日志都只含安全字段。"""
+        self.authenticate(User.objects.get(username="warehouse_manager"))
+        first = self.create().json()["data"]["id"]
+        second = self.create(name="备用连接").json()["data"]["id"]
+        url = f"{URL}{first}/web-account/"
+        username, password = "fixture-web-user", " fixture-web-pass "
+
+        saved = self.client.put(url, {"username": f" {username} ", "password": password}, format="json")
+        self.assertEqual(saved.status_code, 200)
+        record = WebCredential.objects.get(connection_id=first)
+        self.assertEqual(read_web_account(first), (username, password))
+        self.assertEqual(saved.json()["data"], {
+            "web_account_configured": True, "configured_at": timezone.localtime(record.credentials_configured_at).isoformat(),
+        })
+        self.assertNotIn(username, record.credential_ciphertext)
+        self.assertNotIn(password, record.credential_ciphertext)
+        original_ciphertext = record.credential_ciphertext
+
+        new_password = "fixture-replaced-password"
+        replaced = self.client.put(url, {"username": username, "password": new_password}, format="json")
+        self.assertEqual(replaced.status_code, 200)
+        record.refresh_from_db()
+        self.assertNotEqual(record.credential_ciphertext, original_ciphertext)
+        self.assertEqual(read_web_account(first), (username, new_password))
+        self.assertEqual(WebCredential.objects.count(), 1)
+        self.assertTrue(self.client.get(f"{URL}{first}/").json()["data"]["web_account_configured"])
+        self.assertFalse(self.client.get(f"{URL}{second}/").json()["data"]["web_account_configured"])
+
+        logs = list(OperationLog.objects.filter(action=WEB_ACCOUNT_ACTION).values())
+        self.assertEqual(len(logs), 2)
+        self.assertTrue(all(log["changes"] == {"web_account_configured": True} for log in logs))
+        self.assert_safe(
+            [saved.json(), replaced.json(), logs], username, password, new_password,
+            original_ciphertext, record.credential_ciphertext,
+        )
+
+    def test_web_account_save_denial_invalid_input_and_key_failure_do_not_disclose_credentials(self):
+        """只读用户、无效请求和缺主密钥均无法保存，错误与审计不回显内容。"""
+        connection_id = self.create().json()["data"]["id"]
+        url = f"{URL}{connection_id}/web-account/"
+        username, password = "invalid-fixture-user", "invalid-fixture-password"
+        payload = {"username": username, "password": password}
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+        denied = self.client.put(url, payload, format="json")
+        self.assertEqual(denied.status_code, 403)
+        self.authenticate(self.root)
+        invalid = self.client.put(url, {"username": username}, format="json")
+        unexpected = self.client.put(url, {**payload, password: True}, format="json")
+        malformed = self.client.put(url, b'{"password":', content_type="application/json")
+        self.assertEqual((invalid.status_code, unexpected.status_code, malformed.status_code), (400, 400, 400))
+        with patch.dict(os.environ, {KEY_SETTING: ""}):
+            failed = self.client.put(url, payload, format="json")
+        self.assertEqual(failed.status_code, 503)
+        self.assertEqual(failed.json()["errors"]["code"], "credential_key_invalid")
+        self.assertFalse(WebCredential.objects.exists())
+        logs = list(OperationLog.objects.filter(action=WEB_ACCOUNT_ACTION).values())
+        self.assertEqual(len(logs), 4)
+        self.assert_safe(
+            [denied.json(), invalid.json(), unexpected.json(), malformed.json(), failed.json(), logs], username, password,
+        )
+
+    def test_web_account_save_rolls_back_when_success_log_fails(self):
+        """成功日志没能写入时，网页凭据也必须回滚。"""
+        connection_id = self.create().json()["data"]["id"]
+        with patch("apps.overseas_warehouse.api.views.web_account.create_operation_log", side_effect=RuntimeError):
+            response = self.client.put(f"{URL}{connection_id}/web-account/", {
+                "username": "rollback-fixture-user", "password": "rollback-fixture-pass",
+            }, format="json")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["errors"]["code"], "web_account_save_failed")
+        self.assertFalse(WebCredential.objects.exists())
 
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""

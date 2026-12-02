@@ -41,6 +41,7 @@ ACTION_NAMES = {
     "create": "创建海外仓连接",
     "update": "修改海外仓连接",
     "delete": "删除海外仓连接",
+    "save_web_account": "保存网页采集账号",
     "sync_warehouses": "同步海外仓仓库",
 }
 
