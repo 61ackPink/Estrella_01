@@ -8,10 +8,10 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
+import AppStatGroup, { type AppStatItem } from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
 import AppSelect from '@/components/forms/AppSelect.vue'
-import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
@@ -33,6 +33,10 @@ import OverseasWarehouseConnectionDetail from '@/views/overseas-warehouse/Overse
 
 const pageSize = 20
 const pageData = shallowRef<OverseasWarehouseConnectionListData | null>(null)
+const statItems = computed<AppStatItem[]>(() => [
+  // 接口的 count 是全部连接总数，results 只包含当前页。
+  { label: '连接总数', value: pageData.value?.count, icon: 'bi bi-link-45deg' },
+])
 const isLoading = ref(true)
 const isUpdating = ref(false)
 const loadError = ref('')
@@ -321,21 +325,20 @@ onMounted(loadConnections)
 
 <template>
   <section class="connection-page">
-    <AppResponsiveFilterBar class="connection-toolbar" :mobile-filters="false">
-      <template #tools>
-        <div class="connection-tools">
-          <AppButton v-if="canManageConnections" @click="openConnectionForm()">
-            <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
-            新增连接
-          </AppButton>
-          <AppRefreshButton
-            label="刷新海外仓连接"
-            :disabled="isLoading"
-            @refresh="loadConnections()"
-          />
-        </div>
-      </template>
-    </AppResponsiveFilterBar>
+    <header class="connection-toolbar">
+      <AppStatGroup :items="statItems" aria-label="海外仓连接统计" />
+      <div class="connection-tools">
+        <AppButton v-if="canManageConnections" @click="openConnectionForm()">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新增连接
+        </AppButton>
+        <AppRefreshButton
+          label="刷新海外仓连接"
+          :disabled="isLoading"
+          @refresh="loadConnections()"
+        />
+      </div>
+    </header>
 
     <AppDataRegion
       :loading="isLoading"
@@ -579,6 +582,10 @@ onMounted(loadConnections)
 }
 
 .connection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
   margin-bottom: var(--space-5);
 }
 
@@ -586,6 +593,17 @@ onMounted(loadConnections)
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+
+@media (max-width: 820px) {
+  .connection-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .connection-tools {
+    justify-content: flex-end;
+  }
 }
 
 .connection-list {

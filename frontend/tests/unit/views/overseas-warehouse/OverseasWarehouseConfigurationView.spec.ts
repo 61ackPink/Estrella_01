@@ -69,7 +69,6 @@ function mountView() {
     global: {
       stubs: {
         teleport: true,
-        AppResponsiveFilterBar: { template: '<div><slot name="tools" /></div>' },
         AppModal: {
           props: ['modelValue', 'suspended'],
           template:
@@ -108,13 +107,17 @@ describe('海外仓连接只读列表', () => {
     getList.mockResolvedValueOnce(listResponse('元仓主账号'))
     const view = mountView()
     expect(view.text()).toContain('正在加载海外仓连接')
+    const stats = view.get('header [aria-label="海外仓连接统计"]')
+    expect(stats.get('dd').text()).toBe('—')
     await flushPromises()
+    expect(stats.get('dt').text()).toBe('连接总数')
+    expect(stats.get('dd').text()).toBe('21')
     expect(view.text()).not.toContain('新增连接')
     expect(view.find('button[aria-label^="查看仓库"]').exists()).toBe(false)
     expect(view.get('.connection-row .connection-detail-trigger').attributes('aria-label'))
       .toBe('查看连接详情：元仓主账号')
     expect(view.find('button[aria-label^="连接快捷操作"]').exists()).toBe(false)
-    expect(getList).toHaveBeenCalledWith({ page: 1, page_size: 20 })
+    expect(getList).toHaveBeenCalledExactlyOnceWith({ page: 1, page_size: 20 })
     for (const field of ['元仓主账号', '元仓', '已启用', '已配置']) {
       expect(view.get('li').text()).toContain(field)
     }
@@ -159,6 +162,7 @@ describe('海外仓连接只读列表', () => {
     await flushPromises()
     expect(view.text()).toContain('暂无海外仓连接')
     expect(view.text()).toContain('共 0 条连接')
+    expect(view.get('[aria-label="海外仓连接统计"] dd').text()).toBe('0')
     view.unmount()
   })
 })
@@ -553,6 +557,7 @@ describe('新增海外仓连接', () => {
     })
     expect(view.find('form').exists()).toBe(false)
     expect(getList).toHaveBeenCalledTimes(2)
+    expect(view.get('[aria-label="海外仓连接统计"] dd').text()).toBe('21')
     expect(view.get('li').text()).toContain('元仓验收账号')
     await view.get('.connection-tools button').trigger('click')
     for (const input of view.findAll<HTMLInputElement>('input[type="password"]')) {
