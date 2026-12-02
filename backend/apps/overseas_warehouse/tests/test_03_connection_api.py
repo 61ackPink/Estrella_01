@@ -8,9 +8,13 @@
 
 import json
 import os
+from base64 import b64decode
+from io import BytesIO
 from unittest.mock import patch
 
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import padding, rsa
 from django.core.management import call_command
 from django.db import connection
 from django.db.models.deletion import ProtectedError
@@ -21,7 +25,7 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.data_collectors.models import WebCredential
-from apps.data_collectors.services.web_account_service import read_web_account
+from apps.data_collectors.services.web_account_service import read_web_account, save_web_account
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.connection_service import read_credentials
 from apps.overseas_warehouse.services.credential_crypto import encrypt_credentials
@@ -35,6 +39,7 @@ KEY_SETTING = "OVERSEAS_WAREHOUSE_CREDENTIAL_KEY"
 APP_KEY = "unique-test-app-key"
 APP_SECRET = "unique-test-app-secret"
 WEB_ACCOUNT_ACTION = "overseas_warehouse_connections.save_web_account"
+WEB_ACCOUNT_TEST_ACTION = "overseas_warehouse_connections.test_web_account"
 
 
 class ConnectionAPITests(TestCase):
@@ -210,6 +215,98 @@ class ConnectionAPITests(TestCase):
         self.assertEqual(response.status_code, 500)
         self.assertEqual(response.json()["errors"]["code"], "web_account_save_failed")
         self.assertFalse(WebCredential.objects.exists())
+
+    def test_web_account_login_uses_saved_credentials_and_does_not_return_token(self):
+        """只发一次真实格式的网页登录请求，响应和操作日志不含凭据或 Token。"""
+        self.authenticate(User.objects.get(username="warehouse_manager"))
+        connection_id = self.create().json()["data"]["id"]
+        username, password, token = "fixture-login-user", " fixture-login-pass ", "fixture-web-token"
+        save_web_account(connection_id, username, password)
+        private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        public_key = private_key.public_key().public_bytes(
+            serialization.Encoding.PEM, serialization.PublicFormat.SubjectPublicKeyInfo,
+        )
+        client_module = "apps.data_collectors.collectors.yc.client"
+        supplier_body = json.dumps({"state": "000001", "data": {"token": token}}).encode()
+        with (
+            patch(f"{client_module}.LOGIN_PUBLIC_KEY", public_key),
+            patch(f"{client_module}.time_ns", return_value=1_234_000_000),
+            patch(f"{client_module}.build_opener") as opener,
+        ):
+            opener.return_value.open.return_value = BytesIO(supplier_body)
+            response = self.client.post(f"{URL}{connection_id}/web-account/test/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(set(response.json()["data"]), {"status", "tested_at"})
+        self.assertEqual(response.json()["data"]["status"], "success")
+        opener.return_value.open.assert_called_once()
+        request = opener.return_value.open.call_args.args[0]
+        self.assertEqual(request.get_method(), "POST")
+        self.assertEqual(request.full_url, "https://yc-client.anestcang.com/api/user/authorization/login")
+        body = json.loads(request.data)
+        self.assertEqual(list(body), ["username", "password", "deviceName"])
+        self.assertEqual(body["username"], username)
+        self.assertEqual(private_key.decrypt(b64decode(body["password"]), padding.PKCS1v15()).decode(), password)
+        self.assertEqual(
+            private_key.decrypt(b64decode(request.get_header("Sign")), padding.PKCS1v15()).decode(),
+            "username|password|deviceName|_t&1234",
+        )
+        logs = list(OperationLog.objects.filter(action=WEB_ACCOUNT_TEST_ACTION).values())
+        self.assertEqual(len(logs), 1)
+        self.assertEqual(logs[0]["result"], OperationLog.Result.SUCCESS)
+        self.assert_safe([response.json(), logs], username, password, token)
+
+    def test_web_account_login_checks_access_and_handles_safe_failures(self):
+        """未配置、无权限和供应商响应错误都返回固定提示。"""
+        connection_id = self.create().json()["data"]["id"]
+        url = f"{URL}{connection_id}/web-account/test/"
+        secret = "supplier-must-not-echo-this"
+        with patch("apps.data_collectors.collectors.yc.client.build_opener") as opener:
+            self.authenticate(User.objects.get(username="warehouse_viewer"))
+            self.assertEqual(self.client.post(url).status_code, 403)
+            self.authenticate(self.root)
+            supplied = self.client.post(url, {"password": secret}, format="json")
+            missing = self.client.post(url)
+            self.assertEqual(supplied.json()["errors"]["code"], "web_account_test_body_not_allowed")
+            self.assertEqual(missing.status_code, 400)
+            self.assertEqual(missing.json()["errors"]["code"], "web_account_not_configured")
+            opener.assert_not_called()
+
+            username, password = "reject-fixture-user", "reject-fixture-password"
+            save_web_account(connection_id, username, password)
+            for payload, expected_status, expected_code in (
+                ({"state": "000002", "msg": secret}, 400, "web_login_rejected"),
+                ({"state": "000001", "data": {}}, 502, "web_login_invalid_response"),
+                ({"state": "000429", "msg": secret}, 429, "web_login_rate_limited"),
+            ):
+                with self.subTest(expected_code=expected_code):
+                    opener.return_value.open.return_value = BytesIO(json.dumps(payload).encode())
+                    response = self.client.post(url)
+                    self.assertEqual(response.status_code, expected_status)
+                    self.assertEqual(response.json()["errors"]["code"], expected_code)
+                    self.assert_safe(response.json(), username, password, secret)
+            opener.return_value.open.side_effect = TimeoutError
+            self.assertEqual(self.client.post(url).status_code, 504)
+        logs = list(OperationLog.objects.filter(action=WEB_ACCOUNT_TEST_ACTION).values())
+        self.assert_safe([supplied.json(), logs], username, password, secret)
+
+    def test_web_account_login_rejects_result_if_credentials_changed(self):
+        """登录期间替换网页账号时，旧账号登录成功也不能当作当前结果。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-user", "fixture-password")
+
+        def login_while_account_changes(_username, _password):
+            """模拟元仓响应前，当前连接的网页账号已被替换。"""
+            save_web_account(connection_id, "new-fixture-user", "new-fixture-password")
+            return "stale-fixture-token"
+
+        with patch(
+            "apps.data_collectors.services.web_account_service.login_yc", side_effect=login_while_account_changes,
+        ):
+            response = self.client.post(f"{URL}{connection_id}/web-account/test/")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "connection_changed")
+        self.assert_safe(response.json(), "stale-fixture-token")
 
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""

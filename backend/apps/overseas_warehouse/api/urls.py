@@ -14,7 +14,7 @@ from apps.overseas_warehouse.api.views.connection_warehouses import (
     ConnectionWarehousesView, WarehouseStatusView, WarehouseSyncView,
 )
 from apps.overseas_warehouse.api.views.inventory_defaults import ConnectionInventoryDefaultsView, InventoryDefaultsView
-from apps.overseas_warehouse.api.views.web_account import ConnectionWebAccountView
+from apps.overseas_warehouse.api.views.web_account import ConnectionWebAccountTestView, ConnectionWebAccountView
 
 
 app_name = "overseas_warehouse"
@@ -37,6 +37,12 @@ urlpatterns = [
         "connections/<int:connection_id>/web-account/",
         ConnectionWebAccountView.as_view(),
         name="connection-web-account",
+    ),
+    # 用已保存的网页账号登录一次，核对网页采集凭据是否可用。
+    path(
+        "connections/<int:connection_id>/web-account/test/",
+        ConnectionWebAccountTestView.as_view(),
+        name="connection-web-account-test",
     ),
     # 用已保存的凭据验证能否获取服务商 Token。
     path("connections/<int:connection_id>/test/", ConnectionTestView.as_view(), name="connection-test"),

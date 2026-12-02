@@ -14,7 +14,7 @@ from rest_framework import status
 from rest_framework.exceptions import ParseError, UnsupportedMediaType
 
 from apps.audit.services import build_audit_context, create_operation_log
-from apps.data_collectors.services.web_account_service import save_web_account
+from apps.data_collectors.services.web_account_service import save_web_account, test_web_account
 from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.api.serializers.web_account import WebAccountSerializer
 from apps.overseas_warehouse.api.views.connection import ACTION_NAMES, ConnectionView
@@ -24,6 +24,15 @@ from common.api.responses import CustomResponse
 
 logger = logging.getLogger(__name__)
 SAVE_WEB_ACCOUNT = "save_web_account"
+TEST_WEB_ACCOUNT = "test_web_account"
+WEB_TEST_ERROR_STATUSES = {
+    "web_account_not_configured": status.HTTP_400_BAD_REQUEST,
+    "web_login_provider_unsupported": status.HTTP_400_BAD_REQUEST,
+    "web_login_password_too_long": status.HTTP_400_BAD_REQUEST,
+    "web_login_rejected": status.HTTP_400_BAD_REQUEST,
+    "web_login_rate_limited": status.HTTP_429_TOO_MANY_REQUESTS,
+    "web_login_timeout": status.HTTP_504_GATEWAY_TIMEOUT,
+}
 
 
 class ConnectionWebAccountView(ConnectionView):
@@ -94,3 +103,47 @@ class ConnectionWebAccountView(ConnectionView):
             data={"web_account_configured": True, "configured_at": timezone.localtime(configured_at).isoformat()},
             message="网页采集账号已保存。",
         )
+
+
+class ConnectionWebAccountTestView(ConnectionView):
+    """让连接管理员测试已保存的网页采集账号。"""
+
+    permission_map = {"POST": "overseas_warehouse.manage_connections"}
+
+    def post(self, request, connection_id):
+        """
+        调用网页登录检查已保存的账号是否可用。
+
+        Args:
+            request: 请求体应留空。
+            connection_id: 路径中的海外仓连接 ID。
+
+        Returns:
+            登录结果和测试时间，失败时返回可读提示。
+        """
+        audit_context = build_audit_context(request)
+        # 测试只使用已保存的网页账号，避免临时输入覆盖正在测试的配置。
+        if request.body:
+            return self._fail(
+                request, TEST_WEB_ACCOUNT, connection_id, audit_context,
+                "web_account_test_body_not_allowed", "网页登录测试请不要提交请求体。",
+            )
+
+        try:
+            result = test_web_account(
+                connection_id=connection_id, operator=request.user, audit_context=audit_context,
+            )
+        except ConnectionServiceError as error:
+            response_status = WEB_TEST_ERROR_STATUSES.get(error.code) or connection_request_error_status(error.code)
+            return self._fail(
+                request, TEST_WEB_ACCOUNT, connection_id, audit_context,
+                error.code, str(error), response_status=response_status,
+            )
+        except Exception:
+            logger.error("测试网页采集账号失败 connection_id=%s", connection_id)
+            return self._fail(
+                request, TEST_WEB_ACCOUNT, connection_id, audit_context,
+                "web_account_test_failed", "网页采集账号测试未完成，请稍后再试。",
+                response_status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+        return CustomResponse(data=result, message="网页采集账号测试成功。")

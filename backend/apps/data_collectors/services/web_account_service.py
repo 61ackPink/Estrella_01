@@ -11,8 +11,11 @@ from datetime import datetime
 from django.db import transaction
 from django.utils import timezone
 
+from apps.audit.services import create_operation_log
+from apps.data_collectors.collectors.yc.client import login as login_yc
 from apps.data_collectors.models import WebCredential
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.connection_access import get_active_connection
 from apps.overseas_warehouse.services.credential_crypto import (
     decrypt_credentials,
@@ -69,10 +72,70 @@ def read_web_account(connection_id: int) -> tuple[str, str]:
         (用户名, 密码)，只交给后端网页登录客户端使用。
     """
     connection = get_active_connection(connection_id)
+    return _decode_web_account(_get_web_account_record(connection))
+
+
+def test_web_account(*, connection_id, operator, audit_context):
+    """
+    用这条连接已保存的网页账号登录一次，记录测试结果。
+
+    Args:
+        connection_id: 要测试的海外仓连接 ID。
+        operator: 发起测试的操作人。
+        audit_context: 操作日志需要的请求信息。
+
+    Returns:
+        登录成功状态和完成时间。
+    """
+    connection = get_active_connection(connection_id)
+    if connection.provider_code != OverseasWarehouseConnection.Provider.YUANCANG:
+        raise ConnectionServiceError("web_login_provider_unsupported", "这个服务商暂未接入网页登录。")
+
+    record = _get_web_account_record(connection)
+    username, password = _decode_web_account(record)
+    login_yc(username, password)
+    # 等登录时可能有人替换网页账号或停用连接，旧凭据的结果不能代表当前配置。
+    if not WebCredential.objects.filter(
+        pk=record.pk, credential_ciphertext=record.credential_ciphertext, connection__is_active=True,
+    ).exists():
+        raise ConnectionServiceError("connection_changed", "测试期间网页账号或连接已变更，请重新测试。")
+
+    tested_at = timezone.localtime()
+    create_operation_log(
+        operator=operator, module="overseas_warehouse",
+        action="overseas_warehouse_connections.test_web_account", action_name="测试网页采集账号",
+        target_type="overseas_warehouse_connection", target_id=connection.pk,
+        target_name=connection.name, audit_context=audit_context,
+    )
+    return {"status": "success", "tested_at": tested_at.isoformat()}
+
+
+def _get_web_account_record(connection) -> WebCredential:
+    """
+    找到当前连接的网页凭据记录。
+
+    Args:
+        connection: 已确认启用的海外仓连接。
+
+    Returns:
+        对应的密文记录，未配置时抛出业务错误。
+    """
     record = WebCredential.objects.filter(connection=connection).first()
     if record is None:
         raise ConnectionServiceError("web_account_not_configured", "请先配置网页采集账号。")
+    return record
 
+
+def _decode_web_account(record: WebCredential) -> tuple[str, str]:
+    """
+    解密保存的网页凭据，核对是否有用户名和密码。
+
+    Args:
+        record: 当前连接的网页凭据记录。
+
+    Returns:
+        只供后端客户端使用的用户名和密码。
+    """
     account = decrypt_credentials(record.credential_ciphertext)
     if isinstance(account, dict):
         username = account.get("username")
