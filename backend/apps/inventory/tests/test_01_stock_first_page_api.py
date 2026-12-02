@@ -96,12 +96,15 @@ class StockAPITests(TestCase):
         })
 
     def test_product_detail_preserves_sku_and_only_requests_product_data(self):
-        """库存查看用户可按原始 SKU 查商品，返回图片和规格，无需重新查仓或库存。"""
+        """库存查看用户可按原始 SKU 查商品，返回图片和仓库实测规格。"""
         sku = "SKU/001+BLUE"
         self.mock_upstream(supplier({
             "customerSku": sku, "productCnName": "样品", "refCostPrice": SECRET,
             "productImages": [IMAGE_URL, "http://images.example.com/unsafe.jpg"],
-            "productSpecs": {"length": 10.5, "weigh": 0, "packageWeigh": "21.50"},
+            "productSpecs": {
+                "length": 99, "width": 88, "weigh": 77,
+                "wmsSpecs": {"length": 10.5, "width": " ", "weigh": 0, "packageWeigh": "21.50"},
+            },
         }))
         response = self.get_product_detail(sku)
         self.assertEqual(response.status_code, 200)
@@ -117,6 +120,23 @@ class StockAPITests(TestCase):
         request = self.opener.call_args.args[0]
         self.assertTrue(request.full_url.endswith(PRODUCT_DETAIL_PATH))
         self.assertEqual(json.loads(request.data), {"customerSku": sku})
+
+    def test_product_detail_leaves_unmeasured_warehouse_specifications_empty(self):
+        """仓库规格为空时，各项返回 null，外层的商品资料不补进来。"""
+        no_measurements = (
+            None, {"length": 99}, {"length": 99, "wmsSpecs": None},
+            {"length": 99, "wmsSpecs": []}, {"length": 99, "wmsSpecs": {}},
+        )
+        for product_specs in no_measurements:
+            with self.subTest(product_specs=product_specs):
+                _TOKEN_CACHE.clear()
+                self.mock_upstream(supplier({"customerSku": "SKU-001", "productSpecs": product_specs}))
+                response = self.get_product_detail()
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json()["data"]["specifications"], dict.fromkeys((
+                    "length", "width", "height", "weight",
+                    "package_length", "package_width", "package_height", "package_weight",
+                )))
 
     def test_product_detail_distinguishes_missing_product_from_bad_provider_response(self):
         """实测的不存在状态返回 404，错 SKU 或上游故障返回可读的安全错误。"""

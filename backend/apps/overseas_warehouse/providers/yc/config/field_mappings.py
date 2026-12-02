@@ -36,7 +36,10 @@ PRODUCT_DETAIL_FIELDS = {
 # 商品详情优先展示中文名，元仓没填中文名时才取这个字段。
 PRODUCT_DETAIL_FALLBACK_NAME_FIELD = "productName"
 
-# 商品尺寸和包裹尺寸都在详情的 productSpecs 里，重量字段按元仓原拼写读取。
+# productSpecs 外层是商品资料，wmsSpecs 才是仓库测量的数据。
+PRODUCT_WAREHOUSE_SPECS_FIELD = "wmsSpecs"
+
+# 仓库测量包含商品和包裹规格，重量字段按元仓原拼写读取。
 PRODUCT_SPEC_FIELDS = {
     "length": "length",
     "width": "width",

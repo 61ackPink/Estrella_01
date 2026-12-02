@@ -15,6 +15,7 @@ from apps.overseas_warehouse.providers.yc.config.field_mappings import (
     PRODUCT_DETAIL_FIELDS,
     PRODUCT_LIST_IMAGE_FIELDS,
     PRODUCT_SPEC_FIELDS,
+    PRODUCT_WAREHOUSE_SPECS_FIELD,
 )
 
 
@@ -39,13 +40,17 @@ def fetch_product_detail(client, customer_sku):
     return detail
 
 
-def _map_product_specifications(specifications):
-    """把商品和包裹的尺寸、重量转成固定字段，缺少的值留空。"""
-    if not isinstance(specifications, dict):
-        specifications = {}
+def _map_product_specifications(product_specs):
+    """把仓库实测的商品和包裹规格转成固定字段，没测量的值留空。"""
+    warehouse_specs = product_specs.get(PRODUCT_WAREHOUSE_SPECS_FIELD) if isinstance(product_specs, dict) else None
+    # 未测量时也要返回完整字段，避免页面把外层商品录入值当成仓库实测值。
+    if not isinstance(warehouse_specs, dict):
+        warehouse_specs = {}
     result = {}
     for field, source in PRODUCT_SPEC_FIELDS.items():
-        value = specifications.get(source)
+        value = warehouse_specs.get(source)
+        if isinstance(value, str) and not value.strip():
+            value = None
         result[field] = str(value) if type(value) in (int, float, str) else None
     return result
 
