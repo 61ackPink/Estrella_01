@@ -27,6 +27,15 @@ class ConnectionInfoSerializer(serializers.ModelSerializer):
         return connection.credentials_configured_at is not None
 
 
+class ConnectionReadSerializer(ConnectionInfoSerializer):
+    """列表和详情额外展示网页账号是否已保存，由查询一次取出状态。"""
+
+    web_account_configured = serializers.BooleanField(read_only=True)
+
+    class Meta(ConnectionInfoSerializer.Meta):
+        fields = (*ConnectionInfoSerializer.Meta.fields, "web_account_configured")
+
+
 class CredentialField(serializers.CharField):
     """接收元仓签发的原始凭据字符串。"""
     def to_internal_value(self, data):

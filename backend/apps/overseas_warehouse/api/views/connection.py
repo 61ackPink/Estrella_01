@@ -8,6 +8,7 @@
 
 import logging
 
+from django.db.models import Exists, OuterRef
 from rest_framework import status
 from rest_framework.exceptions import ParseError, UnsupportedMediaType
 from rest_framework.parsers import JSONParser
@@ -16,9 +17,11 @@ from rest_framework.views import APIView
 
 from apps.audit.models import OperationLog
 from apps.audit.services import build_audit_context, create_operation_log
+from apps.data_collectors.models import WebCredential
 from apps.overseas_warehouse.api.serializers.connection import (
     ConnectionCreateSerializer,
     ConnectionInfoSerializer,
+    ConnectionReadSerializer,
     ConnectionUpdateSerializer,
 )
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
@@ -43,10 +46,17 @@ ACTION_NAMES = {
 
 
 def connection_info_queryset():
-    """给列表和详情共用。只取展示所需的字段，密文不用从数据库读出来。"""
+    """
+    准备连接列表和详情要展示的普通信息及网页账号配置状态。
+
+    Returns:
+        只含展示字段和 web_account_configured 的连接查询集。
+    """
+    # 网页账号只看记录是否存在，随连接一次查出，无需逐条查凭据或解密。
+    web_account = WebCredential.objects.filter(connection_id=OuterRef("pk"))
     return OverseasWarehouseConnection.objects.only(
         "id", "name", "provider_code", "is_active", "credentials_configured_at", "created_at", "updated_at",
-    )
+    ).annotate(web_account_configured=Exists(web_account))
 
 
 class ConnectionView(APIView):
@@ -132,10 +142,10 @@ class ConnectionListCreateView(ConnectionView):
     }
 
     def get(self, request):
-        """按页返回连接普通信息。凭据是否已配置由设置时间判断。"""
+        """按页返回连接普通信息和两种凭据的配置状态。"""
         paginator = StandardPageNumberPagination()
         page = paginator.paginate_queryset(connection_info_queryset(), request, view=self)
-        return paginator.get_paginated_response(ConnectionInfoSerializer(page, many=True).data)
+        return paginator.get_paginated_response(ConnectionReadSerializer(page, many=True).data)
 
     def post(self, request):
         """用创建规则校验请求，保存一条带完整凭据的新连接。"""
@@ -163,7 +173,7 @@ class ConnectionDetailView(ConnectionView):
                 status=status.HTTP_404_NOT_FOUND,
             )
         return CustomResponse(
-            data=ConnectionInfoSerializer(connection).data,
+            data=ConnectionReadSerializer(connection).data,
             message="获取海外仓连接详情成功。",
         )
 

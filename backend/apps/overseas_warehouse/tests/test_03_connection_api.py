@@ -16,11 +16,14 @@ from django.db import connection
 from django.db.models.deletion import ProtectedError
 from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
+from apps.data_collectors.models import WebCredential
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.connection_service import read_credentials
+from apps.overseas_warehouse.services.credential_crypto import encrypt_credentials
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services.token_service import create_access_token
@@ -81,13 +84,44 @@ class ConnectionAPITests(TestCase):
             response = self.client.get(f"{URL}{row.pk}/")
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["data"], created.json()["data"])
+        self.assertEqual(response.json()["data"], {**created.json()["data"], "web_account_configured": False})
         self.assertFalse(response.json()["data"]["is_active"])
         self.assertTrue(response.json()["data"]["credentials_configured"])
         self.assertTrue(any("overseas_warehouse_connection" in item["sql"] for item in queries))
         self.assertFalse(any("credential_ciphertext" in item["sql"] for item in queries))
         self.assert_safe(response.json(), row.credential_ciphertext)
         self.assertEqual(OperationLog.objects.count(), 1)
+
+    def test_list_and_detail_show_web_account_status_without_reading_credentials(self):
+        """普通查看账号能区分两种配置状态，列表一次查出且无需主密钥。"""
+        api_only = self.create(name="仅开放平台").json()["data"]["id"]
+        both = self.create(name="开放平台和网页").json()["data"]["id"]
+        web_username = "unique-test-web-user"
+        web_password = "unique-test-web-password"
+        web_ciphertext = encrypt_credentials({"username": web_username, "password": web_password})
+        WebCredential.objects.create(
+            connection_id=both, credential_ciphertext=web_ciphertext, credentials_configured_at=timezone.now(),
+        )
+        self.authenticate(User.objects.get(username="warehouse_viewer"))
+
+        with patch.dict(os.environ, {KEY_SETTING: ""}):
+            with CaptureQueriesContext(connection) as queries:
+                listed = self.client.get(URL)
+            # 后续两个请求会重置查询记录，先留出列表这次的 SQL。
+            list_queries = list(queries)
+            api_detail = self.client.get(f"{URL}{api_only}/")
+            both_detail = self.client.get(f"{URL}{both}/")
+
+        for response in (listed, api_detail, both_detail):
+            self.assertEqual(response.status_code, 200)
+            self.assert_safe(response.json(), web_username, web_password, web_ciphertext)
+        rows = listed.json()["data"]["results"]
+        statuses = {row["id"]: (row["credentials_configured"], row["web_account_configured"]) for row in rows}
+        self.assertEqual(statuses, {api_only: (True, False), both: (True, True)})
+        self.assertEqual(api_detail.json()["data"], next(row for row in rows if row["id"] == api_only))
+        self.assertEqual(both_detail.json()["data"], next(row for row in rows if row["id"] == both))
+        self.assertEqual(sum("data_collectors_web_credential" in item["sql"] for item in list_queries), 1)
+        self.assertFalse(any("credential_ciphertext" in item["sql"] for item in list_queries))
 
     def test_connection_detail_requires_view_permission_and_returns_not_found(self):
         """未登录或无查看权限时拦住详情，已授权但记录不存在时返回 404。"""
