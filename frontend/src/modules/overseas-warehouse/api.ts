@@ -16,6 +16,25 @@ import type {
 } from '@/modules/overseas-warehouse/types'
 import type { ApiResponse } from '@/types/api'
 
+// ============ 保存网页采集账号 ============
+/** 保存或替换当前连接的完整网页账号，密码原样交给后端。 */
+export async function saveConnectionWebAccount(connectionId: number, credentials: { username: string; password: string }) {
+  const response = await request.put<ApiResponse<{ web_account_configured: boolean; configured_at: string }>>(
+    `/overseas-warehouse/connections/${connectionId}/web-account/`,
+    credentials,
+  )
+  return response.data
+}
+
+// ============ 测试网页登录 ============
+/** 使用已经保存的网页账号测试登录，POST 不带请求体。 */
+export async function testConnectionWebAccount(connectionId: number) {
+  const response = await request.post<ApiResponse<{ status: 'success'; tested_at: string }>>(
+    `/overseas-warehouse/connections/${connectionId}/web-account/test/`,
+  )
+  return response.data
+}
+
 // ============ 获取海外仓连接列表 ============
 /**
  * 分页读取海外仓连接的普通信息。

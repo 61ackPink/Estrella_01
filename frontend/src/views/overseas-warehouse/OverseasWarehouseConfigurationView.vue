@@ -39,6 +39,7 @@ const statItems = computed<AppStatItem[]>(() => [
 ])
 const isLoading = ref(true)
 const isUpdating = ref(false)
+const contentVersion = ref(0)
 const loadError = ref('')
 const message = useMessage()
 let latestRequestId = 0
@@ -109,6 +110,8 @@ async function loadConnections(page = pageData.value?.page ?? 1, afterMutation =
     const response = await getOverseasWarehouseConnectionList({ page, page_size: pageSize })
     if (requestId !== latestRequestId) return
     pageData.value = response.data
+    // 即使页码和列表内容相同，成功读取后也播放一次公共过渡。
+    contentVersion.value += 1
   } catch (error) {
     if (requestId !== latestRequestId) return
     const failure = getApiErrorMessage(error)
@@ -255,6 +258,19 @@ function openConnectionDetail(connectionId: number) {
   isDetailOpen.value = true
 }
 
+/** 显示刚保存的状态，再从后端刷新，避免旧列表请求覆盖这次结果。 */
+function updateWebAccountStatus(connectionId: number, configured: boolean) {
+  if (pageData.value) {
+    pageData.value = {
+      ...pageData.value,
+      results: pageData.value.results.map((item) => item.id === connectionId
+        ? { ...item, web_account_configured: configured }
+        : item),
+    }
+  }
+  void loadConnections(undefined, true)
+}
+
 // ============ 测试已保存的海外仓连接 ============
 /** 按项目业务时区显示后端返回的测试时间。 */
 function formatTestTime(testedAt: string) {
@@ -334,7 +350,7 @@ onMounted(loadConnections)
         </AppButton>
         <AppRefreshButton
           label="刷新海外仓连接"
-          :disabled="isLoading"
+          :disabled="isLoading || isUpdating"
           @refresh="loadConnections()"
         />
       </div>
@@ -345,7 +361,7 @@ onMounted(loadConnections)
       :updating="isUpdating"
       :error="loadError"
       :empty="!pageData?.results.length"
-      :content-key="pageData?.page ?? 1"
+      :content-key="contentVersion"
       aria-label="海外仓连接列表"
       loading-title="正在加载海外仓连接"
       error-title="海外仓连接加载失败"
@@ -380,9 +396,15 @@ onMounted(loadConnections)
             </AppStatusBadge>
           </div>
           <div class="connection-credentials">
-            <span class="field-label">凭据状态</span>
+            <span class="field-label">开放平台 API</span>
             <AppStatusBadge :variant="connection.credentials_configured ? 'info' : 'warning'">
               {{ connection.credentials_configured ? '已配置' : '未配置' }}
+            </AppStatusBadge>
+          </div>
+          <div class="connection-web-account">
+            <span class="field-label">网页采集</span>
+            <AppStatusBadge :variant="connection.web_account_configured ? 'info' : 'warning'">
+              {{ connection.web_account_configured ? '已配置' : '未配置' }}
             </AppStatusBadge>
           </div>
           <AppSelect
@@ -545,6 +567,7 @@ onMounted(loadConnections)
       :connection-id="detailConnectionId"
       :can-manage="canManageConnections"
       @update:model-value="isDetailOpen = $event"
+      @web-account-saved="updateWebAccountStatus"
     />
     <AppConfirmModal
       v-model="isDiscardOpen"
@@ -617,7 +640,7 @@ onMounted(loadConnections)
 .connection-row {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -628,7 +651,7 @@ onMounted(loadConnections)
 }
 
 .connection-row.has-actions {
-  grid-template-columns: repeat(4, minmax(0, 1fr)) auto;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
 }
 
 .connection-actions {
@@ -683,7 +706,8 @@ onMounted(loadConnections)
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'name active'
-      'provider credentials';
+      'provider provider'
+      'credentials web';
     gap: var(--space-2) var(--space-3);
     padding: var(--space-3);
   }
@@ -692,7 +716,8 @@ onMounted(loadConnections)
     grid-template-columns: minmax(0, 1fr) auto auto;
     grid-template-areas:
       'name active actions'
-      'provider credentials credentials';
+      'provider provider provider'
+      'credentials web web';
   }
 
   .connection-actions {
@@ -711,9 +736,12 @@ onMounted(loadConnections)
   .connection-credentials {
     grid-area: credentials;
   }
+  .connection-web-account {
+    grid-area: web;
+    justify-self: end;
+  }
 
-  .connection-active,
-  .connection-credentials {
+  .connection-active {
     justify-self: end;
   }
 

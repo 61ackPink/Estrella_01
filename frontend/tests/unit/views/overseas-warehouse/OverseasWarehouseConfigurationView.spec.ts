@@ -4,6 +4,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   createOverseasWarehouseConnection,
@@ -12,7 +13,9 @@ import {
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
+  saveConnectionWebAccount,
   testOverseasWarehouseConnection,
+  testConnectionWebAccount,
   updateOverseasWarehouseConnection,
   updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
@@ -28,6 +31,8 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   getConnectionInventoryDefaults: vi.fn<typeof getConnectionInventoryDefaults>(),
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
+  saveConnectionWebAccount: vi.fn<typeof saveConnectionWebAccount>(),
+  testConnectionWebAccount: vi.fn<typeof testConnectionWebAccount>(),
   updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
   testOverseasWarehouseConnection: vi.fn<typeof testOverseasWarehouseConnection>(),
 }))
@@ -54,6 +59,7 @@ function listResponse(name: string, page = 1) {
             provider_code: 'yc',
             is_active: page === 1,
             credentials_configured: page === 1,
+            web_account_configured: false,
             created_at: '2026-11-30T10:00:00+08:00',
             updated_at: '2026-11-30T10:00:00+08:00',
           },
@@ -121,6 +127,8 @@ describe('海外仓连接只读列表', () => {
     for (const field of ['元仓主账号', '元仓', '已启用', '已配置']) {
       expect(view.get('li').text()).toContain(field)
     }
+    expect(view.get('.connection-credentials').text()).toBe('开放平台 API已配置')
+    expect(view.get('.connection-web-account').text()).toBe('网页采集未配置')
     view.unmount()
   })
 
@@ -147,6 +155,34 @@ describe('海外仓连接只读列表', () => {
     await flushPromises()
     expect(getList).toHaveBeenLastCalledWith({ page: 2, page_size: 20 })
     expect(view.text()).toContain('元仓备用账号已更新')
+    view.unmount()
+  })
+
+  it('手动刷新同一页时保留内容，成功后只触发过渡', async () => {
+    useMessage().clear()
+    const response = listResponse('元仓主账号')
+    let finishRefresh!: (value: typeof response) => void
+    getList.mockResolvedValueOnce(response).mockReturnValueOnce(
+      new Promise((resolve) => { finishRefresh = resolve }),
+    )
+    const view = mountView()
+    await flushPromises()
+    const region = view.getComponent(AppDataRegion)
+    const version = region.props('contentKey')
+    const refresh = view.get('button[aria-label="刷新海外仓连接"]')
+    await refresh.trigger('click')
+    expect(getList).toHaveBeenCalledTimes(2)
+    expect(refresh.attributes('disabled')).toBeDefined()
+    expect(region.props('loading')).toBe(false)
+    expect(region.props('updating')).toBe(true)
+    expect(region.props('contentKey')).toBe(version)
+    expect(view.get('li').text()).toContain('元仓主账号')
+
+    finishRefresh(response)
+    await flushPromises()
+    expect(region.props('contentKey')).not.toBe(version)
+    expect(region.props('updating')).toBe(false)
+    expect(useMessage().messages.value.some((item) => !item.leaving)).toBe(false)
     view.unmount()
   })
 
@@ -210,9 +246,9 @@ it.each([true, false])(
     expect(view.get('[role="tabpanel"]').text()).toContain('详情接口中的名称')
     expect(available).not.toHaveBeenCalled()
     const tabs = view.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
+    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库', '网页采集'])
     if (canManage) {
-      await view.get('[role="tab"]:last-child').trigger('click')
+      await tabs[1]!.trigger('click')
       await flushPromises()
     }
     expect(available.mock.calls).toEqual(canManage ? [[1]] : [])

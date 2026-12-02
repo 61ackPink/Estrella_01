@@ -8,6 +8,7 @@ export interface OverseasWarehouseConnection {
   provider_code: OverseasWarehouseProviderCode
   is_active: boolean
   credentials_configured: boolean
+  web_account_configured: boolean
   created_at: string
   updated_at: string
 }

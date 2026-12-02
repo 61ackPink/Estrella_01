@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const requestMock = vi.hoisted(() => ({
   get: vi.fn<(url: string, config?: unknown) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
+  put: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
   post: vi.fn<(url: string, payload?: unknown) => Promise<{ data: unknown }>>(),
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
 }))
@@ -20,7 +21,9 @@ import {
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
+  saveConnectionWebAccount,
   syncConnectionWarehouses,
+  testConnectionWebAccount,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
   updateWarehouseStatus,
@@ -31,8 +34,20 @@ describe('overseas warehouse connection api', () => {
   beforeEach(() => {
     requestMock.get.mockReset()
     requestMock.patch.mockReset()
+    requestMock.put.mockReset()
     requestMock.post.mockReset()
     requestMock.delete.mockReset()
+  })
+
+  it('网页账号用 PUT 提交完整凭据，登录测试用无请求体的 POST', async () => {
+    requestMock.put.mockResolvedValueOnce({ data: { code: 200 } })
+    requestMock.post.mockResolvedValueOnce({ data: { code: 200 } })
+    const path = '/overseas-warehouse/connections/9/web-account/'
+    const credentials = { username: 'example', password: ' fake-password ' }
+    await saveConnectionWebAccount(9, credentials)
+    await testConnectionWebAccount(9)
+    expect(requestMock.put).toHaveBeenCalledExactlyOnceWith(path, credentials)
+    expect(requestMock.post).toHaveBeenCalledExactlyOnceWith(path + 'test/')
   })
 
   it('按连接读取和保存默认仓库，提交带前导零的编码', async () => {
