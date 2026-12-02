@@ -629,6 +629,7 @@ onBeforeUnmount(() => {
   border-radius: var(--radius-control);
   background: var(--color-surface);
   overflow-wrap: anywhere;
+  transition: var(--transition-hover);
 }
 
 .inventory-detail-trigger {
@@ -641,15 +642,28 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 
-.inventory-row:has(.inventory-detail-trigger:focus-visible) {
+.is-grid .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
   border-color: var(--color-hover-border);
   box-shadow: var(--shadow-card-hover);
 }
 
-@media (hover: hover) {
-  .inventory-row:has(.inventory-detail-trigger:hover) {
-    border-color: var(--color-hover-border);
-    box-shadow: var(--shadow-card-hover);
+.is-list .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+
+@media (hover: none) {
+  .inventory-list:is(.is-grid, .is-list)
+    .inventory-row:has(.inventory-detail-trigger:hover:not(:focus-visible)) {
+    border-color: var(--color-divider);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-row {
+    transition: none;
   }
 }
 

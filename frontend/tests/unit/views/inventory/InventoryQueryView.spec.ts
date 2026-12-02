@@ -173,6 +173,7 @@ describe('库存查询', () => {
     expect(productDetail).not.toHaveBeenCalled()
     await view.get('.inventory-detail-trigger').trigger('click')
     const dialog = view.get('[role="dialog"]')
+    expect(dialog.get('.modal-body').classes()).toContain('is-stable-tall')
     expect(dialog.text()).toContain('正在读取商品资料')
     finishDetail(detailResult('元仓商品资料', sku))
     await flushPromises()

@@ -102,7 +102,7 @@ onBeforeUnmount(() => { latestRequestId += 1 })
 
 <template>
   <AppModal
-    :model-value="modelValue" title="库存商品详情" size="large" stable-body
+    :model-value="modelValue" title="库存商品详情" size="large" stable-body="tall"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <div v-if="row" class="inventory-detail">
