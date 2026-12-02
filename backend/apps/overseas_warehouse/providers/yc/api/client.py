@@ -18,7 +18,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 from django.core.cache.backends.locmem import LocMemCache
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.providers.yc.api.endpoints import LOGIN_PATH, STOCK_PATH
+from apps.overseas_warehouse.providers.yc.api.endpoints import LOGIN_PATH, PRODUCT_DETAIL_PATH, STOCK_PATH
 from apps.overseas_warehouse.providers.yc.config import (
     BASE_URL,
     MAX_RESPONSE_BYTES,
@@ -171,8 +171,13 @@ def _request_error(state, *, path, authorized):
         return ConnectionServiceError("yc_authorization_failed", "元仓授权失败，请检查连接凭据。")
     if authorized and state == "000401":
         return ConnectionServiceError("yc_token_rejected", "元仓授权已失效，请稍后重试。")
+    # 013002 是实测的商品不存在状态，只在商品详情接口上解释为找不到商品。
+    if authorized and path == PRODUCT_DETAIL_PATH and state == "013002":
+        return ConnectionServiceError("product_not_found", "当前海外仓账号下未找到该商品。")
     if authorized and state == "000403":
         if path == STOCK_PATH:
             return ConnectionServiceError("yc_stock_forbidden", "元仓账号没有读取库存的权限。")
+        if path == PRODUCT_DETAIL_PATH:
+            return ConnectionServiceError("yc_product_detail_forbidden", "元仓账号没有读取商品详情的权限。")
         return ConnectionServiceError("yc_warehouse_forbidden", "元仓账号没有读取客户仓库的权限。")
     return ConnectionServiceError("yc_request_failed", "元仓接口暂时无法完成请求。")

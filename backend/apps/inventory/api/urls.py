@@ -8,6 +8,7 @@
 
 from django.urls import path
 
+from apps.inventory.api.views.product_detail import InventoryProductDetailView
 from apps.inventory.api.views.stock import FullWarehouseStockView, StockPageView
 from apps.inventory.api.views.stock_options import StockConnectionOptionsView, StockWarehouseOptionsView
 
@@ -26,4 +27,10 @@ urlpatterns = [
     path("stock/", StockPageView.as_view(), name="stock"),
     # 整仓接口供前端拿齐后做本地搜索和分页。
     path("stock/all/", FullWarehouseStockView.as_view(), name="warehouse-stock"),
+    # 点击库存行时按当前连接和客户 SKU 读商品资料。
+    path(
+        "connections/<int:connection_id>/product-detail/",
+        InventoryProductDetailView.as_view(),
+        name="product-detail",
+    ),
 ]

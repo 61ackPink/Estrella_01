@@ -19,7 +19,7 @@ from rest_framework.test import APIClient
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import (
-    LOGIN_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
+    LOGIN_PATH, PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH, STOCK_PATH,
 )
 from apps.overseas_warehouse.services.connection_service import create_connection, update_connection
 from apps.overseas_warehouse.tests.warehouse_fixtures import seed_synced_warehouses
@@ -88,6 +88,74 @@ class StockAPITests(TestCase):
         return self.client.get(WAREHOUSE_STOCK_URL, {
             "connection_id": self.connection.pk, "warehouse_code": "055", **query,
         })
+
+    def get_product_detail(self, customer_sku="SKU-001"):
+        """模拟从当前库存行打开详情，只提交连接和客户 SKU。"""
+        return self.client.get(f"/api/inventory/connections/{self.connection.pk}/product-detail/", {
+            "customer_sku": customer_sku,
+        })
+
+    def test_product_detail_preserves_sku_and_only_requests_product_data(self):
+        """库存查看用户可按原始 SKU 查商品，返回图片和规格，无需重新查仓或库存。"""
+        sku = "SKU/001+BLUE"
+        self.mock_upstream(supplier({
+            "customerSku": sku, "productCnName": "样品", "refCostPrice": SECRET,
+            "productImages": [IMAGE_URL, "http://images.example.com/unsafe.jpg"],
+            "productSpecs": {"length": 10.5, "weigh": 0, "packageWeigh": "21.50"},
+        }))
+        response = self.get_product_detail(sku)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["data"], {
+            "customer_sku": sku, "name": "样品", "images": [IMAGE_URL],
+            "specifications": {
+                "length": "10.5", "width": None, "height": None, "weight": "0",
+                "package_length": None, "package_width": None, "package_height": None, "package_weight": "21.50",
+            },
+        })
+        self.assertNotIn(SECRET, response.content.decode())
+        self.assertEqual(self.opener.call_count, 2)
+        request = self.opener.call_args.args[0]
+        self.assertTrue(request.full_url.endswith(PRODUCT_DETAIL_PATH))
+        self.assertEqual(json.loads(request.data), {"customerSku": sku})
+
+    def test_product_detail_distinguishes_missing_product_from_bad_provider_response(self):
+        """实测的不存在状态返回 404，错 SKU 或上游故障返回可读的安全错误。"""
+        for payload, upstream_state, expected_status, expected_code in (
+            (None, "013002", 404, "product_not_found"),
+            ({"customerSku": "OTHER"}, "000001", 502, "yc_invalid_product_detail"),
+            (None, "000403", 502, "yc_product_detail_forbidden"),
+        ):
+            with self.subTest(expected_code=expected_code):
+                _TOKEN_CACHE.clear()
+                self.mock_upstream(supplier(payload, state=upstream_state))
+                response = self.get_product_detail()
+                self.assertEqual(response.status_code, expected_status)
+                self.assertEqual(response.json()["errors"]["code"], expected_code)
+                self.assertNotIn(SECRET, response.content.decode())
+
+    def test_product_detail_validates_inputs_and_permissions_before_calling_provider(self):
+        """空 SKU、停用连接和无权限账号都在本地挡住。"""
+        self.assertEqual(self.get_product_detail(" ").status_code, 400)
+        OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(is_active=False)
+        self.assertEqual(self.get_product_detail().json()["errors"]["code"], "connection_inactive")
+        self.viewer.role.permissions.clear()
+        self.assertEqual(self.get_product_detail().status_code, 403)
+        self.opener.assert_not_called()
+
+    def test_product_detail_discards_response_when_connection_changes(self):
+        """元仓返回前连接被停用时，浏览器收不到旧商品资料。"""
+        def reply(request, **_options):
+            """先放行授权，再模拟查询过程中连接变更。"""
+            if request.full_url.endswith(LOGIN_PATH):
+                return supplier({"token": TOKEN, "tokenType": "Bearer"})
+            OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(is_active=False)
+            return supplier({"customerSku": "SKU-001", "productCnName": "旧账号商品"})
+
+        self.opener.side_effect = reply
+        response = self.get_product_detail()
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["errors"]["code"], "connection_changed")
+        self.assertNotIn("旧账号商品", response.content.decode())
 
     def mock_stock_rows(self, count):
         """生成顺序可验证的库存明细，并保留一条重复 SKU 来检查合并规则。"""

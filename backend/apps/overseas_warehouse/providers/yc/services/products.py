@@ -3,17 +3,55 @@
 @File  : products.py
 @Author: 61ackPink
 @Time  : 2026/12/01
-@Desc  : 从元仓商品列表读取图片
+@Desc  : 从元仓读取商品图片和详情
 """
 
 from urllib.parse import urlsplit
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.providers.yc.api.endpoints import PRODUCT_LIST_PATH
+from apps.overseas_warehouse.providers.yc.api.endpoints import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH
 
 
 PRODUCT_IMAGE_PAGE_SIZE = 100
 PRODUCT_IMAGE_MAX_PAGES = 5
+PRODUCT_SPEC_FIELDS = {
+    "length": "length",
+    "width": "width",
+    "height": "height",
+    "weight": "weigh",
+    "package_length": "packageLength",
+    "package_width": "packageWidth",
+    "package_height": "packageHeight",
+    "package_weight": "packageWeigh",
+}
+
+
+def fetch_product_detail(client, customer_sku):
+    """按客户 SKU 查一件商品，只返回详情页需要的资料。"""
+    response = client.post_authenticated(PRODUCT_DETAIL_PATH, {"customerSku": customer_sku})
+    product = response.get("data")
+    # 成功响应也要确认 SKU 一致，避免把其他商品的资料展示在当前库存行里。
+    if not isinstance(product, dict) or product.get("customerSku") != customer_sku:
+        raise ConnectionServiceError("yc_invalid_product_detail", "元仓商品详情不完整或与所查商品不符。")
+    name = product.get("productCnName") or product.get("productName")
+    images = product.get("productImages")
+    return {
+        "customer_sku": customer_sku,
+        "name": name if isinstance(name, str) else None,
+        "images": [url for url in images if _is_https_image(url)] if isinstance(images, list) else [],
+        "specifications": _map_product_specifications(product.get("productSpecs")),
+    }
+
+
+def _map_product_specifications(specifications):
+    """把商品和包裹的尺寸、重量转成固定字段，缺少的值留空。"""
+    if not isinstance(specifications, dict):
+        specifications = {}
+    result = {}
+    for field, source in PRODUCT_SPEC_FIELDS.items():
+        value = specifications.get(source)
+        result[field] = str(value) if type(value) in (int, float, str) else None
+    return result
 
 
 def fetch_product_images_by_sku(client, skus):
@@ -63,13 +101,15 @@ def _first_https_image(images):
     """按元仓给的顺序挑第一张可直接展示的 HTTPS 图片。"""
     if not isinstance(images, list):
         return None
-    for url in images:
-        if not isinstance(url, str) or not url or any(char.isspace() for char in url):
-            continue
-        try:
-            parts = urlsplit(url)
-            if parts.scheme == "https" and parts.hostname and parts.username is None:
-                return url
-        except ValueError:
-            continue
-    return None
+    return next((url for url in images if _is_https_image(url)), None)
+
+
+def _is_https_image(url):
+    """图片地址必须能直接用 HTTPS 打开，地址里也不能带登录信息。"""
+    if not isinstance(url, str) or not url or any(char.isspace() for char in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        return parts.scheme == "https" and bool(parts.hostname) and parts.username is None
+    except ValueError:
+        return False

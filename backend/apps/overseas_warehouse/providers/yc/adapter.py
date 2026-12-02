@@ -3,7 +3,7 @@
 @File  : adapter.py
 @Author: 61ackPink
 @Time  : 2026/11/30
-@Desc  : 对外提供元仓连接测试、查仓、查库存和查商品图片
+@Desc  : 对外提供元仓连接测试、查仓、查库存和查商品资料
 """
 
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient
@@ -42,3 +42,7 @@ class YuanCangAdapter:
     def fetch_product_images_by_sku(self, skus):
         """用当前连接的客户端查商品图片，沿用相同的账号和 Token。"""
         return products.fetch_product_images_by_sku(self._client, skus)
+
+    def fetch_product_detail(self, customer_sku):
+        """用当前账号按客户 SKU 查 ERP 商品详情。"""
+        return products.fetch_product_detail(self._client, customer_sku)
