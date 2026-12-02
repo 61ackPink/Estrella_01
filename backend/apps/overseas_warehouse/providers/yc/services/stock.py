@@ -9,6 +9,7 @@
 from decimal import Decimal, InvalidOperation
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.providers.yc.config.field_mappings import STOCK_QUANTITY_FIELDS, STOCK_TEXT_FIELDS
 
 
 def normalize_stock_page(response, *, warehouse_code, site_code, page, page_size):
@@ -39,8 +40,9 @@ def _normalize_stock_row(row, warehouse_code, site_code):
     if not isinstance(row, dict) or row.get("warehouseCode") != warehouse_code:
         raise _invalid_stock_response_error()
     row_site = row.get("siteCode")
-    sku = row.get("customerSku")
-    name = row.get("customerSkuName")
+    text_fields = {field: row.get(source) for field, source in STOCK_TEXT_FIELDS.items()}
+    sku = text_fields["external_sku"]
+    name = text_fields["product_name"]
     if (
         (row_site is not None and not isinstance(row_site, str))
         or (site_code and row_site and row_site != site_code)
@@ -51,13 +53,8 @@ def _normalize_stock_row(row, warehouse_code, site_code):
 
     # 同个 SKU 可能有不同货主或品质的明细，这里不把它们加成一行。
     return {
-        "external_sku": sku,
-        "product_name": name,
-        "total_quantity": _format_stock_quantity(row.get("inventory")),
-        "available_quantity": _format_stock_quantity(row.get("available")),
-        # prepare 是头程在途，transfer 是调拨在途，待上架由 waitShelf 单独返回。
-        "in_transit_quantity": _format_stock_quantity(row.get("prepare")),
-        "waiting_for_shelf_quantity": _format_stock_quantity(row.get("waitShelf")),
+        **text_fields,
+        **{field: _format_stock_quantity(row.get(source)) for field, source in STOCK_QUANTITY_FIELDS.items()},
     }
 
 

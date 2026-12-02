@@ -19,7 +19,7 @@ from django.core.cache.backends.locmem import LocMemCache
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.providers.yc.api.endpoints import LOGIN_PATH, PRODUCT_DETAIL_PATH, STOCK_PATH
-from apps.overseas_warehouse.providers.yc.config import (
+from apps.overseas_warehouse.providers.yc.config.http import (
     BASE_URL,
     MAX_RESPONSE_BYTES,
     REQUEST_TIMEOUT_SECONDS,

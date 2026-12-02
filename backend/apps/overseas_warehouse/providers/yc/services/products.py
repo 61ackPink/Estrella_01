@@ -10,20 +10,16 @@ from urllib.parse import urlsplit
 
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.providers.yc.api.endpoints import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH
+from apps.overseas_warehouse.providers.yc.config.field_mappings import (
+    PRODUCT_DETAIL_FALLBACK_NAME_FIELD,
+    PRODUCT_DETAIL_FIELDS,
+    PRODUCT_LIST_IMAGE_FIELDS,
+    PRODUCT_SPEC_FIELDS,
+)
 
 
 PRODUCT_IMAGE_PAGE_SIZE = 100
 PRODUCT_IMAGE_MAX_PAGES = 5
-PRODUCT_SPEC_FIELDS = {
-    "length": "length",
-    "width": "width",
-    "height": "height",
-    "weight": "weigh",
-    "package_length": "packageLength",
-    "package_width": "packageWidth",
-    "package_height": "packageHeight",
-    "package_weight": "packageWeigh",
-}
 
 
 def fetch_product_detail(client, customer_sku):
@@ -31,16 +27,16 @@ def fetch_product_detail(client, customer_sku):
     response = client.post_authenticated(PRODUCT_DETAIL_PATH, {"customerSku": customer_sku})
     product = response.get("data")
     # 成功响应也要确认 SKU 一致，避免把其他商品的资料展示在当前库存行里。
-    if not isinstance(product, dict) or product.get("customerSku") != customer_sku:
+    if not isinstance(product, dict) or product.get(PRODUCT_DETAIL_FIELDS["customer_sku"]) != customer_sku:
         raise ConnectionServiceError("yc_invalid_product_detail", "元仓商品详情不完整或与所查商品不符。")
-    name = product.get("productCnName") or product.get("productName")
-    images = product.get("productImages")
-    return {
-        "customer_sku": customer_sku,
-        "name": name if isinstance(name, str) else None,
-        "images": [url for url in images if _is_https_image(url)] if isinstance(images, list) else [],
-        "specifications": _map_product_specifications(product.get("productSpecs")),
-    }
+    detail = {field: product.get(source) for field, source in PRODUCT_DETAIL_FIELDS.items()}
+    # 字段名从配置取，中文名回退、图片校验和规格转换仍按各自规则处理。
+    name = detail["name"] or product.get(PRODUCT_DETAIL_FALLBACK_NAME_FIELD)
+    images = detail["images"]
+    detail["name"] = name if isinstance(name, str) else None
+    detail["images"] = [url for url in images if _is_https_image(url)] if isinstance(images, list) else []
+    detail["specifications"] = _map_product_specifications(detail["specifications"])
+    return detail
 
 
 def _map_product_specifications(specifications):
@@ -91,9 +87,9 @@ def _read_product_images_on_page(response, page, wanted_skus):
 
     images = {}
     for row in rows:
-        sku = row.get("customerSku") if isinstance(row, dict) else None
+        sku = row.get(PRODUCT_LIST_IMAGE_FIELDS["customer_sku"]) if isinstance(row, dict) else None
         if isinstance(sku, str) and sku in wanted_skus:
-            images[sku] = _first_https_image(row.get("productImages"))
+            images[sku] = _first_https_image(row.get(PRODUCT_LIST_IMAGE_FIELDS["images"]))
     return images, bool(rows) and page * PRODUCT_IMAGE_PAGE_SIZE < total
 
 

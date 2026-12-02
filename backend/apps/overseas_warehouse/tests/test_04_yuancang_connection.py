@@ -23,7 +23,7 @@ from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import DisabledWarehouse
 from apps.overseas_warehouse.providers.yc.api.client import YuanCangClient, _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import CUSTOMER_WAREHOUSES_PATH, LOGIN_PATH
-from apps.overseas_warehouse.providers.yc.config import BASE_URL, TOKEN_REUSE_SECONDS
+from apps.overseas_warehouse.providers.yc.config.http import BASE_URL, TOKEN_REUSE_SECONDS
 from apps.overseas_warehouse.services.connection_service import YuanCangCredentials, create_connection
 from apps.overseas_warehouse.tests.warehouse_fixtures import seed_synced_warehouses
 from apps.rbac.models import Permission, Role

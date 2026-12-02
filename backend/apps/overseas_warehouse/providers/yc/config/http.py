@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : config.py
+@File  : http.py
 @Author: 61ackPink
 @Time  : 2026/11/30
 @Desc  : 管理元仓地址、请求限制与授权缓存设置
