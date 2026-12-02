@@ -26,8 +26,9 @@ INSTALLED_APPS = [
     "apps.audit",
     "apps.assets",
     "apps.products",
-    "apps.overseas_warehouse.apps.OverseasWarehouseConfig",
-    "apps.inventory.apps.InventoryConfig",
+    "apps.overseas_warehouse",
+    "apps.inventory",
+    "apps.data_collectors",
 ]
 
 AUTH_USER_MODEL = "users.User"
