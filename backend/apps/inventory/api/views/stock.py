@@ -31,7 +31,7 @@ STOCK_ERROR_STATUSES = {
 
 
 class StockReadView(APIView):
-    """整仓和分页接口共用库存查看权限与错误响应。"""
+    """库存和组合查询共用库存查看权限与错误响应。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
     permission_map = {"GET": "inventory.view"}

@@ -16,7 +16,6 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from apps.inventory.services.bundle_stock_service import read_bundle_stock_list
 from apps.overseas_warehouse.models import DisabledWarehouse, InventoryDefaults, OverseasWarehouseConnection
 from apps.overseas_warehouse.providers.yc.api.client import _TOKEN_CACHE
 from apps.overseas_warehouse.providers.yc.api.endpoints import (
@@ -32,6 +31,7 @@ from apps.users.services.token_service import create_access_token
 
 URL = "/api/inventory/stock/"
 WAREHOUSE_STOCK_URL = "/api/inventory/stock/all/"
+BUNDLE_STOCK_URL = "/api/inventory/bundles/"
 SECRET = "test-secret-never-log"
 TOKEN = "test-upstream-token"
 IMAGE_URL = "https://images.example.com/demo.jpg"
@@ -202,8 +202,13 @@ class StockAPITests(TestCase):
             {"warehouseCode": "055", "customerSku": "B", "available": 8},
         ], page_size=100)))
 
-        result = read_bundle_stock_list(self.connection.pk, "055", page=1, page_size=2)
+        query = {"connection_id": self.connection.pk, "warehouse_code": "055", "page_size": 2}
+        response = self.client.get(BUNDLE_STOCK_URL, query)
+        self.assertEqual(response.status_code, 200)
+        result = response.json()["data"]
 
+        self.assertEqual(result["warehouse"]["warehouse_code"], "055")
+        self.assertEqual((result["page"], result["page_size"]), (1, 2))
         self.assertEqual((result["count"], result["total_pages"]), (3, 2))
         self.assertEqual([
             (row["bundle_sku"], row["available_quantity"]) for row in result["results"]
@@ -217,7 +222,9 @@ class StockAPITests(TestCase):
         # 第二页只查 C。元仓没有 C 的库存记录时，这一页的组合按 0 套返回。
         self.opener.reset_mock()
         self.opener.side_effect = [supplier(stock_data([], page_size=100))]
-        second = read_bundle_stock_list(self.connection.pk, "055", page=2, page_size=2)
+        response = self.client.get(BUNDLE_STOCK_URL, {**query, "page": 2})
+        self.assertEqual(response.status_code, 200)
+        second = response.json()["data"]
         self.assertEqual(second["page"], 2)
         self.assertEqual([
             (row["bundle_sku"], row["available_quantity"]) for row in second["results"]
@@ -234,9 +241,32 @@ class StockAPITests(TestCase):
             "external_id": "OTHER-1", "bundle_sku": "OTHER-1", "name": "其他账号商品",
             "required_quantities": {"A": 1},
         })
-        result = read_bundle_stock_list(self.connection.pk, "055")
+        response = self.client.get(BUNDLE_STOCK_URL, {
+            "connection_id": self.connection.pk, "warehouse_code": "055",
+        })
+        self.assertEqual(response.status_code, 200)
+        result = response.json()["data"]
+        self.assertEqual((result["page"], result["page_size"]), (1, 20))
         self.assertEqual(result["count"], 0)
         self.assertEqual(result["results"], [])
+        self.opener.assert_not_called()
+
+    def test_bundle_stock_list_validates_query_and_inventory_permission(self):
+        """参数错误、仓库不可用或用户没有查看权限时，不向元仓请求库存。"""
+        query = {"connection_id": self.connection.pk, "warehouse_code": "055"}
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, {"connection_id": self.connection.pk}).status_code, 400)
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, {**query, "page": 0}).status_code, 400)
+
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
+        response = self.client.get(BUNDLE_STOCK_URL, query)
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["errors"]["code"], "warehouse_inactive")
+
+        self.client.credentials()
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 401)
+        self.viewer.role.permissions.clear()
+        self.authenticate(self.viewer)
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 403)
         self.opener.assert_not_called()
 
     def test_warehouse_stock_reads_three_pages_without_upstream_warehouse_lookup(self):
