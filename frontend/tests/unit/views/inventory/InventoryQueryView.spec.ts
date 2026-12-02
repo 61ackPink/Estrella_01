@@ -242,7 +242,7 @@ describe('库存查询', () => {
     const { view } = mountPage()
     await flushPromises()
     const stats = view.get('[aria-label="整仓库存明细统计"]')
-    expect(stats.get('dl').text()).toBe('商品总数2可用1在途0')
+    expect(stats.get('dl').text()).toBe('商品总数2可用1缺货1在途0')
     expect(useMessage().messages.value.find((item) => !item.leaving)).toBeUndefined()
     expect(
       view.get('.inventory-filter-time').element.previousElementSibling?.querySelector(
@@ -271,7 +271,7 @@ describe('库存查询', () => {
     expect(region.props('updating')).toBe(true)
     expect(region.props('contentKey')).toBe(previousVersion)
     expect(view.text()).toContain('商品 A')
-    expect(stats.get('dl').text()).toBe('商品总数2可用1在途0')
+    expect(stats.get('dl').text()).toBe('商品总数2可用1缺货1在途0')
     expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
       type: 'info',
       text: '正在刷新库存',
@@ -284,11 +284,21 @@ describe('库存查询', () => {
     expect(region.props('updating')).toBe(false)
     expect(region.props('contentKey')).not.toBe(previousVersion)
     expect(view.text()).toContain('更新后')
-    expect(stats.get('dl').text()).toBe('商品总数1可用0在途1')
+    expect(stats.get('dl').text()).toBe('商品总数1可用0缺货1在途1')
     expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
       type: 'success',
       text: '库存已刷新',
     })
+    view.unmount()
+  })
+
+  it('缺货统计包含零和负数，忽略没有可用数量的行', async () => {
+    const sample = result().data.results[0]!
+    const rows = ['2', '0', '-1', null].map((available_quantity) => ({ ...sample, available_quantity }))
+    allStock.mockResolvedValueOnce(result({ count: rows.length, results: rows }))
+    const { view } = mountPage()
+    await flushPromises()
+    expect(view.get('[aria-label="整仓库存明细统计"] dl').text()).toContain('可用1缺货2')
     view.unmount()
   })
 
@@ -557,7 +567,7 @@ describe('库存查询', () => {
     expect(view.text()).toContain('整仓搜索已停用')
     expect(findSelect(view, '库存排序').props('disabled')).toBe(true)
     expect(view.get('[aria-label="整仓库存明细统计"] dl').text()).toBe(
-      '商品总数21可用—在途—',
+      '商品总数21可用—缺货—在途—',
     )
     expect(view.get('input[type="search"]').attributes('disabled')).toBeDefined()
     expect(view.get('.inventory-row img').attributes('src')).toBe('https://example.test/sku-1.png')

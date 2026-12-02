@@ -99,6 +99,15 @@ const statItems = computed<AppStatItem[]>(() => {
       variant: 'success',
     },
     {
+      label: '缺货',
+      // 后端用空值表示未提供可用数量，不能按零库存统计。
+      value: rows?.filter((item) =>
+        item.available_quantity !== null && Number(item.available_quantity) <= 0,
+      ).length,
+      icon: 'bi bi-exclamation-circle',
+      variant: 'danger',
+    },
+    {
       label: '在途',
       value: rows?.filter((item) => Number(item.in_transit_quantity) > 0).length,
       icon: 'bi bi-truck',
