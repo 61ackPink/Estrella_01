@@ -32,7 +32,7 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 38)
+        self.assertEqual(Permission.objects.count(), 39)
         warehouse_page = Page.objects.get(code="overseas_warehouse_configuration")
         self.assertEqual(warehouse_page.parent.code, "overseas_warehouse")
         self.assertFalse(warehouse_page.is_visible)
@@ -186,7 +186,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增14项", output)
-        self.assertIn("权限新增38项", output)
+        self.assertIn("权限新增39项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -203,6 +203,7 @@ class InitPermissionsTests(TestCase):
             "products_taxonomy": "products_taxonomy",
             "overseas_warehouse": "overseas_warehouse_configuration",
             "inventory": "overseas_warehouse_inventory",
+            "inventory_bundles": "overseas_warehouse_bundles",
         }
 
         for permission in Permission.objects.select_related("page"):
@@ -259,7 +260,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 38)
+        self.assertEqual(Permission.objects.count(), 39)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -285,7 +286,7 @@ class InitPermissionsTests(TestCase):
             ).exists()
         )
         self.assertIn("页面新增11项、更新3项", output)
-        self.assertIn("权限新增37项、更新1项", output)
+        self.assertIn("权限新增38项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复初始化保留管理员设置的海外仓菜单显示状态。"""
@@ -295,8 +296,8 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 38)
+        self.assertEqual(Permission.objects.count(), 39)
         self.assertTrue(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
         self.assertIn("页面新增0项、更新14项", output)
-        self.assertIn("权限新增0项、更新38项", output)
+        self.assertIn("权限新增0项、更新39项", output)

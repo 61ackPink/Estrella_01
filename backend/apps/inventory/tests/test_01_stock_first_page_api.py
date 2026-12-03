@@ -64,6 +64,7 @@ class StockAPITests(TestCase):
         seed_synced_warehouses(self.connection, {"warehouse_code": "055", "site_code": "TH", "name": "测试仓"})
         role = Role.objects.create(name="库存查看", code="inventory_reader")
         role.permissions.add(Permission.objects.create(name="查看库存", code="inventory.view"))
+        role.permissions.add(Permission.objects.create(name="查看组合", code="inventory_bundles.view"))
         self.viewer = User.objects.create(username="stock-viewer", role=role, status=User.Status.ACTIVE)
         self.client = APIClient()
         self.authenticate(self.viewer)
@@ -309,7 +310,7 @@ class StockAPITests(TestCase):
         self.assertEqual(result["results"], [])
         self.opener.assert_not_called()
 
-    def test_bundle_stock_list_validates_query_and_inventory_permission(self):
+    def test_bundle_stock_list_validates_query_and_bundle_permission(self):
         """参数错误、仓库不可用或用户没有查看权限时，不向元仓请求库存。"""
         query = {"connection_id": self.connection.pk, "warehouse_code": "055"}
         self.assertEqual(self.client.get(BUNDLE_STOCK_URL, {"connection_id": self.connection.pk}).status_code, 400)
@@ -325,6 +326,30 @@ class StockAPITests(TestCase):
         self.viewer.role.permissions.clear()
         self.authenticate(self.viewer)
         self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 403)
+        self.opener.assert_not_called()
+
+    def test_bundle_and_inventory_permissions_are_independent_and_can_read_warehouse_options(self):
+        """两项权限各自控制业务查询，任一权限都可以读取共用选项。"""
+        bundle = save_bundle_mapping(self.connection.pk, {
+            "external_id": "42", "bundle_sku": "SET-001", "name": "权限测试组合", "required_quantities": {},
+        })
+        query = {"connection_id": self.connection.pk, "warehouse_code": "055"}
+        warehouse_options_url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        detail_query = {**query, "bundle_id": bundle.pk}
+        self.viewer.role.permissions.set(Permission.objects.filter(code="inventory.view"))
+        self.assertEqual(self.client.get("/api/inventory/options/").status_code, 200)
+        self.assertEqual(self.client.get(warehouse_options_url).status_code, 200)
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 403)
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, detail_query).status_code, 403)
+
+        self.viewer.role.permissions.set(Permission.objects.filter(code="inventory_bundles.view"))
+        self.assertEqual(self.client.get("/api/inventory/options/").status_code, 200)
+        self.assertEqual(self.client.get(warehouse_options_url).status_code, 200)
+        self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 200)
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, detail_query).status_code, 200)
+        self.assertEqual(self.client.get(URL, query).status_code, 403)
+        self.assertEqual(self.client.get(WAREHOUSE_STOCK_URL, query).status_code, 403)
+        self.assertEqual(self.get_product_detail().status_code, 403)
         self.opener.assert_not_called()
 
     def test_warehouse_stock_reads_three_pages_without_upstream_warehouse_lookup(self):

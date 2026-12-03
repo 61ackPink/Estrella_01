@@ -166,6 +166,12 @@ SYSTEM_PERMISSIONS = [
         "description": "查看已启用仓库的实时库存。",
     },
     {
+        "name": "查看组合",
+        "code": "inventory_bundles.view",
+        "page_code": "overseas_warehouse_bundles",
+        "description": "查看组合列表、可组套数和子件库存详情。",
+    },
+    {
         "name": "查看海外仓连接",
         "code": "overseas_warehouse.view",
         "page_code": "overseas_warehouse_configuration",

@@ -23,10 +23,11 @@ logger = logging.getLogger(__name__)
 
 
 class StockOptionsView(APIView):
-    """库存查看账号可以获取账号和仓库选项。"""
+    """库存查询和组合查询共用账号、仓库选项。"""
 
     permission_classes = [IsAuthenticated, HasRBACPermission]
-    permission_map = {"GET": "inventory.view"}
+    # 两个页面都得先选仓，能看其中任一页面就可以读取选项。
+    permission_map = {"GET": ("inventory.view", "inventory_bundles.view")}
 
 
 class StockConnectionOptionsView(StockOptionsView):

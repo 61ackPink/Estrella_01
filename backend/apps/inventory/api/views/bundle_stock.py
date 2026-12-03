@@ -12,8 +12,14 @@ from apps.inventory.services.bundle_stock_service import read_bundle_stock_detai
 from common.api.responses import CustomResponse
 
 
-class BundleStockListView(StockReadView):
-    """沿用库存查看权限，一次返回当前页组合的可组套数。"""
+class BundleStockReadView(StockReadView):
+    """组合列表和详情共用「查看组合」，角色可以单独获得这项权限。"""
+
+    permission_map = {"GET": "inventory_bundles.view"}
+
+
+class BundleStockListView(BundleStockReadView):
+    """一次返回当前页组合的可组套数。"""
 
     def get(self, request):
         """
@@ -37,8 +43,8 @@ class BundleStockListView(StockReadView):
         return CustomResponse(data=result, message="组合库存读取成功。")
 
 
-class BundleStockDetailView(StockReadView):
-    """沿用库存查看权限，打开一条组合及其子件库存。"""
+class BundleStockDetailView(BundleStockReadView):
+    """打开一条组合及其子件库存。"""
 
     def get(self, request):
         """校验连接、仓库和本地组合 ID，再读取组合详情。"""
