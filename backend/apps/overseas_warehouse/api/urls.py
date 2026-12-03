@@ -8,6 +8,7 @@
 
 from django.urls import path
 
+from apps.overseas_warehouse.api.views.bundle_sync import BundleSyncView
 from apps.overseas_warehouse.api.views.connection import ConnectionDetailView, ConnectionListCreateView
 from apps.overseas_warehouse.api.views.connection_test import ConnectionTestView
 from apps.overseas_warehouse.api.views.connection_warehouses import (
@@ -53,6 +54,8 @@ urlpatterns = [
         name="connection-warehouses",
     ),
     path("connections/<int:connection_id>/warehouses/sync/", WarehouseSyncView.as_view(), name="warehouse-sync"),
+    # 按该连接的网页账号同步组合关系。
+    path("connections/<int:connection_id>/bundles/sync/", BundleSyncView.as_view(), name="bundle-sync"),
     # 保存当前账号下单个仓库的启用开关。
     path(
         "connections/<int:connection_id>/warehouses/status/",

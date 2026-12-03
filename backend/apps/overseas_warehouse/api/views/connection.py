@@ -18,6 +18,7 @@ from rest_framework.views import APIView
 from apps.audit.models import OperationLog
 from apps.audit.services import build_audit_context, create_operation_log
 from apps.data_collectors.models import WebCredential
+from apps.data_collectors.services.bundle_sync_service import SYNC_BUNDLES_ACTION, SYNC_BUNDLES_ACTION_NAME
 from apps.overseas_warehouse.api.serializers.connection import (
     ConnectionCreateSerializer,
     ConnectionInfoSerializer,
@@ -44,6 +45,7 @@ ACTION_NAMES = {
     "save_web_account": "保存网页采集账号",
     "test_web_account": "测试网页采集账号",
     "sync_warehouses": "同步海外仓仓库",
+    SYNC_BUNDLES_ACTION: SYNC_BUNDLES_ACTION_NAME,
 }
 
 

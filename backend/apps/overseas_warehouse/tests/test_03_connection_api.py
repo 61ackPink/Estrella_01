@@ -47,6 +47,7 @@ APP_KEY = "unique-test-app-key"
 APP_SECRET = "unique-test-app-secret"
 WEB_ACCOUNT_ACTION = "overseas_warehouse_connections.save_web_account"
 WEB_ACCOUNT_TEST_ACTION = "overseas_warehouse_connections.test_web_account"
+BUNDLE_SYNC_ACTION = "overseas_warehouse_connections.sync_bundles"
 
 
 class ConnectionAPITests(TestCase):
@@ -447,6 +448,73 @@ class ConnectionAPITests(TestCase):
                 with self.assertRaises(ConnectionServiceError) as raised:
                     collect_bundle_history(connection_id, end_date=date(2026, 12, 9), page_size=1)
             self.assertEqual(raised.exception.code, error_code)
+
+    def test_bundle_sync_api_imports_once_and_returns_safe_counts(self):
+        """空请求使用配置范围，重复同步保持一条组合，响应与日志只返回数量。"""
+        self.authenticate(User.objects.get(username="warehouse_manager"))
+        connection_id = self.create().json()["data"]["id"]
+        username, password = "fixture-bundle-user", "fixture-bundle-password"
+        save_web_account(connection_id, username, password)
+        payload = {"count": 1, "range_count": 1, "page_count": 1, "results": [{
+            "external_id": "123", "bundle_sku": "SET-SYNC-123", "name": "测试组合",
+            "required_quantities": {"A": 2},
+            "source_created_at": "2026-09-10 10:00:00", "source_updated_at": "2026-12-03 10:00:00",
+        }]}
+        url = f"{URL}{connection_id}/bundles/sync/"
+        with (
+            patch("apps.overseas_warehouse.api.views.bundle_sync.timezone.localdate", return_value=date(2026, 12, 3)),
+            patch("apps.data_collectors.services.bundle_sync_service.collect_bundle_history", return_value=payload) as collect,
+        ):
+            first = self.client.post(url)
+            second = self.client.post(url)
+        self.assertEqual((first.status_code, second.status_code), (200, 200))
+        self.assertEqual(first.json()["data"], {
+            "count": 1, "range_count": 1, "page_count": 1, "created_count": 1,
+            "updated_count": 0, "unchanged_count": 0,
+        })
+        self.assertEqual(second.json()["data"]["created_count"], 0)
+        self.assertEqual(second.json()["data"]["unchanged_count"], 1)
+        self.assertEqual(collect.call_count, 2)
+        collect.assert_called_with(connection_id, start_date=None, end_date=date(2026, 12, 3), page_size=20)
+        saved = OverseasWarehouseConnection.objects.get(pk=connection_id).bundle_mappings.get()
+        self.assertEqual(dict(saved.items.values_list("customer_sku", "required_quantity")), {"A": 2})
+        logs = list(OperationLog.objects.filter(action=BUNDLE_SYNC_ACTION).order_by("id").values())
+        self.assertEqual([log["changes"] for log in logs], [first.json()["data"], second.json()["data"]])
+        self.assert_safe([first.json(), second.json(), logs], username, password, "SET-SYNC-123")
+
+    def test_bundle_sync_api_rejects_request_body_and_non_manager(self):
+        """有请求体、未配置账号或权限不足时，不发往元仓。"""
+        connection_id = self.create().json()["data"]["id"]
+        url = f"{URL}{connection_id}/bundles/sync/"
+        with patch("apps.data_collectors.services.bundle_sync_service.collect_bundle_history") as collect:
+            with_body = self.client.post(url, {"password": "fixture-body-secret"}, format="json")
+            self.assertEqual(with_body.status_code, 400)
+            self.assertEqual(with_body.json()["errors"]["code"], "bundle_sync_body_not_allowed")
+            missing = self.client.post(url)
+            self.assertEqual(missing.status_code, 400)
+            self.assertEqual(missing.json()["errors"]["code"], "web_account_not_configured")
+            self.authenticate(User.objects.get(username="warehouse_viewer"))
+            self.assertEqual(self.client.post(url).status_code, 403)
+        collect.assert_not_called()
+        logs = list(OperationLog.objects.filter(action=BUNDLE_SYNC_ACTION).values())
+        self.assert_safe([with_body.json(), logs], "fixture-body-secret")
+
+    def test_bundle_sync_api_rolls_back_if_success_audit_fails(self):
+        """同步资料已写入但成功日志落库失败时，组合也回滚。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-bundle-user", "fixture-bundle-password")
+        with (
+            patch("apps.data_collectors.services.bundle_sync_service.collect_bundle_history", return_value={
+                "count": 1, "range_count": 1, "page_count": 1, "results": [{
+                    "external_id": "123", "bundle_sku": "SET-123", "name": "", "required_quantities": {"A": 2},
+                }],
+            }),
+            patch("apps.data_collectors.services.bundle_sync_service.create_operation_log", side_effect=RuntimeError),
+        ):
+            response = self.client.post(f"{URL}{connection_id}/bundles/sync/")
+        self.assertEqual(response.status_code, 500)
+        self.assertEqual(response.json()["errors"]["code"], "bundle_sync_failed")
+        self.assertFalse(OverseasWarehouseConnection.objects.get(pk=connection_id).bundle_mappings.exists())
 
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""
