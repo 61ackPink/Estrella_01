@@ -3,15 +3,58 @@
 @File  : collector.py
 @Author: 61ackPink
 @Time  : 2026/12/03
-@Desc  : 读取和转换元仓一个创建日期段的组合关系
+@Desc  : 按创建日期分段读取和转换元仓组合关系
 """
 
-from datetime import date
+from datetime import date, timedelta
 
 from apps.data_collectors.collectors.yc.client import read_bundle_mapping_response
 from apps.data_collectors.collectors.yc.config import config
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.providers.yc.services.bundle_mappings import map_bundle_record
+
+
+def _read_bundle_start_day() -> date:
+    """
+    读取未指定起始日期时使用的采集配置。
+
+    Returns:
+        bundle_config.start_day 对应的日期。
+    """
+    try:
+        return date.fromisoformat(config["bundle_config"]["start_day"])
+    except (TypeError, ValueError):
+        raise ConnectionServiceError("bundle_start_day_invalid", "组合采集起始日期格式应为 YYYY-MM-DD。") from None
+
+
+def split_bundle_date_ranges(end_date: date, start_date: date | None = None) -> list[tuple[date, date]]:
+    """
+    按元仓允许的天数切分采集范围，日期段首尾都包括当天。
+
+    Args:
+        end_date: 这次采集的结束日。
+        start_date: 这次采集的起始日，省略时读取配置。
+
+    Returns:
+        按日期从早到晚排列的起止日期列表。
+    """
+    if start_date is None:
+        start_date = _read_bundle_start_day()
+    date_count = (end_date - start_date).days + 1
+    if date_count < 1:
+        raise ConnectionServiceError("bundle_date_range_invalid", "组合查询的结束日期不能早于起始日期。")
+
+    max_date_range_days = config["bundle_config"]["max_data_range_days"]
+    if type(max_date_range_days) is not int or max_date_range_days < 1:
+        raise ConnectionServiceError("bundle_range_limit_invalid", "组合采集的每段天数必须是正整数。")
+    ranges = []
+    for offset in range(0, date_count, max_date_range_days):
+        range_start = start_date + timedelta(days=offset)
+        # 首尾都计入本段，下一段从结束日的次日开始。
+        range_end_offset = min(offset + max_date_range_days, date_count) - 1
+        range_end = start_date + timedelta(days=range_end_offset)
+        ranges.append((range_start, range_end))
+    return ranges
 
 
 def build_bundle_page_query(start_date: date | None, end_date: date, page: int, page_size: int) -> dict:
@@ -27,14 +70,10 @@ def build_bundle_page_query(start_date: date | None, end_date: date, page: int, 
     Returns:
         按元仓网页顺序构造的请求体。
     """
-    bundle_config = config["bundle_config"]
     if start_date is None:
-        try:
-            start_date = date.fromisoformat(bundle_config["start_day"])
-        except (TypeError, ValueError):
-            raise ConnectionServiceError("bundle_start_day_invalid", "组合采集起始日期格式应为 YYYY-MM-DD。") from None
+        start_date = _read_bundle_start_day()
     date_count = (end_date - start_date).days + 1
-    max_date_range_days = bundle_config["max_data_range_days"]
+    max_date_range_days = config["bundle_config"]["max_data_range_days"]
     if not 1 <= date_count <= max_date_range_days:
         raise ConnectionServiceError("bundle_date_range_invalid", f"组合查询日期范围应为 1 至 {max_date_range_days} 天。")
     if page < 1 or page_size < 1:
