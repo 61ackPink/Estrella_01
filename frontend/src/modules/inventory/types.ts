@@ -53,17 +53,37 @@ export interface InventoryStockPage extends InventoryStockSnapshot {
   total_pages: number
 }
 
-export interface InventoryBundleRow {
+interface InventoryBundleSummary {
   bundle_id: number
   external_id: string
   bundle_sku: string
   name: string
-  required_quantities: Record<string, number>
+  image_url: string | null
   available_quantity: number
+}
+
+export interface InventoryBundleRow extends InventoryBundleSummary {
+  required_quantities: Record<string, number>
 }
 
 export interface InventoryBundlePage extends Omit<InventoryStockPage, 'results'> {
   results: InventoryBundleRow[]
+}
+
+export interface InventoryBundleDetailQuery extends InventoryStockSelection {
+  bundle_id: number
+}
+
+export interface InventoryBundleDetail extends InventoryBundleSummary {
+  connection_id: number
+  warehouse: InventoryWarehouse
+  fetched_at: string
+  items: {
+    customer_sku: string
+    image_url: string | null
+    required_quantity: number
+    available_quantity: number
+  }[]
 }
 
 export interface InventoryProductDetail {

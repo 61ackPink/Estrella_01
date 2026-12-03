@@ -2,6 +2,8 @@
 
 import request from '@/api/request'
 import type {
+  InventoryBundleDetail,
+  InventoryBundleDetailQuery,
   InventoryBundlePage,
   InventoryConnectionOptions,
   InventoryProductDetail,
@@ -61,6 +63,15 @@ export async function getInventoryStock(params: InventoryStockQuery) {
 /** 按页读取组合和可组套数，仓库编码原样作为查询参数。 */
 export async function getInventoryBundles(params: InventoryStockQuery) {
   const response = await request.get<ApiResponse<InventoryBundlePage>>('/inventory/bundles/', {
+    params,
+  })
+  return response.data
+}
+
+// ============ 读取当前仓组合详情 ============
+/** 按列表里的组合 ID 和当前选仓读取详情，仓库编码按原字符串发送。 */
+export async function getInventoryBundleDetail(params: InventoryBundleDetailQuery) {
+  const response = await request.get<ApiResponse<InventoryBundleDetail>>('/inventory/bundle-detail/', {
     params,
   })
   return response.data
