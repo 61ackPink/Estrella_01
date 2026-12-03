@@ -290,7 +290,7 @@ describe('编辑海外仓连接', () => {
     await flushPromises()
     const apiCard = 'section[aria-label="元仓主账号的开放平台 API"]'
     const webCard = 'section[aria-label="元仓主账号的网页采集"]'
-    expect(view.findAll('.connection-row > .connection-access-card')).toHaveLength(2)
+    expect(view.findAll('.connection-row > .connection-access-row')).toHaveLength(2)
     await view.get(`${apiCard} button`).trigger('click')
     expect(view.find('#warehouse-connection-app_key').exists()).toBe(true)
     await view.findAll('button').find((button) => button.text() === '取消')!.trigger('click')
@@ -350,7 +350,7 @@ describe('编辑海外仓连接', () => {
     })
     expect(view.get(card).text()).toContain('已保存')
     const test = view.get(`${card} [aria-label="测试连接（开放平台 API）"]`)
-    expect(test.text()).toBe('测试连接')
+    expect(test.attributes('title')).toBe('测试连接')
     await test.trigger('click')
     await flushPromises()
     expect(testConnection).toHaveBeenCalledExactlyOnceWith(saved.id)
@@ -473,7 +473,10 @@ describe('测试已保存的海外仓连接', () => {
       type: 'success',
       text: '元仓主账号 测试成功 · 2026/11/30 10:06:00',
     })
-    expect(testing.text()).toBe('测试连接')
+    expect(testing.attributes('title')).toBe('测试连接')
+    expect(view.get('section[aria-label="元仓主账号的开放平台 API"] time').attributes('datetime'))
+      .toBe(response.data.tested_at)
+    expect(view.find('section[aria-label="元仓主账号的网页采集"] time').exists()).toBe(false)
     view.unmount()
   })
 
@@ -506,6 +509,7 @@ describe('测试已保存的海外仓连接', () => {
       type: 'error',
       text: '元仓主账号 测试失败：请求元仓超时，请稍后重试。',
     })
+    expect(view.find('section[aria-label="元仓主账号的开放平台 API"] time').exists()).toBe(false)
     view.unmount()
   })
 })

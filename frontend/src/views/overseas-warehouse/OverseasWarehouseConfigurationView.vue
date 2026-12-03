@@ -5,6 +5,7 @@ import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
+import AppIconButton from '@/components/actions/AppIconButton.vue'
 import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
 import AppPagination from '@/components/data-display/AppPagination.vue'
@@ -49,12 +50,16 @@ let latestRequestId = 0
 // 记录正在测试的连接，避免用户重复点击时发出相同请求。
 const testingConnections = reactive(new Set<number>())
 const testingWebAccounts = reactive(new Set<number>())
-const webTestTimes = reactive(new Map<number, string>())
 const accessMethods = [
   { key: 'api', label: '开放平台 API', configuredField: 'credentials_configured' },
   { key: 'web', label: '网页采集', configuredField: 'web_account_configured' },
 ] as const
 type AccessMethod = (typeof accessMethods)[number]['key']
+// 测试时间按接入方式和连接分别记录，避免显示到另一行。
+const accessTestTimes = reactive<Record<AccessMethod, Map<number, string>>>({
+  api: new Map(),
+  web: new Map(),
+})
 const testTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   dateStyle: 'short',
@@ -232,6 +237,7 @@ async function saveConnection() {
         })
     if (target) {
       const { id, name, is_active, credentials_configured, updated_at } = response.data
+      if (editApiCredentials.value) accessTestTimes.api.delete(id)
       // API 编辑的返回值只用来更新 API 相关信息，网页账号状态由自己的保存接口更新。
       updateConnectionStatus(id, { name, is_active, credentials_configured, updated_at })
     }
@@ -320,7 +326,7 @@ async function saveWebAccount() {
   try {
     const { data, message: resultMessage } = await saveConnectionWebAccount(target.id, { username, password })
     // 凭据换过以后，之前的测试时间不能继续显示。
-    webTestTimes.delete(target.id)
+    accessTestTimes.web.delete(target.id)
     updateConnectionStatus(target.id, { web_account_configured: data.web_account_configured })
     closeWebAccountForm()
     message.success(resultMessage)
@@ -352,19 +358,17 @@ async function runConnectionTest(connection: OverseasWarehouseConnection, method
   if (!viaWeb && !connection.is_active) return
 
   const pending = viaWeb ? testingWebAccounts : testingConnections
+  const testTimes = accessTestTimes[method]
   pending.add(connection.id)
-  if (viaWeb) webTestTimes.delete(connection.id)
-  else message.info(`${connection.name} 开始测试`)
+  // 重测开始时清掉旧的成功时间，失败时不会留下上一次的结果。
+  testTimes.delete(connection.id)
+  if (!viaWeb) message.info(`${connection.name} 开始测试`)
   try {
     const { data, message: resultMessage } = await (viaWeb
       ? testConnectionWebAccount(connection.id)
       : testOverseasWarehouseConnection(connection.id))
-    if (viaWeb) {
-      webTestTimes.set(connection.id, data.tested_at)
-      message.success(resultMessage)
-    } else {
-      message.success(`${connection.name} 测试成功 · ${formatTestTime(data.tested_at)}`)
-    }
+    testTimes.set(connection.id, data.tested_at)
+    message.success(viaWeb ? resultMessage : `${connection.name} 测试成功 · ${formatTestTime(data.tested_at)}`)
   } catch (error) {
     const failure = getApiErrorMessage(error)
     message.error(viaWeb ? failure : `${connection.name} 测试失败：${failure}`)
@@ -389,7 +393,8 @@ async function confirmDeleteConnection() {
   isDeleting.value = true
   try {
     const response = await deleteOverseasWarehouseConnection(target.id)
-    webTestTimes.delete(target.id)
+    accessTestTimes.api.delete(target.id)
+    accessTestTimes.web.delete(target.id)
     const current = pageData.value
     let page = current?.page ?? 1
     // 删除当前页最后一条时，原页可能已不存在，直接回到上一页。
@@ -451,7 +456,7 @@ onMounted(loadConnections)
           class="connection-row"
         >
           <div class="connection-summary">
-            <!-- 详情按钮只覆盖基本信息卡，接入按钮和三点菜单各自处理点击。 -->
+            <!-- 点击基本信息可打开详情，接入操作和三点菜单各自处理点击。 -->
             <button
               v-if="canViewConnections"
               type="button"
@@ -484,7 +489,7 @@ onMounted(loadConnections)
           <section
             v-for="method in accessMethods"
             :key="method.key"
-            class="connection-access-card"
+            class="connection-access-row"
             :aria-label="`${connection.name}的${method.label}`"
           >
             <div class="connection-access-heading">
@@ -493,29 +498,32 @@ onMounted(loadConnections)
                 {{ connection[method.configuredField] ? '已保存' : '未配置' }}
               </AppStatusBadge>
             </div>
-            <span v-if="method.key === 'web' && webTestTimes.has(connection.id)" role="status" class="connection-test-result">
-              测试成功 · <time :datetime="webTestTimes.get(connection.id)">{{ formatTestTime(webTestTimes.get(connection.id)!) }}</time>
+            <span v-if="accessTestTimes[method.key].has(connection.id)" role="status" class="connection-test-result">
+              <AppStatusBadge variant="success" compact>测试成功</AppStatusBadge>
+              <time :datetime="accessTestTimes[method.key].get(connection.id)">
+                {{ formatTestTime(accessTestTimes[method.key].get(connection.id)!) }}
+              </time>
             </span>
             <div v-if="canManageConnections" class="connection-access-actions">
-              <AppButton
-                variant="secondary"
+              <AppIconButton
                 aria-haspopup="dialog"
                 :disabled="isTesting(connection.id, method.key)"
-                :aria-label="`${connection[method.configuredField] ? '修改' : '配置'} ${connection.name} 的 ${method.label}`"
+                :label="`${connection[method.configuredField] ? '修改' : '配置'} ${connection.name} 的 ${method.label}`"
+                :title="connection[method.configuredField] ? '修改' : '配置'"
                 @click="openAccessForm(connection, method.key)"
               >
-                {{ connection[method.configuredField] ? '修改' : '配置' }}
-              </AppButton>
-              <AppButton
+                <i :class="connection[method.configuredField] ? 'bi bi-pencil' : 'bi bi-plus-lg'" aria-hidden="true"></i>
+              </AppIconButton>
+              <AppIconButton
                 v-if="connection[method.configuredField]"
                 :loading="isTesting(connection.id, method.key)"
                 :disabled="method.key === 'api' && !connection.is_active"
-                loading-text="正在测试"
-                :aria-label="`测试连接（${method.label}）`"
+                :label="`测试连接（${method.label}）`"
+                :title="isTesting(connection.id, method.key) ? '正在测试' : '测试连接'"
                 @click="runConnectionTest(connection, method.key)"
               >
-                测试连接
-              </AppButton>
+                <i class="bi bi-plug" aria-hidden="true"></i>
+              </AppIconButton>
             </div>
           </section>
         </li>
@@ -761,29 +769,29 @@ onMounted(loadConnections)
 
 .connection-row {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding: var(--space-3);
+  grid-template-columns: minmax(0, clamp(14rem, 28%, 20rem)) minmax(0, 1fr);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-card);
   background: var(--color-surface);
 }
 
 .connection-summary,
-.connection-access-card {
+.connection-access-row {
   min-width: 0;
-  padding: var(--space-3);
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-control);
+  padding: var(--space-2) var(--space-4);
 }
 
 .connection-summary {
   position: relative;
   display: grid;
+  grid-row: span 2;
   grid-template-columns: minmax(0, 1fr) auto;
   align-content: center;
   align-items: center;
   gap: var(--space-2) var(--space-3);
+  border-inline-end: 1px solid var(--color-divider);
+  border-start-start-radius: var(--radius-card);
+  border-end-start-radius: var(--radius-card);
   transition: var(--transition-hover);
 }
 
@@ -837,15 +845,21 @@ onMounted(loadConnections)
   }
 }
 
-.connection-access-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  background: var(--color-surface-muted);
+.connection-access-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, auto) auto;
+  grid-template-areas: 'heading result actions';
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+}
+
+.connection-access-row + .connection-access-row {
+  border-block-start: 1px solid var(--color-divider);
 }
 
 .connection-access-heading,
-.connection-access-actions {
+.connection-access-actions,
+.connection-test-result {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -853,7 +867,7 @@ onMounted(loadConnections)
 }
 
 .connection-access-heading {
-  justify-content: space-between;
+  grid-area: heading;
 }
 
 .connection-access-heading h3 {
@@ -863,11 +877,13 @@ onMounted(loadConnections)
 }
 
 .connection-access-actions {
-  justify-content: flex-end;
-  margin-block-start: auto;
+  grid-area: actions;
+  justify-self: end;
+  flex-wrap: nowrap;
 }
 
 .connection-test-result {
+  grid-area: result;
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
   overflow-wrap: anywhere;
@@ -876,6 +892,28 @@ onMounted(loadConnections)
 @media (max-width: 820px) {
   .connection-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .connection-summary {
+    grid-row: auto;
+    padding-block: var(--space-3);
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--color-divider);
+    border-start-end-radius: var(--radius-card);
+    border-end-start-radius: 0;
+  }
+}
+
+@media (max-width: 560px) {
+  .connection-access-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: 'heading actions';
+  }
+
+  .connection-access-row:has(.connection-test-result) {
+    /* 有结果才留下一行，手机上让操作始终跟接入名称对齐。 */
+    grid-template-areas: 'heading actions' 'result result';
+    padding-block-end: var(--space-3);
   }
 }
 </style>
