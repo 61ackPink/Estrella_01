@@ -53,6 +53,19 @@ export interface InventoryStockPage extends InventoryStockSnapshot {
   total_pages: number
 }
 
+export interface InventoryBundleRow {
+  bundle_id: number
+  external_id: string
+  bundle_sku: string
+  name: string
+  required_quantities: Record<string, number>
+  available_quantity: number
+}
+
+export interface InventoryBundlePage extends Omit<InventoryStockPage, 'results'> {
+  results: InventoryBundleRow[]
+}
+
 export interface InventoryProductDetail {
   customer_sku: string
   name: string | null

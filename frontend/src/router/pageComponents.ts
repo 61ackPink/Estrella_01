@@ -59,6 +59,11 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/inventory/InventoryQueryView.vue'),
     permissionCode: 'inventory.view',
   },
+  'inventory-bundle-query': {
+    label: '组合查询',
+    component: () => import('@/views/inventory/InventoryBundleQueryView.vue'),
+    permissionCode: 'inventory.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(

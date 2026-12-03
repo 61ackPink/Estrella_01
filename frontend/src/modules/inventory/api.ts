@@ -2,6 +2,7 @@
 
 import request from '@/api/request'
 import type {
+  InventoryBundlePage,
   InventoryConnectionOptions,
   InventoryProductDetail,
   InventoryStockPage,
@@ -51,6 +52,15 @@ export async function getInventoryStockAll(params: InventoryStockSelection) {
 /** 整仓超限时按页读取库存，仓库编码保持原始字符串。 */
 export async function getInventoryStock(params: InventoryStockQuery) {
   const response = await request.get<ApiResponse<InventoryStockPage>>('/inventory/stock/', {
+    params,
+  })
+  return response.data
+}
+
+// ============ 读取当前仓组合库存 ============
+/** 按页读取组合和可组套数，仓库编码原样作为查询参数。 */
+export async function getInventoryBundles(params: InventoryStockQuery) {
+  const response = await request.get<ApiResponse<InventoryBundlePage>>('/inventory/bundles/', {
     params,
   })
   return response.data
