@@ -145,6 +145,16 @@ OVERSEAS_WAREHOUSE_PAGES = (
         "component_key": "inventory-query",
         "sort_order": 2,
     },
+    {
+        "name": "组合查询",
+        "code": "overseas_warehouse_bundles",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/bundles",
+        "icon": "box-seam",
+        "component_key": "inventory-bundle-query",
+        "sort_order": 3,
+        "is_visible": True,
+    },
 )
 
 
@@ -492,15 +502,22 @@ class Command(BaseCommand):
         for page_data in OVERSEAS_WAREHOUSE_PAGES:
             code = page_data["code"]
             defaults = {
-                **{key: value for key, value in page_data.items() if key != "code"},
+                **{
+                    key: value
+                    for key, value in page_data.items()
+                    if key not in {"code", "is_visible"}
+                },
                 "parent": parent,
                 "is_active": True,
             }
             page, created = Page.objects.update_or_create(
                 code=code,
                 defaults=defaults,
-                # 新入口先隐藏。重复初始化时，保留已交付页面的当前可见状态。
-                create_defaults={**defaults, "is_visible": False},
+                # 初次登记时按页面配置显示，重复初始化时保留管理员设置的显示状态。
+                create_defaults={
+                    **defaults,
+                    "is_visible": page_data.get("is_visible", False),
+                },
             )
             pages[code] = page
             if page.page_type == Page.Type.DIRECTORY:
