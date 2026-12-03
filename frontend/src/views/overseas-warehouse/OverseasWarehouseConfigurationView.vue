@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 这个页面负责：查看、新增、编辑、测试和删除海外仓连接。
 
-import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
 import AppButton from '@/components/actions/AppButton.vue'
@@ -20,6 +20,8 @@ import {
   createOverseasWarehouseConnection,
   deleteOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
+  saveConnectionWebAccount,
+  testConnectionWebAccount,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
 } from '@/modules/overseas-warehouse/api'
@@ -45,7 +47,14 @@ const message = useMessage()
 let latestRequestId = 0
 
 // 记录正在测试的连接，避免用户重复点击时发出相同请求。
-const testingConnections = new Set<number>()
+const testingConnections = reactive(new Set<number>())
+const testingWebAccounts = reactive(new Set<number>())
+const webTestTimes = reactive(new Map<number, string>())
+const accessMethods = [
+  { key: 'api', label: '开放平台 API', configuredField: 'credentials_configured' },
+  { key: 'web', label: '网页采集', configuredField: 'web_account_configured' },
+] as const
+type AccessMethod = (typeof accessMethods)[number]['key']
 const testTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   dateStyle: 'short',
@@ -67,6 +76,8 @@ const form = reactive({ name: '', app_key: '', app_secret: '', is_active: true }
 const formErrors = ref<Partial<Record<(typeof connectionFields)[number], string>>>({})
 const connectionFormElement = ref<HTMLFormElement | null>(null)
 const editTarget = shallowRef<OverseasWarehouseConnection | null>(null)
+const editApiCredentials = ref(false)
+const showApiFields = computed(() => !editTarget.value || editApiCredentials.value)
 const isFormOpen = ref(false)
 const isSaving = ref(false)
 const deleteTarget = shallowRef<OverseasWarehouseConnection | null>(null)
@@ -74,6 +85,10 @@ const isDeleteOpen = ref(false)
 const isDeleting = ref(false)
 const detailConnectionId = ref<number | null>(null)
 const isDetailOpen = ref(false)
+const webTarget = shallowRef<OverseasWarehouseConnection | null>(null)
+const webUsername = ref('')
+const webPassword = ref('')
+const isSavingWebAccount = ref(false)
 const {
   isDiscardOpen,
   captureInitialState,
@@ -138,8 +153,8 @@ function resetConnectionForm() {
   formErrors.value = {}
 }
 
-/** 打开连接表单。编辑时只带入名称和状态，凭据框一直从空白开始。 */
-function openConnectionForm(connection: OverseasWarehouseConnection | null = null) {
+/** 新增时填写完整资料；已有连接按入口编辑基本信息或 API 凭据。 */
+function openConnectionForm(connection: OverseasWarehouseConnection | null = null, apiOnly = false) {
   if (!canManageConnections.value || isFormOpen.value || isSaving.value) return
   if (connection && testingConnections.has(connection.id)) {
     message.info('这条连接正在测试，请结束后再编辑。')
@@ -147,6 +162,7 @@ function openConnectionForm(connection: OverseasWarehouseConnection | null = nul
   }
   resetConnectionForm()
   editTarget.value = connection
+  editApiCredentials.value = apiOnly
   if (connection) {
     form.name = connection.name
     form.is_active = connection.is_active
@@ -175,9 +191,8 @@ async function saveConnection() {
   const target = editTarget.value
   formErrors.value = {}
   const name = form.name.trim()
-  if (!name) formErrors.value.name = '请填写连接名称。'
-  const replacingCredentials = Boolean(form.app_key.trim() || form.app_secret.trim())
-  if (!target || replacingCredentials) {
+  if (!editApiCredentials.value && !name) formErrors.value.name = '请填写连接名称。'
+  if (showApiFields.value) {
     for (const field of credentialFields) {
       if (!form[field.key].trim()) formErrors.value[field.key] = `请填写 ${field.label}。`
     }
@@ -189,12 +204,13 @@ async function saveConnection() {
 
   const changes: OverseasWarehouseConnectionUpdatePayload = {}
   if (target) {
-    // PATCH 只提交实际修改的字段。凭据两项留空时省略它们，后端就会保留原值。
-    if (name !== target.name) changes.name = name
-    if (form.is_active !== target.is_active) changes.is_active = form.is_active
-    if (replacingCredentials) {
+    // 两个编辑入口各自只提交对应字段，改名称时不会顺带改掉凭据。
+    if (editApiCredentials.value) {
       changes.app_key = form.app_key
       changes.app_secret = form.app_secret
+    } else {
+      if (name !== target.name) changes.name = name
+      if (form.is_active !== target.is_active) changes.is_active = form.is_active
     }
     if (!Object.keys(changes).length) {
       message.warning('连接配置没有变化。')
@@ -214,6 +230,11 @@ async function saveConnection() {
           app_secret: form.app_secret,
           is_active: form.is_active,
         })
+    if (target) {
+      const { id, name, is_active, credentials_configured, updated_at } = response.data
+      // API 编辑的返回值只用来更新 API 相关信息，网页账号状态由自己的保存接口更新。
+      updateConnectionStatus(id, { name, is_active, credentials_configured, updated_at })
+    }
     resetConnectionForm()
     closeAfterSave()
     message.success(response.message)
@@ -235,40 +256,80 @@ async function saveConnection() {
 }
 
 // ============ 连接快捷操作 ============
-/** 整理当前行的菜单选项。停用连接保留测试入口，用消息解释为什么不能执行。 */
-function getConnectionActions(connection: OverseasWarehouseConnection) {
-  return [
-    { label: '编辑连接', value: 'edit' },
-    { label: '测试连接', value: 'test', unavailable: !connection.is_active },
-    { label: '删除连接', value: 'delete' },
-  ]
-}
+// 测试从对应卡片发起，三点菜单只放针对整条连接的操作。
+const connectionActions = [
+  { label: '编辑基本信息', value: 'edit' },
+  { label: '删除连接', value: 'delete' },
+]
 
 /** 根据三点菜单选项打开对应操作。 */
 function handleConnectionAction(action: string | number, connection: OverseasWarehouseConnection) {
   if (action === 'edit') openConnectionForm(connection)
-  if (action === 'test') void runConnectionTest(connection)
   if (action === 'delete') openDeleteConfirmation(connection)
 }
 
-/** 点击连接行时打开详情，只让有查看权限的账号进入。 */
+/** 点击连接信息卡打开基本信息和仓库。 */
 function openConnectionDetail(connectionId: number) {
   if (!canViewConnections.value) return
   detailConnectionId.value = connectionId
   isDetailOpen.value = true
 }
 
-/** 显示刚保存的状态，再从后端刷新，避免旧列表请求覆盖这次结果。 */
-function updateWebAccountStatus(connectionId: number, configured: boolean) {
+/** 保存成功后立即更新当前连接的卡片，再由保存流程回读列表。 */
+function updateConnectionStatus(connectionId: number, changes: Partial<OverseasWarehouseConnection>) {
   if (pageData.value) {
     pageData.value = {
       ...pageData.value,
       results: pageData.value.results.map((item) => item.id === connectionId
-        ? { ...item, web_account_configured: configured }
+        ? { ...item, ...changes }
         : item),
     }
   }
-  void loadConnections(undefined, true)
+}
+
+/** 按接入方式打开已有的 API 编辑表单或网页账号表单。 */
+function openAccessForm(connection: OverseasWarehouseConnection, method: AccessMethod) {
+  if (!canManageConnections.value) return
+  if (method === 'api') {
+    openConnectionForm(connection, true)
+    return
+  }
+  if (webTarget.value || isSavingWebAccount.value || testingWebAccounts.has(connection.id)) return
+  webTarget.value = connection
+}
+
+/** 关闭网页账号弹窗时清空输入，重新打开也不会带出原凭据。 */
+function closeWebAccountForm() {
+  webTarget.value = null
+  webUsername.value = ''
+  webPassword.value = ''
+}
+
+watch(canManageConnections, (allowed) => {
+  if (!allowed) closeWebAccountForm()
+})
+
+/** 保存成对填写的网页登录凭据，只更新对应连接的保存状态。 */
+async function saveWebAccount() {
+  const target = webTarget.value
+  const username = webUsername.value.trim()
+  const password = webPassword.value
+  if (!canManageConnections.value || !target || !username || !password || isSavingWebAccount.value) return
+
+  isSavingWebAccount.value = true
+  try {
+    const { data, message: resultMessage } = await saveConnectionWebAccount(target.id, { username, password })
+    // 凭据换过以后，之前的测试时间不能继续显示。
+    webTestTimes.delete(target.id)
+    updateConnectionStatus(target.id, { web_account_configured: data.web_account_configured })
+    closeWebAccountForm()
+    message.success(resultMessage)
+    void loadConnections(undefined, true)
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    isSavingWebAccount.value = false
+  }
 }
 
 // ============ 测试已保存的海外仓连接 ============
@@ -278,23 +339,37 @@ function formatTestTime(testedAt: string) {
   return Number.isNaN(time.getTime()) ? testedAt : testTimeFormatter.format(time)
 }
 
-/** 测试已保存的连接，用两次全站消息分别提示开始和结果。 */
-async function runConnectionTest(connection: OverseasWarehouseConnection) {
-  if (!canManageConnections.value || testingConnections.has(connection.id)) return
-  if (!connection.is_active) {
-    message.warning('请先启用这条海外仓连接。')
-    return
-  }
+/** 判断指定卡片是否正在测试，另一种接入方式和其他连接仍可操作。 */
+function isTesting(connectionId: number, method: AccessMethod) {
+  return (method === 'web' ? testingWebAccounts : testingConnections).has(connectionId)
+}
 
-  testingConnections.add(connection.id)
-  message.info(`${connection.name} 开始测试`)
+/** 用当前卡片已保存的凭据测试连接，结果按连接编号更新。 */
+async function runConnectionTest(connection: OverseasWarehouseConnection, method: AccessMethod) {
+  const viaWeb = method === 'web'
+  const configured = viaWeb ? connection.web_account_configured : connection.credentials_configured
+  if (!canManageConnections.value || !configured || isTesting(connection.id, method)) return
+  if (!viaWeb && !connection.is_active) return
+
+  const pending = viaWeb ? testingWebAccounts : testingConnections
+  pending.add(connection.id)
+  if (viaWeb) webTestTimes.delete(connection.id)
+  else message.info(`${connection.name} 开始测试`)
   try {
-    const response = await testOverseasWarehouseConnection(connection.id)
-    message.success(`${connection.name} 测试成功 · ${formatTestTime(response.data.tested_at)}`)
+    const { data, message: resultMessage } = await (viaWeb
+      ? testConnectionWebAccount(connection.id)
+      : testOverseasWarehouseConnection(connection.id))
+    if (viaWeb) {
+      webTestTimes.set(connection.id, data.tested_at)
+      message.success(resultMessage)
+    } else {
+      message.success(`${connection.name} 测试成功 · ${formatTestTime(data.tested_at)}`)
+    }
   } catch (error) {
-    message.error(`${connection.name} 测试失败：${getApiErrorMessage(error)}`)
+    const failure = getApiErrorMessage(error)
+    message.error(viaWeb ? failure : `${connection.name} 测试失败：${failure}`)
   } finally {
-    testingConnections.delete(connection.id)
+    pending.delete(connection.id)
   }
 }
 
@@ -314,6 +389,7 @@ async function confirmDeleteConnection() {
   isDeleting.value = true
   try {
     const response = await deleteOverseasWarehouseConnection(target.id)
+    webTestTimes.delete(target.id)
     const current = pageData.value
     let page = current?.page ?? 1
     // 删除当前页最后一条时，原页可能已不存在，直接回到上一页。
@@ -373,53 +449,75 @@ onMounted(loadConnections)
           v-for="connection in pageData?.results"
           :key="connection.id"
           class="connection-row"
-          :class="{ 'has-actions': canManageConnections }"
         >
-          <!-- 用一个铺满行的原生按钮打开详情，让三点菜单保留自己的焦点和点击行为。 -->
-          <button
-            v-if="canViewConnections"
-            type="button"
-            class="connection-detail-trigger"
-            aria-haspopup="dialog"
-            :aria-label="`查看连接详情：${connection.name}`"
-            @click="openConnectionDetail(connection.id)"
-          ></button>
-          <strong class="connection-name">{{ connection.name }}</strong>
-          <div class="connection-provider">
-            <span class="field-label">服务商</span>
-            <span>{{ connection.provider_code === 'yc' ? '元仓' : connection.provider_code }}</span>
+          <div class="connection-summary">
+            <!-- 详情按钮只覆盖基本信息卡，接入按钮和三点菜单各自处理点击。 -->
+            <button
+              v-if="canViewConnections"
+              type="button"
+              class="connection-detail-trigger"
+              aria-haspopup="dialog"
+              :aria-label="`查看连接详情：${connection.name}`"
+              @click="openConnectionDetail(connection.id)"
+            ></button>
+            <strong class="connection-name">{{ connection.name }}</strong>
+            <div class="connection-summary-meta">
+              <span>{{ connection.provider_code === 'yc' ? '元仓' : connection.provider_code }}</span>
+              <AppStatusBadge :variant="connection.is_active ? 'success' : 'neutral'">
+                {{ connection.is_active ? '已启用' : '已停用' }}
+              </AppStatusBadge>
+            </div>
+            <AppSelect
+              v-if="canManageConnections"
+              class="connection-actions"
+              model-value=""
+              variant="icon"
+              :aria-label="`连接快捷操作：${connection.name}`"
+              :options="connectionActions"
+              @update:model-value="handleConnectionAction($event, connection)"
+            >
+              <template #trigger>
+                <i class="bi bi-three-dots" aria-hidden="true"></i>
+              </template>
+            </AppSelect>
           </div>
-          <div class="connection-active">
-            <span class="field-label">启用状态</span>
-            <AppStatusBadge :variant="connection.is_active ? 'success' : 'neutral'">
-              {{ connection.is_active ? '已启用' : '已停用' }}
-            </AppStatusBadge>
-          </div>
-          <div class="connection-credentials">
-            <span class="field-label">开放平台 API</span>
-            <AppStatusBadge :variant="connection.credentials_configured ? 'info' : 'warning'">
-              {{ connection.credentials_configured ? '已配置' : '未配置' }}
-            </AppStatusBadge>
-          </div>
-          <div class="connection-web-account">
-            <span class="field-label">网页采集</span>
-            <AppStatusBadge :variant="connection.web_account_configured ? 'info' : 'warning'">
-              {{ connection.web_account_configured ? '已配置' : '未配置' }}
-            </AppStatusBadge>
-          </div>
-          <AppSelect
-            v-if="canManageConnections"
-            class="connection-actions"
-            model-value=""
-            variant="icon"
-            :aria-label="`连接快捷操作：${connection.name}`"
-            :options="getConnectionActions(connection)"
-            @update:model-value="handleConnectionAction($event, connection)"
+          <section
+            v-for="method in accessMethods"
+            :key="method.key"
+            class="connection-access-card"
+            :aria-label="`${connection.name}的${method.label}`"
           >
-            <template #trigger>
-              <i class="bi bi-three-dots" aria-hidden="true"></i>
-            </template>
-          </AppSelect>
+            <div class="connection-access-heading">
+              <h3>{{ method.label }}</h3>
+              <AppStatusBadge :variant="connection[method.configuredField] ? 'info' : 'warning'">
+                {{ connection[method.configuredField] ? '已保存' : '未配置' }}
+              </AppStatusBadge>
+            </div>
+            <span v-if="method.key === 'web' && webTestTimes.has(connection.id)" role="status" class="connection-test-result">
+              测试成功 · <time :datetime="webTestTimes.get(connection.id)">{{ formatTestTime(webTestTimes.get(connection.id)!) }}</time>
+            </span>
+            <div v-if="canManageConnections" class="connection-access-actions">
+              <AppButton
+                variant="secondary"
+                aria-haspopup="dialog"
+                :disabled="isTesting(connection.id, method.key)"
+                :aria-label="`${connection[method.configuredField] ? '修改' : '配置'} ${connection.name} 的 ${method.label}`"
+                @click="openAccessForm(connection, method.key)"
+              >
+                {{ connection[method.configuredField] ? '修改' : '配置' }}
+              </AppButton>
+              <AppButton
+                v-if="connection[method.configuredField]"
+                :loading="isTesting(connection.id, method.key)"
+                :disabled="method.key === 'api' && !connection.is_active"
+                loading-text="正在测试"
+                :aria-label="`测试连接（${method.label}）`"
+                @click="runConnectionTest(connection, method.key)"
+              >
+                测试连接
+              </AppButton>
+            </div>
+          </section>
         </li>
       </ul>
 
@@ -440,9 +538,9 @@ onMounted(loadConnections)
 
     <AppModal
       :model-value="isFormOpen"
-      :title="editTarget ? '编辑海外仓连接' : '新增海外仓连接'"
+      :title="editApiCredentials ? '配置 API 凭据' : editTarget ? '编辑基本信息' : '新增海外仓连接'"
       size="medium"
-      initial-focus="#warehouse-connection-name"
+      :initial-focus="editApiCredentials ? '#warehouse-connection-app_key' : '#warehouse-connection-name'"
       :close-disabled="isSaving"
       :suspended="isDiscardOpen"
       @update:model-value="handleModelUpdate"
@@ -456,6 +554,7 @@ onMounted(loadConnections)
         @submit.prevent="saveConnection"
       >
         <AppFormField
+          v-if="!editApiCredentials"
           v-slot="{ invalid, describedBy }"
           control-id="warehouse-connection-name"
           label="连接名称"
@@ -477,6 +576,7 @@ onMounted(loadConnections)
         </AppFormField>
 
         <AppFormField
+          v-if="!editTarget"
           v-slot="{ invalid, describedBy }"
           control-id="warehouse-connection-provider"
           label="服务商"
@@ -488,7 +588,7 @@ onMounted(loadConnections)
             class="app-field-control"
             model-value="yc"
             :options="providerOptions"
-            :disabled="isSaving || Boolean(editTarget)"
+            :disabled="isSaving"
             :class="{ 'is-error': invalid }"
             :aria-invalid="invalid"
             :aria-describedby="describedBy"
@@ -496,17 +596,12 @@ onMounted(loadConnections)
         </AppFormField>
 
         <AppFormField
-          v-for="field in credentialFields"
+          v-for="field in showApiFields ? credentialFields : []"
           :key="field.key"
           v-slot="{ invalid, describedBy }"
           :control-id="`warehouse-connection-${field.key}`"
           :label="field.label"
-          :required="!editTarget"
-          :helper="
-            editTarget && field.key === 'app_key'
-              ? '两项留空会保留原凭据。需要更换时请填写两项。'
-              : undefined
-          "
+          required
           :error="formErrors[field.key]"
         >
           <input
@@ -516,7 +611,7 @@ onMounted(loadConnections)
             type="password"
             autocomplete="new-password"
             maxlength="1024"
-            :required="!editTarget"
+            required
             :disabled="isSaving"
             :class="{ 'is-error': invalid }"
             :aria-invalid="invalid"
@@ -526,6 +621,7 @@ onMounted(loadConnections)
         </AppFormField>
 
         <AppFormField
+          v-if="!editApiCredentials"
           v-slot="{ invalid, describedBy }"
           control-id="warehouse-connection-active"
           label="启用连接"
@@ -556,8 +652,35 @@ onMounted(loadConnections)
           form="warehouse-connection-form"
           :loading="isSaving"
           loading-text="正在保存"
-          >保存连接</AppButton
+          >{{ editApiCredentials ? '保存凭据' : '保存连接' }}</AppButton
         >
+      </template>
+    </AppModal>
+
+    <AppModal
+      :model-value="webTarget !== null && canManageConnections"
+      title="配置网页账号"
+      size="medium"
+      initial-focus="#warehouse-web-username"
+      :close-disabled="isSavingWebAccount"
+      @update:model-value="!$event && closeWebAccountForm()"
+    >
+      <form id="warehouse-web-account-form" class="app-entity-form" autocomplete="off" @submit.prevent="saveWebAccount">
+        <AppFormField label="网页用户名" control-id="warehouse-web-username" required>
+          <input id="warehouse-web-username" v-model="webUsername" class="app-control" type="text"
+            autocomplete="off" maxlength="255" required :disabled="isSavingWebAccount" />
+        </AppFormField>
+        <AppFormField label="网页密码" control-id="warehouse-web-password" required>
+          <input id="warehouse-web-password" v-model="webPassword" class="app-control" type="password"
+            autocomplete="new-password" maxlength="1024" required :disabled="isSavingWebAccount" />
+        </AppFormField>
+      </form>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="isSavingWebAccount" @click="closeWebAccountForm">取消</AppButton>
+        <AppButton type="submit" form="warehouse-web-account-form" :loading="isSavingWebAccount"
+          loading-text="正在保存" :disabled="!webUsername.trim() || !webPassword">
+          {{ webTarget?.web_account_configured ? '替换网页账号' : '保存网页账号' }}
+        </AppButton>
       </template>
     </AppModal>
 
@@ -567,7 +690,6 @@ onMounted(loadConnections)
       :connection-id="detailConnectionId"
       :can-manage="canManageConnections"
       @update:model-value="isDetailOpen = $event"
-      @web-account-saved="updateWebAccountStatus"
     />
     <AppConfirmModal
       v-model="isDiscardOpen"
@@ -638,33 +760,54 @@ onMounted(loadConnections)
 }
 
 .connection-row {
-  position: relative;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  align-items: center;
-  gap: var(--space-4);
-  padding: var(--space-3) var(--space-4);
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+}
+
+.connection-summary,
+.connection-access-card {
+  min-width: 0;
+  padding: var(--space-3);
   border: 1px solid var(--color-divider);
   border-radius: var(--radius-control);
-  background: var(--color-surface);
+}
+
+.connection-summary {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: center;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
   transition: var(--transition-hover);
 }
 
-.connection-row.has-actions {
-  grid-template-columns: repeat(5, minmax(0, 1fr)) auto;
-}
-
-.connection-actions {
-  /* 三点菜单盖在整行按钮上方，点击菜单时只执行快捷操作。 */
-  z-index: 1;
-  justify-self: end;
-}
-
 .connection-name {
-  min-width: 0;
+  grid-column: 1;
   color: var(--color-heading);
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+
+.connection-summary-meta {
+  grid-column: 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.connection-actions {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  z-index: 1;
 }
 
 .connection-detail-trigger {
@@ -677,7 +820,7 @@ onMounted(loadConnections)
   cursor: pointer;
 }
 
-.connection-row:has(.connection-detail-trigger:focus-visible) {
+.connection-summary:has(.connection-detail-trigger:focus-visible) {
   background: var(--color-hover-background);
   box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
 }
@@ -688,70 +831,51 @@ onMounted(loadConnections)
 }
 
 @media (hover: hover) {
-  .connection-row:has(.connection-detail-trigger:hover) {
+  .connection-summary:has(.connection-detail-trigger:hover) {
     background: var(--color-hover-background);
     box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
   }
 }
 
-.field-label {
-  display: block;
-  margin-bottom: var(--space-1);
-  color: var(--list-label-color);
-  font-size: var(--font-size-caption);
+.connection-access-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  background: var(--color-surface-muted);
 }
 
-@media (max-width: 640px) {
+.connection-access-heading,
+.connection-access-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.connection-access-heading {
+  justify-content: space-between;
+}
+
+.connection-access-heading h3 {
+  margin: 0;
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+}
+
+.connection-access-actions {
+  justify-content: flex-end;
+  margin-block-start: auto;
+}
+
+.connection-test-result {
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 820px) {
   .connection-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'name active'
-      'provider provider'
-      'credentials web';
-    gap: var(--space-2) var(--space-3);
-    padding: var(--space-3);
-  }
-
-  .connection-row.has-actions {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      'name active actions'
-      'provider provider provider'
-      'credentials web web';
-  }
-
-  .connection-actions {
-    grid-area: actions;
-  }
-
-  .connection-name {
-    grid-area: name;
-  }
-  .connection-provider {
-    grid-area: provider;
-  }
-  .connection-active {
-    grid-area: active;
-  }
-  .connection-credentials {
-    grid-area: credentials;
-  }
-  .connection-web-account {
-    grid-area: web;
-    justify-self: end;
-  }
-
-  .connection-active {
-    justify-self: end;
-  }
-
-  .field-label {
-    display: inline;
-    margin-inline-end: var(--space-2);
-  }
-
-  .connection-active .field-label {
-    display: none;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

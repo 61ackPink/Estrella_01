@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// 这个详情面板负责：查看连接资料，设置库存默认仓并管理单仓状态。
+// 这个详情面板负责：查看连接资料、设置默认仓和单仓状态。
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
@@ -8,7 +8,6 @@ import AppButton from '@/components/actions/AppButton.vue'
 import AppDataState from '@/components/data-display/AppDataState.vue'
 import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -16,9 +15,7 @@ import {
   getAvailableWarehouses,
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
-  saveConnectionWebAccount,
   syncConnectionWarehouses,
-  testConnectionWebAccount,
   updateConnectionInventoryDefaults,
   updateWarehouseStatus,
 } from '@/modules/overseas-warehouse/api'
@@ -36,12 +33,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
-  'web-account-saved': [connectionId: number, configured: boolean]
 }>()
 const basicTab = { value: 'basic', label: '基本信息' }
 const warehousesTab = { value: 'warehouses', label: '仓库' }
-const webTab = { value: 'web', label: '网页采集' }
-const tabs = [basicTab, warehousesTab, webTab]
+const tabs = [basicTab, warehousesTab]
 const activeTab = ref(basicTab.value)
 const detail = shallowRef<OverseasWarehouseConnection | null>(null)
 const isDetailLoading = ref(false)
@@ -55,10 +50,6 @@ const savedDefaults = shallowRef<ConnectionInventoryDefaults | null>(null)
 const loadingDefaults = ref(false)
 const savingDefaultCode = ref<string | null>(null)
 const defaultsError = ref('')
-const webUsername = ref('')
-const webPassword = ref('')
-const webAction = ref<'save' | 'test' | null>(null)
-const webTestedAt = ref('')
 const canSyncWarehouses = computed(() =>
   props.modelValue &&
   props.canManage &&
@@ -70,52 +61,6 @@ const canSyncWarehouses = computed(() =>
 )
 const message = useMessage()
 let revision = 0
-
-/** 保存当前网页账号，成功后清空输入并通知连接列表更新配置状态。 */
-async function saveWebAccount() {
-  const username = webUsername.value.trim()
-  const password = webPassword.value
-  if (!props.canManage || !props.modelValue || !detail.value || webAction.value || !username || !password) return
-
-  const requestRevision = revision
-  const connectionId = props.connectionId
-  webAction.value = 'save'
-  try {
-    const { data, message: resultMessage } = await saveConnectionWebAccount(connectionId, { username, password })
-    if (!isCurrentRequest(requestRevision, connectionId) || !detail.value) return
-    detail.value = { ...detail.value, web_account_configured: data.web_account_configured }
-    webUsername.value = ''
-    webPassword.value = ''
-    // 换过凭据后，上一次登录测试不能代表新账号。
-    webTestedAt.value = ''
-    emit('web-account-saved', connectionId, data.web_account_configured)
-    message.success(resultMessage)
-  } catch (error) {
-    if (isCurrentRequest(requestRevision, connectionId)) message.error(getApiErrorMessage(error))
-  } finally {
-    if (isCurrentRequest(requestRevision, connectionId)) webAction.value = null
-  }
-}
-
-/** 用已保存的账号测试网页登录，只显示这次实际返回的结果。 */
-async function testWebAccount() {
-  if (!props.canManage || !props.modelValue || !detail.value?.web_account_configured || webAction.value) return
-
-  const requestRevision = revision
-  const connectionId = props.connectionId
-  webAction.value = 'test'
-  webTestedAt.value = ''
-  try {
-    const { data, message: resultMessage } = await testConnectionWebAccount(connectionId)
-    if (!isCurrentRequest(requestRevision, connectionId)) return
-    webTestedAt.value = data.tested_at
-    message.success(resultMessage)
-  } catch (error) {
-    if (isCurrentRequest(requestRevision, connectionId)) message.error(getApiErrorMessage(error))
-  } finally {
-    if (isCurrentRequest(requestRevision, connectionId)) webAction.value = null
-  }
-}
 
 const dateTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
@@ -294,13 +239,9 @@ async function saveWarehouseStatus(warehouse: AvailableWarehouse) {
   }
 }
 
-/** 打开或切换连接时，从基本信息重新开始，清掉上个账号的结果。 */
+/** 打开或切换连接时清掉旧结果，从基本信息开始。 */
 function resetDetail() {
   revision += 1
-  webUsername.value = ''
-  webPassword.value = ''
-  webAction.value = null
-  webTestedAt.value = ''
   // 关闭时先作废请求，保留当前画面直到面板退场结束。
   if (!props.modelValue) return
   activeTab.value = basicTab.value
@@ -331,13 +272,7 @@ function loadWarehousesOnFirstVisit() {
     void loadWarehouses()
 }
 
-watch(activeTab, (tab) => {
-  if (tab !== webTab.value) {
-    webUsername.value = ''
-    webPassword.value = ''
-  }
-  loadWarehousesOnFirstVisit()
-})
+watch(activeTab, loadWarehousesOnFirstVisit)
 
 onBeforeUnmount(() => {
   // 页面卸载后，旧请求也不能再更新清单。
@@ -351,7 +286,7 @@ onBeforeUnmount(() => {
     title="连接详情"
     size="medium"
     stable-body
-    :close-disabled="savingDefaultCode !== null || isSyncingWarehouses || webAction === 'save'"
+    :close-disabled="savingDefaultCode !== null || isSyncingWarehouses"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <!-- 连接变化时一起替换 Tab 内容，避免过渡期间露出旧账号。 -->
@@ -405,7 +340,7 @@ onBeforeUnmount(() => {
                 <dt>开放平台 API</dt>
                 <dd>
                   <AppStatusBadge :variant="detail.credentials_configured ? 'info' : 'warning'">
-                    {{ detail.credentials_configured ? '已配置' : '未配置' }}
+                    {{ detail.credentials_configured ? '已保存' : '未配置' }}
                   </AppStatusBadge>
                 </dd>
               </div>
@@ -519,85 +454,51 @@ onBeforeUnmount(() => {
                     </AppStatusBadge>
                   </div>
                 </div>
-                <AppButton
-                  v-if="savedDefaults && (warehouse.is_active || isDefaultWarehouse(warehouse))"
-                  class="warehouse-default-action"
-                  variant="secondary"
-                  :disabled="
-                    savingDefaultCode !== null ||
-                    isSyncingWarehouses ||
-                    isWarehousesLoading ||
-                    (!warehouse.site_code && !isDefaultWarehouse(warehouse))
-                  "
-                  :loading="savingDefaultCode === warehouse.warehouse_code"
-                  loading-text="保存中"
-                  :title="
-                    !warehouse.site_code && !isDefaultWarehouse(warehouse)
-                      ? '仓库缺少地区编码'
-                      : undefined
-                  "
-                  @click="saveWarehouseDefault(warehouse)"
-                >
-                  {{ isDefaultWarehouse(warehouse) ? '取消默认' : '设为默认' }}
-                </AppButton>
-                <div class="warehouse-switch">
-                  <span>{{ warehouse.is_active ? '已启用' : '已禁用' }}</span>
-                  <button
-                    type="button"
-                    role="switch"
-                    :aria-label="`启用仓库 ${warehouse.warehouse_code}`"
-                    :aria-checked="warehouse.is_active"
-                    :aria-busy="savingWarehouseCodes.has(warehouse.warehouse_code) || undefined"
+                <div class="warehouse-row-actions">
+                  <AppButton
+                    v-if="savedDefaults && (warehouse.is_active || isDefaultWarehouse(warehouse))"
+                    class="warehouse-default-action"
+                    variant="secondary"
                     :disabled="
-                      savingWarehouseCodes.has(warehouse.warehouse_code) ||
+                      savingDefaultCode !== null ||
                       isSyncingWarehouses ||
-                      isWarehousesLoading
+                      isWarehousesLoading ||
+                      (!warehouse.site_code && !isDefaultWarehouse(warehouse))
                     "
-                    :class="{ 'is-on': warehouse.is_active }"
-                    @click="saveWarehouseStatus(warehouse)"
+                    :loading="savingDefaultCode === warehouse.warehouse_code"
+                    loading-text="保存中"
+                    :title="
+                      !warehouse.site_code && !isDefaultWarehouse(warehouse)
+                        ? '仓库缺少地区编码'
+                        : undefined
+                    "
+                    @click="saveWarehouseDefault(warehouse)"
                   >
-                    <span></span>
-                  </button>
+                    {{ isDefaultWarehouse(warehouse) ? '取消默认' : '设为默认' }}
+                  </AppButton>
+                  <div class="warehouse-switch">
+                    <span>{{ warehouse.is_active ? '已启用' : '已禁用' }}</span>
+                    <button
+                      type="button"
+                      role="switch"
+                      :aria-label="`启用仓库 ${warehouse.warehouse_code}`"
+                      :aria-checked="warehouse.is_active"
+                      :aria-busy="savingWarehouseCodes.has(warehouse.warehouse_code) || undefined"
+                      :disabled="
+                        savingWarehouseCodes.has(warehouse.warehouse_code) ||
+                        isSyncingWarehouses ||
+                        isWarehousesLoading
+                      "
+                      :class="{ 'is-on': warehouse.is_active }"
+                      @click="saveWarehouseStatus(warehouse)"
+                    >
+                      <span></span>
+                    </button>
+                  </div>
                 </div>
               </li>
             </ul>
           </Transition>
-        </section>
-        <section v-else key="web" role="tabpanel" aria-label="网页采集" class="web-account-panel">
-          <AppDataState v-if="isDetailLoading" title="正在读取连接详情" variant="loading" compact embedded />
-          <AppDataState v-else-if="detailError" title="连接详情读取失败" :description="detailError"
-            variant="error" action-text="重试" compact embedded @action="loadDetail" />
-          <template v-else-if="detail">
-            <div class="web-account-status">
-              <span>网页采集</span>
-              <AppStatusBadge :variant="detail.web_account_configured ? 'info' : 'warning'">
-                {{ detail.web_account_configured ? '已配置' : '未配置' }}
-              </AppStatusBadge>
-              <span v-if="webTestedAt" role="status">
-                测试成功 · <time :datetime="webTestedAt">{{ formatConnectionTime(webTestedAt) }}</time>
-              </span>
-            </div>
-            <form v-if="canManage" class="web-account-form" autocomplete="off" @submit.prevent="saveWebAccount">
-              <AppFormField label="网页用户名" control-id="warehouse-web-username" required>
-                <input id="warehouse-web-username" v-model="webUsername" class="app-control" type="text"
-                  autocomplete="off" maxlength="255" required :disabled="webAction !== null" />
-              </AppFormField>
-              <AppFormField label="网页密码" control-id="warehouse-web-password" required>
-                <input id="warehouse-web-password" v-model="webPassword" class="app-control" type="password"
-                  autocomplete="new-password" maxlength="1024" required :disabled="webAction !== null" />
-              </AppFormField>
-              <div class="web-account-actions">
-                <AppButton v-if="detail.web_account_configured" variant="secondary" :loading="webAction === 'test'"
-                  loading-text="正在测试" :disabled="webAction !== null" @click="testWebAccount">
-                  测试网页登录
-                </AppButton>
-                <AppButton type="submit" :loading="webAction === 'save'" loading-text="正在保存"
-                  :disabled="webAction !== null || !webUsername.trim() || !webPassword">
-                  {{ detail.web_account_configured ? '替换网页账号' : '保存网页账号' }}
-                </AppButton>
-              </div>
-            </form>
-          </template>
         </section>
       </Transition>
     </div>
@@ -605,25 +506,6 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.web-account-panel,
-.web-account-form {
-  display: grid;
-  align-content: start;
-  gap: var(--space-3);
-}
-
-.web-account-status,
-.web-account-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.web-account-actions {
-  justify-content: flex-end;
-}
-
 .connection-detail {
   display: flex;
   flex: 1 0 auto;
@@ -638,6 +520,7 @@ onBeforeUnmount(() => {
 }
 
 .warehouse-toolbar,
+.warehouse-row-actions,
 .warehouse-sync-info {
   display: flex;
   flex-wrap: wrap;
@@ -650,12 +533,20 @@ onBeforeUnmount(() => {
 }
 
 .warehouse-sync-info {
+  min-width: 0;
+  flex: 1;
   color: var(--color-text-secondary);
   font-size: var(--font-size-secondary);
 }
 
+.warehouse-sync-info time {
+  white-space: nowrap;
+}
+
 .warehouse-sync-action {
   margin-inline-start: auto;
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .warehouse-row-meta {
@@ -691,6 +582,11 @@ onBeforeUnmount(() => {
   background: transparent;
 }
 
+.warehouse-row-actions {
+  justify-content: flex-end;
+  gap: var(--space-2) var(--space-3);
+}
+
 .account-warehouse-list li + li {
   border-top: 1px solid var(--color-divider);
 }
@@ -719,22 +615,18 @@ onBeforeUnmount(() => {
 }
 
 @media (max-width: 640px) {
-  .warehouse-row:has(.warehouse-default-action) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas: 'identity switch' 'default switch';
-    gap: var(--space-2) var(--space-3);
+  .warehouse-toolbar {
+    flex-wrap: nowrap;
   }
 
-  .warehouse-row .warehouse-identity {
-    grid-area: identity;
+  .warehouse-sync-info time {
+    display: block;
   }
-  .warehouse-default-action {
-    grid-area: default;
-    justify-self: start;
-  }
-  .warehouse-row .warehouse-switch {
-    grid-area: switch;
+
+  .warehouse-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--space-2);
   }
 }
 </style>

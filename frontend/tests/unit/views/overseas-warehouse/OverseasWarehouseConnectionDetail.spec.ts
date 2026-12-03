@@ -9,9 +9,7 @@ import {
   getAvailableWarehouses,
   getConnectionInventoryDefaults,
   getOverseasWarehouseConnectionDetail,
-  saveConnectionWebAccount,
   syncConnectionWarehouses,
-  testConnectionWebAccount,
   updateWarehouseStatus,
   updateConnectionInventoryDefaults,
 } from '@/modules/overseas-warehouse/api'
@@ -26,16 +24,12 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   getConnectionInventoryDefaults: vi.fn<typeof getConnectionInventoryDefaults>(),
   updateConnectionInventoryDefaults: vi.fn<typeof updateConnectionInventoryDefaults>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
-  saveConnectionWebAccount: vi.fn<typeof saveConnectionWebAccount>(),
-  testConnectionWebAccount: vi.fn<typeof testConnectionWebAccount>(),
   syncConnectionWarehouses: vi.fn<typeof syncConnectionWarehouses>(),
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
 }))
 
 const available = vi.mocked(getAvailableWarehouses)
 const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail)
-const saveWebAccount = vi.mocked(saveConnectionWebAccount)
-const testWebAccount = vi.mocked(testConnectionWebAccount)
 const sync = vi.mocked(syncConnectionWarehouses)
 const saveStatus = vi.mocked(updateWarehouseStatus)
 const getDefaults = vi.mocked(getConnectionInventoryDefaults)
@@ -98,8 +92,6 @@ function getWarehouseSwitch(view: ReturnType<typeof mountDialog>, code: string) 
 
 describe('海外仓连接详情', () => {
   beforeEach(() => {
-    saveWebAccount.mockReset()
-    testWebAccount.mockReset()
     useMessage().clear()
     available.mockReset()
     sync.mockReset()
@@ -115,58 +107,6 @@ describe('海外仓连接详情', () => {
       message: '连接详情读取成功。',
       data: id === connection.id ? connection : secondConnection,
     }))
-  })
-
-  it('用假凭据保存网页账号，清空表单，然后测试已保存账号并显示测试时间', async () => {
-    saveWebAccount.mockResolvedValueOnce({
-      code: 200, message: '网页采集账号已保存。',
-      data: { web_account_configured: true, configured_at: syncedAt },
-    })
-    let finishTest!: (value: Awaited<ReturnType<typeof testConnectionWebAccount>>) => void
-    testWebAccount.mockReturnValueOnce(new Promise((resolve) => { finishTest = resolve }))
-    const view = mountDialog()
-    await flushPromises()
-    await view.get('[role="tab"]:last-child').trigger('click')
-    const panel = view.get('[aria-label="网页采集"]')
-    const username = panel.get<HTMLInputElement>('#warehouse-web-username')
-    const password = panel.get<HTMLInputElement>('#warehouse-web-password')
-    expect(panel.text()).toContain('未配置')
-    expect(password.attributes('type')).toBe('password')
-    expect(panel.find('button[type="button"]').exists()).toBe(false)
-    await panel.get('form').trigger('submit')
-    expect(saveWebAccount).not.toHaveBeenCalled()
-
-    await username.setValue(' 示例账号 ')
-    await password.setValue(' fake-password ')
-    await panel.get('form').trigger('submit')
-    await flushPromises()
-    expect(saveWebAccount).toHaveBeenCalledExactlyOnceWith(1, { username: '示例账号', password: ' fake-password ' })
-    expect(username.element.value).toBe('')
-    expect(password.element.value).toBe('')
-    expect(view.emitted('web-account-saved')).toEqual([[1, true]])
-    expect(panel.text()).toContain('已配置')
-
-    const testButton = panel.get('button[type="button"]')
-    await testButton.trigger('click')
-    expect(testButton.attributes('disabled')).toBeDefined()
-    await testButton.trigger('click')
-    expect(testWebAccount).toHaveBeenCalledExactlyOnceWith(1)
-    finishTest({ code: 200, message: '网页采集账号测试成功。', data: { status: 'success', tested_at: syncedAt } })
-    await flushPromises()
-    expect(panel.get('time').attributes('datetime')).toBe(syncedAt)
-    expect(panel.get('[role="status"]').text()).toContain('测试成功')
-
-    testWebAccount.mockRejectedValueOnce(new axios.AxiosError('测试失败', undefined, undefined, undefined, {
-      status: 400, data: { errors: { message: '网页登录未通过。' } },
-    } as import('axios').AxiosResponse))
-    await testButton.trigger('click')
-    await flushPromises()
-    expect(panel.find('time').exists()).toBe(false)
-    expect(panel.text()).toContain('已配置')
-    expect(useMessage().messages.value.find((item) => !item.leaving)).toMatchObject({
-      type: 'error', text: '网页登录未通过。',
-    })
-    view.unmount()
   })
 
   it('按接口原顺序展示不同站点的所有仓库，保留文本编码', async () => {
@@ -448,13 +388,13 @@ describe('海外仓连接详情', () => {
     const view = mountDialog(false)
     await flushPromises()
     expect(getDetail).toHaveBeenCalledExactlyOnceWith(1)
-    expect(view.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['基本信息', '仓库', '网页采集'])
+    expect(view.findAll('[role="tab"]').map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
     const fields = view.findAll('dd').map((field) => field.text())
     expect(fields).toEqual([
       '元仓账号一',
       '元仓',
       '已启用',
-      '已配置',
+      '已保存',
       '2026/11/30 10:00:00',
       '2026/11/30 11:00:00',
     ])
@@ -467,11 +407,6 @@ describe('海外仓连接详情', () => {
     expect(view.find('.warehouse-sync-action').exists()).toBe(false)
     expect(sync).not.toHaveBeenCalled()
     expect(saveStatus).not.toHaveBeenCalled()
-    await view.get('[role="tab"]:last-child').trigger('click')
-    const webPanel = view.get('[aria-label="网页采集"]')
-    expect(webPanel.text()).toContain('未配置')
-    expect(webPanel.find('form').exists()).toBe(false)
-    expect(testWebAccount).not.toHaveBeenCalled()
     view.unmount()
   })
 

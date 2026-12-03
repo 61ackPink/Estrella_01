@@ -124,11 +124,11 @@ describe('海外仓连接只读列表', () => {
       .toBe('查看连接详情：元仓主账号')
     expect(view.find('button[aria-label^="连接快捷操作"]').exists()).toBe(false)
     expect(getList).toHaveBeenCalledExactlyOnceWith({ page: 1, page_size: 20 })
-    for (const field of ['元仓主账号', '元仓', '已启用', '已配置']) {
+    for (const field of ['元仓主账号', '元仓', '已启用', '已保存']) {
       expect(view.get('li').text()).toContain(field)
     }
-    expect(view.get('.connection-credentials').text()).toBe('开放平台 API已配置')
-    expect(view.get('.connection-web-account').text()).toBe('网页采集未配置')
+    expect(view.get('section[aria-label="元仓主账号的开放平台 API"]').text()).toBe('开放平台 API已保存')
+    expect(view.get('section[aria-label="元仓主账号的网页采集"]').text()).toBe('网页采集未配置')
     view.unmount()
   })
 
@@ -246,7 +246,7 @@ it.each([true, false])(
     expect(view.get('[role="tabpanel"]').text()).toContain('详情接口中的名称')
     expect(available).not.toHaveBeenCalled()
     const tabs = view.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库', '网页采集'])
+    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
     if (canManage) {
       await tabs[1]!.trigger('click')
       await flushPromises()
@@ -266,6 +266,97 @@ describe('编辑海外仓连接', () => {
     hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
   })
 
+  it('从各自的接入卡片打开表单，网页账号保存后清空输入并从卡片测试', async () => {
+    hasPermission.mockImplementation(() => true)
+    const original = listResponse('元仓主账号')
+    const connection = original.data.results[0]!
+    connection.credentials_configured = false
+    const saved = { ...connection, web_account_configured: true }
+    getList.mockResolvedValueOnce(original).mockResolvedValue({
+      ...original,
+      data: { ...original.data, results: [saved] },
+    })
+    const saveWeb = vi.mocked(saveConnectionWebAccount).mockReset().mockResolvedValue({
+      code: 200, message: '网页采集账号已保存。',
+      data: { web_account_configured: true, configured_at: saved.updated_at },
+    })
+    const testWeb = vi.mocked(testConnectionWebAccount).mockReset().mockResolvedValueOnce({
+      code: 200, message: '网页采集账号测试成功。',
+      data: { status: 'success', tested_at: saved.updated_at },
+    }).mockRejectedValueOnce(new axios.AxiosError('测试失败', undefined, undefined, undefined, {
+      data: { errors: { message: '网页登录未通过。' } },
+    } as import('axios').AxiosResponse))
+    const view = mountView()
+    await flushPromises()
+    const apiCard = 'section[aria-label="元仓主账号的开放平台 API"]'
+    const webCard = 'section[aria-label="元仓主账号的网页采集"]'
+    expect(view.findAll('.connection-row > .connection-access-card')).toHaveLength(2)
+    await view.get(`${apiCard} button`).trigger('click')
+    expect(view.find('#warehouse-connection-app_key').exists()).toBe(true)
+    await view.findAll('button').find((button) => button.text() === '取消')!.trigger('click')
+
+    expect(view.get(webCard).text()).toContain('未配置')
+    await view.get(`${webCard} button`).trigger('click')
+    const webForm = view.get('#warehouse-web-account-form')
+    await webForm.trigger('submit')
+    expect(saveWeb).not.toHaveBeenCalled()
+    expect(view.get('#warehouse-web-password').attributes('type')).toBe('password')
+    await view.get('#warehouse-web-username').setValue(' 示例账号 ')
+    await view.get('#warehouse-web-password').setValue(' fake-password ')
+    await webForm.trigger('submit')
+    await flushPromises()
+    expect(saveWeb).toHaveBeenCalledExactlyOnceWith(saved.id, { username: '示例账号', password: ' fake-password ' })
+    expect(view.find('#warehouse-web-account-form').exists()).toBe(false)
+    expect(view.get(webCard).text()).toContain('已保存')
+
+    await view.get(`${webCard} button[aria-haspopup="dialog"]`).trigger('click')
+    expect(view.get<HTMLInputElement>('#warehouse-web-username').element.value).toBe('')
+    expect(view.get<HTMLInputElement>('#warehouse-web-password').element.value).toBe('')
+    await view.findAll('button').find((button) => button.text() === '取消')!.trigger('click')
+    const test = view.get(`${webCard} [aria-label="测试连接（网页采集）"]`)
+    await test.trigger('click')
+    await flushPromises()
+    expect(testWeb).toHaveBeenCalledExactlyOnceWith(saved.id)
+    expect(view.get(`${webCard} time`).attributes('datetime')).toBe(saved.updated_at)
+    await test.trigger('click')
+    await flushPromises()
+    expect(view.find(`${webCard} time`).exists()).toBe(false)
+    expect(useMessage().messages.value[0]).toMatchObject({ type: 'error', text: '网页登录未通过。' })
+    expect(view.find('[role="tabpanel"]').exists()).toBe(false)
+    view.unmount()
+  })
+
+  it('API 凭据保存成功后在列表回显，并直接从对应卡片发起测试', async () => {
+    hasPermission.mockImplementation(() => true)
+    const initial = listResponse('元仓主账号')
+    const saved = { ...initial.data.results[0]! }
+    initial.data.results[0]!.credentials_configured = false
+    getList.mockResolvedValueOnce(initial)
+    updateConnection.mockResolvedValueOnce({ code: 200, message: '保存成功。', data: saved })
+    testConnection.mockReset().mockResolvedValueOnce({
+      code: 200, message: '', data: { status: 'success', tested_at: saved.updated_at },
+    })
+    const view = mountView()
+    await flushPromises()
+    const card = 'section[aria-label="元仓主账号的开放平台 API"]'
+    expect(view.get(card).text()).toContain('未配置')
+    await view.get(`${card} button`).trigger('click')
+    await view.get('#warehouse-connection-app_key').setValue('fake-key')
+    await view.get('#warehouse-connection-app_secret').setValue('fake-secret')
+    await view.get('#warehouse-connection-form').trigger('submit')
+    await flushPromises()
+    expect(updateConnection).toHaveBeenCalledExactlyOnceWith(saved.id, {
+      app_key: 'fake-key', app_secret: 'fake-secret',
+    })
+    expect(view.get(card).text()).toContain('已保存')
+    const test = view.get(`${card} [aria-label="测试连接（开放平台 API）"]`)
+    expect(test.text()).toBe('测试连接')
+    await test.trigger('click')
+    await flushPromises()
+    expect(testConnection).toHaveBeenCalledExactlyOnceWith(saved.id)
+    view.unmount()
+  })
+
   /** 模拟列表加载完成后，点击已有连接上的编辑入口。 */
   async function openEditForm() {
     const view = mountView()
@@ -275,7 +366,7 @@ describe('编辑海外仓连接', () => {
     return view
   }
 
-  it('服务商不可修改，凭据留空只发送普通字段并刷新列表', async () => {
+  it('编辑基本信息仅显示并提交名称和启用状态', async () => {
     const refreshed = listResponse('元仓新名称')
     updateConnection.mockResolvedValueOnce({
       code: 200,
@@ -284,15 +375,12 @@ describe('编辑海外仓连接', () => {
     })
     getList.mockResolvedValueOnce(listResponse('元仓主账号')).mockResolvedValueOnce(refreshed)
     const view = await openEditForm()
-    expect(view.get('#warehouse-connection-provider').attributes('disabled')).toBeDefined()
+    expect(view.find('#warehouse-connection-provider').exists()).toBe(false)
     expect(view.get<HTMLInputElement>('#warehouse-connection-name').element.value).toBe(
       '元仓主账号',
     )
     expect(view.get('#warehouse-connection-active').attributes('aria-checked')).toBe('true')
-    for (const input of view.findAll<HTMLInputElement>('input[type="password"]')) {
-      expect(input.element.value).toBe('')
-      expect(input.attributes('required')).toBeUndefined()
-    }
+    expect(view.find('input[type="password"]').exists()).toBe(false)
 
     await view.get('form').trigger('submit')
     expect(updateConnection).not.toHaveBeenCalled()
@@ -313,7 +401,12 @@ describe('编辑海外仓连接', () => {
         data: { errors: { app_secret: ['请检查 App Secret。'] } },
       } as import('axios').AxiosResponse),
     )
-    const view = await openEditForm()
+    const view = mountView()
+    await flushPromises()
+    await view.get('button[aria-label="修改 元仓主账号 的 开放平台 API"]').trigger('click')
+    expect(view.find('#warehouse-connection-name').exists()).toBe(false)
+    expect(view.find('#warehouse-connection-active').exists()).toBe(false)
+    expect(view.get<HTMLInputElement>('#warehouse-connection-app_key').element.value).toBe('')
     const secret = view.get('#warehouse-connection-app_secret')
     Object.assign(secret.element, { scrollIntoView: () => undefined })
     await view.get('#warehouse-connection-app_key').setValue(' fake-new-key ')
@@ -341,10 +434,16 @@ describe('测试已保存的海外仓连接', () => {
     response.data.results.push(...listResponse('元仓停用账号', 2).data.results)
     getList.mockReset().mockResolvedValue(response)
     testConnection.mockReset()
-    hasPermission.mockImplementation((code) => code === 'overseas_warehouse.manage_connections')
+    response.data.results[1]!.credentials_configured = true
+    hasPermission.mockImplementation(() => true)
   })
 
-  it('先发开始消息，菜单保持原样，成功后再发带后端时间的消息', async () => {
+  /** 找到指定连接的 API 卡片测试按钮。 */
+  function getApiTest(view: ReturnType<typeof mountView>, name: string) {
+    return view.get(`section[aria-label="${name}的开放平台 API"] [aria-label="测试连接（开放平台 API）"]`)
+  }
+
+  it('三点菜单只显示编辑和删除，卡片测试期间防重复并显示后端时间', async () => {
     const response = {
       code: 200,
       message: '连接测试成功。',
@@ -359,14 +458,12 @@ describe('测试已保存的海外仓连接', () => {
     const view = mountView()
     await flushPromises()
     const menu = await openConnectionActions(view, '元仓主账号')
-    await menu.findAll('[role="option"]')[1]!.trigger('click')
+    expect(menu.findAll('[role="option"]').map((option) => option.text())).toEqual(['编辑基本信息', '删除连接'])
+    const testing = getApiTest(view, '元仓主账号')
+    await testing.trigger('click')
     const startMessage = useMessage().messages.value[0]
     expect(startMessage).toMatchObject({ type: 'info', text: '元仓主账号 开始测试' })
-    expect(menu.find('button[aria-label^="连接快捷操作"] .bi-three-dots').exists()).toBe(true)
-    await openConnectionActions(view, '元仓主账号')
-    const testing = menu.findAll('[role="option"]')[1]!
-    expect(testing.text()).toBe('测试连接')
-    expect(testing.attributes('disabled')).toBeUndefined()
+    expect(testing.attributes('disabled')).toBeDefined()
     await testing.trigger('click')
     expect(testConnection).toHaveBeenCalledExactlyOnceWith(1)
     expect(useMessage().messages.value[0]).toBe(startMessage)
@@ -376,7 +473,7 @@ describe('测试已保存的海外仓连接', () => {
       type: 'success',
       text: '元仓主账号 测试成功 · 2026/11/30 10:06:00',
     })
-    expect(menu.text()).not.toContain('测试成功')
+    expect(testing.text()).toBe('测试连接')
     view.unmount()
   })
 
@@ -394,28 +491,21 @@ describe('测试已保存的海外仓连接', () => {
       )
     const view = mountView()
     await flushPromises()
-    const disabledMenu = await openConnectionActions(view, '元仓停用账号')
-    const disabledTest = disabledMenu.findAll('[role="option"]')[1]!
-    expect(disabledTest.attributes('aria-disabled')).toBe('true')
+    const disabledTest = getApiTest(view, '元仓停用账号')
+    expect(disabledTest.attributes('disabled')).toBeDefined()
     await disabledTest.trigger('click')
     expect(testConnection).not.toHaveBeenCalled()
-    expect(useMessage().messages.value[0]).toMatchObject({
-      type: 'warning',
-      text: '请先启用这条海外仓连接。',
-    })
 
-    const menu = await openConnectionActions(view, '元仓主账号')
-    await menu.findAll('[role="option"]')[1]!.trigger('click')
+    const testing = getApiTest(view, '元仓主账号')
+    await testing.trigger('click')
     await flushPromises()
     expect(useMessage().messages.value[0]?.type).toBe('success')
-    await openConnectionActions(view, '元仓主账号')
-    await menu.findAll('[role="option"]')[1]!.trigger('click')
+    await testing.trigger('click')
     await flushPromises()
     expect(useMessage().messages.value[0]).toMatchObject({
       type: 'error',
       text: '元仓主账号 测试失败：请求元仓超时，请稍后重试。',
     })
-    expect(menu.text()).not.toContain('测试失败')
     view.unmount()
   })
 })
