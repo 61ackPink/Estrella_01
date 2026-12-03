@@ -6,7 +6,7 @@ const requestMock = vi.hoisted(() => ({
   get: vi.fn<(url: string, config?: unknown) => Promise<{ data: unknown }>>(),
   patch: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
   put: vi.fn<(url: string, payload: unknown) => Promise<{ data: unknown }>>(),
-  post: vi.fn<(url: string, payload?: unknown) => Promise<{ data: unknown }>>(),
+  post: vi.fn<(url: string, payload?: unknown, config?: unknown) => Promise<{ data: unknown }>>(),
   delete: vi.fn<(url: string) => Promise<{ data: unknown }>>(),
 }))
 
@@ -22,6 +22,7 @@ import {
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
   saveConnectionWebAccount,
+  syncConnectionBundles,
   syncConnectionWarehouses,
   testConnectionWebAccount,
   testOverseasWarehouseConnection,
@@ -61,6 +62,21 @@ describe('overseas warehouse connection api', () => {
 
     expect(requestMock.get).toHaveBeenCalledExactlyOnceWith(connectionPath)
     expect(requestMock.patch).toHaveBeenCalledExactlyOnceWith(connectionPath, defaults)
+  })
+
+  it('同步组合按连接编号发送空请求体，并返回四项统计', async () => {
+    const response = {
+      code: 200,
+      data: { count: 33, created_count: 0, updated_count: 0, unchanged_count: 33 },
+    }
+    requestMock.post.mockResolvedValueOnce({ data: response })
+
+    await expect(syncConnectionBundles(9)).resolves.toEqual(response)
+    expect(requestMock.post).toHaveBeenCalledExactlyOnceWith(
+      '/overseas-warehouse/connections/9/bundles/sync/',
+      undefined,
+      { timeout: 120_000 },
+    )
   })
 
   it('查看账号仓库只发送指定连接的 GET，并保留编码原文', async () => {

@@ -30,13 +30,16 @@ const props = defineProps<{
   modelValue: boolean
   connectionId: number
   canManage: boolean
+  bundleSyncing?: boolean
 }>()
 const emit = defineEmits<{
   'update:modelValue': [value: boolean]
+  'sync-bundles': [connection: OverseasWarehouseConnection]
 }>()
 const basicTab = { value: 'basic', label: '基本信息' }
 const warehousesTab = { value: 'warehouses', label: '仓库' }
-const tabs = [basicTab, warehousesTab]
+const bundlesTab = { value: 'bundles', label: '组合' }
+const tabs = computed(() => props.canManage ? [basicTab, warehousesTab, bundlesTab] : [basicTab, warehousesTab])
 const activeTab = ref(basicTab.value)
 const detail = shallowRef<OverseasWarehouseConnection | null>(null)
 const isDetailLoading = ref(false)
@@ -500,6 +503,42 @@ onBeforeUnmount(() => {
             </ul>
           </Transition>
         </section>
+        <section
+          v-else-if="canManage && activeTab === bundlesTab.value"
+          key="bundles"
+          class="detail-tab-panel"
+          role="tabpanel"
+          aria-label="组合"
+        >
+          <AppDataState v-if="isDetailLoading" title="正在读取连接详情" variant="loading" compact embedded />
+          <AppDataState
+            v-else-if="detailError"
+            title="连接详情读取失败"
+            :description="detailError"
+            variant="error"
+            action-text="重试"
+            compact
+            embedded
+            @action="loadDetail"
+          />
+          <div v-else-if="detail" class="warehouse-toolbar">
+            <p class="warehouse-sync-info bundle-sync-info">
+              {{ !detail.web_account_configured ? '请先保存网页采集账号'
+                : !detail.is_active ? '请先启用这条连接' : '使用已保存的网页采集账号同步组合' }}
+            </p>
+            <AppButton
+              class="warehouse-sync-action"
+              variant="secondary"
+              :disabled="!detail.is_active || !detail.web_account_configured"
+              :loading="bundleSyncing"
+              loading-text="同步中"
+              @click="emit('sync-bundles', detail)"
+            >
+              <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+              同步组合
+            </AppButton>
+          </div>
+        </section>
       </Transition>
     </div>
   </AppModal>
@@ -526,6 +565,10 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);
+}
+
+.bundle-sync-info {
+  margin: 0;
 }
 
 .warehouse-toolbar {

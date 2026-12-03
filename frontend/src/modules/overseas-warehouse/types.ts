@@ -70,6 +70,13 @@ export interface WarehouseSyncResult {
   warehouse_count: number
 }
 
+export interface BundleSyncResult {
+  count: number
+  created_count: number
+  updated_count: number
+  unchanged_count: number
+}
+
 export interface ConnectionInventoryDefaults {
   default_site_code: string | null
   default_warehouse_code: string | null

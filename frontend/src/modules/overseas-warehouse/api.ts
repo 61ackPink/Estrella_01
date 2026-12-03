@@ -2,6 +2,7 @@
 
 import request from '@/api/request'
 import type {
+  BundleSyncResult,
   ConnectionInventoryDefaults,
   ConnectionWarehouseCatalog,
   OverseasWarehouseConnection,
@@ -31,6 +32,17 @@ export async function saveConnectionWebAccount(connectionId: number, credentials
 export async function testConnectionWebAccount(connectionId: number) {
   const response = await request.post<ApiResponse<{ status: 'success'; tested_at: string }>>(
     `/overseas-warehouse/connections/${connectionId}/web-account/test/`,
+  )
+  return response.data
+}
+
+// ============ 同步组合商品 ============
+/** 用已保存的网页账号同步组合商品，给后端留出跨日期段分页采集的时间。 */
+export async function syncConnectionBundles(connectionId: number) {
+  const response = await request.post<ApiResponse<BundleSyncResult>>(
+    `/overseas-warehouse/connections/${connectionId}/bundles/sync/`,
+    undefined,
+    { timeout: 120_000 },
   )
   return response.data
 }

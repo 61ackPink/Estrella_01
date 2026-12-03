@@ -22,6 +22,7 @@ import {
   deleteOverseasWarehouseConnection,
   getOverseasWarehouseConnectionList,
   saveConnectionWebAccount,
+  syncConnectionBundles,
   testConnectionWebAccount,
   testOverseasWarehouseConnection,
   updateOverseasWarehouseConnection,
@@ -50,6 +51,8 @@ let latestRequestId = 0
 // 记录正在测试的连接，避免用户重复点击时发出相同请求。
 const testingConnections = reactive(new Set<number>())
 const testingWebAccounts = reactive(new Set<number>())
+// 同步状态放在列表页，关闭详情再打开也不会重复发请求。
+const syncingBundles = reactive(new Set<number>())
 const accessMethods = [
   { key: 'api', label: '开放平台 API', configuredField: 'credentials_configured' },
   { key: 'web', label: '网页采集', configuredField: 'web_account_configured' },
@@ -377,6 +380,25 @@ async function runConnectionTest(connection: OverseasWarehouseConnection, method
   }
 }
 
+// ============ 同步组合商品 ============
+/** 同步指定连接的组合商品，同一条连接在同步结束前只发一次请求。 */
+async function syncBundles(connection: OverseasWarehouseConnection) {
+  if (!canManageConnections.value || !connection.is_active || !connection.web_account_configured ||
+    syncingBundles.has(connection.id)) return
+
+  syncingBundles.add(connection.id)
+  try {
+    const { data } = await syncConnectionBundles(connection.id)
+    message.success(
+      `采集 ${data.count} 条，新增 ${data.created_count} 条，更新 ${data.updated_count} 条，未变化 ${data.unchanged_count} 条`,
+    )
+  } catch (error) {
+    message.error(getApiErrorMessage(error))
+  } finally {
+    syncingBundles.delete(connection.id)
+  }
+}
+
 // ============ 删除海外仓连接 ============
 /** 记下用户选中的连接，等确认后再调用删除接口。 */
 function openDeleteConfirmation(connection: OverseasWarehouseConnection) {
@@ -498,7 +520,7 @@ onMounted(loadConnections)
                 {{ connection[method.configuredField] ? '已保存' : '未配置' }}
               </AppStatusBadge>
             </div>
-            <span v-if="accessTestTimes[method.key].has(connection.id)" role="status" class="connection-test-result">
+            <span v-if="connection[method.configuredField] && accessTestTimes[method.key].has(connection.id)" role="status" class="connection-test-result">
               <AppStatusBadge variant="success" compact>测试成功</AppStatusBadge>
               <time :datetime="accessTestTimes[method.key].get(connection.id)">
                 {{ formatTestTime(accessTestTimes[method.key].get(connection.id)!) }}
@@ -697,6 +719,8 @@ onMounted(loadConnections)
       :model-value="isDetailOpen && canViewConnections"
       :connection-id="detailConnectionId"
       :can-manage="canManageConnections"
+      :bundle-syncing="syncingBundles.has(detailConnectionId)"
+      @sync-bundles="syncBundles"
       @update:model-value="isDetailOpen = $event"
     />
     <AppConfirmModal

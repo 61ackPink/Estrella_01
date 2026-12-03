@@ -14,6 +14,7 @@ import {
   getOverseasWarehouseConnectionDetail,
   getOverseasWarehouseConnectionList,
   saveConnectionWebAccount,
+  syncConnectionBundles,
   testOverseasWarehouseConnection,
   testConnectionWebAccount,
   updateOverseasWarehouseConnection,
@@ -32,6 +33,7 @@ vi.mock('@/modules/overseas-warehouse/api', () => ({
   updateWarehouseStatus: vi.fn<typeof updateWarehouseStatus>(),
   getOverseasWarehouseConnectionDetail: vi.fn<typeof getOverseasWarehouseConnectionDetail>(),
   saveConnectionWebAccount: vi.fn<typeof saveConnectionWebAccount>(),
+  syncConnectionBundles: vi.fn<typeof syncConnectionBundles>(),
   testConnectionWebAccount: vi.fn<typeof testConnectionWebAccount>(),
   updateOverseasWarehouseConnection: vi.fn<typeof updateOverseasWarehouseConnection>(),
   testOverseasWarehouseConnection: vi.fn<typeof testOverseasWarehouseConnection>(),
@@ -119,6 +121,7 @@ describe('海外仓连接只读列表', () => {
     expect(stats.get('dt').text()).toBe('连接总数')
     expect(stats.get('dd').text()).toBe('21')
     expect(view.text()).not.toContain('新增连接')
+    expect(view.text()).not.toContain('同步组合')
     expect(view.find('button[aria-label^="查看仓库"]').exists()).toBe(false)
     expect(view.get('.connection-row .connection-detail-trigger').attributes('aria-label'))
       .toBe('查看连接详情：元仓主账号')
@@ -246,7 +249,9 @@ it.each([true, false])(
     expect(view.get('[role="tabpanel"]').text()).toContain('详情接口中的名称')
     expect(available).not.toHaveBeenCalled()
     const tabs = view.findAll('[role="tab"]')
-    expect(tabs.map((tab) => tab.text())).toEqual(['基本信息', '仓库'])
+    expect(tabs.map((tab) => tab.text())).toEqual(
+      canManage ? ['基本信息', '仓库', '组合'] : ['基本信息', '仓库'],
+    )
     if (canManage) {
       await tabs[1]!.trigger('click')
       await flushPromises()
@@ -258,6 +263,79 @@ it.each([true, false])(
     view.unmount()
   },
 )
+
+describe('同步网页采集组合', () => {
+  it('仅启用且已保存网页账号的连接可同步，使用后端统计和错误提示', async () => {
+    hasPermission.mockImplementation(() => true)
+    const list = listResponse('元仓主账号')
+    const primary = list.data.results[0]!
+    primary.web_account_configured = true
+    list.data.results.push(
+      { ...primary, id: 2, name: '备用账号' },
+      { ...primary, id: 3, name: '未配置账号', web_account_configured: false },
+      { ...primary, id: 4, name: '停用账号', is_active: false },
+    )
+    getList.mockReset().mockResolvedValueOnce(list)
+    const getDetail = vi.mocked(getOverseasWarehouseConnectionDetail).mockReset()
+    for (const index of [2, 3, 0, 1, 0]) {
+      getDetail.mockResolvedValueOnce({ code: 200, message: '', data: list.data.results[index]! })
+    }
+    const response = {
+      code: 200,
+      message: '组合同步成功。',
+      data: { count: 33, created_count: 0, updated_count: 0, unchanged_count: 33 },
+    }
+    let completeSync!: (value: typeof response) => void
+    const sync = vi.mocked(syncConnectionBundles).mockReset()
+      .mockReturnValueOnce(new Promise((resolve) => { completeSync = resolve }))
+      .mockRejectedValueOnce(new axios.AxiosError('同步失败', undefined, undefined, undefined, {
+        data: { errors: { message: '元仓请求超时，请稍后重试。' } },
+      } as import('axios').AxiosResponse))
+    const view = mountView()
+    await flushPromises()
+    expect(view.text()).not.toContain('同步组合')
+
+    /** 打开指定连接的组合页签，方便检查不同连接的按钮状态。 */
+    async function openBundles(name: string) {
+      await view.get(`button[aria-label="查看连接详情：${name}"]`).trigger('click')
+      await flushPromises()
+      await view.findAll('[role="tab"]').find((tab) => tab.text() === '组合')!.trigger('click')
+      return view.get('[role="tabpanel"][aria-label="组合"]')
+    }
+
+    for (const name of ['未配置账号', '停用账号']) {
+      const panel = await openBundles(name)
+      expect(panel.text()).toContain(name === '未配置账号' ? '请先保存网页采集账号' : '请先启用这条连接')
+      const disabled = panel.get('button')
+      expect(disabled.attributes('disabled')).toBeDefined()
+      await disabled.trigger('click')
+    }
+    expect(sync).not.toHaveBeenCalled()
+    let button = (await openBundles('元仓主账号')).get('button')
+    await button.trigger('click')
+    expect(button.text()).toBe('同步中')
+    expect(button.attributes('disabled')).toBeDefined()
+    await button.trigger('click')
+    const backup = (await openBundles('备用账号')).get('button')
+    expect(backup.attributes('disabled')).toBeUndefined()
+    button = (await openBundles('元仓主账号')).get('button')
+    expect(button.text()).toBe('同步中')
+    expect(sync).toHaveBeenCalledExactlyOnceWith(primary.id)
+    completeSync(response)
+    await flushPromises()
+    expect(useMessage().messages.value[0]).toMatchObject({
+      type: 'success', text: '采集 33 条，新增 0 条，更新 0 条，未变化 33 条',
+    })
+    expect(button.attributes('disabled')).toBeUndefined()
+    await button.trigger('click')
+    await flushPromises()
+    expect(useMessage().messages.value[0]).toMatchObject({
+      type: 'error', text: '元仓请求超时，请稍后重试。',
+    })
+    expect(button.attributes('disabled')).toBeUndefined()
+    view.unmount()
+  })
+})
 
 describe('编辑海外仓连接', () => {
   beforeEach(() => {
