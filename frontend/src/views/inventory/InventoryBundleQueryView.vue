@@ -48,7 +48,11 @@ const {
   selectionEmptyTitle, selectionEmptyDescription,
   chooseConnection, chooseWarehouse, retryOptions,
   beginRequest, finishRequest, isCurrent, showError,
-} = useInventoryWarehouseSelection({ clearResults: clearBundles, readFirstPage: () => void loadPage(1) })
+} = useInventoryWarehouseSelection({
+  permissionCode: 'inventory_bundles.view',
+  clearResults: clearBundles,
+  readFirstPage: () => void loadPage(1),
+})
 
 const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
 const hasFilters = computed(() => !!normalizedKeyword.value || availability.value !== 'all')
@@ -239,7 +243,7 @@ function refresh() {
     </template>
 
     <AppDataRegion class="bundle-data" :loading="loading && !hasPageData" :updating="loading && hasPageData"
-      :error="canView ? error : '当前账号没有库存查看权限。'" :empty="!visibleRows.length"
+      :error="canView ? error : '当前账号没有组合查看权限。'" :empty="!visibleRows.length"
       :content-key="`${contentVersion}-${currentPage}-${normalizedKeyword}-${availability}`"
       aria-label="当前仓组合商品" loading-title="正在读取组合数据"
       :error-title="!canView || denied ? '无法查看组合' : '组合数据读取失败'"

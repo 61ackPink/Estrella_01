@@ -15,16 +15,18 @@ function regionLabel(code: string | null) {
   return /^[a-z]{2}$/i.test(code) ? (regionNames.of(code.toUpperCase()) ?? code) : code
 }
 
-/** 复用选仓流程，由调用页决定切仓后清什么数据、读哪个接口。 */
+/** 复用选仓流程，由调用页指定查看权限，以及切仓后清理和读取哪些数据。 */
 export function useInventoryWarehouseSelection({
+  permissionCode,
   clearResults,
   readFirstPage,
 }: {
+  permissionCode: string
   clearResults: () => void
   readFirstPage: () => void
 }) {
   const permissionStore = usePermissionStore()
-  const canView = computed(() => permissionStore.hasPermission('inventory.view'))
+  const canView = computed(() => permissionStore.hasPermission(permissionCode))
   const connections = shallowRef<InventoryConnectionOptions | null>(null)
   const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
   const connectionId = ref<number | null>(null)

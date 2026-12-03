@@ -66,7 +66,11 @@ const {
   selectionEmptyTitle, selectionEmptyDescription,
   chooseConnection, chooseWarehouse, retryOptions,
   beginRequest, finishRequest, isCurrent, showError,
-} = useInventoryWarehouseSelection({ clearResults: clearStock, readFirstPage: loadFullStock })
+} = useInventoryWarehouseSelection({
+  permissionCode: 'inventory.view',
+  clearResults: clearStock,
+  readFirstPage: loadFullStock,
+})
 const fetchedTimeFormatter = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',
   dateStyle: 'short',

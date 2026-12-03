@@ -2,7 +2,7 @@
 
 import { flushPromises, mount } from '@vue/test-utils'
 import axios from 'axios'
-import { createPinia } from 'pinia'
+import { createPinia, setActivePinia } from 'pinia'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import AppSelect from '@/components/forms/AppSelect.vue'
@@ -19,6 +19,9 @@ import InventoryBundleQueryView from '@/views/inventory/InventoryBundleQueryView
 import InventoryWarehouseFilters from '@/views/inventory/InventoryWarehouseFilters.vue'
 
 vi.mock('@/config/app', () => ({ appConfig: { apiBaseUrl: 'http://localhost' } }))
+vi.mock('@/composables/useCurrentUser', () => ({
+  useCurrentUser: () => ({ isLoaded: { value: true }, isAuthenticated: { value: true } }),
+}))
 vi.mock('@/modules/inventory/api', () => ({
   getInventoryBundleDetail: vi.fn<typeof getInventoryBundleDetail>(),
   getInventoryBundles: vi.fn<typeof getInventoryBundles>(),
@@ -91,9 +94,9 @@ function detailResponse(overrides: Partial<InventoryBundleDetail> = {}) {
 }
 
 /** 挂载实际组合列表和公共下拉，测试中直接展开筛选栏。 */
-function mountPage(allowed = true) {
+function mountPage(permissionCodes = ['inventory_bundles.view']) {
   const pinia = createPinia()
-  usePermissionStore(pinia).permissionCodes = allowed ? ['inventory.view'] : []
+  usePermissionStore(pinia).permissionCodes = permissionCodes
   return mount(InventoryBundleQueryView, {
     global: {
       plugins: [pinia],
@@ -202,15 +205,48 @@ describe('组合库存查询', () => {
     view.unmount()
   })
 
-  it('使用库存查看权限登记动态页面，无权限时不请求任何数据', async () => {
+  it('仅有库存查看权限时，组合页不显示且不请求任何数据', async () => {
     const registration = pageComponentRegistry['inventory-bundle-query']!
-    expect(registration.permissionCode).toBe('inventory.view')
+    expect(registration.permissionCode).toBe('inventory_bundles.view')
     expect(await registration.component()).toHaveProperty('default', InventoryBundleQueryView)
-    const view = mountPage(false)
+    const view = mountPage(['inventory.view'])
     await flushPromises()
-    expect(view.text()).toContain('当前账号没有库存查看权限。')
-    for (const request of [accounts, warehouses, bundles]) expect(request).not.toHaveBeenCalled()
+    expect(view.text()).toContain('当前账号没有组合查看权限。')
+    for (const request of [accounts, warehouses, bundles, bundleDetail]) expect(request).not.toHaveBeenCalled()
     view.unmount()
+  })
+
+  it('组合角色能进入组合路由，只有库存权限时直达地址也会被挡回去', async () => {
+    const { default: router } = await import('@/router')
+    const permission = usePermissionStore(setActivePinia(createPinia()))
+    const bundlePage = {
+      id: 1, name: '组合查询', code: 'overseas_warehouse_bundles', page_type: 'page' as const,
+      page_type_label: '页面', parent_id: null, route_path: '/overseas-warehouse/bundles',
+      icon: 'box-seam', component_key: 'inventory-bundle-query', sort_order: 3,
+      is_visible: true, is_active: true, children: [],
+    }
+    const inventoryPage = {
+      ...bundlePage, id: 2, name: '库存查询', code: 'overseas_warehouse_inventory',
+      route_path: '/overseas-warehouse/inventory', component_key: 'inventory-query',
+    }
+    permission.isLoaded = true
+    permission.pages = [bundlePage]
+    permission.permissionCodes = ['inventory_bundles.view']
+    await router.push(bundlePage.route_path)
+    expect(router.currentRoute.value.name).toBe('managed-page-overseas_warehouse_bundles')
+
+    await router.push({ name: 'admin' })
+    permission.pages = [inventoryPage]
+    permission.permissionCodes = ['inventory.view']
+    await router.push(bundlePage.route_path)
+    expect(router.currentRoute.value.name).toBe('admin')
+    await router.push(inventoryPage.route_path)
+    expect(router.currentRoute.value.name).toBe('managed-page-overseas_warehouse_inventory')
+
+    // 即使菜单树包含组合页，只有库存操作权限也打不开组合路由。
+    permission.pages = [inventoryPage, bundlePage]
+    await router.push(bundlePage.route_path)
+    expect(router.currentRoute.value.name).toBe('admin')
   })
 
   it('卡片和列表都显示图片，卡片每页条数随列数变化', async () => {
