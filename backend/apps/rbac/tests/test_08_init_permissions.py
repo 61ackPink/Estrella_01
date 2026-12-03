@@ -17,47 +17,41 @@ from apps.rbac.models import Page, Permission, Role, RolePage
 class InitPermissionsTests(TestCase):
     """RBAC系统页面和操作权限初始化测试。"""
 
-    def run_command(self, **options):
+    def run_command(self):
         """执行初始化命令并返回输出。"""
         output = StringIO()
         call_command(
             "init_rbac_permissions",
             stdout=output,
-            **options,
         )
 
         return output.getvalue()
-
-    def test_inventory_only_initialization_preserves_other_modules_and_role_grants(self):
-        product = Page.objects.create(code="product_management", name="旧商品页面", is_visible=False)
-        legacy_permission = Permission.objects.create(code="products.view", name="原查看权限", page=product)
-        role = Role.objects.create(code="existing_role", name="现有角色")
-        role.permissions.add(legacy_permission)
-
-        first = self.run_command(inventory_only=True)
-        second = self.run_command(inventory_only=True)
-
-        self.assertIn("页面新增3项", first)
-        self.assertIn("权限新增6项", first)
-        self.assertIn("页面新增0项", second)
-        self.assertIn("权限新增0项", second)
-        self.assertEqual(Page.objects.count(), 4)
-        self.assertEqual(Permission.objects.count(), 7)
-        product.refresh_from_db()
-        legacy_permission.refresh_from_db()
-        self.assertEqual(product.code, "product_management")
-        self.assertFalse(product.is_visible)
-        self.assertEqual(legacy_permission.name, "原查看权限")
-        self.assertEqual(list(role.permissions.all()), [legacy_permission])
-        self.assertEqual(Permission.objects.get(code="inventory.view").page.code, "inventory_stock")
-        self.assertFalse(Page.objects.filter(code__startswith="inventory", is_visible=True).exists())
 
     def test_empty_database_creates_pages_and_permissions(self):
         """空数据库可以一次创建系统页面和权限。"""
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 41)
+        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Permission.objects.count(), 39)
+        warehouse_page = Page.objects.get(code="overseas_warehouse_configuration")
+        self.assertEqual(warehouse_page.parent.code, "overseas_warehouse")
+        self.assertFalse(warehouse_page.is_visible)
+        self.assertFalse(warehouse_page.parent.is_visible)
+        inventory_page = Page.objects.get(code="overseas_warehouse_inventory")
+        self.assertEqual(inventory_page.parent_id, warehouse_page.parent_id)
+        self.assertFalse(inventory_page.is_visible)
+        self.assertEqual(inventory_page.component_key, "inventory-query")
+        bundle_page = Page.objects.get(code="overseas_warehouse_bundles")
+        self.assertEqual(bundle_page.parent_id, inventory_page.parent_id)
+        self.assertEqual(bundle_page.route_path, "/overseas-warehouse/bundles")
+        self.assertEqual(bundle_page.component_key, "inventory-bundle-query")
+        self.assertGreater(bundle_page.sort_order, inventory_page.sort_order)
+        self.assertTrue(bundle_page.is_visible)
+        self.assertTrue(bundle_page.is_active)
+        self.assertEqual(
+            set(Permission.objects.filter(page=warehouse_page).values_list("code", flat=True)),
+            {"overseas_warehouse.view", "overseas_warehouse.manage_connections"},
+        )
 
         directory = Page.objects.get(code="system")
         self.assertEqual(
@@ -191,52 +185,8 @@ class InitPermissionsTests(TestCase):
             taxonomy_page.pk,
         )
 
-        self.assertIn("页面新增13项", output)
-        self.assertIn("权限新增41项", output)
-
-    def test_inventory_pages_are_hidden_and_have_their_own_permissions(self):
-        """库存目录和页面保持隐藏，每个页面拥有独立的权限集合。"""
-        self.run_command()
-        directory = Page.objects.get(code="inventory")
-        self.assertEqual(directory.name, "海外仓")
-        self.assertEqual(directory.page_type, Page.Type.DIRECTORY)
-        self.assertEqual(directory.route_path, "/inventory")
-        self.assertIsNone(directory.parent_id)
-        self.assertIsNone(directory.component_key)
-        self.assertFalse(directory.is_visible)
-        self.assertTrue(directory.is_active)
-
-        expected_pages = {
-            "inventory_stock": (
-                "库存查询",
-                "/inventory/stock",
-                "inventory-management",
-                {"inventory.view", "inventory.export_stock"},
-            ),
-            "inventory_settings": (
-                "海外仓配置",
-                "/inventory/settings",
-                "inventory-settings-management",
-                {
-                    "inventory_settings.view",
-                    "inventory.manage_providers",
-                    "inventory.manage_connections",
-                    "inventory.test_connections",
-                },
-            ),
-        }
-        for code, (name, route, component, permissions) in expected_pages.items():
-            with self.subTest(page_code=code):
-                page = Page.objects.get(code=code)
-                self.assertEqual(page.name, name)
-                self.assertEqual(page.parent_id, directory.pk)
-                self.assertEqual(page.page_type, Page.Type.PAGE)
-                self.assertEqual(page.route_path, route)
-                self.assertEqual(page.component_key, component)
-                self.assertFalse(page.is_visible)
-                self.assertTrue(page.is_active)
-                self.assertEqual(set(page.permissions.values_list("code", flat=True)), permissions)
-                self.assertFalse(page.permissions.exclude(is_active=True, is_system=True).exists())
+        self.assertIn("页面新增14项", output)
+        self.assertIn("权限新增39项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """系统权限应关联到各自的管理页面。"""
@@ -251,8 +201,9 @@ class InitPermissionsTests(TestCase):
             "assets": "products_asset",
             "products": "products_master",
             "products_taxonomy": "products_taxonomy",
-            "inventory": "inventory_stock",
-            "inventory_settings": "inventory_settings",
+            "overseas_warehouse": "overseas_warehouse_configuration",
+            "inventory": "overseas_warehouse_inventory",
+            "inventory_bundles": "overseas_warehouse_bundles",
         }
 
         for permission in Permission.objects.select_related("page"):
@@ -262,12 +213,6 @@ class InitPermissionsTests(TestCase):
                 expected_page_code = expected_page_codes[module]
                 if permission.code == "products.manage_taxonomy":
                     expected_page_code = "products_taxonomy"
-                if permission.code in {
-                    "inventory.manage_providers",
-                    "inventory.manage_connections",
-                    "inventory.test_connections",
-                }:
-                    expected_page_code = "inventory_settings"
                 self.assertEqual(permission.page.code, expected_page_code)
                 self.assertEqual(
                     permission.page.page_type,
@@ -314,8 +259,8 @@ class InitPermissionsTests(TestCase):
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
-        self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 41)
+        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Permission.objects.count(), 39)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -340,38 +285,19 @@ class InitPermissionsTests(TestCase):
                 page=legacy_product_page,
             ).exists()
         )
-        self.assertIn("页面新增10项、更新3项", output)
-        self.assertIn("权限新增40项、更新1项", output)
+        self.assertIn("页面新增11项、更新3项", output)
+        self.assertIn("权限新增38项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
-        """重复执行命令不会产生重复数据。"""
+        """重复初始化保留管理员设置的海外仓菜单显示状态。"""
         self.run_command()
+        Page.objects.filter(code__in=["overseas_warehouse", "overseas_warehouse_configuration"]).update(is_visible=True)
+        Page.objects.filter(code="overseas_warehouse_bundles").update(is_visible=False)
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 13)
-        self.assertEqual(Permission.objects.count(), 41)
-        self.assertIn("页面新增0项、更新13项", output)
-        self.assertIn("权限新增0项、更新41项", output)
-
-    def test_initialization_leaves_retired_inventory_permissions_and_grants_untouched(self):
-        self.run_command(inventory_only=True)
-        page = Page.objects.get(code="inventory_stock")
-        export = Permission.objects.create(
-            code="inventory.export_excel", name="旧导出权限", page=page, is_system=True, is_active=False,
-        )
-        mapping = Permission.objects.create(
-            code="inventory.manage_mappings", name="旧映射权限", page=page, is_system=True, is_active=True,
-        )
-        role = Role.objects.create(code="legacy_inventory_role", name="旧库存角色")
-        role.permissions.add(export, mapping)
-
-        for inventory_only in (True, False):
-            with self.subTest(inventory_only=inventory_only):
-                self.run_command(inventory_only=inventory_only)
-                export.refresh_from_db()
-                mapping.refresh_from_db()
-                self.assertFalse(export.is_active)
-                self.assertTrue(mapping.is_active)
-                self.assertEqual(export.name, "旧导出权限")
-                self.assertEqual(mapping.name, "旧映射权限")
-                self.assertEqual(set(role.permissions.values_list("pk", flat=True)), {export.pk, mapping.pk})
+        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Permission.objects.count(), 39)
+        self.assertTrue(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
+        self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
+        self.assertIn("页面新增0项、更新14项", output)
+        self.assertIn("权限新增0项、更新39项", output)

@@ -10,63 +10,31 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
-    "inventory_connections.warehouse_sync_confirm": {
-        "template": "确认了仓库{target}的同步变更",
-        "failed_template": "确认连接{target}的仓库同步变更",
+    "overseas_warehouse_warehouses.change_status": {
+        "failed_template": "修改海外仓仓库状态{target}",
     },
-    "inventory_connections.warehouse_sync_preview": {
-        "template": "预览了连接{target}的仓库同步差异",
-        "failed_template": "预览连接{target}的仓库同步差异",
-    },
-    "inventory_stock.export_excel": {
-        "template": "导出了仓库{target}的库存明细 Excel",
-        "failed_template": "导出仓库{target}的库存明细 Excel",
-    },
-    "inventory_stock.schedule_update": {
-        "template": "修改了仓库{target}的刷新计划",
-    },
-    "inventory_stock.auto_refresh": {
-        "template": "自动刷新了仓库{target}的库存",
-        "failed_template": "自动刷新仓库{target}的库存",
-    },
-    "inventory_stock.refresh": {
-        "template": "刷新了仓库{target}的库存",
-        "failed_template": "刷新仓库{target}的库存",
-    },
-    "inventory_stock_sources.create": {
-        "template": "登记了仓库来源{target}",
-    },
-    "inventory_stock_sources.update": {
-        "template": "修改了仓库来源{target}的站点绑定",
-    },
-    "inventory.export_excel": {
-        "template": "导出了跨仓库存 Excel",
-        "failed_template": "导出跨仓库存 Excel",
-    },
-    "inventory_mappings.create": {
-        "template": "关联了库存商品{target}",
-    },
-    "inventory_mappings.update": {
-        "template": "改绑了库存商品{target}",
-    },
-    "inventory_mappings.delete": {
-        "template": "解除了库存商品{target}的关联",
-    },
-    "inventory_connections.create": {
+    "overseas_warehouse_connections.create": {
         "template": "新增了海外仓连接{target}",
+        "failed_template": "新增海外仓连接{target}",
     },
-    "inventory_connections.update": {
-        "template": "修改了海外仓连接{target}",
+    "overseas_warehouse_connections.update": {
+        "failed_template": "修改海外仓连接{target}",
     },
-    "inventory_connections.test": {
+    "overseas_warehouse_connections.delete": {
+        "template": "删除了海外仓连接{target}",
+        "failed_template": "删除海外仓连接{target}",
+    },
+    "overseas_warehouse_bindings.create": {
+        "template": "绑定了海外仓仓库{target}",
+        "failed_template": "绑定海外仓仓库{target}",
+    },
+    "overseas_warehouse_connections.test": {
         "template": "测试了海外仓连接{target}",
         "failed_template": "测试海外仓连接{target}",
     },
-    "inventory_providers.create": {
-        "template": "新增了海外仓服务商{target}",
-    },
-    "inventory_sites.create": {
-        "template": "新增了海外仓站点{target}",
+    "overseas_warehouse_connections.sync_warehouses": {
+        "template": "同步了海外仓连接{target}的仓库清单",
+        "failed_template": "同步海外仓连接{target}的仓库清单",
     },
     "roles.create": {
         "template": "新增了角色{target}",
@@ -194,8 +162,18 @@ ACTION_SUMMARY_RULES = {
 }
 
 FIELD_NAMES = {
-    "country_code": "国家代码",
-    "provider_id": "服务商编号",
+    "default_connection_id": "默认账号编号",
+    "default_site_code": "默认地区",
+    "default_warehouse_code": "默认仓库",
+    "warehouse_code": "仓库编码",
+    "warehouse_count": "同步后开通仓库数",
+    "removed_warehouse_count": "本次撤销仓库数",
+    "provider_code": "服务商",
+    "credentials_configured": "已设置凭据",
+    "credentials_replaced": "已替换凭据",
+    "authorization_ms": "授权耗时（毫秒）",
+    "warehouse_ms": "仓库读取耗时（毫秒）",
+    "test_duration_ms": "连接测试耗时（毫秒）",
     "name": "名称",
     "nickname": "昵称",
     "email": "邮箱",
@@ -235,24 +213,11 @@ FIELD_NAMES = {
     "affected_product_count": "受影响商品数量",
     "export_scope": "导出范围",
     "exported_count": "导出商品数量",
-    "exported_record_count": "导出库存明细条数",
-    "selected_only": "仅导出所选记录",
     "exported_fields": "导出字段",
     "includes_sensitive_fields": "是否包含敏感字段",
     "requested_product_count": "请求商品数量",
     "filter_fields": "筛选字段",
     "product_id": "商品编号",
-    "connection_id": "海外仓连接编号",
-    "warehouse_code": "ERP 仓库编码",
-    "site_id": "平台站点编号",
-    "external_site_code": "ERP 站点编码",
-    "snapshot_id": "库存快照编号",
-    "is_stale": "是否回退到旧快照",
-    "interval_minutes": "刷新间隔（分钟）",
-    "erp_warehouse_count": "ERP 仓库数量",
-    "preview_counts": "仓库差异项数",
-    "warehouse_sync_action": "仓库同步操作",
-    "is_enabled": "是否启用刷新计划",
     "source_type": "附件来源",
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",

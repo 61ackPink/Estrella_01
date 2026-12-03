@@ -23,7 +23,9 @@ urlpatterns = [
     # 商品模块
     path("api/products/", include("apps.products.api.urls")),
 
-    # 库存模块
+    # 海外仓接入
+    path("api/overseas-warehouse/", include("apps.overseas_warehouse.api.urls")),
+    # 实时库存
     path("api/inventory/", include("apps.inventory.api.urls")),
 ]
 

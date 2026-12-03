@@ -15,7 +15,6 @@ import { useMessage } from '@/composables/useMessage'
 import { logout } from '@/modules/auth/api'
 import { clearTokens } from '@/modules/auth/token'
 import type { PageNode } from '@/modules/rbac/types'
-import { resolvePageDisplayName } from '@/router/pageComponents'
 import { usePermissionStore } from '@/stores/permission'
 
 interface MenuItem {
@@ -73,7 +72,7 @@ function collectPageMenus(nodes: PageNode[]): MenuItem[] {
       }
 
       return [{
-        label: resolvePageDisplayName(page),
+        label: page.name,
         icon: resolveMenuIcon(page.icon),
         code: page.code,
         path: page.route_path,

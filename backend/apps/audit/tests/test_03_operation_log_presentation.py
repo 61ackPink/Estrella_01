@@ -109,11 +109,11 @@ class OperationLogPresentationTests(SimpleTestCase):
     def test_module_name_falls_back_to_technical_module(self):
         """未知业务模块应保留技术模块编码作为兜底。"""
         operation_log = OperationLog(
-            module="unknown_module",
-            target_type="unknown_item",
+            module="inventory",
+            target_type="inventory_item",
         )
 
         self.assertEqual(
             get_operation_log_module_name(operation_log),
-            "unknown_module",
+            "inventory",
         )

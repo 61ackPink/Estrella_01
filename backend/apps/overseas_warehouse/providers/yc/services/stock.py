@@ -2,112 +2,78 @@
 -*- coding: utf-8 -*-
 @File  : stock.py
 @Author: 61ackPink
-@Time  : 2026/11/29
-@Desc  : 校对元仓库存并转成统一库存字段
+@Time  : 2026/12/01
+@Desc  : 校验并转换元仓实时库存分页
 """
 
-from dataclasses import replace
 from decimal import Decimal, InvalidOperation
 
-from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
-from apps.overseas_warehouse.providers.contracts.stock import StockPage, StockRecord
-
-from ..api.client import invalid_response
-from ..api.endpoints import request_stock
-from ..config import warehouse_query_enabled
-from .products import first_image_url, get_stock_images
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.providers.yc.config.field_mappings import STOCK_QUANTITY_FIELDS, STOCK_TEXT_FIELDS
 
 
-def get_stock(client, *, warehouse_code, external_sku=None, page=1, page_size=20, include_images=True):
-    """查选中仓库的一页实时库存，核对仓库、SKU 和分页后再补主图。"""
-    # 只有不带 SKU 的仓库列表才需要检查实时查询开关。
-    if external_sku is None and not warehouse_query_enabled():
-        raise ERPConnectionError(
-            "erp_warehouse_refresh_unverified", "请先启用元仓整仓查询。", status_code=503,
-        )
-    data = _stock_data(
-        client, warehouse_code=warehouse_code, page=page, page_size=page_size,
-        external_sku=external_sku,
-    )
+def normalize_stock_page(response, *, warehouse_code, site_code, page, page_size):
+    """核对页码、总数和当前仓，再返回统一的库存分页。"""
+    data = response.get("data")
+    if not isinstance(data, dict):
+        raise _invalid_stock_response_error()
     count = data.get("total")
+    rows = data.get("list")
     if (
         type(count) is not int or count < 0
         or type(data.get("page")) is not int or data["page"] != page
         or type(data.get("prePage")) is not int or data["prePage"] != page_size
-        or len(data["list"]) != min(page_size, max(0, count - (page - 1) * page_size))
+        or not isinstance(rows, list)
+        or len(rows) != min(page_size, max(0, count - (page - 1) * page_size))
     ):
-        raise _incomplete_stock()
-    items = tuple(_stock_record(item, warehouse_code, external_sku) for item in data["list"])
-    if include_images:
-        missing_skus = {row.external_sku for row in items if row.image_url is None}
-        if missing_skus:
-            images = get_stock_images(client, missing_skus)
-            items = tuple(
-                replace(row, image_url=images[row.external_sku])
-                if row.image_url is None and row.external_sku in images else row for row in items
-            )
-    return StockPage(items=items, count=count)
+        raise _invalid_stock_response_error()
+
+    return {
+        "count": count, "page": page, "page_size": page_size,
+        "total_pages": max(1, (count + page_size - 1) // page_size),
+        "results": [_normalize_stock_row(row, warehouse_code, site_code) for row in rows],
+    }
 
 
-def _incomplete_stock():
-    return ERPConnectionError("erp_stock_incomplete", "元仓返回的分页数据不完整，请重新刷新。")
-
-
-def _stock_data(client, *, warehouse_code, page, page_size, external_sku=None):
-    response = request_stock(
-        client, warehouse_code=warehouse_code, page=page, page_size=page_size, external_sku=external_sku,
-    )
-    if response.get("state") in ("000401", "000403"):
-        raise ERPConnectionError("erp_stock_access_denied", "元仓拒绝读取库存，请检查账号权限。")
-    if response.get("state") == "000429":
-        raise ERPConnectionError("erp_stock_rate_limited", "元仓请求过于频繁，请稍后再试。", status_code=429)
-    if response.get("state") != "000001":
-        raise ERPConnectionError("erp_stock_query_failed", "元仓库存查询失败。")
-
-    data = response.get("data")
-    items = data.get("list") if isinstance(data, dict) else None
-    if not isinstance(items, list):
-        raise invalid_response()
-    return data
-
-
-def _stock_record(item, warehouse_code, expected_sku=None):
-    if not isinstance(item, dict):
-        raise invalid_response()
-    sku = item.get("customerSku")
-    site_code = item.get("siteCode")
-    # 不论是否按 SKU 查询，都要确认这一行确实来自当前仓库。
+def _normalize_stock_row(row, warehouse_code, site_code):
+    """确认来源后取需要的商品与数量字段，保留元仓返回的每条明细。"""
+    if not isinstance(row, dict) or row.get("warehouseCode") != warehouse_code:
+        raise _invalid_stock_response_error()
+    row_site = row.get("siteCode")
+    text_fields = {field: row.get(source) for field, source in STOCK_TEXT_FIELDS.items()}
+    sku = text_fields["external_sku"]
+    name = text_fields["product_name"]
     if (
-        not isinstance(sku, str) or not sku.strip()
-        or item.get("warehouseCode") != warehouse_code
-        or (expected_sku is not None and sku != expected_sku)
-        or (site_code is not None and not isinstance(site_code, str))
+        (row_site is not None and not isinstance(row_site, str))
+        or (site_code and row_site and row_site != site_code)
+        or not isinstance(sku, str) or not sku.strip()
+        or (name is not None and not isinstance(name, str))
     ):
-        raise invalid_response()
-    return StockRecord(
-        warehouse_code=warehouse_code,
-        site_code=site_code,
-        external_sku=sku,
-        total=_quantity(item.get("inventory")),
-        available=_quantity(item.get("available")),
-        waiting_for_shelf=_quantity(item.get("waitShelf")),
-        # 备货和调拨的实际含义要跟元仓确认，先分开留着。
-        preparing=_quantity(item.get("prepare")),
-        transferring=_quantity(item.get("transfer")),
-        product_name=item["customerSkuName"] if isinstance(item.get("customerSkuName"), str) else None,
-        image_url=first_image_url(item.get("productImages")),
-    )
+        raise _invalid_stock_response_error()
+
+    # 同个 SKU 可能有不同货主或品质的明细，这里不把它们加成一行。
+    return {
+        **text_fields,
+        **{field: _format_stock_quantity(row.get(source)) for field, source in STOCK_QUANTITY_FIELDS.items()},
+    }
 
 
-def _quantity(value):
+def _format_stock_quantity(value):
+    """保持数量精度，元仓没给值时保留空值。"""
     if value is None:
         return None
-    if isinstance(value, bool) or not isinstance(value, (str, int, Decimal)):
-        raise invalid_response()
+    if type(value) not in (int, Decimal, str):
+        raise _invalid_stock_response_error()
     try:
-        quantity = Decimal(value)
+        number = Decimal(str(value))
     except InvalidOperation:
-        raise invalid_response() from None
-    if not quantity.is_finite():
-        raise invalid_response()
-    return quantity
+        raise _invalid_stock_response_error() from None
+    # 限制文本长度和指数，避免异常数量展开成很大的响应。
+    if not number.is_finite() or abs(number.adjusted()) > 30 or len(number.as_tuple().digits) > 40:
+        raise _invalid_stock_response_error()
+    return format(number, "f")
+
+
+def _invalid_stock_response_error():
+    """返回可读的库存响应错误，不暴露上游原始数据。"""
+    return ConnectionServiceError("yc_invalid_stock_response", "元仓库存数据不完整或与所选仓库不符。")

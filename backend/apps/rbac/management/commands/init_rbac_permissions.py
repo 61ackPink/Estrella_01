@@ -61,7 +61,7 @@ SYSTEM_PAGES = [
         "name": "操作日志",
         "code": "system_audit",
         "route_path": "/admin/audit-logs",
-        "icon": "history",
+        "icon": "file-text",
         "component_key": "audit-log-management",
         "sort_order": 5,
     },
@@ -117,28 +117,72 @@ LEGACY_PRODUCT_PAGE_CODES = {
     "product_assets": "products_asset",
 }
 
-INVENTORY_DIRECTORY_CODE = "inventory"
-INVENTORY_PAGES = [
+OVERSEAS_WAREHOUSE_PAGES = (
     {
-        "code": "inventory_stock",
-        "name": "库存查询",
-        "route_path": "/inventory/stock",
-        "component_key": "inventory-management",
-        "icon": "boxes",
+        "name": "海外仓",
+        "code": "overseas_warehouse",
+        "page_type": Page.Type.DIRECTORY,
+        "route_path": "/overseas-warehouse",
+        "icon": "box-seam",
+        "component_key": None,
+        "sort_order": 3,
+    },
+    {
+        "name": "海外仓配置",
+        "code": "overseas_warehouse_configuration",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/configuration",
+        "icon": "gear",
+        "component_key": "overseas-warehouse-configuration",
         "sort_order": 1,
     },
     {
-        "code": "inventory_settings",
-        "name": "海外仓配置",
-        "route_path": "/inventory/settings",
-        "component_key": "inventory-settings-management",
-        "icon": "gear",
+        "name": "库存查询",
+        "code": "overseas_warehouse_inventory",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/inventory",
+        "icon": "box-seam",
+        "component_key": "inventory-query",
         "sort_order": 2,
     },
-]
+    {
+        "name": "组合查询",
+        "code": "overseas_warehouse_bundles",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/bundles",
+        "icon": "box-seam",
+        "component_key": "inventory-bundle-query",
+        "sort_order": 3,
+        "is_visible": True,
+    },
+)
 
 
 SYSTEM_PERMISSIONS = [
+    {
+        "name": "查看库存",
+        "code": "inventory.view",
+        "page_code": "overseas_warehouse_inventory",
+        "description": "查看已启用仓库的实时库存。",
+    },
+    {
+        "name": "查看组合",
+        "code": "inventory_bundles.view",
+        "page_code": "overseas_warehouse_bundles",
+        "description": "查看组合列表、可组套数和子件库存详情。",
+    },
+    {
+        "name": "查看海外仓连接",
+        "code": "overseas_warehouse.view",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "查看海外仓连接的普通配置。",
+    },
+    {
+        "name": "管理海外仓连接",
+        "code": "overseas_warehouse.manage_connections",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "创建、修改、删除和测试海外仓连接，并替换凭据。",
+    },
     {
         "name": "查看角色",
         "code": "roles.view",
@@ -349,42 +393,6 @@ SYSTEM_PERMISSIONS = [
         "page_code": "products_master",
         "description": "上传、修改和删除商品附件。",
     },
-    {
-        "name": "查看库存",
-        "code": "inventory.view",
-        "page_code": "inventory_stock",
-        "description": "选择海外仓，查看实时库存和 ERP 商品详情。",
-    },
-    {
-        "name": "导出实时库存",
-        "code": "inventory.export_stock",
-        "page_code": "inventory_stock",
-        "description": "将单仓实时库存的当前页导出为 Excel。",
-    },
-    {
-        "name": "查看库存设置",
-        "code": "inventory_settings.view",
-        "page_code": "inventory_settings",
-        "description": "查看库存配置的非敏感信息。",
-    },
-    {
-        "name": "管理海外仓服务商和站点",
-        "code": "inventory.manage_providers",
-        "page_code": "inventory_settings",
-        "description": "维护海外仓服务商、站点及其启停状态。",
-    },
-    {
-        "name": "管理海外仓连接配置",
-        "code": "inventory.manage_connections",
-        "page_code": "inventory_settings",
-        "description": "维护海外仓连接配置、凭据引用和仓库来源绑定。",
-    },
-    {
-        "name": "测试海外仓连接",
-        "code": "inventory.test_connections",
-        "page_code": "inventory_settings",
-        "description": "对已配置的海外仓连接执行连接测试。",
-    },
 ]
 
 
@@ -393,60 +401,13 @@ class Command(BaseCommand):
 
     help = "创建或更新RBAC系统页面和操作权限。"
 
-    def add_arguments(self, parser):
-        parser.add_argument(
-            "--inventory-only", action="store_true",
-            help="只初始化库存页面和操作权限。",
-        )
-
     @transaction.atomic
     def handle(self, *args, **options):
         """创建或更新系统页面和操作权限。"""
-        inventory_only = options["inventory_only"]
-        if inventory_only:
-            pages, page_created_count, page_updated_count = {}, 0, 0
-        else:
-            pages, page_created_count, page_updated_count = self._initialize_system_and_product_pages()
-
-        inventory_pages, inventory_created, inventory_updated = self._initialize_inventory_pages()
-        pages.update(inventory_pages)
-        page_created_count += inventory_created
-        page_updated_count += inventory_updated
-
-        permission_created_count = 0
-        permission_updated_count = 0
-        for permission_data in SYSTEM_PERMISSIONS:
-            page_code = permission_data["page_code"]
-            # 单独初始化库存时，跳过归属其他页面的权限。
-            if inventory_only and page_code not in inventory_pages:
-                continue
-            _, created = Permission.objects.update_or_create(
-                code=permission_data["code"],
-                defaults={
-                    "name": permission_data["name"],
-                    "description": permission_data["description"],
-                    "page": pages[page_code],
-                    "is_system": True,
-                    "is_active": True,
-                },
-            )
-            permission_created_count += int(created)
-            permission_updated_count += int(not created)
-
-        self.stdout.write(
-            self.style.SUCCESS(
-                "RBAC初始化完成，"
-                f"页面新增{page_created_count}项、"
-                f"更新{page_updated_count}项，"
-                f"权限新增{permission_created_count}项、"
-                f"更新{permission_updated_count}项。"
-            )
-        )
-
-    @staticmethod
-    def _initialize_system_and_product_pages():
         page_created_count = 0
         page_updated_count = 0
+        permission_created_count = 0
+        permission_updated_count = 0
 
         directory_defaults = {
             key: value
@@ -543,46 +504,65 @@ class Command(BaseCommand):
             else:
                 page_updated_count += 1
 
-        return pages, page_created_count, page_updated_count
-
-    @staticmethod
-    def _initialize_inventory_pages():
-        inventory_directory, created = Page.objects.update_or_create(
-            code=INVENTORY_DIRECTORY_CODE,
-            defaults={
-                "name": "海外仓",
-                "page_type": Page.Type.DIRECTORY,
-                "parent": None,
-                "route_path": "/inventory",
-                "component_key": None,
-                "icon": "archive",
-                "sort_order": 3,
-                "is_visible": False,
-                "is_active": True,
-            },
-        )
-        pages = {}
-        page_created_count = int(created)
-        page_updated_count = int(not created)
-
-        for page_data in INVENTORY_PAGES:
+        parent = None
+        for page_data in OVERSEAS_WAREHOUSE_PAGES:
             code = page_data["code"]
+            defaults = {
+                **{
+                    key: value
+                    for key, value in page_data.items()
+                    if key not in {"code", "is_visible"}
+                },
+                "parent": parent,
+                "is_active": True,
+            }
             page, created = Page.objects.update_or_create(
                 code=code,
-                defaults={
-                    **{key: value for key, value in page_data.items() if key != "code"},
-                    "page_type": Page.Type.PAGE,
-                    "parent": inventory_directory,
-                    # 前端组件交付后再打开库存菜单。
-                    "is_visible": False,
-                    "is_active": True,
+                defaults=defaults,
+                # 初次登记时按页面配置显示，重复初始化时保留管理员设置的显示状态。
+                create_defaults={
+                    **defaults,
+                    "is_visible": page_data.get("is_visible", False),
                 },
             )
             pages[code] = page
-            page_created_count += int(created)
-            page_updated_count += int(not created)
+            if page.page_type == Page.Type.DIRECTORY:
+                parent = page
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
 
-        return pages, page_created_count, page_updated_count
+        for permission_data in SYSTEM_PERMISSIONS:
+            page = pages[permission_data["page_code"]]
+
+            _, created = Permission.objects.update_or_create(
+                code=permission_data["code"],
+                defaults={
+                    "name": permission_data["name"],
+                    "description": permission_data[
+                        "description"
+                    ],
+                    "page": page,
+                    "is_system": True,
+                    "is_active": True,
+                },
+            )
+
+            if created:
+                permission_created_count += 1
+            else:
+                permission_updated_count += 1
+
+        self.stdout.write(
+            self.style.SUCCESS(
+                "RBAC初始化完成，"
+                f"页面新增{page_created_count}项、"
+                f"更新{page_updated_count}项，"
+                f"权限新增{permission_created_count}项、"
+                f"更新{permission_updated_count}项。"
+            )
+        )
 
 
 def _rename_legacy_product_pages():

@@ -2,141 +2,115 @@
 -*- coding: utf-8 -*-
 @File  : products.py
 @Author: 61ackPink
-@Time  : 2026/11/28
-@Desc  : 读取元仓商品资料并转换为库存详情字段
+@Time  : 2026/12/01
+@Desc  : 从元仓读取商品图片和详情
 """
 
-from decimal import Decimal, InvalidOperation
-from hashlib import sha256
 from urllib.parse import urlsplit
 
-from django.core.cache.backends.locmem import LocMemCache
-
-from apps.overseas_warehouse.providers.contracts.errors import ERPConnectionError
-from apps.overseas_warehouse.providers.contracts.product import ProductDetail, ProductSpecifications
-
-from ..api.client import invalid_response
-from ..api.endpoints import request_product_detail, request_product_list
-from ..config import PRODUCT_IMAGE_CACHE_SECONDS, PRODUCT_IMAGE_PAGE_SIZE
-
-
-_IMAGE_CACHE = LocMemCache(
-    "inventory-yuancang-product-images", {"TIMEOUT": PRODUCT_IMAGE_CACHE_SECONDS, "MAX_ENTRIES": 128},
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
+from apps.overseas_warehouse.providers.yc.api.endpoints import PRODUCT_DETAIL_PATH, PRODUCT_LIST_PATH
+from apps.overseas_warehouse.providers.yc.config.field_mappings import (
+    PRODUCT_DETAIL_FALLBACK_NAME_FIELD,
+    PRODUCT_DETAIL_FIELDS,
+    PRODUCT_LIST_IMAGE_FIELDS,
+    PRODUCT_SPEC_FIELDS,
+    PRODUCT_WAREHOUSE_SPECS_FIELD,
 )
 
 
-def get_stock_images(client, skus):
-    """复用已经查到的主图地址，库存数量每次仍从元仓读。"""
-    account = client.config.account_fingerprint
-    catalog_key = f"{account}:catalog"
-    catalog = _IMAGE_CACHE.get(catalog_key)
-    sku = next(iter(skus)) if len(skus) == 1 else None
-    key, images = catalog_key, catalog
-    if sku is not None and (catalog is None or sku not in catalog):
-        # 首 100 条之外的商品还能单独查图，不能把目录里没找到当成没有图片。
-        sku_key = sha256(sku.encode("utf-8", errors="surrogatepass")).hexdigest()
-        key = f"{account}:sku:{sku_key}"
-        images = _IMAGE_CACHE.get(key)
-    if images is None:
-        images = _read_stock_images(client, sku)
-        if images is None:
-            return {}
-        _IMAGE_CACHE.set(key, images)
-    return {sku: images[sku] for sku in skus if sku in images}
+PRODUCT_IMAGE_PAGE_SIZE = 100
+PRODUCT_IMAGE_MAX_PAGES = 5
 
 
-def _read_stock_images(client, sku):
-    """元仓一次不能按多个 SKU 查商品，批量补图只取目录第一页。"""
-    try:
-        response = request_product_list(client, sku=sku)
-    except ERPConnectionError:
-        # 这次先显示占位图。请求失败不存起来，下一次还能补查。
-        return None
+def fetch_product_detail(client, customer_sku):
+    """按客户 SKU 查一件商品，只返回详情页需要的资料。"""
+    response = client.post_authenticated(PRODUCT_DETAIL_PATH, {"customerSku": customer_sku})
+    product = response.get("data")
+    # 成功响应也要确认 SKU 一致，避免把其他商品的资料展示在当前库存行里。
+    if not isinstance(product, dict) or product.get(PRODUCT_DETAIL_FIELDS["customer_sku"]) != customer_sku:
+        raise ConnectionServiceError("yc_invalid_product_detail", "元仓商品详情不完整或与所查商品不符。")
+    detail = {field: product.get(source) for field, source in PRODUCT_DETAIL_FIELDS.items()}
+    # 字段名从配置取，中文名回退、图片校验和规格转换仍按各自规则处理。
+    name = detail["name"] or product.get(PRODUCT_DETAIL_FALLBACK_NAME_FIELD)
+    images = detail["images"]
+    detail["name"] = name if isinstance(name, str) else None
+    detail["images"] = [url for url in images if _is_https_image(url)] if isinstance(images, list) else []
+    detail["specifications"] = _map_product_specifications(detail["specifications"])
+    return detail
 
-    data = response.get("data")
-    rows = data.get("list") if isinstance(data, dict) else None
-    if response.get("state") != "000001" or not isinstance(rows, list):
-        return None
 
+def _map_product_specifications(product_specs):
+    """把仓库实测的商品和包裹规格转成固定字段，没测量的值留空。"""
+    warehouse_specs = product_specs.get(PRODUCT_WAREHOUSE_SPECS_FIELD) if isinstance(product_specs, dict) else None
+    # 未测量时也要返回完整字段，避免页面把外层商品录入值当成仓库实测值。
+    if not isinstance(warehouse_specs, dict):
+        warehouse_specs = {}
+    result = {}
+    for field, source in PRODUCT_SPEC_FIELDS.items():
+        value = warehouse_specs.get(source)
+        if isinstance(value, str) and not value.strip():
+            value = None
+        result[field] = str(value) if type(value) in (int, float, str) else None
+    return result
+
+
+def fetch_product_images_by_sku(client, skus):
+    """用当前元仓账号找商品图片，返回客户 SKU 到图片地址的对应关系。"""
+    wanted_skus = set(skus)
     images = {}
-    for row in rows[:PRODUCT_IMAGE_PAGE_SIZE]:
-        code = row.get("customerSku") if isinstance(row, dict) else None
-        if isinstance(code, str) and code not in images and (sku is None or code == sku):
-            image = first_image_url(row.get("productImages"))
-            if image is not None:
-                images[code] = image
+    # 元仓商品列表无法传多个 SKU。按页找，找齐就停，最多查五页，免得库存页等太久。
+    for page in range(1, PRODUCT_IMAGE_MAX_PAGES + 1):
+        if not wanted_skus:
+            break
+        try:
+            response = client.post_authenticated(PRODUCT_LIST_PATH, {"page": page, "prePage": PRODUCT_IMAGE_PAGE_SIZE})
+        except ConnectionServiceError:
+            # 商品接口失败时，已经找到的图片仍可用。库存服务会把剩余图片留空。
+            break
+        matched, has_next_page = _read_product_images_on_page(response, page, wanted_skus)
+        images.update(matched)
+        wanted_skus.difference_update(matched)
+        if not has_next_page:
+            break
     return images
 
 
-def first_image_url(values):
-    return next(iter(_image_urls(values)), None)
+def _read_product_images_on_page(response, page, wanted_skus):
+    """从当前商品页取需要的图片，再根据元仓总数判断还有没有下一页。"""
+    data = response.get("data")
+    if not isinstance(data, dict):
+        return {}, False
+    rows = data.get("list")
+    total = data.get("total")
+    if (
+        not isinstance(rows, list) or type(total) is not int or total < 0
+        or data.get("page") != page or data.get("prePage") != PRODUCT_IMAGE_PAGE_SIZE
+    ):
+        # 回错页或分页数据不全时停下来，避免继续用错误的总数找图。
+        return {}, False
+
+    images = {}
+    for row in rows:
+        sku = row.get(PRODUCT_LIST_IMAGE_FIELDS["customer_sku"]) if isinstance(row, dict) else None
+        if isinstance(sku, str) and sku in wanted_skus:
+            images[sku] = _first_https_image(row.get(PRODUCT_LIST_IMAGE_FIELDS["images"]))
+    return images, bool(rows) and page * PRODUCT_IMAGE_PAGE_SIZE < total
 
 
-def get_product_detail(client, sku) -> ProductDetail:
-    response = request_product_detail(client, sku)
-    state = response.get("state")
-    if state == "013002":
-        raise ERPConnectionError("erp_product_not_found", "ERP 商品不存在。", status_code=404)
-    if state in ("000401", "000403"):
-        raise ERPConnectionError("erp_product_access_denied", "ERP 拒绝读取商品资料，请检查账号权限。")
-    if state == "000429":
-        raise ERPConnectionError("erp_product_rate_limited", "ERP 商品查询过于频繁，请稍后再试。", status_code=429)
-    if state != "000001":
-        raise ERPConnectionError("erp_product_query_failed", "ERP 商品详情查询失败。")
-    item = response.get("data")
-    if not isinstance(item, dict) or item.get("customerSku") != sku:
-        raise invalid_response()
-
-    specs = item.get("productSpecs")
-    specs = specs if isinstance(specs, dict) else {}
-    return ProductDetail(
-        external_sku=sku,
-        name=_text(item.get("productCnName")) or _text(item.get("productName")),
-        english_name=_text(item.get("productName")),
-        model=_text(item.get("productModel")),
-        unit=_text(item.get("unit")),
-        images=tuple(_image_urls(item.get("productImages"))),
-        specifications=ProductSpecifications(
-            length=_decimal_text(specs.get("length")),
-            width=_decimal_text(specs.get("width")),
-            height=_decimal_text(specs.get("height")),
-            weight=_decimal_text(specs.get("weigh")),
-            package_length=_decimal_text(specs.get("packageLength")),
-            package_width=_decimal_text(specs.get("packageWidth")),
-            package_height=_decimal_text(specs.get("packageHeight")),
-            package_weight=_decimal_text(specs.get("packageWeigh")),
-        ),
-    )
-
-
-def _text(value):
-    return value.strip() or None if isinstance(value, str) else None
-
-
-def _decimal_text(value):
-    if isinstance(value, bool) or not isinstance(value, (Decimal, int, str)):
+def _first_https_image(images):
+    """按元仓给的顺序挑第一张可直接展示的 HTTPS 图片。"""
+    if not isinstance(images, list):
         return None
+    return next((url for url in images if _is_https_image(url)), None)
+
+
+def _is_https_image(url):
+    """图片地址必须能直接用 HTTPS 打开，地址里也不能带登录信息。"""
+    if not isinstance(url, str) or not url or any(char.isspace() for char in url):
+        return False
     try:
-        number = Decimal(value)
-    except InvalidOperation:
-        return None
-    return str(number) if number.is_finite() else None
-
-
-def _image_urls(values):
-    if not isinstance(values, list):
-        return []
-    images = []
-    for value in values:
-        if not isinstance(value, str) or not value.isprintable():
-            continue
-        try:
-            url = urlsplit(value)
-            # 只传普通 HTTPS 图片链接，带账号信息或查询参数的链接留在 ERP。
-            if url.scheme == "https" and url.hostname and not (
-                url.username or url.password or url.query or url.fragment
-            ):
-                images.append(value)
-        except ValueError:
-            continue
-    return list(dict.fromkeys(images))
+        parts = urlsplit(url)
+        return parts.scheme == "https" and bool(parts.hostname) and parts.username is None
+    except ValueError:
+        return False

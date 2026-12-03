@@ -88,12 +88,6 @@ VALUE_NAMES = {
 }
 
 TARGET_MODULE_NAMES = {
-    "inventory_product_mapping": "库存管理",
-    "inventory_summary_dataset": "库存管理",
-    "inventory_stock_source": "库存管理",
-    "inventory_connection": "库存管理",
-    "inventory_provider": "库存管理",
-    "inventory_site": "库存管理",
     "user": "用户管理",
     "role": "角色管理",
     "page": "页面管理",
@@ -106,13 +100,13 @@ TARGET_MODULE_NAMES = {
 }
 
 MODULE_NAMES = {
-    "inventory": "库存管理",
     "users": "用户管理",
     "rbac": "权限管理",
     "audit": "操作日志",
     "dashboard": "仪表盘",
     "assets": "图片资源",
     "products": "商品管理",
+    "overseas_warehouse": "海外仓接入",
 }
 
 

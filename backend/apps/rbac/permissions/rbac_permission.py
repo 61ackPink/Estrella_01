@@ -51,10 +51,7 @@ HIGH_RISK_PERMISSION_CODES = {
     "products.export_excel",
     "products.access_attachments",
     "products.manage_attachments",
-    "inventory.manage_providers",
-    "inventory.export_stock",
-    "inventory.manage_connections",
-    "inventory.test_connections",
+    "overseas_warehouse.manage_connections",
 }
 # 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
 # 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。
@@ -71,8 +68,6 @@ class HasRBACPermission(BasePermission):
     """根据用户角色和权限编码检查接口访问权限。"""
 
     message = "没有操作权限。"
-    # 额外的权限检查可单独声明自己的权限编码，默认仍读视图的配置。
-    permission_map = None
 
     def has_permission(self, request, view):
         """检查当前用户是否拥有本次请求需要的权限。"""
@@ -84,9 +79,11 @@ class HasRBACPermission(BasePermission):
         if user.is_root:
             return True
 
-        permission_map = self.permission_map
-        if permission_map is None:
-            permission_map = getattr(view, "permission_map", {})
+        permission_map = getattr(
+            view,
+            "permission_map",
+            {},
+        )
         permission_config = permission_map.get(
             request.method,
         )

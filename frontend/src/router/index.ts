@@ -8,7 +8,7 @@ import {
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useMessage } from '@/composables/useMessage'
 import type { PageNode } from '@/modules/rbac/types'
-import { pageComponentRegistry, resolvePageDisplayName } from '@/router/pageComponents'
+import { pageComponentRegistry } from '@/router/pageComponents'
 import { usePermissionStore } from '@/stores/permission'
 import AdminLayout from '@/layouts/AdminLayout.vue'
 import LoginView from '@/views/auth/LoginView.vue'
@@ -35,15 +35,14 @@ function registerPageRoutes(nodes: PageNode[]) {
       const routeName = `managed-page-${page.code}`
 
       if (!definition || router.hasRoute(routeName)) return
-      const pageTitle = resolvePageDisplayName(page)
 
       router.addRoute('admin', {
         path: page.route_path,
         name: routeName,
         component: definition.component,
         meta: {
-          title: `Estrella · ${pageTitle}`,
-          pageTitle,
+          title: `Estrella · ${page.name}`,
+          pageTitle: page.name,
           pageCode: page.code,
           pageIcon: page.icon,
           permissionCode: definition.permissionCode,

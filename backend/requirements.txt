@@ -21,5 +21,8 @@ boto3==1.44.4
 # JWT
 PyJWT==2.15.1
 
+# 海外仓凭据加密
+cryptography==50.0.2
+
 # 跨域处理
 django-cors-headers==4.9.0

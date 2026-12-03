@@ -2,79 +2,53 @@
 -*- coding: utf-8 -*-
 @File  : stock.py
 @Author: 61ackPink
-@Time  : 2026/11/27
-@Desc  : 检查仓库及库存明细查询并整理返回字段
+@Time  : 2026/12/01
+@Desc  : 校验单仓库存查询参数
 """
 
+from django.http import QueryDict
 from rest_framework import serializers
+from rest_framework.settings import api_settings
 
-class StockSourceSelectionSerializer(serializers.Serializer):
-    source_id = serializers.IntegerField(min_value=1)
-
-
-class LiveProductDetailQuerySerializer(StockSourceSelectionSerializer):
-    external_sku = serializers.CharField(max_length=200)
+from common.api.pagination.page_number import StandardPageNumberPagination
 
 
-class LiveStockQuerySerializer(StockSourceSelectionSerializer):
-    external_sku = serializers.CharField(max_length=200, required=False)
-    page = serializers.IntegerField(min_value=1, max_value=2000, default=1)
-    page_size = serializers.IntegerField(min_value=1, max_value=100, default=20)
+class WarehouseStockQuerySerializer(serializers.Serializer):
+    """校验整仓查询需要的连接编号和仓库编码。"""
+
+    connection_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    warehouse_code = serializers.CharField(max_length=100)
+    unsupported_parameters = "整仓库存查询只支持连接和仓库。"
+
+    def to_internal_value(self, data):
+        """先检查查询参数，再交给字段校验类型、范围和默认值。"""
+        if isinstance(data, QueryDict):
+            for field, values in data.lists():
+                if len(values) > 1:
+                    raise serializers.ValidationError({field: "同一参数只能传一次。"})
+            # 保留手动传入的空值，确保错误输入不会被当成没传。
+            data = data.dict()
+        if isinstance(data, dict) and data.keys() - self.fields.keys():
+            # 参数整体报错也要给序列化器一个字典，才能按项目格式返回 400。
+            raise serializers.ValidationError({
+                api_settings.NON_FIELD_ERRORS_KEY: [self.unsupported_parameters],
+            })
+        return super().to_internal_value(data)
 
 
-class LiveStockRowSerializer(serializers.Serializer):
-    external_sku = serializers.CharField()
-    product_name = serializers.CharField(allow_null=True)
-    image_url = serializers.CharField(allow_null=True)
-    external_site_code = serializers.SerializerMethodField()
-    # 数量按原精度输出文本，没值就是 null，前端可以区分它和零。
-    total = serializers.CharField(allow_null=True)
-    available = serializers.CharField(allow_null=True)
-    waiting_for_shelf = serializers.CharField(allow_null=True)
-    preparing = serializers.CharField(allow_null=True)
-    transferring = serializers.CharField(allow_null=True)
+class StockPageQuerySerializer(WarehouseStockQuerySerializer):
+    """在选仓参数外接收页码，每页条数沿用项目通用设置。"""
 
-    def get_external_site_code(self, record):
-        return record.site_code or None
+    page = serializers.IntegerField(min_value=1, max_value=2**31 - 1, default=1)
+    page_size = serializers.IntegerField(
+        min_value=1, max_value=StandardPageNumberPagination.max_page_size,
+        default=StandardPageNumberPagination.page_size,
+    )
+    unsupported_parameters = "库存查询只支持连接、仓库、页码和每页条数。"
 
 
-class LiveStockPageSerializer(serializers.Serializer):
-    source_id = serializers.IntegerField()
-    warehouse_code = serializers.CharField()
-    data_source = serializers.CharField()
-    failure_code = serializers.CharField(allow_null=True)
-    snapshot_id = serializers.IntegerField(allow_null=True)
-    fetched_at = serializers.CharField()
-    count = serializers.IntegerField()
-    page = serializers.IntegerField()
-    page_size = serializers.IntegerField()
-    total_pages = serializers.IntegerField()
-    results = LiveStockRowSerializer(many=True)
+class BundleDetailQuerySerializer(WarehouseStockQuerySerializer):
+    """组合详情除连接和仓库外，还需要列表里的本地组合 ID。"""
 
-
-class ProductSpecificationsSerializer(serializers.Serializer):
-    length = serializers.CharField(allow_null=True)
-    width = serializers.CharField(allow_null=True)
-    height = serializers.CharField(allow_null=True)
-    weight = serializers.CharField(allow_null=True)
-    package_length = serializers.CharField(allow_null=True)
-    package_width = serializers.CharField(allow_null=True)
-    package_height = serializers.CharField(allow_null=True)
-    package_weight = serializers.CharField(allow_null=True)
-
-
-class ERPProductSerializer(serializers.Serializer):
-    external_sku = serializers.CharField()
-    name = serializers.CharField(allow_null=True)
-    english_name = serializers.CharField(allow_null=True)
-    model = serializers.CharField(allow_null=True)
-    unit = serializers.CharField(allow_null=True)
-    images = serializers.ListField(child=serializers.CharField())
-    specifications = ProductSpecificationsSerializer()
-
-
-class LiveProductDetailSerializer(serializers.Serializer):
-    product = ERPProductSerializer()
-    product_fetched_at = serializers.CharField()
-    stock = LiveStockPageSerializer()
-
+    bundle_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    unsupported_parameters = "组合详情只支持连接、仓库和组合 ID。"

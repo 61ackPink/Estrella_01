@@ -2,14 +2,22 @@
 -*- coding: utf-8 -*-
 @File  : __init__.py
 @Author: 61ackPink
-@Time  : 2026/11/29
-@Desc  : 海外仓配置使用的服务商、站点、账号和仓库模型
+@Time  : 2026/11/30
+@Desc  : 导出海外仓接入模型
 """
 
-from apps.overseas_warehouse.models.connection import InventoryConnection
-from apps.overseas_warehouse.models.provider import InventoryProvider
-from apps.overseas_warehouse.models.site import InventorySite
-from apps.overseas_warehouse.models.warehouse import InventoryStockSource
+from apps.overseas_warehouse.models.connection import OverseasWarehouseConnection
+from apps.overseas_warehouse.models.connection_warehouse import ConnectionWarehouse
+from apps.overseas_warehouse.models.inventory_defaults import InventoryDefaults
+from apps.overseas_warehouse.models.warehouse_visibility import DisabledWarehouse
+from apps.overseas_warehouse.models.bundle_mapping import BundleMapping, BundleMappingItem
 
 
-__all__ = ["InventoryConnection", "InventoryProvider", "InventorySite", "InventoryStockSource"]
+__all__ = [
+    "ConnectionWarehouse",
+    "DisabledWarehouse",
+    "InventoryDefaults",
+    "OverseasWarehouseConnection",
+    "BundleMapping",
+    "BundleMappingItem",
+]

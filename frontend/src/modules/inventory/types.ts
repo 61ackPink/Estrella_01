@@ -1,197 +1,103 @@
-// 这个文件负责：描述实时库存、ERP 商品详情和库存配置的真实接口结构。
+// 这个文件负责：描述库存选项、整仓库存和分页库存的接口数据。
 
-export interface InventoryPageData<T> {
-  count: number
+export interface InventoryConnectionOptions {
+  connections: { id: number; name: string; provider_code: string }[]
+  default_connection_id: number | null
+}
+
+export interface InventoryWarehouse {
+  warehouse_code: string
+  name: string | null
+  site_code: string | null
+}
+
+export interface InventoryWarehouseOptions {
+  connection_id: number
+  warehouses: InventoryWarehouse[]
+  synced_at: string | null
+  default_site_code: string | null
+  default_warehouse_code: string | null
+}
+
+export interface InventoryStockSelection {
+  connection_id: number
+  warehouse_code: string
+}
+
+export interface InventoryStockQuery extends InventoryStockSelection {
   page: number
   page_size: number
-  total_pages: number
-  results: T[]
 }
 
-export interface InventoryProvider {
-  id: number
-  code: string
-  name: string
-  is_active: boolean
-  created_at: string
-  updated_at: string
-}
-
-export interface InventorySite extends InventoryProvider {
-  provider_id: number
-  country_code: string
-}
-
-export interface InventoryConnection extends InventoryProvider {
-  provider_id: number
-  adapter: 'yuancang'
-  credential_profile: string
-}
-
-export interface InventoryStockSource {
-  id: number
-  provider_id: number
-  site_id: number | null
-  warehouse_code: string
-  external_site_code: string
-}
-
-export interface InventoryStockSourceSetting extends InventoryStockSource {
-  connection_id: number
-  is_active: boolean
-  created_at: string
-  updated_at: string
-}
-
-export interface InventoryStockQuantities {
-  total: string | null
-  available: string | null
-  waiting_for_shelf: string | null
-  preparing: string | null
-  transferring: string | null
-}
-
-export interface InventoryLiveStockRow extends InventoryStockQuantities {
+export interface InventoryStockRow {
   external_sku: string
   product_name: string | null
   image_url: string | null
-  external_site_code: string | null
+  total_quantity: string | null
+  available_quantity: string | null
+  in_transit_quantity: string | null
+  waiting_for_shelf_quantity: string | null
 }
 
-export interface InventoryLiveStockPage extends InventoryPageData<InventoryLiveStockRow> {
-  source_id: number
-  warehouse_code: string
-  data_source: 'live'
+export interface InventoryStockSnapshot {
+  connection_id: number
+  warehouse: InventoryWarehouse
   fetched_at: string
-  snapshot_id: null
-  failure_code: null
+  count: number
+  results: InventoryStockRow[]
 }
 
-export interface InventoryLiveStockParams {
-  external_sku?: string
-  page?: number
-  page_size?: number
+export interface InventoryStockPage extends InventoryStockSnapshot {
+  page: number
+  page_size: number
+  total_pages: number
 }
 
-export interface InventoryErpProductSpecifications {
-  length: string | null
-  width: string | null
-  height: string | null
-  weight: string | null
-  package_length: string | null
-  package_width: string | null
-  package_height: string | null
-  package_weight: string | null
-}
-
-export interface InventoryErpProductDetail {
-  product: {
-    external_sku: string
-    name: string | null
-    english_name: string | null
-    model: string | null
-    unit: string | null
-    images: string[]
-    specifications: InventoryErpProductSpecifications
-  }
-  product_fetched_at: string
-  stock: InventoryLiveStockPage
-}
-
-export interface InventoryProviderPayload {
-  code: string
+interface InventoryBundleSummary {
+  bundle_id: number
+  external_id: string
+  bundle_sku: string
   name: string
-  is_active: boolean
+  image_url: string | null
+  available_quantity: number
 }
 
-export interface InventorySitePayload extends InventoryProviderPayload {
-  provider_id: number
-  country_code: string
+export interface InventoryBundleRow extends InventoryBundleSummary {
+  required_quantities: Record<string, number>
 }
 
-export interface InventoryConnectionPayload extends InventoryProviderPayload {
-  provider_id: number
-  adapter: 'yuancang'
-  credential_profile: string
+export interface InventoryBundlePage extends Omit<InventoryStockPage, 'results'> {
+  results: InventoryBundleRow[]
 }
 
-export interface InventoryStockSourcePayload {
+export interface InventoryBundleDetailQuery extends InventoryStockSelection {
+  bundle_id: number
+}
+
+export interface InventoryBundleDetail extends InventoryBundleSummary {
   connection_id: number
-  warehouse_code: string
-  site_id: number | null
-  external_site_code: string
-}
-
-export interface InventoryNavigationOption {
-  id: number
-  name: string
-}
-
-export interface InventoryProviderOption extends InventoryNavigationOption {
-  code: string
-}
-
-export interface InventorySiteOption extends InventoryProviderOption {
-  country_code: string
-}
-
-export interface InventoryWarehouseOption extends InventoryNavigationOption {
-  warehouse_code: string
-}
-
-interface InventoryNavigationContext {
-  provider_id: number | null
-  site_id: number | null
-  unbound_warehouse_count: number
-}
-
-export type InventoryStockNavigation = InventoryNavigationContext &
-  (
-    | { level: 'provider'; options: InventoryProviderOption[] }
-    | { level: 'site'; options: InventorySiteOption[] }
-    | { level: 'warehouse'; options: InventoryWarehouseOption[] }
-  )
-
-export type InventoryWarehouseSyncStatus =
-  'new' | 'missing' | 'site_changed' | 'site_unbound' | 'code_mismatch' | 'inactive' | 'unchanged'
-
-export interface InventoryWarehouseSyncRow {
-  status: InventoryWarehouseSyncStatus
-  warehouse_code: string
-  warehouse_name: string | null
-  source_id: number | null
-  current_warehouse_code: string | null
-  group_site_code: string | null
-  erp_site_code: string | null
-  current_external_site_code: string | null
-  current_site_id: number | null
-  current_site_name: string | null
-  current_is_active: boolean | null
-}
-
-export interface InventoryWarehouseSyncPreview {
-  connection_id: number
-  provider_id: number
-  previewed_at: string
-  preview_token: string
-  summary: Record<InventoryWarehouseSyncStatus, number>
-  warehouses: InventoryWarehouseSyncRow[]
-}
-
-export type InventoryWarehouseSyncAction = { warehouse_code: string } & (
-  { action: 'register' | 'bind_site'; site_id: number } | { action: 'disable' | 'enable' }
-)
-
-export interface InventoryWarehouseSyncPayload {
-  preview_token: string
-  actions: InventoryWarehouseSyncAction[]
-}
-
-export interface InventoryWarehouseSyncResult {
-  connection_id: number
-  applied: {
-    source_id: number
-    warehouse_code: string
-    action: InventoryWarehouseSyncAction['action']
+  warehouse: InventoryWarehouse
+  fetched_at: string
+  items: {
+    customer_sku: string
+    image_url: string | null
+    required_quantity: number
+    available_quantity: number
   }[]
+}
+
+export interface InventoryProductDetail {
+  customer_sku: string
+  name: string | null
+  images: string[]
+  specifications: {
+    length: string | null
+    width: string | null
+    height: string | null
+    weight: string | null
+    package_length: string | null
+    package_width: string | null
+    package_height: string | null
+    package_weight: string | null
+  }
 }

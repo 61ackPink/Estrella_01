@@ -687,7 +687,8 @@ onUnmounted(() => {
     </AppDataRegion>
 
     <!-- ============ 分类或标签详情 ============ -->
-    <AppModal :model-value="isDetailOpen" :title="`商品${entityName}详情`" size="medium" @update:model-value="$event ? (isDetailOpen = true) : closeDetail()">
+    <AppModal :model-value="isDetailOpen" :title="`商品${entityName}详情`" size="medium" stable-body
+      @update:model-value="$event ? (isDetailOpen = true) : closeDetail()">
       <AppDataState v-if="isDetailLoading" :title="`正在加载${entityName}详情`" icon="bi bi-arrow-repeat" variant="loading" embedded />
       <AppDataState v-else-if="detailError" :title="`${entityName}详情加载失败`" :description="detailError" icon="bi bi-exclamation-circle" variant="error" action-text="重新加载" embedded @action="retryDetail" />
       <div v-else-if="detailTarget" class="detail-content app-tabbed-detail">

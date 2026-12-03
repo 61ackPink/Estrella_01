@@ -2,21 +2,40 @@
 -*- coding: utf-8 -*-
 @File  : urls.py
 @Author: 61ackPink
-@Time  : 2026/11/27
-@Desc  : 登记实时库存和海外仓配置接口
+@Time  : 2026/12/01
+@Desc  : 挂载实时库存接口
 """
 
 from django.urls import path
 
-from apps.inventory.api.views import LiveStockExportView, LiveStockListView, LiveStockProductDetailView
-from apps.overseas_warehouse.api.urls import urlpatterns as warehouse_urlpatterns
+from apps.inventory.api.views.bundle_stock import BundleStockDetailView, BundleStockListView
+from apps.inventory.api.views.product_detail import InventoryProductDetailView
+from apps.inventory.api.views.stock import FullWarehouseStockView, StockPageView
+from apps.inventory.api.views.stock_options import StockConnectionOptionsView, StockWarehouseOptionsView
 
 
 app_name = "inventory"
+
 urlpatterns = [
-    path("stock/", LiveStockListView.as_view(), name="stock-live-list"),
-    path("stock/export/", LiveStockExportView.as_view(), name="stock-live-export"),
-    path("products/detail/", LiveStockProductDetailView.as_view(), name="stock-erp-product-detail"),
-    # 配置和选仓由海外仓维护，前端继续用原来的库存 API 地址。
-    *warehouse_urlpatterns,
+    # 先加载账号，选中后再读取该账号下可用的仓库。
+    path("options/", StockConnectionOptionsView.as_view(), name="stock-connection-options"),
+    path(
+        "connections/<int:connection_id>/warehouses/",
+        StockWarehouseOptionsView.as_view(),
+        name="stock-warehouse-options",
+    ),
+    # 直接读取选中仓库的指定页。
+    path("stock/", StockPageView.as_view(), name="stock"),
+    # 整仓接口供前端拿齐后做本地搜索和分页。
+    path("stock/all/", FullWarehouseStockView.as_view(), name="warehouse-stock"),
+    # 点击库存行时按当前连接和客户 SKU 读商品资料。
+    path(
+        "connections/<int:connection_id>/product-detail/",
+        InventoryProductDetailView.as_view(),
+        name="product-detail",
+    ),
+    # 按连接和仓库查当前页的组合，顺带返回每个组合的可组套数。
+    path("bundles/", BundleStockListView.as_view(), name="bundle-list"),
+    # 打开一条组合时，再查它的子件在当前仓库各有多少库存。
+    path("bundle-detail/", BundleStockDetailView.as_view(), name="bundle-detail"),
 ]

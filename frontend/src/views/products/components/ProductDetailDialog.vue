@@ -146,6 +146,7 @@ onUnmounted(() => {
     :model-value="modelValue"
     title="商品详情"
     size="wide"
+    stable-body="tall"
     @update:model-value="emit('update:modelValue', $event)"
   >
     <AppDataState

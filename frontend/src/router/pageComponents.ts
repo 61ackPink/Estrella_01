@@ -1,13 +1,11 @@
 // 这个文件负责：登记后端页面可以选择的前端 Vue 组件
 
 import type { RouteComponent } from 'vue-router'
-import type { PageNode } from '@/modules/rbac/types'
 
 interface PageComponentDefinition {
   label: string
   component: () => Promise<RouteComponent>
   permissionCode: string
-  useDisplayLabel?: boolean
 }
 
 export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
@@ -51,26 +49,23 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
     permissionCode: 'products_taxonomy.view',
   },
-  'inventory-management': {
-    label: '库存列表',
-    useDisplayLabel: true,
-    component: () => import('@/views/inventory/InventoryManagementView.vue'),
+  'overseas-warehouse-configuration': {
+    label: '海外仓配置',
+    component: () => import('@/views/overseas-warehouse/OverseasWarehouseConfigurationView.vue'),
+    permissionCode: 'overseas_warehouse.view',
+  },
+  'inventory-query': {
+    label: '库存查询',
+    component: () => import('@/views/inventory/InventoryQueryView.vue'),
     permissionCode: 'inventory.view',
   },
-  'inventory-settings-management': {
-    label: '库存配置',
-    useDisplayLabel: true,
-    component: () => import('@/views/inventory/InventorySettingsView.vue'),
-    permissionCode: 'inventory_settings.view',
+  'inventory-bundle-query': {
+    label: '组合查询',
+    component: () => import('@/views/inventory/InventoryBundleQueryView.vue'),
+    permissionCode: 'inventory_bundles.view',
   },
 }
 
-export function resolvePageDisplayName(page: Pick<PageNode, 'component_key' | 'name'>) {
-  const definition = page.component_key ? pageComponentRegistry[page.component_key] : undefined
-  return definition?.useDisplayLabel ? definition.label : page.name
-}
-
-export const pageComponentOptions = Object.entries(pageComponentRegistry).map(([value, item]) => ({
-  label: `${item.label}（${value}）`,
-  value,
-}))
+export const pageComponentOptions = Object.entries(pageComponentRegistry).map(
+  ([value, item]) => ({ label: `${item.label}（${value}）`, value }),
+)

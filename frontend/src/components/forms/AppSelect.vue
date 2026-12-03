@@ -485,6 +485,8 @@ onUnmounted(() => {
 
 .select-options-viewport {
   display: grid;
+  /* 长选项跟着菜单宽度收缩，给末尾的勾选图标留出空间。 */
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   overflow: visible;
 }
