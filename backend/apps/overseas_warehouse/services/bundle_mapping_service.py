@@ -6,7 +6,13 @@
 @Desc  : 保存海外仓账号下的组合商品及子件用量
 """
 
+from datetime import datetime
+
 from django.db import transaction
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
 
 from apps.overseas_warehouse.models import BundleMapping, BundleMappingItem
 from apps.overseas_warehouse.services.connection_access import get_active_connection
@@ -15,34 +21,112 @@ from apps.overseas_warehouse.services.connection_access import get_active_connec
 @transaction.atomic
 def save_bundle_mapping(connection_id: int, mapping: dict) -> BundleMapping:
     """
-    保存一条组合及它的完整子件清单。任何一步失败时一起回滚
+    保存一条组合及它的完整子件清单，失败时一起回滚。
+
     Args:
-        connection_id:
-        mapping:
+        connection_id: 组合所属的启用连接 ID。
+        mapping: 转换后的组合关系。
 
     Returns:
-
+        已保存的组合主记录。
     """
     connection = get_active_connection(connection_id, for_update=True)
+    bundle, _ = _save_bundle_mapping(connection, mapping)
+    return bundle
 
-    # 同一账号里按来源 ID 找原记录，重复保存时更新这一条。
-    bundle, _ = BundleMapping.objects.update_or_create(
-        connection=connection,
-        external_id=mapping["external_id"],
-        defaults={
-            "bundle_sku": mapping["bundle_sku"],
-            "name": mapping["name"],
-        },
+
+@transaction.atomic
+def save_bundle_mappings(connection_id: int, mappings: list[dict]) -> dict:
+    """
+    保存整批组合。任一条写入失败时，整批回滚。
+
+    Args:
+        connection_id: 这批组合所属的启用连接 ID。
+        mappings: 已经读完、转换好的组合记录。
+
+    Returns:
+        新增、更新和保留原样的数量。
+    """
+    connection = get_active_connection(connection_id, for_update=True)
+    counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0}
+    for mapping in mappings:
+        _, outcome = _save_bundle_mapping(connection, mapping)
+        counts[f"{outcome}_count"] += 1
+    return counts
+
+
+def _save_bundle_mapping(connection, mapping: dict) -> tuple[BundleMapping, str]:
+    """
+    按来源记录 ID 保存组合和子件用量。
+
+    Args:
+        connection: 已经加锁的海外仓连接。
+        mapping: 一条转换后的组合关系。
+
+    Returns:
+        组合主记录和本次新增、更新或保留原样的结果。
+    """
+    values = {"bundle_sku": mapping["bundle_sku"], "name": mapping["name"]}
+    for field in ("source_created_at", "source_updated_at"):
+        value = _parse_source_time(mapping.get(field))
+        if value is not None:
+            values[field] = value
+
+    # 同一账号里按来源 ID 找原记录，重复同步不会新建一条组合。
+    bundle, created = BundleMapping.objects.get_or_create(
+        connection=connection, external_id=mapping["external_id"], defaults=values,
     )
+    required_quantities = mapping["required_quantities"]
+    if not created:
+        source_updated_at = values.get("source_updated_at")
+        # 元仓明确标记更早的结果时，保留已保存的新版本。
+        if source_updated_at and bundle.source_updated_at and source_updated_at < bundle.source_updated_at:
+            return bundle, "unchanged"
 
-    # 这次传入的是该组合的完整子件清单。替换旧清单时，移除的子件也会被清掉。
-    bundle.items.all().delete()
+        changed_fields = []
+        for field, value in values.items():
+            if getattr(bundle, field) != value:
+                setattr(bundle, field, value)
+                changed_fields.append(field)
+        if changed_fields:
+            bundle.save(update_fields=changed_fields)
+
+        saved_quantities = dict(bundle.items.values_list("customer_sku", "required_quantity"))
+        if saved_quantities == required_quantities:
+            return bundle, "updated" if changed_fields else "unchanged"
+
+        # 新清单包含该组合的全部子件，被移除的子件也要从本地清掉。
+        bundle.items.all().delete()
+
     BundleMappingItem.objects.bulk_create([
         BundleMappingItem(bundle=bundle, customer_sku=sku, required_quantity=quantity)
-        for sku, quantity in mapping["required_quantities"].items()
+        for sku, quantity in required_quantities.items()
     ])
+    return bundle, "created" if created else "updated"
 
-    return bundle
+
+def _parse_source_time(value) -> datetime | None:
+    """
+    将元仓的来源时间转成数据库可以保存的时间。
+
+    Args:
+        value: 采集结果中的元仓创建时间或更新时间。
+
+    Returns:
+        带时区的时间。元仓未提供时返回 None。
+    """
+    if value is None or value == "":
+        return None
+    try:
+        parsed = parse_datetime(value) if isinstance(value, str) else value
+    except ValueError:
+        parsed = None
+    if not isinstance(parsed, datetime):
+        raise ConnectionServiceError("bundle_source_time_invalid", "元仓组合的来源时间格式无效。")
+    if timezone.is_naive(parsed):
+        # 元仓网页的无时区时间按项目配置的上海时间读取。
+        return timezone.make_aware(parsed, timezone.get_default_timezone())
+    return parsed
 
 
 def list_bundle_mappings(connection_id: int, *, page: int = 1, page_size: int = 20) -> dict:
