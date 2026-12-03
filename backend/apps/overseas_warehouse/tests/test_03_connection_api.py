@@ -9,6 +9,7 @@
 import json
 import os
 from base64 import b64decode
+from datetime import date
 from io import BytesIO
 from unittest.mock import patch
 
@@ -25,7 +26,9 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.data_collectors.models import WebCredential
+from apps.data_collectors.services.bundle_collection_service import collect_bundle_page
 from apps.data_collectors.services.web_account_service import read_web_account, save_web_account
+from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
 from apps.overseas_warehouse.services.connection_service import read_credentials
 from apps.overseas_warehouse.services.credential_crypto import encrypt_credentials
@@ -307,6 +310,52 @@ class ConnectionAPITests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["errors"]["code"], "connection_changed")
         self.assert_safe(response.json(), "stale-fixture-token")
+
+    def test_collect_bundle_page_reads_one_page_without_saving_bundles(self):
+        """一条连接登录一次，读一页组合并合并重复子件，组合表保持原样。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-user", "fixture-password")
+        with patch("apps.data_collectors.collectors.yc.client.build_opener") as opener:
+            opener.return_value.open.side_effect = [
+                BytesIO(b'{"state":"000001","data":{"token":"fixture-token"}}'),
+                BytesIO(json.dumps({"state": "000001", "data": {
+                    "page": 1, "prePage": 1, "total": 3,
+                    "list": [{
+                        "id": 9, "originSku": "SET-001", "originSkuName": "样例组合",
+                        "createdAt": "2026-09-05 10:00:00", "updatedAt": "2026-12-03 11:00:00",
+                        "mapItemList": [{"customerSku": "A", "quantity": 2}, {"customerSku": "A", "quantity": 3}],
+                    }],
+                }}).encode()),
+            ]
+            result = collect_bundle_page(connection_id, date(2026, 9, 5), date(2026, 12, 3), page_size=1)
+        self.assertEqual(result, {
+            "page": 1, "page_size": 1, "count": 3, "results": [{
+                "external_id": "9", "bundle_sku": "SET-001", "name": "样例组合", "required_quantities": {"A": 5},
+                "source_created_at": "2026-09-05 10:00:00", "source_updated_at": "2026-12-03 11:00:00",
+            }],
+        })
+        self.assertEqual(opener.return_value.open.call_count, 2)
+        bundle_request = opener.return_value.open.call_args.args[0]
+        self.assertTrue(bundle_request.full_url.endswith("/api/product/productMap/list"))
+        self.assertEqual(bundle_request.get_header("Authorization"), "Bearer fixture-token")
+        self.assertEqual(list(json.loads(bundle_request.data)), ["createdAt", "matchType", "searchType", "page", "prePage"])
+        self.assertFalse(OverseasWarehouseConnection.objects.get(pk=connection_id).bundle_mappings.exists())
+
+    def test_collect_bundle_page_rejects_out_of_range_dates_and_incomplete_page(self):
+        """日期超出单次范围时不登录，元仓少回记录时整页报错。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-user", "fixture-password")
+        with patch("apps.data_collectors.collectors.yc.client.build_opener") as opener:
+            with self.assertRaisesRegex(ConnectionServiceError, "日期范围"):
+                collect_bundle_page(connection_id, date(2026, 9, 4), date(2026, 12, 3))
+            opener.assert_not_called()
+            opener.return_value.open.side_effect = [
+                BytesIO(b'{"state":"000001","data":{"token":"fixture-token"}}'),
+                BytesIO(b'{"state":"000001","data":{"page":1,"prePage":20,"total":2,"list":[]}}'),
+            ]
+            with self.assertRaises(ConnectionServiceError) as result:
+                collect_bundle_page(connection_id, date(2026, 9, 5), date(2026, 12, 3))
+        self.assertEqual(result.exception.code, "bundle_page_invalid")
 
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""

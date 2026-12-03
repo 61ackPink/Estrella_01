@@ -6,17 +6,27 @@
 @Desc  : 保存元仓网页登录的固定地址和请求设置
 """
 
-# 登录请求包含网页账号，只允许发送到固定的元仓网页地址。
-LOGIN_URL = "https://yc-client.anestcang.com/api/user/authorization/login"
-REQUEST_TIMEOUT_SECONDS = 15
-MAX_RESPONSE_BYTES = 1024 * 1024
-DEVICE_NAME = "Chrome"
+# 登录和采集都用这里的固定元仓地址，调用方不会传入请求目的地。
+config = {
+    "login_config": {
+        "url": "https://yc-client.anestcang.com/api/user/authorization/login",
+    },
+    "bundle_config": {
+        "url": "https://yc-client.anestcang.com/api/product/productMap/list",
+        "max_data_range_days": 90,
+    },
+    "public_config": {
+        "request_timeout_seconds": 15,
+        "max_response_bytes": 1024 * 1024,
+        "device_name": "Chrome",
+    },
+}
+
 
 LOGIN_HEADERS = {
     "Accept": "*/*",
     "Content-Type": "application/json",
     "Authorization": "Bearer undefined",
-    "devicename": DEVICE_NAME,
     "group": "rpc-service-group-test",
     "paramtype": "1",
     "prefix": "com.yuancang",
