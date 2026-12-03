@@ -195,6 +195,7 @@ class StockAPITests(TestCase):
         ):
             save_bundle_mapping(self.connection.pk, {
                 "external_id": sku, "bundle_sku": sku, "name": sku, "required_quantities": quantities,
+                "image_url": IMAGE_URL if sku == "SET-001" else None,
             })
 
         self.mock_upstream(supplier(stock_data([
@@ -213,6 +214,7 @@ class StockAPITests(TestCase):
         self.assertEqual([
             (row["bundle_sku"], row["available_quantity"]) for row in result["results"]
         ], [("SET-001", 2), ("SET-002", 11)])
+        self.assertEqual([row["image_url"] for row in result["results"]], [IMAGE_URL, None])
         self.assertTrue(all(row["bundle_id"] for row in result["results"]))
         self.assertEqual(self.opener.call_count, 2)
         self.assertEqual(json.loads(self.opener.call_args.args[0].data), {

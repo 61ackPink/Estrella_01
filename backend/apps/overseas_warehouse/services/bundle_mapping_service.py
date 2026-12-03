@@ -57,7 +57,7 @@ def save_bundle_mappings(connection_id: int, mappings: list[dict]) -> dict:
 
 def _save_bundle_mapping(connection, mapping: dict) -> tuple[BundleMapping, str]:
     """
-    按来源记录 ID 保存组合和子件用量。
+    按来源记录 ID 保存组合、子件用量和图片。
 
     Args:
         connection: 已经加锁的海外仓连接。
@@ -67,6 +67,9 @@ def _save_bundle_mapping(connection, mapping: dict) -> tuple[BundleMapping, str]
         组合主记录和本次新增、更新或保留原样的结果。
     """
     values = {"bundle_sku": mapping["bundle_sku"], "name": mapping["name"]}
+    # 来源缺少图片字段时保留旧图，明确返回空值时才清掉图片。
+    if "image_url" in mapping:
+        values["image_url"] = mapping["image_url"]
     for field in ("source_created_at", "source_updated_at"):
         value = _parse_source_time(mapping.get(field))
         if value is not None:
@@ -77,6 +80,8 @@ def _save_bundle_mapping(connection, mapping: dict) -> tuple[BundleMapping, str]
         connection=connection, external_id=mapping["external_id"], defaults=values,
     )
     required_quantities = mapping["required_quantities"]
+    item_image_urls = mapping.get("item_image_urls", {})
+    saved_items = {}
     if not created:
         source_updated_at = values.get("source_updated_at")
         # 元仓明确标记更早的结果时，保留已保存的新版本。
@@ -91,16 +96,27 @@ def _save_bundle_mapping(connection, mapping: dict) -> tuple[BundleMapping, str]
         if changed_fields:
             bundle.save(update_fields=changed_fields)
 
-        saved_quantities = dict(bundle.items.values_list("customer_sku", "required_quantity"))
-        if saved_quantities == required_quantities:
+        saved_items = {
+            sku: (quantity, image_url)
+            for sku, quantity, image_url in bundle.items.values_list("customer_sku", "required_quantity", "image_url")
+        }
+
+    items = {}
+    for sku, quantity in required_quantities.items():
+        # 同一个子件只改了用量时，也要带上原先保存的图片。
+        _, saved_image_url = saved_items.get(sku, (None, None))
+        items[sku] = (quantity, item_image_urls.get(sku, saved_image_url))
+
+    if not created:
+        if saved_items == items:
             return bundle, "updated" if changed_fields else "unchanged"
 
         # 新清单包含该组合的全部子件，被移除的子件也要从本地清掉。
         bundle.items.all().delete()
 
     BundleMappingItem.objects.bulk_create([
-        BundleMappingItem(bundle=bundle, customer_sku=sku, required_quantity=quantity)
-        for sku, quantity in required_quantities.items()
+        BundleMappingItem(bundle=bundle, customer_sku=sku, required_quantity=quantity, image_url=image_url)
+        for sku, (quantity, image_url) in items.items()
     ])
     return bundle, "created" if created else "updated"
 
@@ -146,6 +162,7 @@ def list_bundle_mappings(connection_id: int, *, page: int = 1, page_size: int = 
             "external_id": "元仓记录 ID",
             "bundle_sku": "组合 SKU",
             "name": "组合名称",
+            "image_url": 组合图片地址，缺图时为 None,
             "required_quantities": {"子件 SKU": 每套用量},
         }
     """
@@ -170,6 +187,7 @@ def list_bundle_mappings(connection_id: int, *, page: int = 1, page_size: int = 
             "external_id": bundle.external_id,
             "bundle_sku": bundle.bundle_sku,
             "name": bundle.name,
+            "image_url": bundle.image_url,
             "required_quantities": required_quantities,
         })
 

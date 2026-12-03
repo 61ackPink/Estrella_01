@@ -24,6 +24,7 @@ class BundleMapping(models.Model):
     external_id = models.CharField("服务商记录 ID", max_length=100)
     bundle_sku = models.CharField("组合 SKU", max_length=100)
     name = models.CharField("组合名称", max_length=200, blank=True)
+    image_url = models.URLField("组合图片地址", max_length=2048, null=True, blank=True)
     # 元仓原始时间用于核对组合是否有改动。旧记录可以留空。
     source_created_at = models.DateTimeField("来源创建时间", null=True, blank=True)
     source_updated_at = models.DateTimeField("来源更新时间", null=True, blank=True)
@@ -52,6 +53,7 @@ class BundleMappingItem(models.Model):
     )
     customer_sku = models.CharField("子件客户 SKU", max_length=100)
     required_quantity = models.PositiveIntegerField("每套用量")
+    image_url = models.URLField("子件图片地址", max_length=2048, null=True, blank=True)
 
     class Meta:
         db_table = "overseas_warehouse_bundle_mapping_item"

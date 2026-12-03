@@ -72,6 +72,32 @@ class BundleSyncServiceTests(TestCase):
         self.assertEqual(set(bundle.items.values_list("id", flat=True)), item_ids)
         self.assertEqual(BundleMapping.objects.filter(connection=self.connection).count(), 2)
 
+    def test_sync_backfills_images_and_preserves_them_when_fields_are_missing(self):
+        """旧组合能补图，重复同步保留原样，缺字段和明确清空分别处理。"""
+        row = {"external_id": "42", "bundle_sku": "SET-042", "name": "原组合", "required_quantities": {"A": 2}}
+        bundle_image = "https://example.com/bundle.jpg"
+        item_image = "https://example.com/item.jpg"
+        with_images = {**row, "image_url": bundle_image, "item_image_urls": {"A": item_image}}
+        self.assertEqual(self.sync(row)["created_count"], 1)
+        self.assertEqual(self.sync(with_images)["updated_count"], 1)
+
+        bundle = BundleMapping.objects.get(connection=self.connection)
+        self.assertEqual(bundle.image_url, bundle_image)
+        item = bundle.items.get()
+        self.assertEqual(item.image_url, item_image)
+        self.assertEqual(self.sync(with_images)["unchanged_count"], 1)
+        self.assertEqual(bundle.items.get().pk, item.pk)
+
+        self.assertEqual(self.sync({**row, "required_quantities": {"A": 3}})["updated_count"], 1)
+        bundle.refresh_from_db()
+        self.assertEqual(bundle.image_url, bundle_image)
+        self.assertEqual(bundle.items.get().image_url, item_image)
+
+        self.assertEqual(self.sync({**row, "image_url": None, "item_image_urls": {"A": None}})["updated_count"], 1)
+        bundle.refresh_from_db()
+        self.assertIsNone(bundle.image_url)
+        self.assertIsNone(bundle.items.get().image_url)
+
     def test_sync_rolls_back_first_record_when_later_child_write_fails(self):
         """第二条子件写入失败时，第一条的修改也回滚。"""
         first = {"external_id": "42", "bundle_sku": "SET-042", "name": "原组合", "required_quantities": {"A": 2}}

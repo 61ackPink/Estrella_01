@@ -328,7 +328,11 @@ class ConnectionAPITests(TestCase):
                     "list": [{
                         "id": 9, "originSku": "SET-001", "originSkuName": "样例组合",
                         "createdAt": "2026-09-05 10:00:00", "updatedAt": "2026-12-03 11:00:00",
-                        "mapItemList": [{"customerSku": "A", "quantity": 2}, {"customerSku": "A", "quantity": 3}],
+                        "imageUrls": "https://example.com/bundle.jpg",
+                        "mapItemList": [
+                            {"customerSku": "A", "quantity": 2, "imageUrl": "https://example.com/item.jpg"},
+                            {"customerSku": "A", "quantity": 3, "imageUrl": ""},
+                        ],
                     }],
                 }}).encode()),
             ]
@@ -336,6 +340,7 @@ class ConnectionAPITests(TestCase):
         self.assertEqual(result, {
             "page": 1, "page_size": 1, "count": 3, "results": [{
                 "external_id": "9", "bundle_sku": "SET-001", "name": "样例组合", "required_quantities": {"A": 5},
+                "image_url": "https://example.com/bundle.jpg", "item_image_urls": {"A": "https://example.com/item.jpg"},
                 "source_created_at": "2026-09-05 10:00:00", "source_updated_at": "2026-12-03 11:00:00",
             }],
         })
