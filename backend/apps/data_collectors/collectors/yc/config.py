@@ -13,6 +13,8 @@ config = {
     },
     "bundle_config": {
         "url": "https://yc-client.anestcang.com/api/product/productMap/list",
+        # 首次同步从这天开始，后续重扫也要覆盖这个日期。
+        "start_day": "2026-09-10",
         "max_data_range_days": 90,
     },
     "public_config": {

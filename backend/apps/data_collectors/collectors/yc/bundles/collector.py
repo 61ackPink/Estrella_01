@@ -1,9 +1,9 @@
 """
 -*- coding: utf-8 -*-
-@File  : bundle_collector.py
+@File  : collector.py
 @Author: 61ackPink
 @Time  : 2026/12/03
-@Desc  : 读取和转换元仓的一页组合关系
+@Desc  : 读取和转换元仓一个创建日期段的组合关系
 """
 
 from datetime import date
@@ -14,12 +14,12 @@ from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.providers.yc.services.bundle_mappings import map_bundle_record
 
 
-def build_bundle_page_query(start_date: date, end_date: date, page: int, page_size: int) -> dict:
+def build_bundle_page_query(start_date: date | None, end_date: date, page: int, page_size: int) -> dict:
     """
     准备元仓按创建日期查询组合的分页参数。
 
     Args:
-        start_date: 创建日期的起始日，包含当天。
+        start_date: 创建日期的起始日，包含当天。传 None 时用配置里的初始采集日期。
         end_date: 创建日期的结束日，包含当天。
         page: 从 1 开始的页码。
         page_size: 每页组合数。
@@ -27,8 +27,14 @@ def build_bundle_page_query(start_date: date, end_date: date, page: int, page_si
     Returns:
         按元仓网页顺序构造的请求体。
     """
+    bundle_config = config["bundle_config"]
+    if start_date is None:
+        try:
+            start_date = date.fromisoformat(bundle_config["start_day"])
+        except (TypeError, ValueError):
+            raise ConnectionServiceError("bundle_start_day_invalid", "组合采集起始日期格式应为 YYYY-MM-DD。") from None
     date_count = (end_date - start_date).days + 1
-    max_date_range_days = config["bundle_config"]["max_data_range_days"]
+    max_date_range_days = bundle_config["max_data_range_days"]
     if not 1 <= date_count <= max_date_range_days:
         raise ConnectionServiceError("bundle_date_range_invalid", f"组合查询日期范围应为 1 至 {max_date_range_days} 天。")
     if page < 1 or page_size < 1:
@@ -81,3 +87,35 @@ def read_bundle_mapping_page(token: str, query: dict) -> dict:
         results.append(mapping)
 
     return {"page": page, "page_size": page_size, "count": count, "results": results}
+
+
+def read_bundle_mapping_range(token: str, first_query: dict) -> dict:
+    """
+    读取一个创建日期段的全部组合，同一个会话用于所有分页。
+
+    Args:
+        token: 本次采集已获取的网页会话 Token。
+        first_query: 用 build_bundle_page_query() 生成的第一页请求体。
+
+    Returns:
+        元仓报告的总条数、实际读取页数和转换后的全部组合。
+    """
+    first_page = read_bundle_mapping_page(token, first_query)
+    count = first_page["count"]
+    page_size = first_page["page_size"]
+    page_count = max(1, (count + page_size - 1) // page_size)
+    results = first_page["results"]
+
+    for page in range(2, page_count + 1):
+        # 保持第一页的日期和筛选条件，只换页码。
+        current = read_bundle_mapping_page(token, {**first_query, "page": page})
+        if current["count"] != count:
+            raise ConnectionServiceError("bundle_range_changed", "采集期间组合总数已变化，请重新读取。")
+        results.extend(current["results"])
+
+    # 翻页时即使总数没变，也可能一条跳过、一条重复。重复 ID 时整段作废。
+    unique_ids = {row["external_id"] for row in results}
+    if len(unique_ids) != len(results):
+        raise ConnectionServiceError("bundle_range_duplicate", "元仓组合列表返回了重复记录，请重新读取。")
+
+    return {"count": count, "page_count": page_count, "results": results}

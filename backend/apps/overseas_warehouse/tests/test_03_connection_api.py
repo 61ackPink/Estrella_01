@@ -26,7 +26,7 @@ from rest_framework.test import APIClient
 
 from apps.audit.models import OperationLog
 from apps.data_collectors.models import WebCredential
-from apps.data_collectors.services.bundle_collection_service import collect_bundle_page
+from apps.data_collectors.services.bundle_collection_service import collect_bundle_date_range, collect_bundle_page
 from apps.data_collectors.services.web_account_service import read_web_account, save_web_account
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.overseas_warehouse.models import OverseasWarehouseConnection
@@ -356,6 +356,48 @@ class ConnectionAPITests(TestCase):
             with self.assertRaises(ConnectionServiceError) as result:
                 collect_bundle_page(connection_id, date(2026, 9, 5), date(2026, 12, 3))
         self.assertEqual(result.exception.code, "bundle_page_invalid")
+
+    def test_collect_bundle_date_range_reads_every_page_with_one_login(self):
+        """从配置起始日开始，后续页沿用第一次网页登录的会话。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-user", "fixture-password")
+        with patch("apps.data_collectors.collectors.yc.client.build_opener") as opener:
+            opener.return_value.open.side_effect = [
+                BytesIO(b'{"state":"000001","data":{"token":"fixture-token"}}'),
+                BytesIO(b'{"state":"000001","data":{"page":1,"prePage":1,"total":2,"list":[{"id":1,"originSku":"SET-A"}]}}'),
+                BytesIO(b'{"state":"000001","data":{"page":2,"prePage":1,"total":2,"list":[{"id":2,"originSku":"SET-B"}]}}'),
+            ]
+            result = collect_bundle_date_range(connection_id, end_date=date(2026, 12, 3), page_size=1)
+
+        self.assertEqual((result["count"], result["page_count"]), (2, 2))
+        self.assertEqual([row["external_id"] for row in result["results"]], ["1", "2"])
+        requests = [call.args[0] for call in opener.return_value.open.call_args_list]
+        self.assertEqual(len(requests), 3)
+        self.assertTrue(requests[0].full_url.endswith("/api/user/authorization/login"))
+        for page, request in enumerate(requests[1:], start=1):
+            self.assertEqual(request.get_header("Authorization"), "Bearer fixture-token")
+            self.assertEqual(json.loads(request.data)["page"], page)
+            self.assertEqual(json.loads(request.data)["createdAt"], ["2026-09-10 00:00:00", "2026-12-03 23:59:59"])
+        self.assertFalse(OverseasWarehouseConnection.objects.get(pk=connection_id).bundle_mappings.exists())
+
+    def test_collect_bundle_date_range_rejects_changed_total_and_duplicate_records(self):
+        """有漏读风险时整段失败，不把已读到的部分作为完整结果。"""
+        connection_id = self.create().json()["data"]["id"]
+        save_web_account(connection_id, "fixture-user", "fixture-password")
+        for total, external_id, code in (
+            (3, 2, "bundle_range_changed"), (2, 1, "bundle_range_duplicate"),
+        ):
+            with self.subTest(code=code), patch("apps.data_collectors.collectors.yc.client.build_opener") as opener:
+                opener.return_value.open.side_effect = [
+                    BytesIO(b'{"state":"000001","data":{"token":"fixture-token"}}'),
+                    BytesIO(b'{"state":"000001","data":{"page":1,"prePage":1,"total":2,"list":[{"id":1,"originSku":"SET-A"}]}}'),
+                    BytesIO(json.dumps({"state": "000001", "data": {
+                        "page": 2, "prePage": 1, "total": total, "list": [{"id": external_id, "originSku": "SET-B"}],
+                    }}).encode()),
+                ]
+                with self.assertRaises(ConnectionServiceError) as result:
+                    collect_bundle_date_range(connection_id, end_date=date(2026, 12, 3), page_size=1)
+            self.assertEqual(result.exception.code, code)
 
     def test_create_list_and_edit_without_disclosing_credentials(self):
         """走一遍正常管理流程，并检查 SQL、响应和审计的脱敏边界。"""
