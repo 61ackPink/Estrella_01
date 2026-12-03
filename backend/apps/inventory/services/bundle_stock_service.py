@@ -14,7 +14,7 @@ from apps.inventory.services.live_stock_service import (
     resolve_stock_source,
 )
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
-from apps.overseas_warehouse.services.bundle_mapping_service import list_bundle_mappings
+from apps.overseas_warehouse.services.bundle_mapping_service import list_bundle_mappings, read_bundle_mapping
 
 
 def calculate_bundle_stock(required_quantities:dict[str, int], available_quantities:dict[str, int]) -> int:
@@ -73,6 +73,23 @@ def read_bundle_stock_list(
         )
 
     return build_verified_stock_result(connection, warehouse, **bundle_page)
+
+
+def read_bundle_stock_detail(*, connection_id: int, warehouse_code: str, bundle_id: int) -> dict:
+    """读取组合和子件图片，补上所选仓库的可用库存，再算能组几套。"""
+    connection, adapter, warehouse = resolve_stock_source(connection_id, warehouse_code)
+    bundle = read_bundle_mapping(connection.pk, bundle_id)
+
+    items = bundle["items"]
+    required_quantities = {item["customer_sku"]: item["required_quantity"] for item in items}
+    # 复用组合列表的批量查库存，只有当前组合里的子件会发给元仓。
+    available_quantities = _read_component_stock(adapter, warehouse, sorted(required_quantities))
+    for item in items:
+        # 详情展示可用于组套的整件数，缺少库存或库存为负时都显示 0。
+        item["available_quantity"] = max(available_quantities.get(item["customer_sku"], 0), 0)
+
+    bundle["available_quantity"] = calculate_bundle_stock(required_quantities, available_quantities)
+    return build_verified_stock_result(connection, warehouse, **bundle)
 
 
 def _read_component_stock(adapter, warehouse: dict, customer_skus: list[str]) -> dict[str, int]:

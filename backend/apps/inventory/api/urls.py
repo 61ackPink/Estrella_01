@@ -8,7 +8,7 @@
 
 from django.urls import path
 
-from apps.inventory.api.views.bundle_stock import BundleStockListView
+from apps.inventory.api.views.bundle_stock import BundleStockDetailView, BundleStockListView
 from apps.inventory.api.views.product_detail import InventoryProductDetailView
 from apps.inventory.api.views.stock import FullWarehouseStockView, StockPageView
 from apps.inventory.api.views.stock_options import StockConnectionOptionsView, StockWarehouseOptionsView
@@ -36,4 +36,6 @@ urlpatterns = [
     ),
     # 按连接和仓库查当前页的组合，顺带返回每个组合的可组套数。
     path("bundles/", BundleStockListView.as_view(), name="bundle-list"),
+    # 打开一条组合时，再查它的子件在当前仓库各有多少库存。
+    path("bundle-detail/", BundleStockDetailView.as_view(), name="bundle-detail"),
 ]

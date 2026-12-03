@@ -183,13 +183,40 @@ def list_bundle_mappings(connection_id: int, *, page: int = 1, page_size: int = 
             required_quantities[item.customer_sku] = item.required_quantity
 
         result.append({
-            "bundle_id": bundle.pk,
-            "external_id": bundle.external_id,
-            "bundle_sku": bundle.bundle_sku,
-            "name": bundle.name,
-            "image_url": bundle.image_url,
+            **_bundle_fields(bundle),
             "required_quantities": required_quantities,
         })
 
     total_pages = max(1, (count + page_size - 1) // page_size)
     return {"count": count, "page": page, "page_size": page_size, "total_pages": total_pages, "results": result}
+
+
+def read_bundle_mapping(connection_id: int, bundle_id: int) -> dict:
+    """按所选连接读取一条本地组合和子件，带上同步时保存的图片。"""
+    # 组合 ID 也要和连接一起查，防止拿另一个账号的组合去算当前仓的库存。
+    bundle = BundleMapping.objects.filter(connection_id=connection_id, pk=bundle_id).first()
+    if bundle is None:
+        raise ConnectionServiceError("bundle_not_found", "当前连接下找不到该组合商品。")
+
+    return {
+        **_bundle_fields(bundle),
+        "items": [
+            {
+                "customer_sku": item.customer_sku,
+                "required_quantity": item.required_quantity,
+                "image_url": item.image_url,
+            }
+            for item in bundle.items.order_by("customer_sku")
+        ],
+    }
+
+
+def _bundle_fields(bundle: BundleMapping) -> dict:
+    """列表和详情共用组合基本资料，字段改动集中在这里。"""
+    return {
+        "bundle_id": bundle.pk,
+        "external_id": bundle.external_id,
+        "bundle_sku": bundle.bundle_sku,
+        "name": bundle.name,
+        "image_url": bundle.image_url,
+    }

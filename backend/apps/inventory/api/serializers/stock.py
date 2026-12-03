@@ -45,3 +45,10 @@ class StockPageQuerySerializer(WarehouseStockQuerySerializer):
         default=StandardPageNumberPagination.page_size,
     )
     unsupported_parameters = "库存查询只支持连接、仓库、页码和每页条数。"
+
+
+class BundleDetailQuerySerializer(WarehouseStockQuerySerializer):
+    """组合详情除连接和仓库外，还需要列表里的本地组合 ID。"""
+
+    bundle_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
+    unsupported_parameters = "组合详情只支持连接、仓库和组合 ID。"

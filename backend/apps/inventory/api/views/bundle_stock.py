@@ -6,9 +6,9 @@
 @Desc  : 按连接和仓库读取组合列表及可组套数
 """
 
-from apps.inventory.api.serializers.stock import StockPageQuerySerializer
+from apps.inventory.api.serializers.stock import BundleDetailQuerySerializer, StockPageQuerySerializer
 from apps.inventory.api.views.stock import StockReadView
-from apps.inventory.services.bundle_stock_service import read_bundle_stock_list
+from apps.inventory.services.bundle_stock_service import read_bundle_stock_detail, read_bundle_stock_list
 from common.api.responses import CustomResponse
 
 
@@ -35,3 +35,20 @@ class BundleStockListView(StockReadView):
             return self.stock_error_response(error, query["connection_id"])
 
         return CustomResponse(data=result, message="组合库存读取成功。")
+
+
+class BundleStockDetailView(StockReadView):
+    """沿用库存查看权限，打开一条组合及其子件库存。"""
+
+    def get(self, request):
+        """校验连接、仓库和本地组合 ID，再读取组合详情。"""
+        serializer = BundleDetailQuerySerializer(data=request.query_params)
+        serializer.is_valid(raise_exception=True)
+        query = serializer.validated_data
+
+        try:
+            result = read_bundle_stock_detail(**query)
+        except Exception as error:
+            return self.stock_error_response(error, query["connection_id"])
+
+        return CustomResponse(data=result, message="组合详情读取成功。")

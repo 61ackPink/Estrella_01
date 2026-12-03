@@ -25,6 +25,7 @@ STOCK_ERROR_STATUSES = {
     "warehouse_inactive": status.HTTP_400_BAD_REQUEST,
     "warehouse_not_available": status.HTTP_400_BAD_REQUEST,
     "stock_page_out_of_range": status.HTTP_404_NOT_FOUND,
+    "bundle_not_found": status.HTTP_404_NOT_FOUND,
     "stock_total_changed": status.HTTP_409_CONFLICT,
     "stock_full_limit_exceeded": status.HTTP_422_UNPROCESSABLE_ENTITY,
 }

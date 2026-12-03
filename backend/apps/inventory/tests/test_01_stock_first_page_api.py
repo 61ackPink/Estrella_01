@@ -32,6 +32,7 @@ from apps.users.services.token_service import create_access_token
 URL = "/api/inventory/stock/"
 WAREHOUSE_STOCK_URL = "/api/inventory/stock/all/"
 BUNDLE_STOCK_URL = "/api/inventory/bundles/"
+BUNDLE_DETAIL_URL = "/api/inventory/bundle-detail/"
 SECRET = "test-secret-never-log"
 TOKEN = "test-upstream-token"
 IMAGE_URL = "https://images.example.com/demo.jpg"
@@ -233,6 +234,61 @@ class StockAPITests(TestCase):
         ], [("SET-003", 0)])
         self.assertEqual(self.opener.call_count, 1)
         self.assertEqual(json.loads(self.opener.call_args.args[0].data)["customerSku"], ["C"])
+
+    def test_bundle_detail_returns_local_images_and_current_warehouse_quantities(self):
+        """详情只查所点组合的子件，用同一份库存返回子件数量和可组套数。"""
+        bundle = save_bundle_mapping(self.connection.pk, {
+            "external_id": "42", "bundle_sku": "SET-001", "name": "测试组合", "image_url": IMAGE_URL,
+            "required_quantities": {"B": 3, "A": 2}, "item_image_urls": {"A": IMAGE_URL},
+        })
+        query = {"connection_id": self.connection.pk, "warehouse_code": "055", "bundle_id": bundle.pk}
+        self.mock_upstream(
+            supplier(stock_data([
+                {"warehouseCode": "055", "customerSku": "A", "available": 11.5},
+                {"warehouseCode": "055", "customerSku": "B", "available": 8},
+            ], page_size=100)),
+            supplier(stock_data([
+                {"warehouseCode": "055", "customerSku": "A", "available": -3},
+            ], page_size=100)),
+        )
+
+        response = self.client.get(BUNDLE_DETAIL_URL, query)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()["data"]
+        self.assertEqual(data["warehouse"]["warehouse_code"], "055")
+        self.assertEqual((data["bundle_id"], data["image_url"], data["available_quantity"]), (bundle.pk, IMAGE_URL, 2))
+        self.assertEqual(data["items"], [
+            {"customer_sku": "A", "required_quantity": 2, "available_quantity": 11, "image_url": IMAGE_URL},
+            {"customer_sku": "B", "required_quantity": 3, "available_quantity": 8, "image_url": None},
+        ])
+        self.assertEqual(self.opener.call_count, 2)
+        self.assertEqual(json.loads(self.opener.call_args.args[0].data)["customerSku"], ["A", "B"])
+
+        response = self.client.get(BUNDLE_DETAIL_URL, query)
+        data = response.json()["data"]
+        self.assertEqual(data["available_quantity"], 0)
+        self.assertEqual([item["available_quantity"] for item in data["items"]], [0, 0])
+        self.assertEqual(self.opener.call_count, 3)
+
+    def test_bundle_detail_checks_connection_warehouse_and_permission_before_upstream(self):
+        """详情不能拿其他连接的组合查库存，也不能绕过仓库开关和查看权限。"""
+        other_connection = create_connection(
+            provider_code="yc", name="另一个组合账号", app_key="another-key", app_secret=SECRET,
+        )
+        bundle = save_bundle_mapping(other_connection.pk, {
+            "external_id": "42", "bundle_sku": "SET-001", "name": "测试组合", "required_quantities": {"A": 2},
+        })
+        query = {"connection_id": self.connection.pk, "warehouse_code": "055", "bundle_id": bundle.pk}
+        response = self.client.get(BUNDLE_DETAIL_URL, query)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["errors"]["code"], "bundle_not_found")
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, {**query, "bundle_id": 0}).status_code, 400)
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, {**query, "warehouse_code": "999"}).status_code, 400)
+        DisabledWarehouse.objects.create(connection=self.connection, warehouse_code="055")
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, query).status_code, 400)
+        self.authenticate(User.objects.create(username="no-inventory", status=User.Status.ACTIVE))
+        self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, query).status_code, 403)
+        self.opener.assert_not_called()
 
     def test_bundle_stock_list_with_no_local_bundles_skips_provider(self):
         """该账号还没有组合数据时，返回空列表，元仓不会收到库存请求。"""
