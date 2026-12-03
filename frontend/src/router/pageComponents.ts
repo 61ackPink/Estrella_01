@@ -49,6 +49,21 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     component: () => import('@/views/products/ProductTaxonomyManagementView.vue'),
     permissionCode: 'products_taxonomy.view',
   },
+  'overseas-warehouse-configuration': {
+    label: '海外仓配置',
+    component: () => import('@/views/overseas-warehouse/OverseasWarehouseConfigurationView.vue'),
+    permissionCode: 'overseas_warehouse.view',
+  },
+  'inventory-query': {
+    label: '库存查询',
+    component: () => import('@/views/inventory/InventoryQueryView.vue'),
+    permissionCode: 'inventory.view',
+  },
+  'inventory-bundle-query': {
+    label: '组合查询',
+    component: () => import('@/views/inventory/InventoryBundleQueryView.vue'),
+    permissionCode: 'inventory_bundles.view',
+  },
 }
 
 export const pageComponentOptions = Object.entries(pageComponentRegistry).map(

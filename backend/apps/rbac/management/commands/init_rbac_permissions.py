@@ -61,7 +61,7 @@ SYSTEM_PAGES = [
         "name": "操作日志",
         "code": "system_audit",
         "route_path": "/admin/audit-logs",
-        "icon": "history",
+        "icon": "file-text",
         "component_key": "audit-log-management",
         "sort_order": 5,
     },
@@ -117,8 +117,72 @@ LEGACY_PRODUCT_PAGE_CODES = {
     "product_assets": "products_asset",
 }
 
+OVERSEAS_WAREHOUSE_PAGES = (
+    {
+        "name": "海外仓",
+        "code": "overseas_warehouse",
+        "page_type": Page.Type.DIRECTORY,
+        "route_path": "/overseas-warehouse",
+        "icon": "box-seam",
+        "component_key": None,
+        "sort_order": 3,
+    },
+    {
+        "name": "海外仓配置",
+        "code": "overseas_warehouse_configuration",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/configuration",
+        "icon": "gear",
+        "component_key": "overseas-warehouse-configuration",
+        "sort_order": 1,
+    },
+    {
+        "name": "库存查询",
+        "code": "overseas_warehouse_inventory",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/inventory",
+        "icon": "box-seam",
+        "component_key": "inventory-query",
+        "sort_order": 2,
+    },
+    {
+        "name": "组合查询",
+        "code": "overseas_warehouse_bundles",
+        "page_type": Page.Type.PAGE,
+        "route_path": "/overseas-warehouse/bundles",
+        "icon": "box-seam",
+        "component_key": "inventory-bundle-query",
+        "sort_order": 3,
+        "is_visible": True,
+    },
+)
+
 
 SYSTEM_PERMISSIONS = [
+    {
+        "name": "查看库存",
+        "code": "inventory.view",
+        "page_code": "overseas_warehouse_inventory",
+        "description": "查看已启用仓库的实时库存。",
+    },
+    {
+        "name": "查看组合",
+        "code": "inventory_bundles.view",
+        "page_code": "overseas_warehouse_bundles",
+        "description": "查看组合列表、可组套数和子件库存详情。",
+    },
+    {
+        "name": "查看海外仓连接",
+        "code": "overseas_warehouse.view",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "查看海外仓连接的普通配置。",
+    },
+    {
+        "name": "管理海外仓连接",
+        "code": "overseas_warehouse.manage_connections",
+        "page_code": "overseas_warehouse_configuration",
+        "description": "创建、修改、删除和测试海外仓连接，并替换凭据。",
+    },
     {
         "name": "查看角色",
         "code": "roles.view",
@@ -435,6 +499,35 @@ class Command(BaseCommand):
             )
             pages[page.code] = page
 
+            if created:
+                page_created_count += 1
+            else:
+                page_updated_count += 1
+
+        parent = None
+        for page_data in OVERSEAS_WAREHOUSE_PAGES:
+            code = page_data["code"]
+            defaults = {
+                **{
+                    key: value
+                    for key, value in page_data.items()
+                    if key not in {"code", "is_visible"}
+                },
+                "parent": parent,
+                "is_active": True,
+            }
+            page, created = Page.objects.update_or_create(
+                code=code,
+                defaults=defaults,
+                # 初次登记时按页面配置显示，重复初始化时保留管理员设置的显示状态。
+                create_defaults={
+                    **defaults,
+                    "is_visible": page_data.get("is_visible", False),
+                },
+            )
+            pages[code] = page
+            if page.page_type == Page.Type.DIRECTORY:
+                parent = page
             if created:
                 page_created_count += 1
             else:

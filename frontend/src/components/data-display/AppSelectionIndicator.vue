@@ -1,17 +1,28 @@
 <script setup lang="ts">
 // 全项目共用的候选项选择标记，统一未选和已选状态
 
-withDefaults(defineProps<{
-  selected: boolean
-  showUnselectedIcon?: boolean
-}>(), {
-  showUnselectedIcon: false,
-})
+withDefaults(
+  defineProps<{
+    selected: boolean
+    inline?: boolean
+    showUnselectedIcon?: boolean
+  }>(),
+  {
+    showUnselectedIcon: false,
+  },
+)
 </script>
 
 <template>
-  <span class="app-selection-indicator" :class="{ 'is-selected': selected }" aria-hidden="true">
-    <i v-if="selected || showUnselectedIcon" :class="selected ? 'bi bi-check-lg' : 'bi bi-plus-lg'"></i>
+  <span
+    class="app-selection-indicator"
+    :class="{ 'is-selected': selected, 'is-inline': inline }"
+    aria-hidden="true"
+  >
+    <i
+      v-if="selected || showUnselectedIcon"
+      :class="selected ? 'bi bi-check-lg' : 'bi bi-plus-lg'"
+    ></i>
   </span>
 </template>
 
@@ -31,6 +42,10 @@ withDefaults(defineProps<{
   box-shadow: 0 2px 6px color-mix(in srgb, var(--color-heading) 12%, transparent);
   font-size: 11px;
   place-items: center;
+}
+
+.app-selection-indicator.is-inline {
+  position: static;
 }
 
 .app-selection-indicator.is-selected {

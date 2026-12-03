@@ -106,6 +106,7 @@ MODULE_NAMES = {
     "dashboard": "仪表盘",
     "assets": "图片资源",
     "products": "商品管理",
+    "overseas_warehouse": "海外仓接入",
 }
 
 

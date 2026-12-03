@@ -10,6 +10,32 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "overseas_warehouse_warehouses.change_status": {
+        "failed_template": "修改海外仓仓库状态{target}",
+    },
+    "overseas_warehouse_connections.create": {
+        "template": "新增了海外仓连接{target}",
+        "failed_template": "新增海外仓连接{target}",
+    },
+    "overseas_warehouse_connections.update": {
+        "failed_template": "修改海外仓连接{target}",
+    },
+    "overseas_warehouse_connections.delete": {
+        "template": "删除了海外仓连接{target}",
+        "failed_template": "删除海外仓连接{target}",
+    },
+    "overseas_warehouse_bindings.create": {
+        "template": "绑定了海外仓仓库{target}",
+        "failed_template": "绑定海外仓仓库{target}",
+    },
+    "overseas_warehouse_connections.test": {
+        "template": "测试了海外仓连接{target}",
+        "failed_template": "测试海外仓连接{target}",
+    },
+    "overseas_warehouse_connections.sync_warehouses": {
+        "template": "同步了海外仓连接{target}的仓库清单",
+        "failed_template": "同步海外仓连接{target}的仓库清单",
+    },
     "roles.create": {
         "template": "新增了角色{target}",
     },
@@ -136,6 +162,18 @@ ACTION_SUMMARY_RULES = {
 }
 
 FIELD_NAMES = {
+    "default_connection_id": "默认账号编号",
+    "default_site_code": "默认地区",
+    "default_warehouse_code": "默认仓库",
+    "warehouse_code": "仓库编码",
+    "warehouse_count": "同步后开通仓库数",
+    "removed_warehouse_count": "本次撤销仓库数",
+    "provider_code": "服务商",
+    "credentials_configured": "已设置凭据",
+    "credentials_replaced": "已替换凭据",
+    "authorization_ms": "授权耗时（毫秒）",
+    "warehouse_ms": "仓库读取耗时（毫秒）",
+    "test_duration_ms": "连接测试耗时（毫秒）",
     "name": "名称",
     "nickname": "昵称",
     "email": "邮箱",

@@ -32,6 +32,7 @@ import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { useCardPagination } from '@/composables/useCardPagination'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { appConfig } from '@/config/app'
 import { getRoleList } from '@/modules/rbac/api'
@@ -60,6 +61,12 @@ const isUpdating = ref(false)
 const hasLoaded = ref(false)
 const errorMessage = ref('')
 const viewMode = useStoredViewMode('estrella.user-management.view-mode')
+const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
+  viewMode,
+  [[1181, 4], [901, 3], [621, 2], [0, 1]],
+  [8, 12, 20],
+  12,
+)
 const selectedUser = ref<ManagedUser | null>(null)
 const isDetailOpen = ref(false)
 const detailTab = ref<DetailTab>('profile')
@@ -132,10 +139,9 @@ const filters = reactive({
   keyword: '',
   status: '' as UserStatus | '',
   page: 1,
-  pageSize: 12,
 })
 
-const pagination = reactive({ count: 0, totalPages: 1 })
+const pagination = reactive({ count: 0, totalPages: 1, pageSize: pageSize.value })
 const stats = reactive<{ total: number | null; active: number | null; pending: number | null }>({ total: null, active: null, pending: null })
 const statItems = computed(() => [
   { label: '总用户数', value: stats.total, icon: 'bi bi-people' },
@@ -149,12 +155,6 @@ const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
   { label: '待审核', value: 'pending_review' },
   { label: '审核拒绝', value: 'rejected' },
   { label: '已停用', value: 'disabled' },
-]
-
-const pageSizeOptions = [
-  { label: '每页 8 条', value: '8' },
-  { label: '每页 12 条', value: '12' },
-  { label: '每页 20 条', value: '20' },
 ]
 
 let latestRequestId = 0
@@ -208,7 +208,7 @@ async function loadUsers() {
       keyword: filters.keyword.trim() || undefined,
       status: filters.status || undefined,
       page: filters.page,
-      page_size: filters.pageSize,
+      page_size: pageSize.value,
     })
 
     if (requestId !== latestRequestId) return
@@ -216,6 +216,7 @@ async function loadUsers() {
     filters.page = result.data.page
     pagination.count = result.data.count
     pagination.totalPages = Math.max(result.data.total_pages, 1)
+    pagination.pageSize = result.data.page_size
     // 第一次进入页面直接显示数据，避免路由动画结束后再播放一次内容动画。
     if (!isFirstLoad) {
       contentVersion.value += 1
@@ -252,11 +253,10 @@ function selectStatus(status: UserStatus | '') {
   loadUsers()
 }
 
-function changePageSize(value: string) {
-  filters.pageSize = Number(value)
+watch(pageSize, () => {
   filters.page = 1
   loadUsers()
-}
+})
 
 function changeView(mode: ViewMode) {
   if (viewMode.value === mode) return
@@ -657,7 +657,7 @@ onUnmounted(() => {
           @update:model-value="selectStatus($event as UserStatus | '')" />
       </template>
       <template #filters>
-        <AppSelect :model-value="String(filters.pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
+        <AppSelect :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页显示数量"
           data-desktop-filter-only @update:model-value="changePageSize" />
       </template>
       <template #tools>
@@ -674,7 +674,7 @@ onUnmounted(() => {
       loading-title="正在加载用户" loading-description="正在获取最新用户信息。" error-title="用户列表加载失败"
       empty-title="没有符合条件的用户" empty-description="可以切换状态或调整搜索内容。" empty-icon="bi bi-person-x"
       aria-label="用户列表数据区" @retry="loadUsers">
-      <div class="user-collection" :class="`is-${viewMode}`">
+      <div class="user-collection" :class="`is-${viewMode}`" :style="cardGridStyle">
             <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
               @keydown.enter="openUserDetail(user)">
               <div class="card-top">
@@ -720,7 +720,7 @@ onUnmounted(() => {
       </div>
       <template #footer>
         <AppPagination :current-page="filters.page" :total-pages="pagination.totalPages"
-          :total-items="pagination.count" :page-size="filters.pageSize" item-label="位用户"
+          :total-items="pagination.count" :page-size="pagination.pageSize" item-label="位用户"
           :disabled="isLoading || isUpdating" :loading="isLoading" aria-label="用户列表分页" @change="changePage" />
       </template>
     </AppDataRegion>
@@ -1040,7 +1040,7 @@ onUnmounted(() => {
 /* ============ 用户卡片 ============ */
 .user-collection.is-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
   gap: var(--space-4);
 }
 
@@ -1785,20 +1785,10 @@ onUnmounted(() => {
   font-weight: 600;
 }
 
-@media (max-width:1180px) {
-  .user-collection.is-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 @media (max-width:900px) {
   .page-header {
     align-items: stretch;
     flex-direction: column;
-  }
-
-  .user-collection.is-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .toolbar {
@@ -1818,10 +1808,6 @@ onUnmounted(() => {
 
   .tab-indicator {
     display: none;
-  }
-
-  .user-collection.is-grid {
-    grid-template-columns: 1fr;
   }
 
 }

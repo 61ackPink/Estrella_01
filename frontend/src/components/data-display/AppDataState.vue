@@ -71,6 +71,20 @@ const emit = defineEmits<{
   place-items: center;
 }
 
+/* 只转箭头，让图标的圆形背景保持原位。 */
+@media (prefers-reduced-motion: no-preference) {
+  .state-icon .is-spinning {
+    display: inline-flex;
+    animation: app-data-state-spin 900ms linear infinite;
+  }
+}
+
+@keyframes app-data-state-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .app-data-state.is-error .state-icon {
   color: var(--color-danger);
   background: var(--color-danger-soft);

@@ -28,6 +28,7 @@ interface Props {
   placement?: ModalPlacement
   closeOnOverlay?: boolean
   bodyScroll?: boolean
+  stableBody?: boolean | 'compact' | 'tall'
   closeDisabled?: boolean
   initialFocus?: string
   keepMounted?: boolean
@@ -41,6 +42,7 @@ const props = withDefaults(defineProps<Props>(), {
   placement: 'center',
   closeOnOverlay: true,
   bodyScroll: true,
+  stableBody: false,
   closeDisabled: false,
   initialFocus: '',
   keepMounted: false,
@@ -223,7 +225,12 @@ onUnmounted(() => {
           </header>
 
           <!-- ============ 弹出层内容 ============ -->
-          <div class="modal-body" :class="{ 'is-scrollable': bodyScroll }">
+          <div class="modal-body" :class="{
+            'is-scrollable': bodyScroll,
+            'is-stable': stableBody,
+            'is-stable-compact': stableBody === 'compact',
+            'is-stable-tall': stableBody === 'tall',
+          }">
             <slot></slot>
           </div>
 
@@ -327,7 +334,7 @@ onUnmounted(() => {
 }
 
 .is-right .modal-body {
-  max-height: calc(100dvh - 137px);
+  --modal-body-max-height: calc(100dvh - 137px);
 }
 
 /* ============ 弹出层顶部 ============ */
@@ -352,11 +359,32 @@ onUnmounted(() => {
 
 /* ============ 弹出层内容和底部 ============ */
 .modal-body {
+  --modal-body-max-height: calc(100dvh - 190px);
+  --modal-body-padding: var(--space-6);
+
   min-height: 0;
   flex: 1 1 auto;
-  max-height: calc(100dvh - 190px);
-  padding: var(--space-6);
+  max-height: var(--modal-body-max-height);
+  padding: var(--modal-body-padding);
   overflow: hidden;
+}
+
+/* Tab 切换时保留同一块正文空间，长内容在弹窗内滚动，小屏继续用原来的高度上限。 */
+.modal-body.is-stable {
+  --modal-stable-content-size: 50dvh;
+
+  display: flex;
+  block-size: clamp(0px, calc(var(--modal-stable-content-size) + 2 * var(--modal-body-padding)), var(--modal-body-max-height));
+  flex-direction: column;
+}
+
+.modal-body.is-stable-compact {
+  /* 短屏也给常用字段留够空间，特别矮的视口仍受正文上限约束。 */
+  --modal-stable-content-size: max(42dvh, 22rem);
+}
+
+.modal-body.is-stable-tall {
+  --modal-stable-content-size: 68dvh;
 }
 
 .modal-body.is-scrollable {
@@ -495,8 +523,8 @@ onUnmounted(() => {
   }
 
   .modal-body {
-    max-height: calc(100dvh - 166px);
-    padding: var(--space-4);
+    --modal-body-max-height: calc(100dvh - 166px);
+    --modal-body-padding: var(--space-4);
   }
 
   .modal-footer {

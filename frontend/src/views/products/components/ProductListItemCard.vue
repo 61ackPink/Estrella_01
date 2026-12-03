@@ -3,6 +3,7 @@
 
 import { computed, ref, watch } from 'vue'
 
+import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
 import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import type { AppViewMode } from '@/components/navigation/AppViewSwitch.vue'
@@ -59,7 +60,9 @@ function getStatusVariant(status: ProductStatus) {
     : `查看商品详情：${product.name_zh || product.sku || product.id}`"
     :aria-pressed="selectionMode ? selected : undefined" @click="emit('activate')">
     <Transition name="app-fade">
-      <AppSelectionIndicator v-if="selectionMode" class="product-selection-indicator" :selected="selected" />
+      <AppItemActionSlot v-if="selectionMode" :view-mode="viewMode">
+        <AppSelectionIndicator :selected="selected" inline />
+      </AppItemActionSlot>
     </Transition>
 
     <div class="product-image">
@@ -139,8 +142,7 @@ function getStatusVariant(status: ProductStatus) {
     minmax(88px, .45fr);
 }
 
-.product-entry.is-list.has-actions,
-.product-entry.is-list.is-selecting {
+.product-entry.is-list.has-actions {
   padding-right: calc(var(--control-height-default) + var(--space-5));
 }
 
@@ -153,17 +155,6 @@ function getStatusVariant(status: ProductStatus) {
   border-color: var(--color-primary);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
-}
-
-.product-selection-indicator {
-  top: 50%;
-  right: var(--space-5);
-  transform: translateY(-50%);
-}
-
-.product-entry.is-grid .product-selection-indicator {
-  top: var(--space-5);
-  transform: none;
 }
 
 .product-entry.is-grid:hover,
@@ -391,11 +382,6 @@ function getStatusVariant(status: ProductStatus) {
     min-height: 0;
     align-content: start;
     grid-template-columns: minmax(0, 1fr);
-  }
-
-  .product-entry.is-list.has-actions,
-  .product-entry.is-list.is-selecting {
-    padding-right: calc(var(--control-height-default) + var(--control-height-default) + var(--space-5));
   }
 
   .is-list .product-image {
