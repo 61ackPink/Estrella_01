@@ -43,6 +43,12 @@ class OperationLogSummaryRuleTests(SimpleTestCase):
         """新增、上传和删除应使用业务动词及方头括号对象名。"""
         cases = [
             (
+                "integration_connections.create",
+                "新增第三方连接",
+                "元仓测试账号",
+                "新增了第三方连接【元仓测试账号】",
+            ),
+            (
                 "pages.create",
                 "创建页面",
                 "用户管理",
@@ -72,6 +78,24 @@ class OperationLogSummaryRuleTests(SimpleTestCase):
             with self.subTest(action=action):
                 self.assertEqual(
                     self.build_summary(action, action_name, target_name),
+                    expected,
+                )
+
+    def test_warehouse_sync_summary(self):
+        """同步摘要应包含连接名称，失败原因由日志字段单独保存。"""
+        cases = [
+            (OperationLog.Result.SUCCESS, "同步了连接【元仓测试账号】的仓库清单"),
+            (OperationLog.Result.FAILED, "同步连接【元仓测试账号】的仓库清单"),
+        ]
+        for result, expected in cases:
+            with self.subTest(result=result):
+                self.assertEqual(
+                    self.build_summary(
+                        "warehouse.sync_catalog",
+                        "同步仓库清单",
+                        "元仓测试账号",
+                        result=result,
+                    ),
                     expected,
                 )
 

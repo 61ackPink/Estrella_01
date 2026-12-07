@@ -111,6 +111,33 @@ class YcClient():
 
         return result
 
+    def auth_post(self, url: str, payload: dict, *, connection_id: int, credential_version: str, app_key: str, app_secret: str) -> dict:
+        """
+        获取可用的元仓 Token，再发送 POST 请求
+        Args:
+            url: url
+            payload: 请求载荷
+            connection_id:
+            credential_version:
+            app_key:
+            app_secret:
+
+        Returns:
+
+        """
+        from apps.integrations.warehouse.provider.yc.api.auth import get_token
+        # 1. 获取当前连接和凭据版本对应的 Token。
+        token = get_token(
+            self,
+            connection_id=connection_id,
+            credential_version=credential_version,
+            app_key=app_key,
+            app_secret=app_secret,
+        )
+        # 2. 带上 Token 发送请求，返回元仓响应。
+        return self.post(url, payload, token=token)
+
+
 if __name__ == '__main__':
     Yc = YcClient()
 

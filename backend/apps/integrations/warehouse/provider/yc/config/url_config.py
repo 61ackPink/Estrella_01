@@ -17,5 +17,9 @@ api_config = {
     "login": {
         "url": pub_config["base_url"]["url"] + "/api/openPlatform/authorization/login",
         "description": "授权"
+    },
+    "customer_warehouses": {
+        "url": pub_config["base_url"]["url"] + "/api/openPlatform/baseData/customerWarehouse",
+        "description": "查询当前元仓账号开通的仓库"
     }
 }

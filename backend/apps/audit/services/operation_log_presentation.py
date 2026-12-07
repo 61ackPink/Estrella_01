@@ -15,6 +15,11 @@ FIELD_NAMES = {
     "role": "角色",
     "code": "编码",
     "is_active": "启用状态",
+    "provider_code": "服务商",
+    "credentials_configured": "已设置凭据",
+    "added_count": "新增数量",
+    "updated_count": "更新数量",
+    "missing_count": "本次未返回数量",
     "is_visible": "菜单可见状态",
     "page_type": "页面类型",
     "parent": "上级目录",
@@ -106,6 +111,8 @@ MODULE_NAMES = {
     "dashboard": "仪表盘",
     "assets": "图片资源",
     "products": "商品管理",
+    "integrations": "第三方数据集成",
+    "warehouse": "仓库管理",
     "overseas_warehouse": "海外仓接入",
 }
 

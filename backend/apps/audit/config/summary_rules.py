@@ -10,6 +10,14 @@
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "integration_connections.create": {
+        "template": "新增了第三方连接{target}",
+        "failed_template": "新增第三方连接{target}",
+    },
+    "warehouse.sync_catalog": {
+        "template": "同步了连接{target}的仓库清单",
+        "failed_template": "同步连接{target}的仓库清单",
+    },
     "overseas_warehouse_warehouses.change_status": {
         "failed_template": "修改海外仓仓库状态{target}",
     },
@@ -166,6 +174,9 @@ FIELD_NAMES = {
     "default_site_code": "默认地区",
     "default_warehouse_code": "默认仓库",
     "warehouse_code": "仓库编码",
+    "added_count": "新增数量",
+    "updated_count": "更新数量",
+    "missing_count": "本次未返回数量",
     "warehouse_count": "同步后开通仓库数",
     "removed_warehouse_count": "本次撤销仓库数",
     "provider_code": "服务商",
