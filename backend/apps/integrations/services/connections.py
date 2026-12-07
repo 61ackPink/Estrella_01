@@ -6,12 +6,17 @@
 @Desc : 第三方连接的保存和读取
 """
 
+from hashlib import sha256
+
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
 from apps.audit.services import create_operation_log
 from apps.integrations.models import IntegrationConnection
-from apps.integrations.services.credential_crypto import encrypt_credentials
+from apps.integrations.services.credential_crypto import (
+    decrypt_credentials,
+    encrypt_credentials,
+)
 
 
 @transaction.atomic
@@ -70,3 +75,31 @@ def create_connection(*, name: str, provider_code: str, credentials: dict, opera
         audit_context=audit_context,
     )
     return connection
+
+
+def load_connection_access(connection_id: int,) -> tuple[IntegrationConnection, dict, str]:
+    """
+    读取一条已启用的连接，返回连接、凭据和凭据版本
+    Args:
+        connection_id: 连接的ID
+
+    Returns:
+
+    """
+    # 1. 找到连接，确认它还能用于查仓
+    try:
+        connection = IntegrationConnection.objects.get(pk=connection_id)
+    except IntegrationConnection.DoesNotExist:
+        raise ValidationError({"connection_id": "第三方连接不存在。"}) from None
+
+    if not connection.is_active:
+        raise ValidationError({"connection_id": "该第三方连接已停用。"})
+
+    # 2. 解密凭据，供后端客户端使用。
+    ciphertext = connection.credential_ciphertext
+    credentials = decrypt_credentials(ciphertext)
+
+    # 3. 用密文摘要区分凭据版本，方便查仓时选择正确的 Token 缓存。
+    credential_version = sha256(ciphertext.encode("ascii")).hexdigest()
+
+    return connection, credentials, credential_version
