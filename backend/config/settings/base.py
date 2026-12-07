@@ -29,6 +29,8 @@ INSTALLED_APPS = [
     "apps.overseas_warehouse",
     "apps.inventory",
     "apps.data_collectors",
+    "apps.integrations",    # 第三方数据集成
+    "apps.warehouse",
 ]
 
 AUTH_USER_MODEL = "users.User"

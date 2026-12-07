@@ -26,3 +26,6 @@ cryptography==50.0.2
 
 # 跨域处理
 django-cors-headers==4.9.0
+
+# requests库
+requests==2.34.2
