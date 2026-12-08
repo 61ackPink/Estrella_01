@@ -16,6 +16,7 @@ from apps.audit.services import (
     build_audit_context,
     create_operation_log,
 )
+from apps.rbac.config.initial_permissions import AUDIT_DENIAL_PERMISSION_CODES
 
 
 logger = logging.getLogger(__name__)
@@ -25,33 +26,6 @@ HIGH_RISK_METHODS = {
     "PUT",
     "PATCH",
     "DELETE",
-}
-HIGH_RISK_PERMISSION_CODES = {
-    "users.review",
-    "users.update",
-    "users.delete",
-    "roles.create",
-    "roles.update",
-    "roles.delete",
-    "roles.authorize",
-    "pages.create",
-    "pages.update",
-    "pages.delete",
-    "permissions.create",
-    "permissions.update",
-    "permissions.delete",
-    "assets.upload",
-    "assets.delete",
-    "products.create",
-    "products.update",
-    "products.change_status",
-    "products.delete",
-    "products.update_sensitive",
-    "products.manage_taxonomy",
-    "products.export_excel",
-    "products.access_attachments",
-    "products.manage_attachments",
-    "overseas_warehouse.manage_connections",
 }
 # 权限拒绝发生在视图执行之前，只能根据路由参数整理被操作对象的类型和编号。
 # 上传接口没有现成的图片编号，因此 target_id 会保持为空，这是正常情况。
@@ -79,17 +53,8 @@ class HasRBACPermission(BasePermission):
         if user.is_root:
             return True
 
-        permission_map = getattr(
-            view,
-            "permission_map",
-            {},
-        )
-        permission_config = permission_map.get(
-            request.method,
-        )
-        permission_codes = _normalize_permission_codes(
-            permission_config,
-        )
+        permission_map = getattr(view, "permission_map", {})
+        permission_codes = _normalize_permission_codes(permission_map.get(request.method))
 
         if not permission_codes:
             self.message = "接口没有配置操作权限。"
@@ -102,7 +67,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_codes[0],
+                permission_codes,
             )
             return False
 
@@ -111,7 +76,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_codes[0],
+                permission_codes,
             )
             return False
 
@@ -128,7 +93,7 @@ class HasRBACPermission(BasePermission):
             self._record_high_risk_denial(
                 request,
                 view,
-                permission_codes[0],
+                permission_codes,
             )
 
         return has_permission
@@ -137,13 +102,18 @@ class HasRBACPermission(BasePermission):
         self,
         request,
         view,
-        permission_code,
+        permission_codes,
     ):
         """尽力记录高风险写接口的权限拒绝。"""
-        if (
-            request.method not in HIGH_RISK_METHODS
-            or permission_code not in HIGH_RISK_PERMISSION_CODES
-        ):
+        if request.method not in HIGH_RISK_METHODS:
+            return
+
+        # 接口允许任一权限时，从候选中选一条需要审计的权限。
+        permission_code = next(
+            (code for code in permission_codes if code in AUDIT_DENIAL_PERMISSION_CODES),
+            None,
+        )
+        if permission_code is None:
             return
 
         module = permission_code.split(".", 1)[0]

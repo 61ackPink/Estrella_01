@@ -10,12 +10,13 @@ from threading import Lock
 from time import monotonic
 
 from django.core.cache.backends.locmem import LocMemCache
+from django.core.exceptions import ValidationError
 
-from apps.integrations.warehouse.provider.yc.api.client import (
+from apps.integrations.warehouse.yc.api.client import (
     YcClient,
     YcRequestsError,
 )
-from apps.integrations.warehouse.provider.yc.config import (
+from apps.integrations.warehouse.yc.config import (
     url_config,
     token_cache_config
 )
@@ -77,6 +78,22 @@ def request_token(client: YcClient, *, app_key: str, app_secret: str) -> str:
         raise YcRequestsError("yc_invalid_response", "元仓授权响应缺少有效的 Token。")
 
     return token
+
+
+def verify_credentials(credentials: dict) -> None:
+    """用当前保存的元仓凭据发起一次新的授权。"""
+    app_key = credentials.get("app_key")
+    app_secret = credentials.get("app_secret")
+
+    if (
+        not isinstance(app_key, str)
+        or not app_key.strip()
+        or not isinstance(app_secret, str)
+        or not app_secret.strip()
+    ):
+        raise ValidationError({"credentials": "已保存的元仓凭据不完整。"})
+
+    request_token(YcClient(), app_key=app_key, app_secret=app_secret)
 
 
 def get_token(client: YcClient, *, connection_id: int, credential_version: str, app_key: str, app_secret: str) -> str:

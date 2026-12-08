@@ -6,3 +6,4 @@
 @Desc : 
 """
 from .warehouse import Warehouse
+from .warehouse_default import WarehouseDefault

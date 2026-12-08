@@ -6,7 +6,7 @@
 @Desc : 
 """
 
-from apps.integrations.warehouse.provider.yc.config import (
+from apps.integrations.warehouse.yc.config import (
     url_config,
     http_config
 )

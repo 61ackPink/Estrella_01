@@ -10,27 +10,35 @@ from django.db import transaction
 
 from apps.audit.services import create_operation_log
 from apps.integrations.models import IntegrationConnection
+from apps.integrations.warehouse.query import get_warehouses
 from apps.warehouse.models.warehouse import Warehouse
 from apps.warehouse.services.catalog import compare_catalogs
 
 
+class WarehouseSyncConflictError(Exception):
+    """查仓期间连接发生变化，本次清单不能入库。"""
+
 @transaction.atomic
-def sync_catalog(
-    connection: IntegrationConnection,
-    incoming: list[dict],
-    *,
-    operator=None,
-    audit_context=None,
-) -> dict[str, int | list[str]]:
+def sync_catalog(connection: IntegrationConnection, incoming: list[dict], *, operator=None, audit_context=None,) -> dict[str, int | list[str]]:
     """同步一条连接的仓库清单，在同一事务记录操作日志。"""
-    # 1. 锁定连接，让同一条连接的同步依次执行。
+
+    # 1. 拿到服务商响应后，再锁定这条连接。
     locked_connection = (
         IntegrationConnection.objects.select_for_update()
-        .only("id", "name")
-        .get(pk=connection.pk)
+        .only("id", "name", "is_active", "provider_code", "credential_ciphertext")
+        .filter(pk=connection.pk)
+        .first()
     )
 
-    # 2. 读取本地清单，找出新增、变更和缺失的仓库。
+    # 2. 确认这份清单仍属于当前连接。期间停用、换密钥或删除都会中止入库。
+    if (
+            locked_connection is None
+            or not locked_connection.is_active
+            or locked_connection.provider_code != connection.provider_code
+            or locked_connection.credential_ciphertext != connection.credential_ciphertext
+    ):
+        raise WarehouseSyncConflictError("连接在查仓期间已变更，请重新同步。")
+
     current_by_code = {
         warehouse.warehouse_code: warehouse
         for warehouse in Warehouse.objects.filter(connection=locked_connection)
@@ -88,3 +96,17 @@ def sync_catalog(
         audit_context=audit_context,
     )
     return {**counts, "missing_codes": missing_codes}
+
+
+def sync_connection_warehouses(connection_id: int, *, operator=None, audit_context=None,) -> dict[str, int | list[str]]:
+    """按连接 ID 查仓，再把返回的仓库清单同步到本地。"""
+    # 1. 向服务商查仓，取得连接和统一格式的仓库清单。
+    connection, incoming = get_warehouses(connection_id)
+
+    # 2. 把清单交给现有的同步函数，入库时检查连接状态并写操作日志。
+    return sync_catalog(
+        connection,
+        incoming,
+        operator=operator,
+        audit_context=audit_context,
+    )

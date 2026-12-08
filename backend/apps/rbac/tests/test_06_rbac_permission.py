@@ -172,6 +172,27 @@ class HasRBACPermissionTests(TestCase):
         self.assertEqual(operation_log.target_id, "88")
         self.assertEqual(operation_log.ip_address, "127.0.0.9")
 
+    def test_high_risk_denial_audits_any_candidate_regardless_of_order(self):
+        """任一权限接口被拒绝时，高风险权限的位置不影响审计。"""
+        permission_orders = [
+            ("products.view", "roles.delete"),
+            ("roles.delete", "products.view"),
+        ]
+        for permission_codes in permission_orders:
+            with self.subTest(permission_codes=permission_codes):
+                log_count = OperationLog.objects.count()
+                self.assertFalse(
+                    self.check_permission(
+                        method="DELETE",
+                        mapping={"DELETE": permission_codes},
+                        view_kwargs={"role_id": 88},
+                    )
+                )
+                self.assertEqual(OperationLog.objects.count(), log_count + 1)
+                operation_log = OperationLog.objects.latest("id")
+                self.assertEqual(operation_log.action, "roles.delete")
+                self.assertEqual(operation_log.target_id, "88")
+
     def test_high_risk_denial_without_role_creates_log(self):
         """未分配角色的已登录用户尝试高风险操作也应记录。"""
         self.user.role = None

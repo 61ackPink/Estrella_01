@@ -5,10 +5,10 @@
 @Time : 2026/12/7 17:21
 @Desc : 
 """
-from apps.integrations.warehouse.provider.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.yc.api.client import YcRequestsError
 
 
-def warehouses_map(rows: list[dict]) -> list[dict]:
+def map_warehouses(rows: list[dict]) -> list[dict]:
     """
     将元仓仓库字段转换成项目统一的仓库资料
     Args:
@@ -19,6 +19,9 @@ def warehouses_map(rows: list[dict]) -> list[dict]:
     """
     warehouses = []
     for row in rows:
+        if not isinstance(row, dict):
+            raise YcRequestsError("yc_invalid_response", "元仓仓库记录格式不正确。")
+
         # 1. 保留字符串编码和前导零，只去掉两端空白
         code = row.get("code")
         if not isinstance(code, str) or not code.strip():

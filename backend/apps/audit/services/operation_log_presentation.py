@@ -15,6 +15,7 @@ FIELD_NAMES = {
     "role": "角色",
     "code": "编码",
     "is_active": "启用状态",
+    "is_enabled": "仓库启停状态",
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",
     "added_count": "新增数量",
@@ -102,6 +103,7 @@ TARGET_MODULE_NAMES = {
     "product_tag": "商品标签",
     "product": "商品管理",
     "product_attachment": "商品管理",
+    "warehouse": "仓库管理",
 }
 
 MODULE_NAMES = {

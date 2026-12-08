@@ -11,7 +11,7 @@ from io import StringIO
 from django.core.management import call_command
 from django.test import TestCase
 
-from apps.rbac.models import Page, Permission, Role, RolePage
+from apps.rbac.models import Page, Permission
 
 
 class InitPermissionsTests(TestCase):
@@ -32,7 +32,11 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 39)
+        self.assertEqual(Permission.objects.count(), 48)
+        connection_create = Permission.objects.get(code="integrations.connection.create")
+        self.assertIsNone(connection_create.page_id)
+        self.assertTrue(connection_create.is_system)
+        self.assertTrue(connection_create.is_active)
         warehouse_page = Page.objects.get(code="overseas_warehouse_configuration")
         self.assertEqual(warehouse_page.parent.code, "overseas_warehouse")
         self.assertFalse(warehouse_page.is_visible)
@@ -186,10 +190,10 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增14项", output)
-        self.assertIn("权限新增39项", output)
+        self.assertIn("权限新增48项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
-        """系统权限应关联到各自的管理页面。"""
+        """页面权限应关联到对应页面，独立权限没有页面。"""
         self.run_command()
 
         expected_page_codes = {
@@ -210,6 +214,20 @@ class InitPermissionsTests(TestCase):
             module = permission.code.split(".", 1)[0]
 
             with self.subTest(permission_code=permission.code):
+                if permission.code in {
+                    "integrations.connection.create",
+                    "integrations.connection.view",
+                    "integrations.connection.update",
+                    "integrations.connection.delete",
+                    "integrations.connection.test",
+                    "warehouse.catalog.sync",
+                    "warehouse.catalog.view",
+                    "warehouse.catalog.change_status",
+                    "warehouse.defaults.change",
+                }:
+                    self.assertIsNone(permission.page_id)
+                    continue
+
                 expected_page_code = expected_page_codes[module]
                 if permission.code == "products.manage_taxonomy":
                     expected_page_code = "products_taxonomy"
@@ -236,31 +254,13 @@ class InitPermissionsTests(TestCase):
             is_system=False,
             is_active=False,
         )
-        legacy_product_page = Page.objects.create(
-            name="旧商品页",
-            code="product_management",
-            route_path="/products/list",
-            component_key="product-management",
-        )
-        legacy_asset_page = Page.objects.create(
-            name="旧图片资源页",
-            code="product_assets",
-            route_path="/products/assets",
-            component_key="asset-management",
-        )
-        role = Role.objects.create(
-            name="旧商品页面角色",
-            code="legacy_product_page_role",
-        )
-        RolePage.objects.create(role=role, page=legacy_product_page)
-
         output = self.run_command()
 
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 39)
+        self.assertEqual(Permission.objects.count(), 48)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -275,18 +275,8 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(old_permission.page_id, old_page.pk)
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
-        legacy_product_page.refresh_from_db()
-        legacy_asset_page.refresh_from_db()
-        self.assertEqual(legacy_product_page.code, "products_master")
-        self.assertEqual(legacy_asset_page.code, "products_asset")
-        self.assertTrue(
-            RolePage.objects.filter(
-                role=role,
-                page=legacy_product_page,
-            ).exists()
-        )
-        self.assertIn("页面新增11项、更新3项", output)
-        self.assertIn("权限新增38项、更新1项", output)
+        self.assertIn("页面新增13项、更新1项", output)
+        self.assertIn("权限新增47项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复初始化保留管理员设置的海外仓菜单显示状态。"""
@@ -296,8 +286,8 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 39)
+        self.assertEqual(Permission.objects.count(), 48)
         self.assertTrue(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
         self.assertIn("页面新增0项、更新14项", output)
-        self.assertIn("权限新增0项、更新39项", output)
+        self.assertIn("权限新增0项、更新48项", output)

@@ -10,7 +10,7 @@ import json
 import requests
 from urllib.parse import urlsplit
 
-from apps.integrations.warehouse.provider.yc.config import (
+from apps.integrations.warehouse.yc.config import (
     url_config,
     http_config
 )
@@ -125,7 +125,7 @@ class YcClient():
         Returns:
 
         """
-        from apps.integrations.warehouse.provider.yc.api.auth import get_token
+        from apps.integrations.warehouse.yc.api.auth import get_token
         # 1. 获取当前连接和凭据版本对应的 Token。
         token = get_token(
             self,

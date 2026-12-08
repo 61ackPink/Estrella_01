@@ -171,7 +171,7 @@ def _format_value(value, *, field):
         return "无"
 
     if isinstance(value, bool):
-        if field == "is_active":
+        if field in {"is_active", "is_enabled"}:
             return "启用" if value else "停用"
         return "是" if value else "否"
 

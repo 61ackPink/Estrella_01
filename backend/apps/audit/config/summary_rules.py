@@ -6,10 +6,20 @@
 @Desc  : 操作日志摘要文案和动作规则配置
 """
 
-
 # 普通动作直接配置模板；特殊动作通过 handler 交给摘要生成器处理。
 # {target} 已包含中文方头括号，对象为空时为空字符串。
 ACTION_SUMMARY_RULES = {
+    "integration_connections.test": {
+        "template": "测试了第三方连接{target}",
+        "failed_template": "测试第三方连接{target}",
+    },
+    "integration_connections.delete": {
+        "template": "删除了第三方连接{target}",
+        "failed_template": "删除第三方连接{target}",
+    },
+    "integration_connections.update": {
+        "failed_template": "修改第三方连接{target}",
+    },
     "integration_connections.create": {
         "template": "新增了第三方连接{target}",
         "failed_template": "新增第三方连接{target}",
@@ -17,6 +27,12 @@ ACTION_SUMMARY_RULES = {
     "warehouse.sync_catalog": {
         "template": "同步了连接{target}的仓库清单",
         "failed_template": "同步连接{target}的仓库清单",
+    },
+    "warehouse.catalog.change_status": {
+        "failed_template": "修改仓库{target}的启停状态",
+    },
+    "warehouse.defaults.change": {
+        "failed_template": "修改连接{target}的默认仓库",
     },
     "overseas_warehouse_warehouses.change_status": {
         "failed_template": "修改海外仓仓库状态{target}",
@@ -193,6 +209,7 @@ FIELD_NAMES = {
     "code": "编码",
     "description": "说明",
     "is_active": "状态",
+    "is_enabled": "仓库启停状态",
     "is_visible": "菜单可见状态",
     "page_type": "页面类型",
     "parent": "上级目录",
