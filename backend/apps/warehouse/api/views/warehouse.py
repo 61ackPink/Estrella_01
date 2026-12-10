@@ -21,7 +21,7 @@ from apps.warehouse.api.serializers.warehouse import (
     WarehouseStatusSerializer,
 )
 from apps.warehouse.models.warehouse import Warehouse
-from apps.warehouse.services.status import DefaultWarehouseDisableError, change_warehouse_status
+from apps.warehouse.services.status_service import DefaultWarehouseDisableError, change_warehouse_status
 from common.api.pagination import StandardPageNumberPagination
 from common.api.responses import CustomResponse
 

@@ -25,5 +25,13 @@ api_config = {
     "stock_list": {
         "url": pub_config["base_url"]["url"] + "/api/openPlatform/stock/list",
         "description": "查询指定仓库的库存分页"
+    },
+    "product_list": {
+        "url": pub_config["base_url"]["url"] + "/api/openPlatform/product/list",
+        "description": "查询指定仓库的商品列表"
     }
+    # "product_detail": {
+    #     "url": pub_config["base_url"]["url"] + "/api/openPlatform/product/detail",
+    #     "description": "根据商品 SKU 查询元仓商品详情"
+    # }
 }

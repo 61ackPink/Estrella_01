@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : sync.py
+@File  : sync_service.py
 @Author: 61ackPink
 @Time : 2026/12/7 17:51
 @Desc : 仓库同步
@@ -12,7 +12,7 @@ from apps.audit.services import create_operation_log
 from apps.integrations.models import IntegrationConnection
 from apps.integrations.warehouse.query import get_warehouses
 from apps.warehouse.models.warehouse import Warehouse
-from apps.warehouse.services.catalog import compare_catalogs
+from apps.warehouse.services.catalog_service import compare_catalogs
 
 
 class WarehouseSyncConflictError(Exception):

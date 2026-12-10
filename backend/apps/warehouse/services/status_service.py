@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : status.py
+@File  : status_service.py
 @Author: 61ackPink
 @Time : 2026/12/8
 @Desc : 保存仓库启停状态并记录操作日志

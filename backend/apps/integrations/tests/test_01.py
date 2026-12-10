@@ -13,6 +13,7 @@ os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
 django.setup()
 from apps.integrations.services.connections import load_connection_access
 from apps.integrations.warehouse.yc.stock import get_stock
+from apps.integrations.warehouse.yc.products import get_product_page, get_product_list
 
 
 def test_get_stock():
@@ -31,7 +32,6 @@ def test_get_stock():
         credential_version=credential_version,
         credentials=credentials,
         code=code,
-        page_size=100,
     )
 
     print(f"元仓报告的总条数：{result['count']}")
@@ -43,6 +43,37 @@ def test_get_stock():
         print(result)
 
 
+def test_get_product_detail():
+    connection_id = 7
+    code = "055"
+
+    connection, credentials, credential_version = load_connection_access(connection_id)
+
+    detail = get_product_detail(
+        connection_id=connection.pk,
+        credential_version=credential_version,
+        credentials=credentials,
+        product_sku="SET-001",
+    )
+
+    print(detail)
+
+
+def test_get_product_list():
+    connection_id = 7
+    code = "055"
+
+    connection, credentials, credential_version = load_connection_access(connection_id)
+
+    response = get_product_list(
+        connection_id=connection.pk,
+        credential_version=credential_version,
+        credentials=credentials,
+    )
+
+    print(response)
+
 if __name__ == '__main__':
-    test_get_stock()
+    # test_get_stock()
+    test_get_product_list()
     pass

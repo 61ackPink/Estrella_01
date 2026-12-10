@@ -17,7 +17,7 @@ from apps.integrations.models import IntegrationConnection
 from apps.rbac.api.base import RBACAPIView
 from apps.warehouse.api.serializers.defaults import WarehouseDefaultInfoSerializer, WarehouseDefaultSerializer
 from apps.warehouse.models import Warehouse
-from apps.warehouse.services.defaults import (
+from apps.warehouse.services.defaults_service import (
     DefaultWarehouseUnavailableError,
     get_warehouse_default,
     save_warehouse_default,

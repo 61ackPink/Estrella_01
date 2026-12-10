@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : catalog.py
+@File  : catalog_service.py
 @Author: 61ackPink
 @Time : 2026/12/7 17:06
 @Desc : 校验统一格式的仓库清单

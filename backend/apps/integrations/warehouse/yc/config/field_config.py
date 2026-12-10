@@ -31,4 +31,40 @@ all_field = {
         "pending_quantity": "waitShelf",  # 待上架
         "occupied_quantity": "occupy",  # 锁定库存
     },
+    # 商品
+    "product": {
+        "product_sku": "customerSku",   # 商品SKU
+        "image_url": "productImages",   # 商品图片
+        "product_size": "productSpecs", # 商品尺寸
+    },
 }
+
+
+def map_fields(row: dict, *, fields: dict, source_fields: dict) -> dict:
+    """按字段配置取值，支持点分路径，并处理缺失字段。"""
+    result = {}
+
+    for field_name, rule in fields.items():
+        # 1. 从原始记录开始，按路径逐层取值。
+        source_path = source_fields.get(field_name)
+        value = None
+
+        if source_path is not None:
+            value = row
+            for key in source_path.split("."):
+                if not isinstance(value, dict):
+                    value = None
+                    break
+                value = value.get(key)
+
+        # 2. 路径取不到值时使用默认值。没有默认值的字段必填。
+        #    只检查 None，所以元仓返回的 0 和 False 会原样保留。
+        if value is None:
+            if "default" not in rule:
+                raise ValueError(f"缺少必填字段 {field_name}。")
+            value = rule["default"]
+
+        # 3. 用系统字段名写入结果。
+        result[field_name] = value
+
+    return result

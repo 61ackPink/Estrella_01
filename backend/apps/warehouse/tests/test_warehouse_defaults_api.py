@@ -121,7 +121,7 @@ class WarehouseDefaultsAPITests(APITestCase):
     def test_default_change_is_rolled_back_if_logging_fails(self):
         self.role.permissions.add(self.permissions["warehouse.defaults.change"])
 
-        with patch("apps.warehouse.services.defaults.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.warehouse.services.defaults_service.create_operation_log", side_effect=RuntimeError):
             response = self.client.patch(self.url, {"default_warehouse_id": self.warehouse.pk}, format="json")
 
         self.assertEqual(response.status_code, 500)

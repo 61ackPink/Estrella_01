@@ -16,7 +16,7 @@ from apps.audit.services import build_audit_context
 from apps.integrations.services.credential_crypto import CredentialCryptoError
 from apps.integrations.warehouse.query import WarehouseQueryError
 from apps.rbac.api.base import RBACAPIView
-from apps.warehouse.services.sync import WarehouseSyncConflictError, sync_connection_warehouses
+from apps.warehouse.services.sync_service import WarehouseSyncConflictError, sync_connection_warehouses
 from common.api.responses import CustomResponse
 
 

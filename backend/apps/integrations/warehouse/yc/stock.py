@@ -7,17 +7,27 @@
 """
 
 from django.core.exceptions import ValidationError
+from django.utils import timezone
+
 from apps.integrations.warehouse.yc.api.client import (
     YcClient,
     YcRequestsError,
 )
-from apps.integrations.warehouse.yc.config import url_config
+from apps.integrations.warehouse.yc.mappers.stock import map_stock
+from apps.integrations.warehouse.yc.config import (
+    url_config,
+    http_config
+)
+from apps.integrations.warehouse.yc.api.pagination import (
+    validate_page,
+    read_all_pages,
+)
 
-from django.utils import timezone
 
-from apps.integrations.warehouse.yc.mappers.stock import map_stock_page
+STOCK_PAGE_SIZE = http_config.MAX_PAGE_SIZE
 
-def get_stock_page(*, connection_id: int, credential_version: str, credentials: dict, code: str, page: int, page_size: int,) -> dict:
+
+def get_stock_page(*, connection_id: int, credential_version: str, credentials: dict, code: str, page: int,) -> dict:
     """
     查询指定仓库的一页库存，返回元仓的完整分页数据
     Args:
@@ -26,7 +36,6 @@ def get_stock_page(*, connection_id: int, credential_version: str, credentials: 
         credentials:
         code:
         page:
-        page_size:
 
     Returns:
 
@@ -38,39 +47,28 @@ def get_stock_page(*, connection_id: int, credential_version: str, credentials: 
     if type(page) is not int or page < 1:
         raise ValidationError({"page": "页码必须是大于等于 1 的整数。"})
 
-    if type(page_size) is not int or page_size < 1:
-        raise ValidationError({"page_size": "每页条数必须是大于等于 1 的整数。"})
-
     # 2. 交给客户端处理授权，并查询指定仓库的一页库存。
     response = YcClient().auth_post(
-        url_config.api_config["stock_list"]["url"],
-        {
+        url=url_config.api_config["stock_list"]["url"],
+        payload={
             "warehouseCode": code,
             "page": page,
-            "prePage": page_size,
+            "prePage": STOCK_PAGE_SIZE,
         },
         connection_id=connection_id,
         credential_version=credential_version,
         credentials=credentials,
     )
 
-    # 3. 检查分页结构，返回整页库存数据。
-    data = response.get("data")
-    if (
-            not isinstance(data, dict)
-            or not isinstance(data.get("list"), list)
-            or type(data.get("total")) is not int
-            or data["total"] < 0
-    ):
-        raise YcRequestsError(
-            "yc_invalid_response",
-            "元仓库存响应缺少有效的分页数据。",
-        )
-
-    return data
+    # 3. 核对页码和分页结构，返回元仓的原始数据。
+    return validate_page(
+        response.get("data"),
+        page=page,
+        page_size=STOCK_PAGE_SIZE,
+    )
 
 
-def get_stock(*, connection_id: int, credential_version: str, credentials: dict, code: str, page_size: int,) -> dict:
+def get_stock(*, connection_id: int, credential_version: str, credentials: dict, code: str,) -> dict:
     """
     获取指定仓库的全部库存数据
     Args:
@@ -78,59 +76,75 @@ def get_stock(*, connection_id: int, credential_version: str, credentials: dict,
         credential_version:
         credentials:
         code:
-        page_size:
 
     Returns:
 
     """
-    query = {
-        "connection_id": connection_id,
-        "credential_version": credential_version,
-        "credentials": credentials,
-        "code": code,
-        "page_size": page_size,
-    }
-    # 1. 读取第 1 页，根据元仓实际返回的每页条数计算总页数。
-    first_page = map_stock_page(get_stock_page(page=1, **query), code=code)
-    count = first_page["count"]
-    actual_page_size = first_page["page_size"]
-    results = list(first_page["results"])
 
-    if first_page["page"] != 1 or len(results) != min(count, actual_page_size):
-        raise YcRequestsError("yc_invalid_response", "元仓返回的库存首页不完整。")
-
-    # 计算总页数
-    total_pages = (count + actual_page_size - 1) // actual_page_size
-
-    # 2. 读取后续页，核对分页信息后按顺序合并。
-    for page in range(2, total_pages + 1):
-        current_page = map_stock_page(get_stock_page(page=page, **query), code=code)
-
-        if current_page["count"] != count:
-            raise YcRequestsError(
-                "yc_stock_total_changed",
-                "读取期间库存明细总数已变化，请重新查询。",
-            )
-
-        expected_rows = min(actual_page_size, count - (page - 1) * actual_page_size)
-        if (
-                current_page["page"] != page
-                or current_page["page_size"] != actual_page_size
-                or len(current_page["results"]) != expected_rows
-        ):
-            raise YcRequestsError("yc_invalid_response", "元仓返回的库存分页不完整。")
-
-        results.extend(current_page["results"])
-
-    # 3. 读齐后返回整仓明细。
-    if len(results) != count:
-        raise YcRequestsError("yc_invalid_response", "库存明细条数与总数不一致。")
+    count, rows = read_all_pages(
+        get_stock_page,
+        page_size=STOCK_PAGE_SIZE,
+        connection_id=connection_id,
+        credential_version=credential_version,
+        credentials=credentials,
+        code=code,
+    )
 
     return {
         "count": count,
-        "results": results,
+        "results": map_stock(rows, code=code),
         "fetched_at": timezone.localtime().isoformat(),
     }
 
-if __name__ == '__main__':
-    pass
+
+# def get_stock(*, connection_id: int, credential_version: str, credentials: dict, code: str,) -> dict:
+#     """
+#     获取指定仓库的全部库存数据
+#     Args:
+#         connection_id:
+#         credential_version:
+#         credentials:
+#         code:
+#
+#     Returns:
+#
+#     """
+#     # 1. 先读取第 1 页，根据总条数计算页数。
+#     query = {
+#         "connection_id": connection_id,
+#         "credential_version": credential_version,
+#         "credentials": credentials,
+#         "code": code,
+#     }
+#     first_page = get_stock_page(page=1, **query)
+#     count = first_page["total"]
+#     rows = list(first_page["list"])
+#
+#     if len(rows) != min(count, STOCK_PAGE_SIZE):
+#         raise YcRequestsError("yc_invalid_response", "元仓返回的库存首页不完整。")
+#
+#     # 计算总页数
+#     total_pages = (count + STOCK_PAGE_SIZE - 1) // STOCK_PAGE_SIZE
+#
+#     # 2. 读取后续页，核对总数和条数后合并原始明细。
+#     for page in range(2, total_pages + 1):
+#         current_page = get_stock_page(page=page, **query)
+#
+#         if current_page["total"] != count:
+#             raise YcRequestsError("yc_page_total_changed","读取期间库存明细总数已变化，请重新查询。",)
+#
+#         expected_rows = min(STOCK_PAGE_SIZE, count - (page - 1) * STOCK_PAGE_SIZE)
+#         if len(current_page["list"]) != expected_rows:
+#             raise YcRequestsError("yc_invalid_response", "元仓返回的库存分页不完整。")
+#
+#         rows.extend(current_page["list"])
+#
+#     # 3. 读齐后一次性整理字段，返回整仓明细。
+#     if len(rows) != count:
+#         raise YcRequestsError("yc_invalid_response", "库存明细条数与总数不一致。")
+#
+#     return {
+#         "count": count,
+#         "results": map_stock(rows, code=code),
+#         "fetched_at": timezone.localtime().isoformat(),
+#     }

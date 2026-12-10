@@ -86,7 +86,6 @@ def get_stock(connection_id: int, code: str) -> tuple[IntegrationConnection, dic
             credential_version=credential_version,
             credentials=credentials,
             code=code,
-            page_size=100,
         )
     except YcRequestsError as exc:
         raise StockQueryError.from_provider_code(exc.code) from None

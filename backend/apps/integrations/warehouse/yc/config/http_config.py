@@ -14,3 +14,6 @@ MAX_RESPONSE_BYTES = 1024 * 1024
 
 # 元仓响应中 state 字段的业务成功值。
 SUCCESS_STATE = "000001"
+
+# 请求数据，一页最大数量
+MAX_PAGE_SIZE = 100

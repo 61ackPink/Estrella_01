@@ -9,7 +9,7 @@ from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services import create_access_token
 from apps.warehouse.models.warehouse import Warehouse
-from apps.warehouse.services.sync import sync_catalog
+from apps.warehouse.services.sync_service import sync_catalog
 
 
 class WarehouseStatusAPITests(APITestCase):
@@ -97,7 +97,7 @@ class WarehouseStatusAPITests(APITestCase):
     def test_status_change_is_rolled_back_when_audit_logging_fails(self):
         self.role.permissions.add(self.permission)
 
-        with patch("apps.warehouse.services.status.create_operation_log", side_effect=RuntimeError):
+        with patch("apps.warehouse.services.status_service.create_operation_log", side_effect=RuntimeError):
             response = self.client.patch(self.url, {"is_enabled": False}, format="json")
 
         self.assertEqual(response.status_code, 500)

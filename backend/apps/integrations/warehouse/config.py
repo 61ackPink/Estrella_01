@@ -26,6 +26,12 @@ field_config = {
         "pending_quantity": {"type": int | None, "default": None},  # 待上架数量
         "occupied_quantity": {"type": int | None, "default": None},  # 占用数量
     },
+    # 商品详情字段
+    "product": {
+        "product_sku": {"type": str},   # 商品sku
+        "image_url": {"type": str | None, "default": None}, # 商品图片地址
+        "product_size": {"type": dict | None, "default": None}, # 商品尺寸
+    },
 }
 
 # ================== 海外仓服务商功能函数查询配置 ==================

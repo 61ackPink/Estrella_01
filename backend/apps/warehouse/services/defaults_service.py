@@ -1,6 +1,6 @@
 """
 -*- coding: utf-8 -*-
-@File  : defaults.py
+@File  : defaults_service.py
 @Author: 61ackPink
 @Time : 2026/12/8
 @Desc : 查看、设置和清除连接的默认仓库

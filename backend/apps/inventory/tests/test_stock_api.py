@@ -35,26 +35,41 @@ class StockAPITests(APITestCase):
 
     def test_returns_all_stock_for_local_warehouse_id(self):
         self.role.permissions.add(self.permission)
-        stock = {
-            "count": 2,
-            "fetched_at": "2026-12-09T15:00:00+08:00",
-            "results": [
-                {"external_sku": "A", "product_name": "商品 A", "available_quantity": 1, "ownerCode": "demo"},
-                {"external_sku": "B", "product_name": "商品 B", "available_quantity": 0},
-            ],
-        }
+        rows = [
+            {"warehouseCode": "055", "customerSku": "A", "customerSkuName": "商品 A", "available": 1},
+            {"warehouseCode": "055", "customerSku": "B", "customerSkuName": "商品 B", "available": 0},
+        ]
+        pages = [
+            {"data": {"page": page, "prePage": 1, "total": 2, "list": [row]}}
+            for page, row in enumerate(rows, start=1)
+        ]
 
-        with patch("apps.inventory.services.stock_service.get_stock", return_value=(self.connection, stock)) as read:
+        with (
+            patch("apps.integrations.warehouse.query.load_connection_access", return_value=(self.connection, {}, "test")),
+            patch("apps.integrations.warehouse.yc.stock.STOCK_PAGE_SIZE", 1),
+            patch("apps.integrations.warehouse.yc.stock.YcClient.auth_post", side_effect=pages) as post,
+        ):
             response = self.client.get(self.url, self.params)
 
         self.assertEqual(response.status_code, 200)
-        read.assert_called_once_with(self.connection.pk, "055")
+        self.assertEqual([call.kwargs["payload"] for call in post.call_args_list], [
+            {"warehouseCode": "055", "page": 1, "prePage": 1},
+            {"warehouseCode": "055", "page": 2, "prePage": 1},
+        ])
         data = response.json()["data"]
         self.assertEqual(data["warehouse"]["id"], self.warehouse.pk)
         self.assertEqual(data["count"], len(data["results"]))
         self.assertEqual(data["results"][0], {
-            "external_sku": "A", "product_name": "商品 A", "available_quantity": 1,
+            "product_sku": "A",
+            "erp_sku": None,
+            "product_name": "商品 A",
+            "product_name_en": None,
+            "available_quantity": 1,
+            "prepare_quantity": None,
+            "pending_quantity": None,
+            "occupied_quantity": None,
         })
+        self.assertEqual(data["results"][1]["available_quantity"], 0)
 
     def test_permission_and_parameter_checks_stop_before_stock_query(self):
         with patch("apps.inventory.services.stock_service.get_stock") as read:

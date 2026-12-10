@@ -20,7 +20,7 @@ class StockQueryError(Exception):
 
     _PROVIDER_ERROR_CODES = {
         "yc_timeout": "stock_query_timeout",
-        "yc_stock_total_changed": "stock_total_changed",
+        "yc_page_total_changed": "stock_total_changed",
     }
 
     def __init__(self, code: str):
