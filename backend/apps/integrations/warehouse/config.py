@@ -28,9 +28,9 @@ field_config = {
     },
     # 商品详情字段
     "product": {
-        "product_sku": {"type": str},   # 商品sku
-        "image_url": {"type": str | None, "default": None}, # 商品图片地址
-        "product_size": {"type": dict | None, "default": None}, # 商品尺寸
+        "product_sku": {"type": str},  # 商品sku
+        "image_url": {"type": str | None, "default": None},  # 商品图片地址
+        "product_size": {"type": dict | None, "default": None},  # 商品尺寸
     },
 }
 
@@ -40,7 +40,9 @@ provider_config = {
     "yc": {
         # 查询仓库清单
         "warehouse": "apps.integrations.warehouse.yc.warehouses.get_warehouses",
-        # 查询整仓库存
+        # 查询全部库存
         "stock": "apps.integrations.warehouse.yc.stock.get_stock",
+        # 查询全部商品
+        "product": "apps.integrations.warehouse.yc.products.get_product_list",
     },
 }

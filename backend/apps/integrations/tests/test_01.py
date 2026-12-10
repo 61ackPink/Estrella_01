@@ -14,6 +14,7 @@ django.setup()
 from apps.integrations.services.connections import load_connection_access
 from apps.integrations.warehouse.yc.stock import get_stock
 from apps.integrations.warehouse.yc.products import get_product_page, get_product_list
+from apps.integrations.warehouse import query
 
 
 def test_get_stock():
@@ -73,7 +74,18 @@ def test_get_product_list():
 
     print(response)
 
+
+def test_get_product():
+    connection_id = 7
+    code = "055"
+
+    connection, credentials, credential_version = load_connection_access(connection_id)
+    res = query.get_products(connection_id=connection_id, code=code)
+
+    print(res)
+
 if __name__ == '__main__':
     # test_get_stock()
-    test_get_product_list()
+    # test_get_product_list()
+    test_get_product()
     pass

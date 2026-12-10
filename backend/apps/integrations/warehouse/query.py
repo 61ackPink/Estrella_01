@@ -91,3 +91,37 @@ def get_stock(connection_id: int, code: str) -> tuple[IntegrationConnection, dic
         raise StockQueryError.from_provider_code(exc.code) from None
 
     return connection, stock
+
+
+def get_products(connection_id: int) -> tuple[IntegrationConnection, dict]:
+    """
+    按连接选择服务商，返回连接和整理后的商品列表
+    Args:
+        connection_id:
+        code:
+
+    Returns:
+
+    """
+    # 1. 读取已启用的连接和凭据
+    connection, credentials, credential_version = load_connection_access(connection_id)
+
+    # 2. 找到当前服务商的商品查询函数。
+    provider = provider_config.get(connection.provider_code, {})
+    query_path = provider.get("product")
+    if query_path is None:
+        raise ValidationError({"provider_code": "该服务商暂不支持查询商品。"})
+
+    query = import_string(query_path)
+
+    # 3. 查询商品列表，把服务商错误转成统一的商品查询异常。
+    try:
+        products = query(
+            connection_id=connection.pk,
+            credential_version=credential_version,
+            credentials=credentials,
+        )
+    except YcRequestsError as exc:
+        raise ProductQueryError.from_provider_code(exc.code) from None
+
+    return connection, products
