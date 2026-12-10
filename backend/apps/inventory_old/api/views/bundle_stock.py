@@ -6,9 +6,9 @@
 @Desc  : 按连接和仓库读取组合列表及可组套数
 """
 
-from apps.inventory.api.serializers.stock import BundleDetailQuerySerializer, StockPageQuerySerializer
-from apps.inventory.api.views.stock import StockReadView
-from apps.inventory.services.bundle_stock_service import read_bundle_stock_detail, read_bundle_stock_list
+from apps.inventory_old.api.serializers.stock import BundleDetailQuerySerializer, StockPageQuerySerializer
+from apps.inventory_old.api.views.stock import StockReadView
+from apps.inventory_old.services.bundle_stock_service import read_bundle_stock_detail, read_bundle_stock_list
 from common.api.responses import CustomResponse
 
 

@@ -38,18 +38,26 @@ _token_locks = tuple(
 )
 
 
-def request_token(client: YcClient, *, app_key: str, app_secret: str) -> str:
+def request_token(client: YcClient, *, credentials: dict) -> str:
     """
     向元仓授权接口 获取 token
     Args:
         client: yc client
-        app_key: key
-        app_secret: secret
-
+        credentials: dict
     Returns:
 
     """
-    # 1、读取登录地址，按元仓要求组织凭据
+    # 1、检查凭据，并按元仓要求组织登录请求
+    app_key = credentials.get("app_key")
+    app_secret = credentials.get("app_secret")
+    if (
+            not isinstance(app_key, str)
+            or not app_key.strip()
+            or not isinstance(app_secret, str)
+            or not app_secret.strip()
+    ):
+        raise ValidationError({"credentials": "已保存的元仓凭据不完整。"})
+
     login_url = url_config.api_config["login"]["url"]
     payload = {
         "appKey": app_key,
@@ -82,21 +90,10 @@ def request_token(client: YcClient, *, app_key: str, app_secret: str) -> str:
 
 def verify_credentials(credentials: dict) -> None:
     """用当前保存的元仓凭据发起一次新的授权。"""
-    app_key = credentials.get("app_key")
-    app_secret = credentials.get("app_secret")
-
-    if (
-        not isinstance(app_key, str)
-        or not app_key.strip()
-        or not isinstance(app_secret, str)
-        or not app_secret.strip()
-    ):
-        raise ValidationError({"credentials": "已保存的元仓凭据不完整。"})
-
-    request_token(YcClient(), app_key=app_key, app_secret=app_secret)
+    request_token(YcClient(), credentials=credentials)
 
 
-def get_token(client: YcClient, *, connection_id: int, credential_version: str, app_key: str, app_secret: str) -> str:
+def get_token(client: YcClient, *, connection_id: int, credential_version: str, credentials: dict,) -> str:
     """
     获取token
         若缓存token可用，直接返回
@@ -105,8 +102,7 @@ def get_token(client: YcClient, *, connection_id: int, credential_version: str, 
         client: yc client
         connection_id: 连接id
         credential_version:
-        app_key: app_key
-        app_secret: app_secret
+        credentials: dict,
 
     Returns:
 
@@ -126,7 +122,7 @@ def get_token(client: YcClient, *, connection_id: int, credential_version: str, 
                 return cached_token
 
         # 3. 重新授权。元仓返回同一个 Token 时，保留首次收到的时间。
-        token = request_token(client, app_key=app_key, app_secret=app_secret)
+        token = request_token(client, credentials=credentials)
         logger.debug("元仓授权成功，连接 ID=%s", connection_id)
         if cached_entry is None or cached_entry[0] != token:
             _token_cache.set(
@@ -136,11 +132,3 @@ def get_token(client: YcClient, *, connection_id: int, credential_version: str, 
             )
 
         return token
-
-
-
-if __name__ == '__main__':
-    app_key = "yc_anV6uQl8WiuiVt1lAfiJBCOim"
-    app_secret = "HE36cu0YntY1mVTiYuRK5VUvxM8O"
-    token = request_token(YcClient(), app_key=app_key, app_secret=app_secret)
-    print(token)

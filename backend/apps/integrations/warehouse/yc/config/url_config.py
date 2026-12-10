@@ -21,5 +21,9 @@ api_config = {
     "customer_warehouses": {
         "url": pub_config["base_url"]["url"] + "/api/openPlatform/baseData/customerWarehouse",
         "description": "查询当前元仓账号开通的仓库"
+    },
+    "stock_list": {
+        "url": pub_config["base_url"]["url"] + "/api/openPlatform/stock/list",
+        "description": "查询指定仓库的库存分页"
     }
 }

@@ -6,34 +6,51 @@
 @Desc : 
 """
 from apps.integrations.warehouse.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.config import field_config
+from apps.integrations.warehouse.yc.config.field_config import all_field
 
 
 def map_warehouses(rows: list[dict]) -> list[dict]:
     """
-    将元仓仓库字段转换成项目统一的仓库资料
+    将元仓仓库记录转换为系统统一的仓库资料
     Args:
         rows:
 
     Returns:
 
     """
+    # 1. 读取系统字段定义和元仓字段映射。
+    warehouse_fields = field_config["warehouse"]
+    source_fields = all_field["warehouse"]
     warehouses = []
-    for row in rows:
-        if not isinstance(row, dict):
-            raise YcRequestsError("yc_invalid_response", "元仓仓库记录格式不正确。")
 
-        # 1. 保留字符串编码和前导零，只去掉两端空白
-        code = row.get("code")
-        if not isinstance(code, str) or not code.strip():
+    for row in rows:
+        # 2. 每条元仓仓库记录都应该是字典。
+        if not isinstance(row, dict):
             raise YcRequestsError(
-                "yc_invalid_response", "元仓仓库记录缺少有效的编码。"
+                "yc_invalid_response",
+                "元仓仓库记录格式不正确。",
             )
-        # 2. 将元仓字段转换为统一字段。
-        warehouses.append({
-            "warehouse_code": code.strip(),
-            "name": _optional_text(row.get("name"), "仓库名称"),
-            "site_code": _optional_text(row.get("siteCode"), "站点编码"),
-        })
+
+        # 3. 按配置取值。仓库编码按文本处理，保留前导零。
+        warehouse = {}
+        for field_name, rule in warehouse_fields.items():
+            source_name = source_fields.get(field_name)
+            value = row.get(source_name) if source_name is not None else None
+            value = _optional_text(value, field_name)
+
+            # 缺失或空白时使用默认值。没配置默认值表示必填。
+            if value is None:
+                if "default" not in rule:
+                    raise YcRequestsError(
+                        "yc_invalid_response",
+                        f"元仓仓库记录缺少必填字段 {field_name}。",
+                    )
+                value = rule["default"]
+
+            warehouse[field_name] = value
+
+        warehouses.append(warehouse)
 
     return warehouses
 

@@ -12,8 +12,8 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.inventory.api.serializers.product_detail import ProductDetailQuerySerializer
-from apps.inventory.services.product_detail_service import read_inventory_product_detail
+from apps.inventory_old.api.serializers.product_detail import ProductDetailQuerySerializer
+from apps.inventory_old.services.product_detail_service import read_inventory_product_detail
 from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.rbac.permissions import HasRBACPermission

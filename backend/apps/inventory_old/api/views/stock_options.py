@@ -12,7 +12,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
-from apps.inventory.services.stock_options_service import list_stock_connections, list_stock_warehouses
+from apps.inventory_old.services.stock_options_service import list_stock_connections, list_stock_warehouses
 from apps.overseas_warehouse.api.errors import connection_request_error_status
 from apps.overseas_warehouse.exceptions import ConnectionServiceError
 from apps.rbac.permissions import HasRBACPermission

@@ -29,10 +29,10 @@ from apps.users.models import User
 from apps.users.services.token_service import create_access_token
 
 
-URL = "/api/inventory/stock/"
-WAREHOUSE_STOCK_URL = "/api/inventory/stock/all/"
-BUNDLE_STOCK_URL = "/api/inventory/bundles/"
-BUNDLE_DETAIL_URL = "/api/inventory/bundle-detail/"
+URL = "/api/inventory-old/stock/"
+WAREHOUSE_STOCK_URL = "/api/inventory-old/stock/all/"
+BUNDLE_STOCK_URL = "/api/inventory-old/bundles/"
+BUNDLE_DETAIL_URL = "/api/inventory-old/bundle-detail/"
 SECRET = "test-secret-never-log"
 TOKEN = "test-upstream-token"
 IMAGE_URL = "https://images.example.com/demo.jpg"
@@ -95,7 +95,7 @@ class StockAPITests(TestCase):
 
     def get_product_detail(self, customer_sku="SKU-001"):
         """模拟从当前库存行打开详情，只提交连接和客户 SKU。"""
-        return self.client.get(f"/api/inventory/connections/{self.connection.pk}/product-detail/", {
+        return self.client.get(f"/api/inventory-old/connections/{self.connection.pk}/product-detail/", {
             "customer_sku": customer_sku,
         })
 
@@ -334,16 +334,16 @@ class StockAPITests(TestCase):
             "external_id": "42", "bundle_sku": "SET-001", "name": "权限测试组合", "required_quantities": {},
         })
         query = {"connection_id": self.connection.pk, "warehouse_code": "055"}
-        warehouse_options_url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        warehouse_options_url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         detail_query = {**query, "bundle_id": bundle.pk}
         self.viewer.role.permissions.set(Permission.objects.filter(code="inventory.view"))
-        self.assertEqual(self.client.get("/api/inventory/options/").status_code, 200)
+        self.assertEqual(self.client.get("/api/inventory-old/options/").status_code, 200)
         self.assertEqual(self.client.get(warehouse_options_url).status_code, 200)
         self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 403)
         self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, detail_query).status_code, 403)
 
         self.viewer.role.permissions.set(Permission.objects.filter(code="inventory_bundles.view"))
-        self.assertEqual(self.client.get("/api/inventory/options/").status_code, 200)
+        self.assertEqual(self.client.get("/api/inventory-old/options/").status_code, 200)
         self.assertEqual(self.client.get(warehouse_options_url).status_code, 200)
         self.assertEqual(self.client.get(BUNDLE_STOCK_URL, query).status_code, 200)
         self.assertEqual(self.client.get(BUNDLE_DETAIL_URL, detail_query).status_code, 200)
@@ -578,7 +578,7 @@ class StockAPITests(TestCase):
         other = create_connection(
             provider_code="yc", name="停用账号", app_key="other-key", app_secret=SECRET, is_active=False,
         )
-        url = "/api/inventory/options/"
+        url = "/api/inventory-old/options/"
         response = self.client.get(url)
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["data"], {
@@ -593,7 +593,7 @@ class StockAPITests(TestCase):
     def test_stock_connection_options_respect_saved_account_with_multiple_choices(self):
         """多个启用账号只有在保存默认值时自动选中。"""
         other = create_connection(provider_code="yc", name="备用账号", app_key="other-key", app_secret=SECRET)
-        url = "/api/inventory/options/"
+        url = "/api/inventory-old/options/"
         self.assertIsNone(self.client.get(url).json()["data"]["default_connection_id"])
         InventoryDefaults.objects.create(default_connection=other)
         selected = self.client.get(url).json()["data"]
@@ -611,7 +611,7 @@ class StockAPITests(TestCase):
             {"warehouse_code": "009", "name": "马来备用仓", "site_code": "MY"},
             {"warehouse_code": "099", "is_available": False},
         )
-        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         # 地区是 MY，但 008 已禁用。先验证历史默认值不会自动换成 009。
         OverseasWarehouseConnection.objects.filter(pk=self.connection.pk).update(
             default_site_code="MY", default_warehouse_code="008",
@@ -635,7 +635,7 @@ class StockAPITests(TestCase):
 
     def test_warehouse_options_choose_single_warehouse_and_do_not_query_stock(self):
         """没保存默认值但只剩一个仓时直接给默认仓，接口不发库存请求。"""
-        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         result = self.client.get(url).json()["data"]
         self.assertEqual((result["default_site_code"], result["default_warehouse_code"]), ("TH", "055"))
         self.opener.assert_not_called()
@@ -643,7 +643,7 @@ class StockAPITests(TestCase):
     def test_stock_reads_local_catalog_and_checks_current_switch(self):
         """选仓和库存都从本地确认仓库，后来禁用仓仍会马上拦住。"""
         self.mock_upstream(supplier(stock_data([], page_size=100)))
-        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         self.assertEqual(self.client.get(url).json()["data"]["default_warehouse_code"], "055")
         self.assertEqual(self.get_warehouse_stock().status_code, 200)
 
@@ -661,7 +661,7 @@ class StockAPITests(TestCase):
 
     def test_stock_does_not_use_previous_credentials_warehouse_list(self):
         """换密后要先重新同步仓库，旧账号清单不能继续用。"""
-        url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         self.assertEqual(self.client.get(url).status_code, 200)
         update_connection(connection_id=self.connection.pk, app_key="replacement-key", app_secret="replacement-secret")
 
@@ -676,8 +676,8 @@ class StockAPITests(TestCase):
     def test_stock_options_require_inventory_permission(self):
         """未登录或仅有配置权限的用户不能获取库存选项。"""
         self.client.credentials()
-        account_url = "/api/inventory/options/"
-        warehouse_url = f"/api/inventory/connections/{self.connection.pk}/warehouses/"
+        account_url = "/api/inventory-old/options/"
+        warehouse_url = f"/api/inventory-old/connections/{self.connection.pk}/warehouses/"
         self.assertEqual(self.client.get(account_url).status_code, 401)
         manager = Role.objects.create(name="配置管理员", code="config_manager")
         manager.permissions.add(Permission.objects.create(

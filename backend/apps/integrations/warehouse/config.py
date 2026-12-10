@@ -1,0 +1,40 @@
+"""
+-*- coding: utf-8 -*-
+@File  : config.py
+@Author: 61ackPink
+@Time : 2026/12/9 17:23
+@Desc : 
+"""
+
+# ================== 所有海外仓需要遵循的字段配置，也就是我们的系统字段 ==================
+field_config = {
+    # 仓库相关的字段
+    # 仓库资料
+    "warehouse": {
+        "warehouse_code": {"type": str},  # 必填，保留前导零
+        "name": {"type": str | None, "default": None},  # 仓库名称
+        "site_code": {"type": str | None, "default": None},  # 站点编码
+    },
+    # 库存相关的字段
+    "stock": {
+        "product_sku": {"type": str},  # 商品 SKU 必填，用于搜索和查商品详情
+        "erp_sku": {"type": str | None, "default": None},  # ERP SKU
+        "product_name": {"type": str | None, "default": None},  # 商品名称
+        "product_name_en": {"type": str | None, "default": None},  # 商品英文名
+        "available_quantity": {"type": int | None, "default": None},  # 可用数量
+        "prepare_quantity": {"type": int | None, "default": None},  # 在途数量
+        "pending_quantity": {"type": int | None, "default": None},  # 待上架数量
+        "occupied_quantity": {"type": int | None, "default": None},  # 占用数量
+    },
+}
+
+# ================== 海外仓服务商功能函数查询配置 ==================
+provider_config = {
+    # 元仓
+    "yc": {
+        # 查询仓库清单
+        "warehouse": "apps.integrations.warehouse.yc.warehouses.get_warehouses",
+        # 查询整仓库存
+        "stock": "apps.integrations.warehouse.yc.stock.get_stock",
+    },
+}

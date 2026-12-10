@@ -8,7 +8,7 @@
 
 from decimal import Decimal
 
-from apps.inventory.services.live_stock_service import (
+from apps.inventory_old.services.live_stock_service import (
     WAREHOUSE_STOCK_BATCH_SIZE,
     build_verified_stock_result,
     resolve_stock_source,
