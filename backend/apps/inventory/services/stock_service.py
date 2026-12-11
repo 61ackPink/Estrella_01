@@ -7,6 +7,7 @@
 """
 
 import logging
+from common.logging.timer import timer
 
 from django.core.exceptions import ValidationError
 
@@ -75,28 +76,34 @@ def get_warehouse_stock(*, connection_id: int, warehouse_id: int, ) -> dict:
     """
 
     # 1. 查询本地仓库，核对仓库是否属于当前连接。
-    warehouse = Warehouse.objects.filter(
-        pk=warehouse_id,
-        connection_id=connection_id,
-    ).first()
+    with timer(logger, "查询本地仓库"):
+        warehouse = Warehouse.objects.filter(
+            pk=warehouse_id,
+            connection_id=connection_id,
+        ).first()
 
     if warehouse is None:
-        raise ValidationError("该连接下没有这个仓库。", code="warehouse_not_available", )
+        raise ValidationError("该连接下没有这个仓库。", code="warehouse_not_available")
 
     # 2. 检查仓库是否启用。
     if not warehouse.is_enabled:
-        raise ValidationError("该仓库已停用，请选择其他仓库。", code="warehouse_inactive", )
+        raise ValidationError("该仓库已停用，请选择其他仓库。", code="warehouse_inactive")
 
     # 3. 使用海外仓的仓库编码查询全部库存。
-    connection, stock = get_stock(connection_id, warehouse.warehouse_code, )
+    with timer(logger, "查询整仓库存"):
+        connection, stock = get_stock(
+            connection_id,
+            warehouse.warehouse_code,
+        )
 
     # 4. 根据系统库存字段配置，整理需要返回的库存明细。
-    stock_fields = field_config["stock"]
+    with timer(logger, "整理库存字段"):
+        stock_fields = field_config["stock"]
 
-    results = [
-        {field_name: row[field_name] for field_name in stock_fields}
-        for row in stock["results"]
-    ]
+        results = [
+            {field_name: row[field_name] for field_name in stock_fields}
+            for row in stock["results"]
+        ]
 
     # 5. 获取当前服务商支持的查询功能。
     provider = provider_config.get(connection.provider_code, {})
@@ -107,12 +114,11 @@ def get_warehouse_stock(*, connection_id: int, warehouse_id: int, ) -> dict:
 
         try:
             # 查询当前连接下的全部商品。
-            # 商品查询无需传入仓库编码。
-            _, products = get_products(connection.pk)
+            with timer(logger, "查询商品列表"):
+                _, products = get_products(connection.pk)
 
         except ProductQueryError as exc:
-            # 商品信息属于库存的补充数据。
-            # 查询失败时记录警告，继续返回已有库存数据。
+            # 商品查询失败时记录警告，继续返回已有库存数据。
             logger.warning(
                 "查询商品列表失败，跳过库存商品信息补充，连接 ID=%s，原因=%s",
                 connection.pk,
@@ -120,25 +126,23 @@ def get_warehouse_stock(*, connection_id: int, warehouse_id: int, ) -> dict:
             )
 
         else:
-            # 7. 以商品 SKU 作为字典的键，商品明细作为值。
-            #    后续可以直接通过 SKU 找到对应商品，
-            #    避免每条库存都重新遍历整个商品列表。
-            products_by_sku = {
-                product["product_sku"]: product
-                for product in products["results"]
-            }
+            with timer(logger, "补充商品字段"):
 
-            # 8. 根据商品 SKU 匹配库存与商品。
-            #    一次性补充商品图片和商品尺寸。
-            #    未匹配到商品时，使用系统配置中的默认值。
-            results = add_fields(
-                results,
-                match_field="product_sku",
-                values_by_key=products_by_sku,
-                field_defaults={
-                    "image_url": stock_fields["image_url"]["default"],
-                },
-            )
+                # 7. 以商品 SKU 作为字典的键，商品明细作为值。
+                products_by_sku = {
+                    product["product_sku"]: product
+                    for product in products["results"]
+                }
+
+                # 8. 根据商品 SKU 匹配库存与商品，补充商品图片。
+                results = add_fields(
+                    results,
+                    match_field="product_sku",
+                    values_by_key=products_by_sku,
+                    field_defaults={
+                        "image_url": stock_fields["image_url"]["default"],
+                    },
+                )
 
     # 9. 返回整理完成的仓库库存数据。
     return {
