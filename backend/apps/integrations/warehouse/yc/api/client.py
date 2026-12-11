@@ -8,12 +8,19 @@
 
 import json
 import requests
+import logging
+
+from common.logging.timer import timer
 from urllib.parse import urlsplit
 
 from apps.integrations.warehouse.yc.config import (
     url_config,
     http_config
 )
+
+
+logger = logging.getLogger(__name__)
+
 
 class YcRequestsError(Exception):
     """
@@ -65,39 +72,42 @@ class YcClient():
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         try:
-            with requests.post(
-                url=url,
-                json=payload,
-                headers=headers,
-                timeout=http_config.REQUEST_TIMEOUT_SECONDS,
-                allow_redirects=False,
-                stream=True
-            ) as response:
-                if not 200 <= response.status_code < 300:
-                    raise YcRequestsError(
-                        "yc_http_error",
-                        "元仓接口请求失败",
-                        http_status=response.status_code
-                    )
-
-                body = bytearray()
-                for chunk in response.iter_content(chunk_size=64 * 1024):
-                    body.extend(chunk)
-                    if len(body) > http_config.MAX_RESPONSE_BYTES:
+            # 统计发送请求及读取完整响应的耗时。
+            with timer(logger, f"元仓 HTTP 请求 {target.path}"):
+                with requests.post(
+                        url=url,
+                        json=payload,
+                        headers=headers,
+                        timeout=http_config.REQUEST_TIMEOUT_SECONDS,
+                        allow_redirects=False,
+                        stream=True,
+                ) as response:
+                    if not 200 <= response.status_code < 300:
                         raise YcRequestsError(
-                            "yc_invalid_response", "元仓响应超出允许大小。"
+                            "yc_http_error",
+                            "元仓接口请求失败",
+                            http_status=response.status_code,
                         )
+
+                    body = bytearray()
+
+                    for chunk in response.iter_content(chunk_size=64 * 1024):
+                        body.extend(chunk)
+
+                        if len(body) > http_config.MAX_RESPONSE_BYTES:
+                            raise YcRequestsError("yc_invalid_response", "元仓响应超出允许大小。", )
         except requests.Timeout:
             raise YcRequestsError("yc_timeout", "请求元仓超时。") from None
         except requests.RequestException:
             raise YcRequestsError("yc_request_failed", "请求元仓失败。") from None
 
         try:
-            result = json.loads(body)
+            # 统计 JSON 数据解析耗时。
+            with timer(logger, "元仓 JSON 解析"):
+                result = json.loads(body)
+
         except (ValueError, RecursionError):
-            raise YcRequestsError(
-                "yc_invalid_response", "元仓响应格式不正确。"
-            ) from None
+            raise YcRequestsError("yc_invalid_response", "元仓响应格式不正确。", ) from None
 
         if not isinstance(result, dict) or not isinstance(result.get("state"), str):
             raise YcRequestsError("yc_invalid_response", "元仓响应缺少状态字段。")
@@ -126,12 +136,13 @@ class YcClient():
         """
         from apps.integrations.warehouse.yc.api.auth import get_token
         # 1. 获取当前连接和凭据版本对应的 Token。
-        token = get_token(
-            self,
-            connection_id=connection_id,
-            credential_version=credential_version,
-            credentials=credentials,
-        )
+        with timer(logger, "获取元仓 Token"):
+            token = get_token(
+                self,
+                connection_id=connection_id,
+                credential_version=credential_version,
+                credentials=credentials,
+            )
         # 2. 带上 Token 发送请求，返回元仓响应。
         return self.post(url, payload, token=token)
 
