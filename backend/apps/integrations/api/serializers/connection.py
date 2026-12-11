@@ -16,53 +16,30 @@ class ConnectionCreateSerializer(serializers.Serializer):
     """
     连接-校验创建
     """
+
+    # 连接名称
     name = serializers.CharField(max_length=100)
+
+    # 服务商编码
     provider_code = serializers.ChoiceField(
         choices=IntegrationConnection.Provider.choices,
         error_messages={"invalid_choice": "请选择支持的服务商。"},
     )
+
+    # 第三方连接凭据，仅允许写入。
     credentials = serializers.DictField(write_only=True)
 
-    # 新增服务商时，在这里登记它需要的凭据字段
-    credential_fields = {
-        IntegrationConnection.Provider.YC: ("app_key", "app_secret"),
-    }
-
     def to_internal_value(self, data):
-        """拒绝请求体里的未知字段。"""
+        """
+        拒绝请求体中未声明的字段。
+        """
+
         if isinstance(data, Mapping) and data.keys() - self.fields.keys():
             raise serializers.ValidationError({
                 "non_field_errors": ["请求包含不支持的字段。"],
             })
+
         return super().to_internal_value(data)
-
-    def validate(self, attrs):
-        """按服务商检查凭据字段，保留凭据原值。"""
-        fields = self.credential_fields.get(attrs["provider_code"])
-        if fields is None:
-            raise serializers.ValidationError({
-                "provider_code": "该服务商暂不支持创建连接。",
-            })
-
-        credentials = attrs["credentials"]
-        if credentials.keys() - set(fields):
-            raise serializers.ValidationError({
-                "credentials": {"non_field_errors": ["凭据包含不支持的字段。"]},
-            })
-
-        errors = {}
-        for field in fields:
-            value = credentials.get(field)
-            if not isinstance(value, str) or not value.strip():
-                errors[field] = "请填写非空字符串。"
-            elif len(value) > 1024:
-                errors[field] = "长度不能超过 1024 个字符。"
-
-        if errors:
-            raise serializers.ValidationError({"credentials": errors})
-
-        return attrs
-    
 
 class ConnectionUpdateSerializer(serializers.Serializer):
     """

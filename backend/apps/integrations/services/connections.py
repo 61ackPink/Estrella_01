@@ -11,7 +11,10 @@ import json
 from django.utils.crypto import salted_hmac
 
 from apps.integrations.config import credential_config
-from apps.integrations.services.credential_validator import normalize_credentials
+from apps.integrations.services.credential_validator import (
+    normalize_credentials,
+    validate_credentials,
+)
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -30,45 +33,44 @@ class ConnectionInUseError(Exception):
 
 
 @transaction.atomic
-def create_connection(*, name: str, provider_code: str, credentials: dict, operator=None, audit_context=None,) -> IntegrationConnection:
+def create_connection(*, name: str, provider_code: str, credentials: dict, operator=None, audit_context=None, ) -> IntegrationConnection:
     """
-    创建连接 + 操作日志
+    创建第三方连接，加密保存凭据并记录操作日志。
+
     Args:
-        name: 连接名
-        provider_code: 服务商代码
-        credentials: 凭据
-        operator: 操作者
-        audit_context:
+        name: 连接名称。
+        provider_code: 服务商编码。
+        credentials: 按授权方式分组的凭据。
+        operator: 当前操作用户。
+        audit_context: 操作日志上下文。
 
     Returns:
-
+        创建成功的第三方连接对象。
     """
-    # 1. 检查连接名称、服务商和凭据。
+
+    # 1. 检查连接名称。
     if not isinstance(name, str) or not name.strip():
         raise ValidationError({"name": "请填写连接名称。"})
 
+    # 2. 检查服务商是否受支持。
     if provider_code not in IntegrationConnection.Provider.values:
         raise ValidationError({"provider_code": "请选择支持的服务商。"})
 
-    if not isinstance(credentials, dict):
-        raise ValidationError({"credentials": "凭据必须是字典。"})
+    # 3. 根据服务商的凭据配置，统一校验各授权方式的凭据。
+    credentials = validate_credentials(provider_code, credentials)
 
-    if provider_code == IntegrationConnection.Provider.YC:
-        for field in ("app_key", "app_secret"):
-            value = credentials.get(field)
-            if not isinstance(value, str) or not value.strip():
-                raise ValidationError({"credentials": f"请填写元仓的 {field}。"})
-
-    # 2. 加密凭据并保存连接。
+    # 4. 加密全部凭据，并创建第三方连接。
     connection = IntegrationConnection(
         name=name.strip(),
         provider_code=provider_code,
         credential_ciphertext=encrypt_credentials(credentials),
     )
+
     connection.full_clean()
     connection.save()
 
-    # 3. 只记录连接资料和凭据配置状态。
+    # 5. 记录操作日志，仅保存连接资料和凭据配置状态。
+    #    禁止记录实际账号、密码及密钥。
     create_operation_log(
         operator=operator,
         module="integrations",
@@ -84,11 +86,13 @@ def create_connection(*, name: str, provider_code: str, credentials: dict, opera
         },
         audit_context=audit_context,
     )
+
+    # 6. 返回创建成功的连接对象。
     return connection
 
 
 @transaction.atomic
-def update_connection(*, connection_id: int, updates: dict, operator=None, audit_context=None,) -> IntegrationConnection:
+def update_connection(*, connection_id: int, updates: dict, operator=None, audit_context=None, ) -> IntegrationConnection:
     """
     修改连接 + 操作日志
     Args:
@@ -141,7 +145,7 @@ def update_connection(*, connection_id: int, updates: dict, operator=None, audit
     return connection
 
 
-def load_connection_access(connection_id: int, *, auth_type: str = "api",) -> tuple[IntegrationConnection, dict, str]:
+def load_connection_access(connection_id: int, *, auth_type: str = "api", ) -> tuple[IntegrationConnection, dict, str]:
     """
     读取已启用的第三方连接，并获取指定授权方式的凭据。
 
@@ -225,10 +229,10 @@ def load_connection_access(connection_id: int, *, auth_type: str = "api",) -> tu
 
 @transaction.atomic
 def delete_connection(
-    *,
-    connection_id: int,
-    operator=None,
-    audit_context=None,
+        *,
+        connection_id: int,
+        operator=None,
+        audit_context=None,
 ) -> None:
     """删除指定连接，并在同一事务里写操作日志。"""
     # 1. 锁定连接，保存删除后仍要用来写日志的资料。
@@ -262,3 +266,25 @@ def delete_connection(
         changes=changes,
         audit_context=audit_context,
     )
+
+
+"""
+前端提交新增连接请求
+        ↓
+ConnectionCreateSerializer
+    检查请求字段和类型
+        ↓
+create_connection()
+        ↓
+validate_credentials()
+    根据凭据配置校验
+        ↓
+encrypt_credentials()
+    加密完整凭据
+        ↓
+保存数据库
+        ↓
+记录操作日志
+        ↓
+返回连接公开信息
+"""
