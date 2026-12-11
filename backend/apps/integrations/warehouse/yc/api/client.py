@@ -10,8 +10,9 @@ import json
 import requests
 import logging
 
-from common.logging.timer import timer
 from urllib.parse import urlsplit
+from common.logging.timer import timer
+from common.http.session import get_session
 
 from apps.integrations.warehouse.yc.config import (
     url_config,
@@ -72,9 +73,10 @@ class YcClient():
         if token is not None:
             headers["Authorization"] = f"Bearer {token}"
         try:
+            # 获取当前线程的 HTTP 会话，复用已有网络连接
             # 统计发送请求及读取完整响应的耗时。
             with timer(logger, f"元仓 HTTP 请求 {target.path}"):
-                with requests.post(
+                with get_session().post(
                         url=url,
                         json=payload,
                         headers=headers,
