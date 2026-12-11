@@ -25,6 +25,7 @@ field_config = {
         "prepare_quantity": {"type": int | None, "default": None},  # 在途数量
         "pending_quantity": {"type": int | None, "default": None},  # 待上架数量
         "occupied_quantity": {"type": int | None, "default": None},  # 占用数量
+        "image_url": {"type": str | None, "default": None}, # 商品图片
     },
     # 商品详情字段
     "product": {
