@@ -385,6 +385,11 @@ INITIAL_PERMISSIONS = {
                 "name": "修改第三方连接",
                 "description": "允许修改第三方连接的名称和启停状态。",
             },
+            "connection.credentials": {
+                "audit_denial": True,
+                "name": "修改第三方连接凭据",
+                "description": "允许更新第三方连接的 API 凭据及网页登录凭据。",
+            },
             "connection.delete": {
                 "audit_denial": True,
                 "name": "删除第三方连接",

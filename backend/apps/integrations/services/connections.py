@@ -145,6 +145,69 @@ def update_connection(*, connection_id: int, updates: dict, operator=None, audit
     return connection
 
 
+@transaction.atomic
+def update_connection_credentials(
+        *,
+        connection_id: int,
+        credentials: dict,
+        operator=None,
+        audit_context=None,
+) -> IntegrationConnection:
+    """
+    按授权分组修改第三方连接凭据，并记录操作日志。
+
+    Args:
+        connection_id: 第三方连接 ID。
+        credentials: 本次提交的完整授权分组，未提交的分组保持原样。
+        operator: 当前操作用户。
+        audit_context: 操作日志上下文。
+
+    Returns:
+        修改后的第三方连接对象。
+    """
+
+    if not isinstance(credentials, dict) or not credentials:
+        raise ValidationError({"credentials": "请至少提交一组需要修改的凭据。"})
+
+    # 1. 先锁定连接再读取凭据，避免同时修改不同分组时相互覆盖。
+    connection = IntegrationConnection.objects.select_for_update().get(
+        pk=connection_id
+    )
+
+    # 2. 解密原有凭据，兼容旧版未分组的 API 凭据。
+    saved_credentials = normalize_credentials(
+        connection.provider_code,
+        decrypt_credentials(connection.credential_ciphertext),
+    )
+
+    # 3. 按分组整体替换。例如只提交 web 时，保留原有的 api 分组。
+    #    同一分组内缺少的字段不能用旧值补齐。
+    updated_credentials = {**saved_credentials, **credentials}
+    validate_credentials(connection.provider_code, updated_credentials)
+
+    # 4. 凭据没有变化时，保留原密文，避免重复写入和记录日志。
+    if updated_credentials == saved_credentials:
+        return connection
+
+    # 5. 加密并保存全部分组，只更新凭据密文字段。
+    connection.credential_ciphertext = encrypt_credentials(updated_credentials)
+    connection.save(update_fields=["credential_ciphertext"])
+
+    # 6. 只记录凭据已变更，不记录账号、密码、密钥或密文。
+    create_operation_log(
+        operator=operator,
+        module="integrations",
+        action="integration_connections.credentials",
+        action_name="修改第三方连接凭据",
+        target_type="integration_connection",
+        target_id=connection.pk,
+        target_name=connection.name,
+        changes={"credentials_replaced": True},
+        audit_context=audit_context,
+    )
+    return connection
+
+
 def load_connection_access(connection_id: int, *, auth_type: str = "api", ) -> tuple[IntegrationConnection, dict, str]:
     """
     读取已启用的第三方连接，并获取指定授权方式的凭据。

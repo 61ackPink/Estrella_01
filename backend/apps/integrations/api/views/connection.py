@@ -16,6 +16,7 @@ from rest_framework.parsers import JSONParser
 from apps.audit.services import build_audit_context
 from apps.integrations.api.serializers.connection import (
     ConnectionCreateSerializer,
+    ConnectionCredentialSerializer,
     ConnectionInfoSerializer,
     ConnectionUpdateSerializer
 )
@@ -25,6 +26,7 @@ from apps.integrations.services.connections import (
     create_connection,
     delete_connection,
     update_connection,
+    update_connection_credentials,
 )
 from apps.integrations.services.credential_crypto import CredentialCryptoError
 from apps.rbac.api.base import RBACAPIView
@@ -196,6 +198,57 @@ class ConnectionDetailView(RBACAPIView):
         return CustomResponse(
             data={"deleted_connection_id": connection_id},
             message="第三方连接已删除。",
+            status=status.HTTP_200_OK,
+        )
+
+
+class ConnectionCredentialView(RBACAPIView):
+    """
+    修改第三方连接凭据
+    """
+    permission_map = {
+        "PATCH": "integrations.connection.credentials",
+    }
+    parser_classes = [JSONParser]
+    audit_target_type = "integration_connection"
+    audit_target_kwarg = "connection_id"
+
+    def patch(self, request, connection_id: int):
+        """按授权方式更新凭据，保留未提交的分组。"""
+
+        # 1. 独立校验凭据修改权限后，只接收凭据字段。
+        serializer = ConnectionCredentialSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        # 2. 由服务层合并、校验并加密保存凭据，同时记录操作日志。
+        try:
+            connection = update_connection_credentials(
+                connection_id=connection_id,
+                credentials=serializer.validated_data["credentials"],
+                operator=request.user,
+                audit_context=build_audit_context(request),
+            )
+        except IntegrationConnection.DoesNotExist:
+            raise NotFound("第三方连接不存在。") from None
+        except DjangoValidationError as exc:
+            detail = exc.message_dict if hasattr(exc, "message_dict") else exc.messages
+            raise ValidationError(detail) from None
+        except CredentialCryptoError:
+            return CustomResponse(
+                message="凭据加解密暂不可用，请联系管理员。",
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
+        except Exception:
+            logger.error("修改第三方连接凭据失败，连接 ID=%s", connection_id)
+            return CustomResponse(
+                message="第三方连接凭据修改失败，请稍后重试。",
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        # 3. 仅返回连接的公开信息，不返回凭据或密文。
+        return CustomResponse(
+            data=ConnectionInfoSerializer(connection).data,
+            message="第三方连接凭据已修改。",
             status=status.HTTP_200_OK,
         )
 

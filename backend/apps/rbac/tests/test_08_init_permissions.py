@@ -32,7 +32,11 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
+        credentials = Permission.objects.get(code="integrations.connection.credentials")
+        self.assertIsNone(credentials.page_id)
+        self.assertTrue(credentials.is_active)
+        self.assertTrue(credentials.is_system)
         connection_create = Permission.objects.get(code="integrations.connection.create")
         self.assertIsNone(connection_create.page_id)
         self.assertTrue(connection_create.is_system)
@@ -190,7 +194,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增14项", output)
-        self.assertIn("权限新增48项", output)
+        self.assertIn("权限新增49项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """页面权限应关联到对应页面，独立权限没有页面。"""
@@ -218,6 +222,7 @@ class InitPermissionsTests(TestCase):
                     "integrations.connection.create",
                     "integrations.connection.view",
                     "integrations.connection.update",
+                    "integrations.connection.credentials",
                     "integrations.connection.delete",
                     "integrations.connection.test",
                     "warehouse.catalog.sync",
@@ -260,7 +265,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -276,7 +281,7 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
         self.assertIn("页面新增13项、更新1项", output)
-        self.assertIn("权限新增47项、更新1项", output)
+        self.assertIn("权限新增48项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复初始化保留管理员设置的海外仓菜单显示状态。"""
@@ -286,8 +291,8 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 14)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
         self.assertTrue(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
         self.assertIn("页面新增0项、更新14项", output)
-        self.assertIn("权限新增0项、更新48项", output)
+        self.assertIn("权限新增0项、更新49项", output)

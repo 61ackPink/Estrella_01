@@ -16,4 +16,6 @@ app_name = "inventory"
 urlpatterns = [
     # 读取整仓库存，供前端本地搜索。
     path("stock/", StockView.as_view(), name="stock"),
+    # 获取整仓组合库存，
+    # path("bundle/", BundleView.as_view(), name="bundle"),
 ]
