@@ -51,7 +51,14 @@ def check_connection(connection_id: int) -> IntegrationConnection:
     try:
         connection, credentials, _ = load_connection_access(connection_id)
     except ValidationError as exc:
-        raise ConnectionCheckError(exc.error_dict["connection_id"][0].code) from None
+        # 连接不存在或已停用。
+        connection_errors = getattr(exc, "error_dict", {}).get("connection_id", [])
+
+        if connection_errors:
+            raise ConnectionCheckError(connection_errors[0].code) from None
+
+        # 凭据缺失或格式不正确。
+        raise ConnectionCheckError("connection_test_invalid_credentials") from None
     except CredentialCryptoError:
         raise ConnectionCheckError("connection_test_crypto_unavailable") from None
 

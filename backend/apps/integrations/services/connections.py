@@ -6,7 +6,12 @@
 @Desc : 第三方连接的保存和读取
 """
 
-from hashlib import sha256
+import json
+
+from django.utils.crypto import salted_hmac
+
+from apps.integrations.config import credential_config
+from apps.integrations.services.credential_validator import normalize_credentials
 
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -136,6 +141,88 @@ def update_connection(*, connection_id: int, updates: dict, operator=None, audit
     return connection
 
 
+def load_connection_access(connection_id: int, *, auth_type: str = "api",) -> tuple[IntegrationConnection, dict, str]:
+    """
+    读取已启用的第三方连接，并获取指定授权方式的凭据。
+
+    Args:
+        connection_id: 第三方连接 ID。
+        auth_type: 授权方式，默认使用 api。
+
+    Returns:
+        connection: 第三方连接对象。
+        credentials: 指定授权方式的凭据字典。
+        credential_version: 当前授权方式的凭据版本。
+    """
+
+    # 1. 查询第三方连接。
+    try:
+        connection = IntegrationConnection.objects.get(pk=connection_id)
+
+    except IntegrationConnection.DoesNotExist:
+        raise ValidationError({
+            "connection_id": ValidationError(
+                "第三方连接不存在。",
+                code="connection_not_found",
+            ),
+        }) from None
+
+    # 2. 检查连接是否启用。
+    if not connection.is_active:
+        raise ValidationError({
+            "connection_id": ValidationError(
+                "该第三方连接已停用。",
+                code="connection_inactive",
+            ),
+        })
+
+    # 3. 检查当前服务商是否支持指定的授权方式。
+    config = credential_config.provider.get(connection.provider_code, {})
+
+    if auth_type not in config:
+        raise ValidationError({
+            "credentials": f"当前服务商不支持 {auth_type} 授权方式。"
+        })
+
+    # 4. 解密数据库中保存的全部凭据。
+    all_credentials = decrypt_credentials(
+        connection.credential_ciphertext
+    )
+
+    # 5. 兼容新旧凭据结构，并校验凭据。
+    all_credentials = normalize_credentials(
+        connection.provider_code,
+        all_credentials,
+    )
+
+    # 6. 获取指定授权方式的凭据。
+    credentials = all_credentials.get(auth_type)
+
+    if credentials is None:
+        raise ValidationError({
+            "credentials": f"当前连接尚未配置 {auth_type} 授权凭据。"
+        })
+
+    # 7. 将当前授权方式的凭据转换为固定顺序的 JSON 字符串。
+    #    避免字典字段顺序变化导致凭据版本发生变化。
+    credential_data = json.dumps(
+        credentials,
+        sort_keys=True,
+        ensure_ascii=False,
+        separators=(",", ":"),
+    )
+
+    # 8. 单独生成当前授权方式的凭据版本。
+    #    API 和 Web 凭据相互独立，方便管理各自的缓存。
+    credential_version = salted_hmac(
+        f"integrations.credentials.{connection.provider_code}.{auth_type}",
+        credential_data,
+        algorithm="sha256",
+    ).hexdigest()
+
+    return connection, credentials, credential_version
+
+
 @transaction.atomic
 def delete_connection(
     *,
@@ -175,39 +262,3 @@ def delete_connection(
         changes=changes,
         audit_context=audit_context,
     )
-
-
-def load_connection_access(connection_id: int,) -> tuple[IntegrationConnection, dict, str]:
-    """
-    读取一条已启用的连接，返回连接、凭据和凭据版本
-    Args:
-        connection_id: 连接的ID
-
-    Returns:
-
-    """
-    # 1. 找到连接，确认它还能用于查仓
-    try:
-        connection = IntegrationConnection.objects.get(pk=connection_id)
-    except IntegrationConnection.DoesNotExist:
-        raise ValidationError({
-            "connection_id": ValidationError(
-                "第三方连接不存在。", code="connection_not_found",
-            ),
-        }) from None
-
-    if not connection.is_active:
-        raise ValidationError({
-            "connection_id": ValidationError(
-                "该第三方连接已停用。", code="connection_inactive",
-            ),
-        })
-
-    # 2. 解密凭据，供后端客户端使用。
-    ciphertext = connection.credential_ciphertext
-    credentials = decrypt_credentials(ciphertext)
-
-    # 3. 用密文摘要区分凭据版本，方便查仓时选择正确的 Token 缓存。
-    credential_version = sha256(ciphertext.encode("ascii")).hexdigest()
-
-    return connection, credentials, credential_version
