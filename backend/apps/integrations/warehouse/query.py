@@ -7,19 +7,25 @@
 """
 
 from django.core.exceptions import ValidationError
+from django.utils.module_loading import import_string
+
+from common.cache.cache import (
+    get_cache_key,
+    get_or_load,
+)
 
 from apps.integrations.models import IntegrationConnection
 from apps.integrations.services.connections import load_connection_access
+from apps.integrations.warehouse.config import (
+    cache_config,
+    provider_config,
+)
 from apps.integrations.warehouse.error import (
+    ProductQueryError,
     StockQueryError,
     WarehouseQueryError,
 )
-
 from apps.integrations.warehouse.yc.api.client import YcRequestsError
-
-from django.utils.module_loading import import_string
-
-from apps.integrations.warehouse.config import provider_config
 
 
 def get_warehouses(connection_id: int) -> tuple[IntegrationConnection, list[dict]]:
@@ -95,33 +101,101 @@ def get_stock(connection_id: int, code: str) -> tuple[IntegrationConnection, dic
 
 def get_products(connection_id: int) -> tuple[IntegrationConnection, dict]:
     """
-    按连接选择服务商，返回连接和整理后的商品列表
+    按连接获取全部商品数据。
+
+    优先读取商品缓存，缓存不存在或过期时，
+    调用对应服务商的商品查询接口并更新缓存。
+
     Args:
-        connection_id:
-        code:
+        connection_id: 第三方连接 ID。
 
     Returns:
-
+        connection: 第三方连接对象。
+        products: 整理后的商品列表，包含 count 和 results。
     """
-    # 1. 读取已启用的连接和凭据
+
+    # 1. 读取已启用的连接、凭据和凭据版本。
     connection, credentials, credential_version = load_connection_access(connection_id)
 
-    # 2. 找到当前服务商的商品查询函数。
+    # 2. 检查当前服务商是否支持商品查询。
     provider = provider_config.get(connection.provider_code, {})
     query_path = provider.get("product")
+
     if query_path is None:
         raise ValidationError({"provider_code": "该服务商暂不支持查询商品。"})
 
-    query = import_string(query_path)
+    # 3. 获取商品缓存配置。
+    config = cache_config["product"]
 
-    # 3. 查询商品列表，把服务商错误转成统一的商品查询异常。
-    try:
-        products = query(
-            connection_id=connection.pk,
-            credential_version=credential_version,
-            credentials=credentials,
-        )
-    except YcRequestsError as exc:
-        raise ProductQueryError.from_provider_code(exc.code) from None
+    # 4. 根据服务商、连接 ID 和凭据版本生成缓存标识。
+    #    不同连接之间的商品数据相互隔离。
+    #    凭据更新后，自动使用新的缓存标识。
+    cache_key = get_cache_key(
+        *config["prefix"],
+        connection.provider_code,
+        connection.pk,
+        credential_version,
+    )
 
+    # 5. 定义商品数据的获取方法。
+    #    只有缓存未命中时，才会执行该函数。
+    def load_products() -> dict:
+
+        # 根据配置获取当前服务商的商品查询函数。
+        query = import_string(query_path)
+
+        # 请求服务商获取全部商品数据。
+        try:
+            return query(
+                connection_id=connection.pk,
+                credential_version=credential_version,
+                credentials=credentials,
+            )
+
+        # 将服务商异常转换为统一的商品查询异常。
+        except YcRequestsError as exc:
+            raise ProductQueryError.from_provider_code(exc.code) from None
+
+    # 6. 优先读取商品缓存。
+    #    缓存未命中时，执行 load_products 并自动写入缓存。
+    products = get_or_load(
+        cache_key,
+        loader=load_products,
+        timeout=config["timeout"],
+    )
+
+    # 7. 返回连接对象和商品数据。
     return connection, products
+
+# def get_products(connection_id: int) -> tuple[IntegrationConnection, dict]:
+#     """
+#     按连接选择服务商，返回连接和整理后的商品列表
+#     Args:
+#         connection_id:
+#         code:
+#
+#     Returns:
+#
+#     """
+#     # 1. 读取已启用的连接和凭据
+#     connection, credentials, credential_version = load_connection_access(connection_id)
+#
+#     # 2. 找到当前服务商的商品查询函数。
+#     provider = provider_config.get(connection.provider_code, {})
+#     query_path = provider.get("product")
+#     if query_path is None:
+#         raise ValidationError({"provider_code": "该服务商暂不支持查询商品。"})
+#
+#     query = import_string(query_path)
+#
+#     # 3. 查询商品列表，把服务商错误转成统一的商品查询异常。
+#     try:
+#         products = query(
+#             connection_id=connection.pk,
+#             credential_version=credential_version,
+#             credentials=credentials,
+#         )
+#     except YcRequestsError as exc:
+#         raise ProductQueryError.from_provider_code(exc.code) from None
+#
+#     return connection, products

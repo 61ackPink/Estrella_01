@@ -25,7 +25,7 @@ field_config = {
         "prepare_quantity": {"type": int | None, "default": None},  # 在途数量
         "pending_quantity": {"type": int | None, "default": None},  # 待上架数量
         "occupied_quantity": {"type": int | None, "default": None},  # 占用数量
-        "image_url": {"type": str | None, "default": None}, # 商品图片
+        "image_url": {"type": str | None, "default": None},  # 商品图片
     },
     # 商品详情字段
     "product": {
@@ -45,5 +45,17 @@ provider_config = {
         "stock": "apps.integrations.warehouse.yc.stock.get_stock",
         # 查询全部商品
         "product": "apps.integrations.warehouse.yc.products.get_product_list",
+    },
+}
+
+# ================== 海外仓缓存配置 ==================
+cache_config = {
+    # 商品列表缓存
+    "product": {
+        # 缓存标识前缀
+        "prefix": ("integrations", "warehouse", "product"),
+
+        # 缓存有效时间，单位为秒，默认30分钟
+        "timeout": 30 * 60,
     },
 }

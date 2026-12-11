@@ -117,6 +117,34 @@ REST_FRAMEWORK = {
     "UNAUTHENTICATED_USER": None,
 }
 
+# ================== 公共缓存配置 ==================
+
+CACHES = {
+    "default": {
+        # 使用 Django 本地内存缓存。
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+
+        # 缓存实例名称。
+        "LOCATION": "estrella-default",
+
+        # 默认缓存时间，单位为秒，默认 5 分钟。
+        # 各业务模块可以单独指定缓存时间。
+        "TIMEOUT": 5 * 60,
+
+        # 缓存键统一前缀。
+        "KEY_PREFIX": "estrella",
+
+        "OPTIONS": {
+            # 最大缓存条目数。
+            "MAX_ENTRIES": 1000,
+
+            # 达到容量上限时，清理约三分之一的缓存条目。
+            "CULL_FREQUENCY": 3,
+        },
+    },
+}
+
+# ================== 日志配置 ==================
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
