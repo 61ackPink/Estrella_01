@@ -47,7 +47,7 @@ class YcClient():
     发送元仓API请求
     """
     def __init__(self):
-        self.base_url = urlsplit(url_config.pub_config["base_url"]["url"])
+        self.base_url = urlsplit(url_config.pub_config["api_base_url"]["url"])
         # SplitResult(scheme='https', netloc='api.yc-client.anestcang.com', path='', query='', fragment='')
         # print(self.base_url)
 
