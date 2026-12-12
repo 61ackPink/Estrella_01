@@ -295,10 +295,8 @@ INITIAL_PERMISSIONS = {
         },
     },
 
-    # 现有海外仓配置、库存查询和组合查询的页面及权限。
-    "overseas_warehouse": {
-        # 重复初始化时保留管理员设置的菜单可见性。
-        "preserve_menu_visibility": True,
+    # 旧版页面保留记录，停止在侧栏显示。
+    "overseas_warehouse_legacy": {
         "pages": {
             "overseas_warehouse": {
                 "parent_code": None,
@@ -310,15 +308,38 @@ INITIAL_PERMISSIONS = {
                 "sort_order": 3,
                 "is_visible": False,
             },
-            "overseas_warehouse_configuration": {
+            "overseas_warehouse_bundles": {
                 "parent_code": "overseas_warehouse",
-                "name": "海外仓配置",
+                "name": "组合查询",
                 "page_type": Page.Type.PAGE,
-                "route_path": "/overseas-warehouse/configuration",
-                "icon": "gear",
-                "component_key": "overseas-warehouse-configuration",
-                "sort_order": 1,
+                "route_path": "/overseas-warehouse/bundles",
+                "icon": "box-seam",
+                "component_key": "inventory-bundle-query",
+                "sort_order": 3,
                 "is_visible": False,
+                "permissions": {
+                    "inventory_bundles.view": {
+                        "name": "查看组合",
+                        "description": "查看组合列表、可组套数和子件库存详情。",
+                    },
+                },
+            },
+        },
+    },
+
+    # 沿用页面编码，保留角色已有的页面授权。
+    "integrations_inventory_pages": {
+        "preserve_menu_visibility": True,
+        "pages": {
+            "overseas_warehouse_configuration": {
+                "parent_code": None,
+                "name": "第三方连接管理",
+                "page_type": Page.Type.PAGE,
+                "route_path": "/integrations/connections",
+                "icon": "gear",
+                "component_key": "integration-connections",
+                "sort_order": 3,
+                "is_visible": True,
                 "permissions": {
                     "overseas_warehouse.view": {
                         "name": "查看海外仓连接",
@@ -332,34 +353,18 @@ INITIAL_PERMISSIONS = {
                 },
             },
             "overseas_warehouse_inventory": {
-                "parent_code": "overseas_warehouse",
+                "parent_code": None,
                 "name": "库存查询",
                 "page_type": Page.Type.PAGE,
-                "route_path": "/overseas-warehouse/inventory",
+                "route_path": "/inventory/stock",
                 "icon": "box-seam",
                 "component_key": "inventory-query",
-                "sort_order": 2,
-                "is_visible": False,
+                "sort_order": 4,
+                "is_visible": True,
                 "permissions": {
                     "inventory.view": {
                         "name": "查看库存",
                         "description": "查看已启用仓库的实时库存。",
-                    },
-                },
-            },
-            "overseas_warehouse_bundles": {
-                "parent_code": "overseas_warehouse",
-                "name": "组合查询",
-                "page_type": Page.Type.PAGE,
-                "route_path": "/overseas-warehouse/bundles",
-                "icon": "box-seam",
-                "component_key": "inventory-bundle-query",
-                "sort_order": 3,
-                "is_visible": True,
-                "permissions": {
-                    "inventory_bundles.view": {
-                        "name": "查看组合",
-                        "description": "查看组合列表、可组套数和子件库存详情。",
                     },
                 },
             },

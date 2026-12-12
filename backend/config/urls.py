@@ -23,12 +23,8 @@ urlpatterns = [
     # 商品模块
     path("api/products/", include("apps.products.api.urls")),
 
-    # 海外仓接入
-    path("api/overseas-warehouse/", include("apps.overseas_warehouse.api.urls")),
     # 新版库存
     path("api/inventory/", include("apps.inventory.api.urls")),
-    # 旧版库存和组合查询
-    path("api/inventory-old/", include("apps.inventory_old.api.urls")),
 
     # 三方数据集成模块
     path("api/integrations/", include("apps.integrations.api.urls")),
