@@ -1,0 +1,276 @@
+<script setup lang="ts">
+// 管理新版第三方连接。凭据只放在当前表单内存中。
+import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
+import { getApiErrorMessage } from '@/api/error'
+import AppButton from '@/components/actions/AppButton.vue'
+import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
+import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
+import AppDataState from '@/components/data-display/AppDataState.vue'
+import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
+import AppPagination from '@/components/data-display/AppPagination.vue'
+import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
+import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
+import AppFormField from '@/components/forms/AppFormField.vue'
+import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
+import AppModal from '@/components/overlays/AppModal.vue'
+import { useMessage } from '@/composables/useMessage'
+import {
+  createIntegration, deleteIntegration, listIntegrations, readIntegration, testIntegration,
+  updateIntegration, updateIntegrationCredentials, type IntegrationConnection, type IntegrationPage,
+} from '@/modules/overseas-warehouse/integrationApi'
+import { usePermissionStore } from '@/stores/permission'
+
+const permissions = usePermissionStore()
+const message = useMessage()
+const canView = computed(() => can('view'))
+const page = shallowRef<IntegrationPage<IntegrationConnection> | null>(null)
+const loading = ref(false)
+const error = ref('')
+const version = ref(0)
+let revision = 0
+const detailId = ref<number | null>(null)
+const detail = shallowRef<IntegrationConnection | null>(null)
+const detailError = ref('')
+const detailLoading = ref(false)
+let detailRevision = 0
+const editor = shallowRef<{ mode: 'create' | 'basic' | 'api' | 'web'; row?: IntegrationConnection } | null>(null)
+const form = reactive({ name: '', is_active: true, app_key: '', app_secret: '', username: '', password: '' })
+const submitting = ref(false)
+const deleting = shallowRef<IntegrationConnection | null>(null)
+const deleteBusy = ref(false)
+const testing = reactive(new Set<number>())
+
+/** 每个按钮使用自己对应的新版权限。 */
+function can(action: string) {
+  return permissions.hasPermission(`integrations.connection.${action}`)
+}
+
+/** 切页或刷新时加载连接。丢弃权限变化前的结果。 */
+async function load(targetPage = page.value?.page ?? 1) {
+  if (!canView.value) return
+  const requestId = ++revision
+  loading.value = true
+  error.value = ''
+  try {
+    const { data } = await listIntegrations(targetPage)
+    if (requestId !== revision) return
+    if (targetPage > 1 && data.total_pages < targetPage) return void load(Math.max(1, data.total_pages))
+    page.value = data
+    version.value += 1
+  } catch (cause) {
+    if (requestId === revision) error.value = getApiErrorMessage(cause)
+  } finally {
+    if (requestId === revision) loading.value = false
+  }
+}
+
+/** 点击整条连接打开详情，下次打开时不展示上一次的资料。 */
+async function openDetail(id: number) {
+  if (!canView.value) return
+  const requestId = ++detailRevision
+  detailId.value = id
+  detail.value = null
+  detailError.value = ''
+  detailLoading.value = true
+  try {
+    const { data } = await readIntegration(id)
+    if (requestId === detailRevision) detail.value = data
+  } catch (cause) {
+    if (requestId === detailRevision) detailError.value = getApiErrorMessage(cause)
+  } finally {
+    if (requestId === detailRevision) detailLoading.value = false
+  }
+}
+
+/** 关闭详情后丢弃迟到的连接响应。 */
+function closeDetail() {
+  detailRevision += 1
+  detailId.value = null
+  detail.value = null
+}
+
+/** 打开表单时只带入公开字段，密码和密钥从空白开始。 */
+function openEditor(mode: NonNullable<typeof editor.value>['mode'], row?: IntegrationConnection) {
+  if (!can(mode === 'create' ? 'create' : mode === 'basic' ? 'update' : 'credentials')) return
+  Object.assign(form, { name: row?.name ?? '', is_active: row?.is_active ?? true,
+    app_key: '', app_secret: '', username: '', password: '' })
+  editor.value = { mode, row }
+}
+
+/** 结束编辑时清空所有密钥和密码。 */
+function closeEditor() {
+  Object.assign(form, { app_key: '', app_secret: '', username: '', password: '' })
+  editor.value = null
+}
+
+/** 按当前表单只提交该入口允许修改的字段。 */
+async function save() {
+  const target = editor.value
+  if (!target || submitting.value || !can(target.mode === 'create' ? 'create' : target.mode === 'basic' ? 'update' : 'credentials')) return
+  const name = form.name.trim()
+  if ((target.mode === 'create' || target.mode === 'basic') && !name) return
+  if ((target.mode === 'create' || target.mode === 'api') && (!form.app_key.trim() || !form.app_secret.trim())) return
+  if (target.mode === 'web' && (!form.username.trim() || !form.password)) return
+  submitting.value = true
+  try {
+    const api = { app_key: form.app_key, app_secret: form.app_secret }
+    const result = target.mode === 'create'
+      ? await createIntegration(name, api)
+      : target.mode === 'basic'
+        ? await updateIntegration(target.row!.id, { name, is_active: form.is_active })
+        : await updateIntegrationCredentials(target.row!.id, target.mode === 'api' ? { api }
+          : { web: { username: form.username.trim(), password: form.password } })
+    closeEditor()
+    message.success(result.message)
+    void load()
+  } catch (cause) {
+    message.error(getApiErrorMessage(cause))
+  } finally {
+    submitting.value = false
+  }
+}
+
+/** 同一连接测试未结束时不重复请求。新版仅测试 API 凭据。 */
+async function test(row: IntegrationConnection) {
+  if (!can('test') || !row.is_active || testing.has(row.id)) return
+  testing.add(row.id)
+  try {
+    const { data, message: result } = await testIntegration(row.id)
+    if (data.connected) message.success(result)
+    else message.error('连接未通过测试。')
+  } catch (cause) {
+    message.error(getApiErrorMessage(cause))
+  } finally {
+    testing.delete(row.id)
+  }
+}
+
+/** 用户确认后删除，失败时保留连接并显示后端提示。 */
+async function confirmDelete() {
+  if (!deleting.value || deleteBusy.value || !can('delete')) return
+  deleteBusy.value = true
+  try {
+    const { message: result } = await deleteIntegration(deleting.value.id)
+    deleting.value = null
+    message.success(result)
+    const current = page.value
+    void load(current && current.results.length === 1 ? Math.max(1, current.page - 1) : current?.page)
+  } catch (cause) {
+    message.error(getApiErrorMessage(cause))
+  } finally {
+    deleteBusy.value = false
+  }
+}
+
+watch(canView, (allowed) => {
+  if (allowed) void load(1)
+  else {
+    revision += 1
+    page.value = null
+    closeDetail()
+    closeEditor()
+  }
+}, { immediate: true })
+onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
+</script>
+
+<template>
+  <section class="integration-page">
+    <header class="integration-toolbar">
+      <AppStatGroup :items="[{ label: '连接总数', value: page?.count, icon: 'bi bi-link-45deg' }]" />
+      <div class="integration-actions">
+        <AppButton v-if="can('create')" @click="openEditor('create')">新增连接</AppButton>
+        <AppRefreshButton label="刷新第三方连接" :loading="loading" @refresh="load()" />
+      </div>
+    </header>
+    <AppDataRegion :loading="loading && !page" :updating="loading && !!page" :error="error"
+      :empty="!page?.results.length" :content-key="version" empty-title="暂无第三方连接" @retry="load()">
+      <ul class="integration-list">
+        <li v-for="row in page?.results" :key="row.id" class="integration-row">
+          <button type="button" class="integration-detail-trigger" aria-haspopup="dialog"
+            :aria-label="`查看连接详情：${row.name}`" @click="openDetail(row.id)" />
+          <div><strong>{{ row.name }}</strong><span>{{ row.provider_code === 'yc' ? '元仓' : row.provider_code }}</span></div>
+          <AppStatusBadge :variant="row.is_active ? 'success' : 'neutral'">{{ row.is_active ? '已启用' : '已停用' }}</AppStatusBadge>
+          <div class="integration-actions integration-row-actions">
+            <AppButton v-if="can('update')" variant="secondary" @click="openEditor('basic', row)">编辑</AppButton>
+            <AppButton v-if="can('credentials')" variant="secondary" @click="openEditor('api', row)">API 凭据</AppButton>
+            <AppButton v-if="can('credentials')" variant="secondary" @click="openEditor('web', row)">网页凭据</AppButton>
+            <AppButton v-if="can('test')" variant="secondary" :loading="testing.has(row.id)"
+              :disabled="!row.is_active" loading-text="测试中" @click="test(row)">测试连接</AppButton>
+            <AppButton v-if="can('delete')" variant="danger" @click="deleting = row">删除</AppButton>
+          </div>
+        </li>
+      </ul>
+      <template #footer>
+        <AppPagination v-if="page && !error" :current-page="page.page" :total-pages="page.total_pages"
+          :total-items="page.count" :page-size="page.page_size" :disabled="loading" item-label="条连接" @change="load" />
+      </template>
+    </AppDataRegion>
+
+    <AppModal :model-value="detailId !== null" title="连接详情" size="medium"
+      @update:model-value="!$event && closeDetail()">
+      <AppDataState v-if="detailLoading" title="正在读取连接详情" variant="loading" compact embedded />
+      <AppDataState v-else-if="detailError" title="连接详情读取失败" :description="detailError"
+        variant="error" action-text="重新加载" compact embedded @action="detailId !== null && openDetail(detailId)" />
+      <AppDetailFields v-else-if="detail">
+        <div><dt>连接名称</dt><dd>{{ detail.name }}</dd></div>
+        <div><dt>服务商</dt><dd>{{ detail.provider_code === 'yc' ? '元仓' : detail.provider_code }}</dd></div>
+        <div><dt>启用状态</dt><dd>{{ detail.is_active ? '已启用' : '已停用' }}</dd></div>
+      </AppDetailFields>
+    </AppModal>
+
+    <AppModal :model-value="!!editor" :title="editor?.mode === 'create' ? '新增元仓连接' : editor?.mode === 'basic'
+      ? '编辑基本信息' : editor?.mode === 'api' ? '更新 API 凭据' : '更新网页凭据'"
+      size="medium" :close-disabled="submitting" @update:model-value="!$event && closeEditor()">
+      <form id="integration-editor" class="app-entity-form" autocomplete="off" @submit.prevent="save">
+        <AppFormField v-if="editor?.mode === 'create' || editor?.mode === 'basic'" label="连接名称" control-id="integration-name" required>
+          <input id="integration-name" v-model="form.name" class="app-field-control" maxlength="100" required />
+        </AppFormField>
+        <AppFormField v-if="editor?.mode === 'basic'" label="启用状态" control-id="integration-active">
+          <div class="app-switch-row">
+            <span>{{ form.is_active ? '已启用' : '已停用' }}</span>
+            <button id="integration-active" type="button" role="switch" :aria-checked="form.is_active" :class="{ 'is-on': form.is_active }"
+              @click="form.is_active = !form.is_active"><span></span></button>
+          </div>
+        </AppFormField>
+        <template v-if="editor?.mode === 'create' || editor?.mode === 'api'">
+          <AppFormField label="App Key" control-id="integration-key" required>
+            <input id="integration-key" v-model="form.app_key" class="app-field-control" type="password" autocomplete="new-password" required />
+          </AppFormField>
+          <AppFormField label="App Secret" control-id="integration-secret" required>
+            <input id="integration-secret" v-model="form.app_secret" class="app-field-control" type="password" autocomplete="new-password" required />
+          </AppFormField>
+        </template>
+        <template v-else-if="editor?.mode === 'web'">
+          <AppFormField label="网页用户名" control-id="integration-user" required>
+            <input id="integration-user" v-model="form.username" class="app-field-control" autocomplete="off" required />
+          </AppFormField>
+          <AppFormField label="网页密码" control-id="integration-password" required>
+            <input id="integration-password" v-model="form.password" class="app-field-control" type="password" autocomplete="new-password" required />
+          </AppFormField>
+        </template>
+      </form>
+      <template #footer>
+        <AppButton variant="secondary" :disabled="submitting" @click="closeEditor">取消</AppButton>
+        <AppButton type="submit" form="integration-editor" :loading="submitting">保存</AppButton>
+      </template>
+    </AppModal>
+    <AppConfirmModal :model-value="!!deleting" title="删除连接" heading="确定删除这条连接？"
+      :description="deleting?.name" variant="danger" confirm-text="删除" :loading="deleteBusy"
+      @update:model-value="!$event && !deleteBusy && (deleting = null)" @confirm="confirmDelete" />
+  </section>
+</template>
+
+<style scoped>
+.integration-page { display: flex; flex-direction: column; gap: var(--space-4); }
+.integration-toolbar, .integration-row, .integration-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.integration-toolbar { justify-content: space-between; }
+.integration-list { display: grid; gap: var(--space-3); padding: 0; margin: 0; list-style: none; }
+.integration-row { position: relative; gap: var(--space-3); padding: var(--space-3) var(--space-4);
+  background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
+.integration-row strong, .integration-row span { display: block; overflow-wrap: anywhere; }
+.integration-row-actions { margin-inline-start: auto; position: relative; }
+.integration-detail-trigger { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
+.integration-row:has(.integration-detail-trigger:is(:hover, :focus-visible)) { background: var(--color-hover-background); }
+@media (max-width: 640px) { .integration-row-actions { width: 100%; margin-inline-start: 0; } }
+</style>

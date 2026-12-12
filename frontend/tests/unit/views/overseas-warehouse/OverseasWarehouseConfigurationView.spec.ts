@@ -24,6 +24,7 @@ import type { OverseasWarehouseConnectionListData } from '@/modules/overseas-war
 import { pageComponentRegistry } from '@/router/pageComponents'
 import OverseasWarehouseConfigurationView from '@/views/overseas-warehouse/OverseasWarehouseConfigurationView.vue'
 
+vi.mock('@/config/app', () => ({ appConfig: { apiBaseUrl: 'http://localhost' } }))
 vi.mock('@/modules/overseas-warehouse/api', () => ({
   getOverseasWarehouseConnectionList: vi.fn<typeof getOverseasWarehouseConnectionList>(),
   createOverseasWarehouseConnection: vi.fn<typeof createOverseasWarehouseConnection>(),
@@ -104,10 +105,11 @@ describe('海外仓连接只读列表', () => {
 
   it('用查看权限登记动态组件', async () => {
     const definition = pageComponentRegistry['overseas-warehouse-configuration']!
-    expect(definition.permissionCode).toBe('overseas_warehouse.view')
+    expect(definition.permissionCode).toBe('integrations.connection.view')
+    expect(definition.alternativePermissionCode).toBe('overseas_warehouse.view')
     expect(await definition.component()).toHaveProperty(
       'default',
-      OverseasWarehouseConfigurationView,
+      (await import('@/views/overseas-warehouse/OverseasWarehouseWorkspace.vue')).default,
     )
   })
 

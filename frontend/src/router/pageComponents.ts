@@ -6,6 +6,7 @@ interface PageComponentDefinition {
   label: string
   component: () => Promise<RouteComponent>
   permissionCode: string
+  alternativePermissionCode?: string
 }
 
 export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
@@ -51,8 +52,9 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
   },
   'overseas-warehouse-configuration': {
     label: '海外仓配置',
-    component: () => import('@/views/overseas-warehouse/OverseasWarehouseConfigurationView.vue'),
-    permissionCode: 'overseas_warehouse.view',
+    component: () => import('@/views/overseas-warehouse/OverseasWarehouseWorkspace.vue'),
+    permissionCode: 'integrations.connection.view',
+    alternativePermissionCode: 'overseas_warehouse.view',
   },
   'inventory-query': {
     label: '库存查询',
