@@ -1,8 +1,6 @@
 <script setup lang="ts">
 // 全站共用的二次确认弹窗，统一确认提示的字体、颜色、间距和按钮样式
 
-import AppButton from '@/components/actions/AppButton.vue'
-import AppModal from './AppModal.vue'
 
 type ConfirmVariant = 'info' | 'success' | 'warning' | 'danger'
 

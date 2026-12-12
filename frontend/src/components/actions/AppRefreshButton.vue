@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 全项目共用的刷新按钮，统一处理禁用状态、加载旋转和无障碍文字
 
-import AppIconButton from './AppIconButton.vue'
 
 withDefaults(defineProps<{
   loading?: boolean

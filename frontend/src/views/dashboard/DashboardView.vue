@@ -3,8 +3,6 @@
 
 import { computed, onMounted, ref } from 'vue'
 
-import AppSelect from '@/components/forms/AppSelect.vue'
-import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
 import DashboardAnnouncements from '@/views/dashboard/DashboardAnnouncements.vue'
 import FinanceDashboard from '@/views/dashboard/panels/FinanceDashboard.vue'
 import InventoryDashboard from '@/views/dashboard/panels/InventoryDashboard.vue'

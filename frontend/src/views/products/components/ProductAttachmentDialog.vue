@@ -5,14 +5,6 @@ import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
 import { downloadBlob } from '@/api/file'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   accessProductAttachment,

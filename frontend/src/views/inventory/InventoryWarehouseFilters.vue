@@ -1,8 +1,6 @@
 <script setup lang="ts">
 // 库存查询和组合查询使用同一套账号与仓库下拉。
 
-import AppFilterField from '@/components/forms/AppFilterField.vue'
-import AppSelect from '@/components/forms/AppSelect.vue'
 
 type InventoryFilterOption = { value: string; label: string }
 

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 import { useMessage } from '@/composables/useMessage'
 import type { MessageType } from '@/types/message'
 

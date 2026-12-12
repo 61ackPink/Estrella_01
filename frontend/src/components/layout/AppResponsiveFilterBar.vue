@@ -3,8 +3,6 @@
 
 import { computed, onMounted, onUnmounted, ref, useSlots } from 'vue'
 
-import AppButton from '@/components/actions/AppButton.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 
 const props = withDefaults(defineProps<{
   activeFilterCount?: number

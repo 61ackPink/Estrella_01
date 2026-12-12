@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 
 // 公告暂由前端维护，接入接口时可替换此处的数据源。
 const announcements = [

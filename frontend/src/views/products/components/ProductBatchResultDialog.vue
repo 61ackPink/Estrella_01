@@ -3,9 +3,6 @@
 
 import { computed } from 'vue'
 
-import AppButton from '@/components/actions/AppButton.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import type { ProductBatchOperationResult } from '@/modules/products/types'
 
 const props = defineProps<{

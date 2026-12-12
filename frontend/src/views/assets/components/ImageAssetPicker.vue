@@ -4,11 +4,6 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
-import AppSearchInput from '@/components/forms/AppSearchInput.vue'
-import AppSelect from '@/components/forms/AppSelect.vue'
 import { getImageAssetList } from '@/modules/assets/api'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
 import type { ImageAsset, ImageAssetFormat } from '@/modules/assets/types'

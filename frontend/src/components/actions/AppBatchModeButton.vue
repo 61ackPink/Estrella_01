@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 全项目共用的批量管理模式入口，统一进入与退出时的尺寸和文字变化
 
-import AppButton from '@/components/actions/AppButton.vue'
 
 withDefaults(defineProps<{
   active: boolean

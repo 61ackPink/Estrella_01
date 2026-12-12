@@ -4,10 +4,6 @@
 import { computed, nextTick, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   getProductSensitiveInfo,

@@ -1,7 +1,6 @@
 <script setup lang="ts">
 // 管理页公共视图切换：统一卡片/列表互斥状态、图标按钮和无障碍语义
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 
 export type AppViewMode = 'grid' | 'list'
 

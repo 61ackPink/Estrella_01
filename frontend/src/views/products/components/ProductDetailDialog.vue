@@ -4,12 +4,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
-import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppImageViewer from '@/components/overlays/AppImageViewer.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
 import { getProductDetail } from '@/modules/products/api'
 import { formatProductDate } from '@/modules/products/formatDate'

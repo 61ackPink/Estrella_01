@@ -5,10 +5,6 @@ import { computed, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import { downloadBlob } from '@/api/file'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { exportProductExcel } from '@/modules/products/api'
 import type {
   ProductExcelExportFieldCode,

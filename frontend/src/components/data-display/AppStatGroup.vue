@@ -3,7 +3,6 @@
 
 import { computed } from 'vue'
 
-import AppStatCard from './AppStatCard.vue'
 
 export interface AppStatItem {
   label: string

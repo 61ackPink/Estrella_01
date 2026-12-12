@@ -1,16 +1,6 @@
 <script setup lang="ts">
 // 新版库存按仓读取一次，搜索、筛选和翻页在浏览器内完成。
 import { computed, ref, shallowRef, watch } from 'vue'
-import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
-import AppCopyText from '@/components/data-display/AppCopyText.vue'
-import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
-import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
-import AppFilterField from '@/components/forms/AppFilterField.vue'
-import AppSearchInput from '@/components/forms/AppSearchInput.vue'
-import AppSelect from '@/components/forms/AppSelect.vue'
-import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
-import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useCardPagination } from '@/composables/useCardPagination'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'

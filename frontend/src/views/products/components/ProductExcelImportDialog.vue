@@ -5,11 +5,6 @@ import { computed, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import { downloadBlob } from '@/api/file'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   downloadProductExcelTemplate,

@@ -4,12 +4,6 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
-import AppSelect from '@/components/forms/AppSelect.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { createProductAttachment, updateProductAttachment } from '@/modules/products/api'
 import type {

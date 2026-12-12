@@ -11,7 +11,6 @@ import {
   watch,
 } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 
 type SortableKey = string | number
 

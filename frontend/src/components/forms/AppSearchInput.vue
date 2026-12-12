@@ -3,7 +3,6 @@
 
 import { ref } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 
 withDefaults(defineProps<{
   modelValue: string

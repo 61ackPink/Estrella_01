@@ -2,19 +2,7 @@
 // 管理新版第三方连接。凭据只放在当前表单内存中。
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppRefreshButton from '@/components/actions/AppRefreshButton.vue'
-import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppDetailFields from '@/components/data-display/AppDetailFields.vue'
-import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
-import AppSelect, { type SelectOption } from '@/components/forms/AppSelect.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
+import type { SelectOption } from '@/components/forms/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   createIntegration, deleteIntegration, listIntegrations, readIntegration, testIntegration,

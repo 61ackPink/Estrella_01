@@ -11,8 +11,6 @@ import {
 } from 'vue'
 import type { CSSProperties } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 
 export interface MultiSelectOption {
   label: string

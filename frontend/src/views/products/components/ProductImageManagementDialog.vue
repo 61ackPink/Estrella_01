@@ -4,13 +4,6 @@
 import { computed, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
-import AppSortableStrip from '@/components/forms/AppSortableStrip.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { getImageThumbnailUrl } from '@/modules/assets/image'

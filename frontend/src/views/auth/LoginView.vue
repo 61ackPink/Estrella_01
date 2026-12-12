@@ -10,8 +10,6 @@ import {
   getApiErrorMessage,
   getApiFieldErrors,
 } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
 import {
   login,
   register,

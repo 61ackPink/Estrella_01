@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import AppDataState from '@/components/data-display/AppDataState.vue'
 import { usePermissionStore } from '@/stores/permission'
 import IntegrationStockView from './IntegrationStockView.vue'
 

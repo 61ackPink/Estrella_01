@@ -3,7 +3,6 @@
 
 import { computed } from 'vue'
 
-import AppDataState from '@/components/data-display/AppDataState.vue'
 
 const props = withDefaults(defineProps<{
   loading?: boolean

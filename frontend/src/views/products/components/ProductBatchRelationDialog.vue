@@ -4,11 +4,6 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppIconButton from '@/components/actions/AppIconButton.vue'
-import AppSearchInput from '@/components/forms/AppSearchInput.vue'
-import AppTabs from '@/components/navigation/AppTabs.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   createProductCategory,

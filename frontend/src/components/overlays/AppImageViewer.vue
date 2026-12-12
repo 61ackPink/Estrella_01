@@ -3,7 +3,6 @@
 
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 
-import AppIconButton from '@/components/actions/AppIconButton.vue'
 
 export interface ViewerImage {
   key: string | number

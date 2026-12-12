@@ -4,8 +4,6 @@
 import { computed, onMounted, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { getOverviewDashboard } from '@/modules/dashboard/api'
 import type { OverviewDashboardSummary } from '@/modules/dashboard/types'

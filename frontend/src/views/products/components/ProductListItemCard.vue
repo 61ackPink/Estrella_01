@@ -3,9 +3,6 @@
 
 import { computed, ref, watch } from 'vue'
 
-import AppItemActionSlot from '@/components/actions/AppItemActionSlot.vue'
-import AppSelectionIndicator from '@/components/data-display/AppSelectionIndicator.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import type { AppViewMode } from '@/components/navigation/AppViewSwitch.vue'
 import { getImageThumbnailUrl } from '@/modules/assets/image'
 import { formatProductDate } from '@/modules/products/formatDate'

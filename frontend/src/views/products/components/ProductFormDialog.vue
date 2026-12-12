@@ -4,10 +4,6 @@
 import { computed, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus, getApiFieldErrors } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppFormField from '@/components/forms/AppFormField.vue'
-import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
-import AppModal from '@/components/overlays/AppModal.vue'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useMessage } from '@/composables/useMessage'
 import { createProduct, getProductSkuSuggestion, updateProduct } from '@/modules/products/api'
