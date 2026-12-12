@@ -429,7 +429,8 @@ onUnmounted(() => {
         <li v-for="item in desktopSection.items" :key="item.code || item.label">
           <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
             :aria-current="isMenuActive(item) ? 'page' : undefined" @click="selectMenu(item)">
-            {{ item.label }}
+            <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+            <span>{{ item.label }}</span>
           </button>
         </li>
       </ul>

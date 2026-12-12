@@ -40,7 +40,7 @@ async function mountLayout(path: string) {
   permissions.pages = [
     menuPage(1, 'products', '商品管理', '', [
       menuPage(2, 'product-list', '商品主档', '/products'),
-      menuPage(3, 'categories', '分类与标签', '/categories'),
+      { ...menuPage(3, 'categories', '分类与标签', '/categories'), icon: 'bi-tags' },
     ]),
     menuPage(4, 'system', '系统管理', '', [menuPage(5, 'roles', '角色管理', '/roles')]),
     menuPage(6, 'inventory', '库存查询', '/inventory'),
@@ -78,6 +78,7 @@ it('桌面浮层跟随模块按钮，靠近底部时上移，收窄后仍可选�
   expect(flyout.element.style.left).toBe('204px')
   expect(flyout.element.style.top).toBe('150px')
   expect(flyout.get('[aria-current="page"]').text()).toBe('分类与标签')
+  expect(flyout.get('[aria-current="page"] .nav-icon').classes()).toContain('bi-tags')
   expect(router.currentRoute.value.path).toBe('/categories')
 
   await system.trigger('click')
@@ -96,7 +97,9 @@ it('桌面浮层跟随模块按钮，靠近底部时上移，收窄后仍可选�
   await view.get('[aria-label="折叠侧边栏"]').trigger('click')
   await system.trigger('click')
   expect(view.classes()).toContain('is-sidebar-collapsed')
-  await view.get('.sidebar-page-flyout .nav-link').trigger('click')
+  const roleLink = view.get('.sidebar-page-flyout .nav-link')
+  expect(roleLink.get('.nav-icon').classes()).toContain('bi-box')
+  await roleLink.trigger('click')
   await flushPromises()
   expect(router.currentRoute.value.path).toBe('/roles')
   expect(view.find('.sidebar-page-flyout').exists()).toBe(false)
