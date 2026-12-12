@@ -42,6 +42,7 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   })
   await flushPromises()
   expect(view.findComponent(IntegrationStockView).exists()).toBe(true)
+  expect(view.find('[aria-label="库存版本"]').exists()).toBe(false)
   expect(request.get).toHaveBeenLastCalledWith('/inventory/stock/', { params: { connection_id: 7, warehouse_id: 12 } })
   expect(view.findAll('.inventory-row')).toHaveLength(20)
   await view.get('button[aria-label="下一页"]').trigger('click')

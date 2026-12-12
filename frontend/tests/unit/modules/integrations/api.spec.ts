@@ -4,7 +4,7 @@ import {
   updateIntegration, updateIntegrationCredentials,
   listIntegrationWarehouses, readIntegrationDefaultWarehouse, saveIntegrationDefaultWarehouse,
   syncIntegrationWarehouses, updateIntegrationWarehouse,
-} from '@/modules/overseas-warehouse/integrationApi'
+} from '@/modules/integrations/api'
 
 const request = vi.hoisted(() => ({
   get: vi.fn<(path: string, config?: unknown) => Promise<{ data: unknown }>>().mockResolvedValue({ data: {} }),

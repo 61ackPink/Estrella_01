@@ -14,7 +14,7 @@ import AppViewSwitch from '@/components/navigation/AppViewSwitch.vue'
 import { useCardPagination } from '@/composables/useCardPagination'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
-import { getIntegrationStock, getIntegrationStockConnections, getIntegrationStockWarehouses } from '@/modules/inventory/api'
+import { getIntegrationStock } from '@/modules/inventory/api'
 import type { IntegrationStockSnapshot } from '@/modules/inventory/types'
 import { useInventoryWarehouseSelection } from '@/modules/inventory/useInventoryWarehouseSelection'
 import InventoryThumbnail from './InventoryThumbnail.vue'
@@ -46,11 +46,10 @@ const sortOptions = [
 const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
 const {
   canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
-  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle, selectionEmptyDescription,
+  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
   chooseConnection, chooseWarehouse, retryOptions, beginRequest, finishRequest, isCurrent, showError,
 } = useInventoryWarehouseSelection({
   permissionCode: 'inventory.view', clearResults: clearStock, readFirstPage: loadStock,
-  readConnections: getIntegrationStockConnections, readWarehouses: getIntegrationStockWarehouses,
 })
 
 const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
@@ -182,7 +181,7 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
       :error="canView ? error : '当前账号没有库存查看权限。'" :empty="!visibleRows.length"
       :content-key="`${version}-${viewMode}-${pageSize}-${currentPage}-${keyword}-${availability}-${sortOrder}`"
       aria-label="单仓实时库存" loading-title="正在读取库存数据" error-title="库存数据读取失败"
-      :empty-title="emptyTitle" :empty-description="selectionEmptyDescription"
+      :empty-title="emptyTitle"
       :retry-text="canView && !denied ? '重新加载' : ''" @retry="retry">
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="库存明细">
         <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
@@ -210,4 +209,316 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   </section>
 </template>
 
-<style scoped src="./inventory-query.css"></style>
+<style scoped>
+.inventory-page {
+  display: flex;
+  width: 100%;
+  min-height: var(--admin-page-min-height);
+  flex-direction: column;
+  gap: var(--space-4);
+  font-family: var(--font-family-base);
+}
+
+.inventory-header {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.inventory-search {
+  width: min(320px, 100%);
+  min-width: 0;
+  margin-inline-start: auto;
+}
+
+.inventory-sort-desktop {
+  width: 172px;
+  flex: 0 0 auto;
+}
+
+.inventory-sort-mobile {
+  width: 100%;
+  min-width: 0;
+}
+
+.inventory-page-size-filter {
+  width: 150px;
+}
+
+.inventory-meta {
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.inventory-filter-time,
+.inventory-mobile-time {
+  white-space: nowrap;
+}
+
+.inventory-short-time,
+.inventory-readout {
+  display: none;
+}
+
+.inventory-filter-time {
+  flex: 0 0 auto;
+}
+
+.inventory-list {
+  display: grid;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.inventory-list.is-grid {
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
+  align-content: start;
+}
+
+/* 切仓时的淡入位移留在数据区内，手机页面不会被向右撑宽。 */
+.inventory-data {
+  overflow-x: clip;
+}
+
+.inventory-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  align-items: center;
+  gap: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  overflow-wrap: anywhere;
+  transition: var(--transition-hover);
+}
+
+.inventory-detail-trigger {
+  position: absolute;
+  inset: 0;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.is-grid .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
+  border-color: var(--color-hover-border);
+  box-shadow: var(--shadow-card-hover);
+}
+
+.is-list .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+
+@media (hover: none) {
+  .inventory-list:is(.is-grid, .is-list)
+    .inventory-row:has(.inventory-detail-trigger:hover:not(:focus-visible)) {
+    border-color: var(--color-divider);
+    background: var(--color-surface);
+    box-shadow: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inventory-row {
+    transition: none;
+  }
+}
+
+/* 复制 SKU 仍由自己的入口处理，不会同时打开详情。 */
+.inventory-sku {
+  position: relative;
+  z-index: 1;
+}
+
+.is-grid .inventory-row {
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+
+.inventory-product {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--color-text-secondary);
+  font-size: var(--font-size-secondary);
+}
+
+.inventory-thumbnail {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  overflow: hidden;
+  border: 1px solid var(--color-divider);
+  border-radius: var(--radius-control);
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
+  font-size: var(--font-size-section-title);
+  place-items: center;
+}
+
+.inventory-thumbnail img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.is-grid .inventory-product {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+}
+
+.is-grid .inventory-thumbnail {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+
+.inventory-quantities {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-2) var(--space-3);
+  margin: 0;
+}
+
+.inventory-quantities dd {
+  display: inline-block;
+  max-width: 100%;
+  margin: 0;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-small);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quantity-total dd {
+  color: var(--color-heading);
+  background: var(--color-surface-muted);
+}
+
+.quantity-available dd {
+  color: var(--color-status-success);
+  background: var(--color-status-success-background);
+}
+
+.quantity-transit dd {
+  color: var(--color-status-info);
+  background: var(--color-status-info-background);
+}
+
+.quantity-pending dd {
+  color: var(--color-status-warning);
+  background: var(--color-status-warning-background);
+}
+
+.is-grid .inventory-quantities {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.inventory-quantities dt {
+  color: var(--list-label-color);
+  font-size: var(--font-size-caption);
+}
+
+.inventory-product strong,
+.inventory-quantities dt {
+  display: block;
+  margin-bottom: var(--space-1);
+}
+
+.inventory-product strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-body);
+  font-weight: 600;
+}
+
+@media (min-width: 821px) {
+  .is-grid .inventory-thumbnail {
+    width: min(100%, 168px);
+    justify-self: center;
+  }
+}
+
+@media (min-width: 821px) and (max-width: 1150px) {
+  .inventory-page-size-filter {
+    width: 110px;
+    min-width: 0;
+  }
+}
+
+@media (min-width: 821px) and (max-width: 960px) {
+  .inventory-page-size-filter {
+    width: 102px;
+  }
+
+  .inventory-full-time {
+    display: none;
+  }
+
+  .inventory-short-time {
+    display: inline;
+  }
+}
+
+@media (max-width: 820px) {
+  .inventory-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inventory-search {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inventory-page-size-filter,
+  .inventory-sort-desktop,
+  .inventory-filter-time {
+    display: none;
+  }
+
+  .inventory-readout {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-3);
+  }
+
+  .inventory-current-warehouse {
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-width: 640px) {
+  .inventory-list.is-grid {
+    gap: var(--space-2);
+  }
+
+  .is-list .inventory-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-2) var(--space-3);
+    padding: var(--space-3);
+  }
+}
+
+@media (max-width: 480px) {
+  .is-list .inventory-quantities {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+</style>

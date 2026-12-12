@@ -46,7 +46,6 @@ function registerPageRoutes(nodes: PageNode[]) {
           pageCode: page.code,
           pageIcon: page.icon,
           permissionCode: definition.permissionCode,
-          alternativePermissionCode: definition.alternativePermissionCode,
         },
       })
       addedRoute = true
@@ -198,13 +197,10 @@ router.beforeEach(async (to) => {
   const permissionCode = typeof to.meta.permissionCode === 'string'
     ? to.meta.permissionCode
     : ''
-  const alternativePermissionCode = to.meta.alternativePermissionCode
-
   if (
     permissionCode &&
     permissionStore.isLoaded &&
-    !permissionStore.hasPermission(permissionCode) &&
-    !(typeof alternativePermissionCode === 'string' && permissionStore.hasPermission(alternativePermissionCode))
+    !permissionStore.hasPermission(permissionCode)
   ) {
     message.warning('你没有执行这个操作的权限')
     return { name: 'admin' }

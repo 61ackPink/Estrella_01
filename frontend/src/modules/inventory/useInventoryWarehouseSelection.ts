@@ -1,9 +1,9 @@
-// 库存和组合查询共用账号、仓库和默认值。每个页面各自读取选中仓的结果。
+// 读取新版库存的连接、仓库和默认值，处理切换选项时的请求状态。
 
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
 import { getApiErrorMessage, getApiErrorStatus } from '@/api/error'
-import { getInventoryConnectionOptions, getInventoryWarehouseOptions } from '@/modules/inventory/api'
+import { getIntegrationStockConnections, getIntegrationStockWarehouses } from '@/modules/inventory/api'
 import type { InventoryConnectionOptions, InventoryWarehouseOptions } from '@/modules/inventory/types'
 import { usePermissionStore } from '@/stores/permission'
 
@@ -20,19 +20,15 @@ export function useInventoryWarehouseSelection({
   permissionCode,
   clearResults,
   readFirstPage,
-  readConnections = getInventoryConnectionOptions,
-  readWarehouses = getInventoryWarehouseOptions,
 }: {
   permissionCode: string
   clearResults: () => void
   readFirstPage: () => void
-  readConnections?: () => Promise<{ data: InventoryConnectionOptions }>
-  readWarehouses?: (id: number) => Promise<{ data: Omit<InventoryWarehouseOptions, 'synced_at'> & { synced_at?: string | null } }>
 }) {
   const permissionStore = usePermissionStore()
   const canView = computed(() => permissionStore.hasPermission(permissionCode))
   const connections = shallowRef<InventoryConnectionOptions | null>(null)
-  const warehouses = shallowRef<(Omit<InventoryWarehouseOptions, 'synced_at'> & { synced_at?: string | null }) | null>(null)
+  const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
   const connectionId = ref<number | null>(null)
   const warehouseCode = ref('')
   const loading = ref(false)
@@ -61,14 +57,9 @@ export function useInventoryWarehouseSelection({
   const selectionEmptyTitle = computed(() => {
     if (!connectionOptions.value.length) return '暂无启用的海外仓账号'
     if (connectionId.value === null) return '请选择库存账号'
-    if (warehouses.value?.synced_at === null) return '尚未同步仓库'
     if (!warehouseOptions.value.length) return '该账号暂无可用仓库'
     return ''
   })
-  const selectionEmptyDescription = computed(() =>
-    warehouses.value?.synced_at === null ? '请联系管理员同步仓库。' : '',
-  )
-
   /** 每次新请求都作废上一次请求，切仓后不会收到旧仓的数据。 */
   function beginRequest() {
     loading.value = true
@@ -102,7 +93,7 @@ export function useInventoryWarehouseSelection({
   async function loadConnections() {
     const requestRevision = beginRequest()
     try {
-      const { data } = await readConnections()
+      const { data } = await getIntegrationStockConnections()
       if (!isCurrent(requestRevision)) return
       connections.value = data
       const defaultId = data.default_connection_id
@@ -124,7 +115,7 @@ export function useInventoryWarehouseSelection({
     warehouseCode.value = ''
     clearResults()
     try {
-      const { data } = await readWarehouses(id)
+      const { data } = await getIntegrationStockWarehouses(id)
       if (!isCurrent(requestRevision)) return
       warehouses.value = data
       if (data.default_warehouse_code) chooseWarehouse(data.default_warehouse_code)
@@ -180,7 +171,7 @@ export function useInventoryWarehouseSelection({
   return {
     canView, denied, error, loading,
     connectionId, warehouseCode, connectionOptions, warehouseOptions, selectedWarehouseLabel, selectedWarehouseId,
-    selectionEmptyTitle, selectionEmptyDescription,
+    selectionEmptyTitle,
     chooseConnection, chooseWarehouse, retryOptions,
     beginRequest, finishRequest, isCurrent, showError,
   }

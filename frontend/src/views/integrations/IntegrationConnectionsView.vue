@@ -18,7 +18,7 @@ import { useMessage } from '@/composables/useMessage'
 import {
   createIntegration, deleteIntegration, listIntegrations, readIntegration, testIntegration,
   updateIntegration, updateIntegrationCredentials, type IntegrationConnection, type IntegrationPage,
-} from '@/modules/overseas-warehouse/integrationApi'
+} from '@/modules/integrations/api'
 import { usePermissionStore } from '@/stores/permission'
 import IntegrationWarehousePanel from './IntegrationWarehousePanel.vue'
 

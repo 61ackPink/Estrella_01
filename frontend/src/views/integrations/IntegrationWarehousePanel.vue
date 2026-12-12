@@ -11,7 +11,7 @@ import {
   listIntegrationWarehouses, readIntegrationDefaultWarehouse, saveIntegrationDefaultWarehouse,
   syncIntegrationWarehouses, updateIntegrationWarehouse,
   type IntegrationPage, type IntegrationWarehouse,
-} from '@/modules/overseas-warehouse/integrationApi'
+} from '@/modules/integrations/api'
 import { usePermissionStore } from '@/stores/permission'
 
 const props = defineProps<{ connectionId: number }>()
