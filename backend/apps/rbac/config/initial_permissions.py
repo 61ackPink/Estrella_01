@@ -352,8 +352,18 @@ INITIAL_PERMISSIONS = {
                     },
                 },
             },
-            "overseas_warehouse_inventory": {
+            "warehouse": {
                 "parent_code": None,
+                "name": "仓库",
+                "page_type": Page.Type.DIRECTORY,
+                "route_path": "/warehouse",
+                "icon": "box-seam",
+                "component_key": None,
+                "sort_order": 4,
+                "is_visible": True,
+            },
+            "overseas_warehouse_inventory": {
+                "parent_code": "warehouse",
                 "name": "库存查询",
                 "page_type": Page.Type.PAGE,
                 "route_path": "/inventory/stock",

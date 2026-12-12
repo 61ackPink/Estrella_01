@@ -7,11 +7,16 @@
 """
 
 from io import StringIO
+from importlib import import_module
+from types import SimpleNamespace
 
+from django.apps import apps
 from django.core.management import call_command
+from django.db import connection
 from django.test import TestCase
 
-from apps.rbac.models import Page, Permission
+from apps.rbac.models import Page, Permission, Role
+from apps.rbac.services.user_access_service import get_user_access_data
 
 
 class InitPermissionsTests(TestCase):
@@ -31,7 +36,7 @@ class InitPermissionsTests(TestCase):
         """空数据库可以一次创建系统页面和权限。"""
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Page.objects.count(), 15)
         self.assertEqual(Permission.objects.count(), 49)
         credentials = Permission.objects.get(code="integrations.connection.credentials")
         self.assertIsNone(credentials.page_id)
@@ -48,7 +53,12 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(warehouse_page.route_path, "/integrations/connections")
         self.assertEqual(warehouse_page.component_key, "integration-connections")
         inventory_page = Page.objects.get(code="overseas_warehouse_inventory")
-        self.assertIsNone(inventory_page.parent_id)
+        warehouse_directory = Page.objects.get(code="warehouse")
+        self.assertEqual(warehouse_directory.name, "仓库")
+        self.assertEqual(warehouse_directory.page_type, Page.Type.DIRECTORY)
+        self.assertIsNone(warehouse_directory.parent_id)
+        self.assertTrue(warehouse_directory.is_visible)
+        self.assertEqual(inventory_page.parent_id, warehouse_directory.pk)
         self.assertTrue(inventory_page.is_visible)
         self.assertEqual(inventory_page.route_path, "/inventory/stock")
         self.assertEqual(inventory_page.component_key, "inventory-query")
@@ -196,7 +206,7 @@ class InitPermissionsTests(TestCase):
             taxonomy_page.pk,
         )
 
-        self.assertIn("页面新增14项", output)
+        self.assertIn("页面新增15项", output)
         self.assertIn("权限新增49项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
@@ -267,7 +277,7 @@ class InitPermissionsTests(TestCase):
         old_page.refresh_from_db()
         old_permission.refresh_from_db()
 
-        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Page.objects.count(), 15)
         self.assertEqual(Permission.objects.count(), 49)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
@@ -283,7 +293,7 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(old_permission.page_id, old_page.pk)
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
-        self.assertIn("页面新增13项、更新1项", output)
+        self.assertIn("页面新增14项、更新1项", output)
         self.assertIn("权限新增48项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
@@ -293,10 +303,39 @@ class InitPermissionsTests(TestCase):
         Page.objects.filter(code__in=["overseas_warehouse", "overseas_warehouse_bundles"]).update(is_visible=True)
         output = self.run_command()
 
-        self.assertEqual(Page.objects.count(), 14)
+        self.assertEqual(Page.objects.count(), 15)
         self.assertEqual(Permission.objects.count(), 49)
         self.assertFalse(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
-        self.assertIn("页面新增0项、更新14项", output)
+        self.assertIn("页面新增0项、更新15项", output)
         self.assertIn("权限新增0项、更新49项", output)
+
+    def test_inventory_menu_move_preserves_existing_role_access(self):
+        """移动库存页面后，原有角色能看到仓库目录，其他角色不会拿到授权。"""
+        inventory = Page.objects.create(
+            code="overseas_warehouse_inventory",
+            name="库存查询",
+            route_path="/inventory/stock",
+            component_key="inventory-query",
+        )
+        permission = Permission.objects.create(code="inventory.view", name="查看库存", page=inventory)
+        role = Role.objects.create(code="stock-reader", name="库存查看")
+        role.pages.add(inventory)
+        role.permissions.add(permission)
+        unrelated_role = Role.objects.create(code="other", name="其他角色")
+        migration = import_module("apps.rbac.migrations.0005_warehouse_inventory_menu")
+        schema_editor = SimpleNamespace(connection=connection)
+
+        migration.move_inventory_menu(apps, schema_editor)
+        migration.move_inventory_menu(apps, schema_editor)
+
+        inventory.refresh_from_db()
+        self.assertEqual(inventory.parent.code, "warehouse")
+        self.assertEqual(inventory.route_path, "/inventory/stock")
+        self.assertEqual(role.pages.count(), 2)
+        access = get_user_access_data(SimpleNamespace(role=role, is_root=False))
+        self.assertEqual(access["pages"][0]["code"], "warehouse")
+        self.assertEqual(access["pages"][0]["children"][0]["id"], inventory.pk)
+        self.assertEqual(access["permission_codes"], ["inventory.view"])
+        self.assertFalse(unrelated_role.pages.exists())
