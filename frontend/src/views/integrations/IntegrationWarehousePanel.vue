@@ -2,10 +2,6 @@
 // 新版连接详情下的仓库清单。同步、启停和默认仓分别使用对应权限。
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
-import AppButton from '@/components/actions/AppButton.vue'
-import AppDataRegion from '@/components/data-display/AppDataRegion.vue'
-import AppPagination from '@/components/data-display/AppPagination.vue'
-import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
   listIntegrationWarehouses, readIntegrationDefaultWarehouse, saveIntegrationDefaultWarehouse,
