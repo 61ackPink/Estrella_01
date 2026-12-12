@@ -33,6 +33,27 @@ field_config = {
         "image_url": {"type": str | None, "default": None},  # 商品图片地址
         "product_size": {"type": dict | None, "default": None},  # 商品尺寸
     },
+
+    # 组合字段
+    "bundle": {
+        "bundle_name": {"type": str | None, "default": None},  # 组合名称
+        "bundle_sku": {"type": str},  # 组合 SKU，必填
+        "img_url": {"type": str | None, "default": None},  # 组合图片
+        "creator": {"type": str | None, "default": None},  # 创建者
+        "create_at": {"type": str | None, "default": None},  # 创建时间
+        "update_at": {"type": str | None, "default": None},  # 更新时间
+        "status": {"type": int | str | bool | None, "default": None},  # 启用状态
+        "items": {"type": list},  # 子商品清单，必填
+    },
+    # 组合子商品字段
+    "bundle_item": {
+        "erp_sku": {"type": str | None, "default": None},  # ERP SKU
+        "product_sku": {"type": str},  # 商品 SKU，必填
+        "product_name": {"type": str | None, "default": None},  # 商品名称
+        "status": {"type": int | str | bool | None, "default": None},  # 商品状态
+        "required_quantity": {"type": int, "default": 1},  # 每套所需数量
+        "img_url": {"type": str | None, "default": None},  # 商品图片
+    },
 }
 
 # ================== 海外仓服务商功能函数查询配置 ==================
@@ -45,6 +66,8 @@ provider_config = {
         "stock": "apps.integrations.warehouse.yc.stock.get_stock",
         # 查询全部商品
         "product": "apps.integrations.warehouse.yc.products.get_product_list",
+        # 查询组合关系
+        "bundle": "apps.integrations.warehouse.yc.bundles.get_bundle_list",
     },
 }
 

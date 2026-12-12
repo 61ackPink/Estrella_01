@@ -15,7 +15,7 @@ from apps.integrations.warehouse.yc.config import (
     url_config,
     http_config
 )
-from apps.integrations.warehouse.yc.api.pagination import (
+from apps.integrations.warehouse.yc.common.pagination import (
     validate_page,
     read_all_pages,
 )

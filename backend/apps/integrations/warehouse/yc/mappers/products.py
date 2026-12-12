@@ -3,7 +3,7 @@
 @File  : products.py
 @Author: 61ackPink
 @Time : 2026/12/10 11:56
-@Desc : 
+@Desc : 转换统一商品字段
 """
 
 from urllib.parse import urlsplit

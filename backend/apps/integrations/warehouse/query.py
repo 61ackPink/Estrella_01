@@ -3,8 +3,10 @@
 @File  : query.py
 @Author: 61ackPink
 @Time : 2026/12/7 20:07
-@Desc : 按连接查询第三方仓库和库存
+@Desc : 按连接查询第三方仓库、库存、商品和组合
 """
+
+from datetime import date
 
 from django.core.exceptions import ValidationError
 from django.utils.module_loading import import_string
@@ -21,6 +23,7 @@ from apps.integrations.warehouse.config import (
     provider_config,
 )
 from apps.integrations.warehouse.error import (
+    BundleQueryError,
     ProductQueryError,
     StockQueryError,
     WarehouseQueryError,
@@ -167,35 +170,42 @@ def get_products(connection_id: int) -> tuple[IntegrationConnection, dict]:
     # 7. 返回连接对象和商品数据。
     return connection, products
 
-# def get_products(connection_id: int) -> tuple[IntegrationConnection, dict]:
-#     """
-#     按连接选择服务商，返回连接和整理后的商品列表
-#     Args:
-#         connection_id:
-#         code:
-#
-#     Returns:
-#
-#     """
-#     # 1. 读取已启用的连接和凭据
-#     connection, credentials, credential_version = load_connection_access(connection_id)
-#
-#     # 2. 找到当前服务商的商品查询函数。
-#     provider = provider_config.get(connection.provider_code, {})
-#     query_path = provider.get("product")
-#     if query_path is None:
-#         raise ValidationError({"provider_code": "该服务商暂不支持查询商品。"})
-#
-#     query = import_string(query_path)
-#
-#     # 3. 查询商品列表，把服务商错误转成统一的商品查询异常。
-#     try:
-#         products = query(
-#             connection_id=connection.pk,
-#             credential_version=credential_version,
-#             credentials=credentials,
-#         )
-#     except YcRequestsError as exc:
-#         raise ProductQueryError.from_provider_code(exc.code) from None
-#
-#     return connection, products
+
+def get_bundles(connection_id: int, *, start_date: date, end_date: date,) -> tuple[IntegrationConnection, dict]:
+    """
+    按连接选择服务商，读取指定日期范围内的组合关系
+
+    Args:
+        connection_id: 第三方连接 ID。
+        start_date: 采集起始日，包含当天。
+        end_date: 采集结束日，包含当天。
+
+    Returns:
+        第三方连接和转换后的组合查询结果，结果包含 count 和 results。
+    """
+
+    # 1. 校验日期范围，读取已启用连接的网页凭据。
+    if end_date < start_date:
+        raise ValidationError({"end_date": "结束日期不能早于起始日期。"})
+
+    connection, credentials, _ = load_connection_access(connection_id, auth_type="web")
+
+    # 2. 按服务商配置选择组合查询函数。
+    provider = provider_config.get(connection.provider_code, {})
+    query_path = provider.get("bundle")
+    if query_path is None:
+        raise ValidationError({"provider_code": "该服务商暂不支持查询组合关系。"})
+
+    query = import_string(query_path)
+
+    # 3. 获取组合列表，并转换服务商查询异常。
+    try:
+        bundles = query(
+            credentials=credentials,
+            start_date=start_date,
+            end_date=end_date,
+        )
+    except YcRequestsError as exc:
+        raise BundleQueryError.from_provider_code(exc.code) from None
+
+    return connection, bundles

@@ -57,3 +57,25 @@ class ProductQueryError(Exception):
     @classmethod
     def from_provider_code(cls, code: str) -> "ProductQueryError":
         return cls(cls._PROVIDER_ERROR_CODES.get(code, "product_query_failed"))
+
+
+# ==================== 组合查询异常配置 ====================
+class BundleQueryError(Exception):
+    """服务商组合查询失败，供调用方区分失败原因。"""
+
+    _PROVIDER_ERROR_CODES = {
+        "yc_timeout": "bundle_query_timeout",
+        "yc_page_total_changed": "bundle_total_changed",
+        "yc_web_login_rate_limited": "bundle_query_rate_limited",
+        "yc_web_bundle_rate_limited": "bundle_query_rate_limited",
+        "yc_web_login_rejected": "bundle_login_rejected",
+    }
+
+    def __init__(self, code: str):
+        super().__init__(code)
+        self.code = code
+
+    @classmethod
+    def from_provider_code(cls, code: str) -> "BundleQueryError":
+        """将服务商错误码转换为统一的组合查询异常。"""
+        return cls(cls._PROVIDER_ERROR_CODES.get(code, "bundle_query_failed"))

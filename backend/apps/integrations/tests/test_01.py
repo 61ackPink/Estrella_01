@@ -15,6 +15,9 @@ from apps.integrations.services.connections import load_connection_access
 from apps.integrations.warehouse.yc.stock import get_stock
 from apps.integrations.warehouse.yc.products import get_product_page, get_product_list
 from apps.integrations.warehouse import query
+from datetime import date
+from apps.integrations.warehouse.yc.bundles import get_bundle_page
+from apps.integrations.warehouse.yc.web.auth import login
 
 
 def test_get_stock():
@@ -84,8 +87,76 @@ def test_get_product():
 
     print(res)
 
+
+
+def test_get_bundle_page():
+    """
+    使用真实元仓账号查询一页组合关系
+
+    Returns:
+        None，只打印分页统计。
+    """
+    connection_id = 7
+    start_date = date(2026, 9, 10)
+    end_date = date(2026, 12, 1)
+
+    # 1. 读取元仓连接保存的网页登录凭据。
+    connection, credentials, _ = load_connection_access(connection_id, auth_type="web")
+    if connection.provider_code != "yc":
+        raise ValueError("请选择元仓连接。")
+
+    # 2. 登录元仓，获取 Web Token。
+    token = login(
+        username=credentials["username"],
+        password=credentials["password"],
+    )
+
+    # 3. 查询第 1 页组合关系，只打印条数。
+    result = get_bundle_page(
+        token=token,
+        start_date=start_date,
+        end_date=end_date,
+        page=1,
+    )
+
+    print("元仓报告的总条数", result["total"])
+    print("本页实际条数", len(result["list"]))
+
+
+def test_get_bundle_list():
+    """
+    验证指定日期范围内的组合关系能否完整读取
+
+    Returns:
+        None，只打印元仓总条数和实际读取条数。
+    """
+    connection_id = 7
+    start_date = date(2026, 9, 10)
+    end_date = date(2026, 12, 30)
+
+    # 1. 按连接读取指定日期范围内的全部组合。
+    connection, result = query.get_bundles(
+        connection_id,
+        start_date=start_date,
+        end_date=end_date,
+    )
+
+    # 2. 核对连接和汇总后的条数。
+    assert connection.pk == connection_id
+    count = result["count"]
+    actual_count = len(result["results"])
+
+    print("组合总条数", count)
+    print("实际读取的总条数", actual_count)
+    assert count == actual_count, f"组合条数不一致，预期 {count} 条，实际 {actual_count} 条。"
+    print(result.get("results", [])[:5])
+
 if __name__ == '__main__':
     # test_get_stock()
     # test_get_product_list()
-    test_get_product()
+    # test_get_product()
+
+    # test_get_bundle_page()
+    test_get_bundle_list()
+
     pass

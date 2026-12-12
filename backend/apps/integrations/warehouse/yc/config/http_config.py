@@ -17,3 +17,6 @@ SUCCESS_STATE = "000001"
 
 # 请求数据，一页最大数量
 MAX_PAGE_SIZE = 100
+
+# 请求数据，最大天数
+MAX_RANGE_DAYS = 90

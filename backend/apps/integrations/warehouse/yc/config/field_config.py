@@ -24,7 +24,7 @@ all_field = {
     # 库存明细
     "stock": {
         "erp_sku": "ownerCode",  # 客户 SKU
-        "product_sku": "customerSku",
+        "product_sku": "customerSku",   # 商品sku
         "product_name": "customerSkuName",  # 商品名称
         "available_quantity": "available",  # 可用库存
         "prepare_quantity": "prepare",  # 在途库存
@@ -33,10 +33,30 @@ all_field = {
     },
     # 商品
     "product": {
-        "product_sku": "customerSku",   # 商品SKU
-        "image_url": "productImages",   # 商品图片
-        "product_size": "productSpecs", # 商品尺寸
+        "product_sku": "customerSku",  # 商品SKU
+        "image_url": "productImages",  # 商品图片
+        "product_size": "productSpecs",  # 商品尺寸
     },
+    # 组合
+    "bundle": {
+        "bundle_name": "originSkuName",  # 组合名称
+        "bundle_sku": "originSku",  # 组合sku
+        "img_url": "imageUrl",  # 组合图片
+        "creator": "creator",  # 创建者
+        "create_at": "createdAt",   # 创建时间
+        "update_at": "updatedAt",   # 更新时间
+        "status": "status",  # 状态：是否启用
+        "items": "mapItemList", # 子商品
+    },
+    # 子商品
+    "bundle_item": {
+        "erp_sku": "productSku",    # 客户sku
+        "product_sku": "customerSku",   # 商品sku
+        "product_name": "productName",  # 商品名称
+        "status": "productStatus", # 商品状态
+        "required_quantity": "quantity", # 所需数量
+        "img_url": "imageUrl",  # 商品图片
+    }
 }
 
 

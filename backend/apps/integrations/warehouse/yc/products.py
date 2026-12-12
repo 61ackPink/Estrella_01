@@ -3,7 +3,7 @@
 @File  : products.py
 @Author: 61ackPink
 @Time : 2026/12/10 11:33
-@Desc : 根据商品 SKU 查询元仓商品详情
+@Desc : 查询元仓商品
 """
 
 from django.core.exceptions import ValidationError
@@ -14,11 +14,12 @@ from apps.integrations.warehouse.yc.config import (
     url_config,
     http_config
 )
-from apps.integrations.warehouse.yc.api.pagination import (
+from apps.integrations.warehouse.yc.common.pagination import (
     validate_page,
     read_all_pages,
 )
 
+# 每页读取数量
 PRODUCT_PAGE_SIZE = http_config.MAX_PAGE_SIZE
 
 

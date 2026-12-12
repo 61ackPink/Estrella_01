@@ -3,7 +3,7 @@
 @File  : warehouses.py
 @Author: 61ackPink
 @Time : 2026/12/7 17:21
-@Desc : 
+@Desc : 转换统一仓库字段
 """
 from apps.integrations.warehouse.yc.common.http import YcRequestsError
 from apps.integrations.warehouse.config import field_config
