@@ -25,7 +25,7 @@ from apps.integrations.warehouse.error import (
     StockQueryError,
     WarehouseQueryError,
 )
-from apps.integrations.warehouse.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 
 
 def get_warehouses(connection_id: int) -> tuple[IntegrationConnection, list[dict]]:

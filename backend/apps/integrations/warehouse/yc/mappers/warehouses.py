@@ -5,7 +5,7 @@
 @Time : 2026/12/7 17:21
 @Desc : 
 """
-from apps.integrations.warehouse.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 from apps.integrations.warehouse.config import field_config
 from apps.integrations.warehouse.yc.config.field_config import all_field
 

@@ -6,10 +6,8 @@
 @Desc  : 查询元仓仓库并转换为统一的仓库资料
 """
 
-from apps.integrations.warehouse.yc.api.client import (
-    YcClient,
-    YcRequestsError,
-)
+from apps.integrations.warehouse.yc.api.client import YcClient
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 from apps.integrations.warehouse.yc.config import url_config
 from apps.integrations.warehouse.yc.mappers.warehouses import map_warehouses
 

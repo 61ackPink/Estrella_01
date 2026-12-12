@@ -8,10 +8,7 @@
 
 from django.core.exceptions import ValidationError
 
-from apps.integrations.warehouse.yc.api.client import (
-    YcClient,
-    YcRequestsError,
-)
+from apps.integrations.warehouse.yc.api.client import YcClient
 from apps.integrations.warehouse.yc.mappers.products import map_products
 from apps.integrations.warehouse.yc.config import (
     url_config,

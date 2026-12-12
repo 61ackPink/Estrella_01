@@ -14,7 +14,7 @@ from apps.integrations.services.credential_crypto import CredentialCryptoError
 from apps.integrations.warehouse.yc.api.auth import (
     verify_credentials as verify_yc_credentials,
 )
-from apps.integrations.warehouse.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 
 
 class ConnectionCheckError(Exception):

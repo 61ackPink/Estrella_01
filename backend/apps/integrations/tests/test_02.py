@@ -104,21 +104,23 @@ def compare_http_requests():
 
     logger.info("开始测试普通 requests.post 请求")
 
-    for index in range(1, request_count + 1):
+    # 普通组每次调用 requests.post，避免复用公共连接池。
+    with patch("apps.integrations.warehouse.yc.common.http.get_session", return_value=requests):
+        for index in range(1, request_count + 1):
 
-        elapsed_ms = request_stock(
-            client,
-            token=token,
-            code=code,
-        )
+            elapsed_ms = request_stock(
+                client,
+                token=token,
+                code=code,
+            )
 
-        normal_times.append(elapsed_ms)
+            normal_times.append(elapsed_ms)
 
-        logger.info(
-            "普通请求，第 %s 次，耗时 %.2fms",
-            index,
-            elapsed_ms,
-        )
+            logger.info(
+                "普通请求，第 %s 次，耗时 %.2fms",
+                index,
+                elapsed_ms,
+            )
 
     # ================== Session 连接复用 ==================
 
@@ -127,13 +129,8 @@ def compare_http_requests():
     # 5. 创建一个 Session，供后续五次请求共同使用。
     with requests.Session() as session:
 
-        # 6. 临时将客户端的 requests.post 替换为 session.post。
-        #    退出 with 后自动恢复，不修改正式业务文件。
-        with patch(
-            "apps.integrations.warehouse.yc.api.client.requests.post",
-            new=session.post,
-        ):
-
+        # 6. 对照组固定使用同一个独立会话。
+        with patch("apps.integrations.warehouse.yc.common.http.get_session", return_value=session):
             for index in range(1, request_count + 1):
 
                 # 清除 Cookie，避免 Cookie 影响对比结果。

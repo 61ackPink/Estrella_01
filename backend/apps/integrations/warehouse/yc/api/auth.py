@@ -12,10 +12,8 @@ from time import monotonic
 from django.core.cache.backends.locmem import LocMemCache
 from django.core.exceptions import ValidationError
 
-from apps.integrations.warehouse.yc.api.client import (
-    YcClient,
-    YcRequestsError,
-)
+from apps.integrations.warehouse.yc.api.client import YcClient
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 from apps.integrations.warehouse.yc.config import (
     url_config,
     token_cache_config

@@ -48,6 +48,9 @@ class StockAPITests(APITestCase):
             patch("apps.integrations.warehouse.query.load_connection_access", return_value=(self.connection, {}, "test")),
             patch("apps.integrations.warehouse.yc.stock.STOCK_PAGE_SIZE", 1),
             patch("apps.integrations.warehouse.yc.stock.YcClient.auth_post", side_effect=pages) as post,
+            patch("apps.inventory.services.stock_service.get_products", return_value=(
+                self.connection, {"results": [{"product_sku": "A", "image_url": "https://example.com/a.jpg"}]},
+            )),
         ):
             response = self.client.get(self.url, self.params)
 
@@ -68,7 +71,9 @@ class StockAPITests(APITestCase):
             "prepare_quantity": None,
             "pending_quantity": None,
             "occupied_quantity": None,
+            "image_url": "https://example.com/a.jpg",
         })
+        self.assertIsNone(data["results"][1]["image_url"])
         self.assertEqual(data["results"][1]["available_quantity"], 0)
 
     def test_permission_and_parameter_checks_stop_before_stock_query(self):

@@ -6,7 +6,7 @@
 
 from collections.abc import Callable
 
-from apps.integrations.warehouse.yc.api.client import YcRequestsError
+from apps.integrations.warehouse.yc.common.http import YcRequestsError
 
 
 def validate_page(data: object, *, page: int, page_size: int) -> dict:
