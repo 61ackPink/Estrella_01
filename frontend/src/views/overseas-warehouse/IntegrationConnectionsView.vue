@@ -11,6 +11,7 @@ import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
+import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
 import { useMessage } from '@/composables/useMessage'
@@ -19,6 +20,7 @@ import {
   updateIntegration, updateIntegrationCredentials, type IntegrationConnection, type IntegrationPage,
 } from '@/modules/overseas-warehouse/integrationApi'
 import { usePermissionStore } from '@/stores/permission'
+import IntegrationWarehousePanel from './IntegrationWarehousePanel.vue'
 
 const permissions = usePermissionStore()
 const message = useMessage()
@@ -32,6 +34,13 @@ const detailId = ref<number | null>(null)
 const detail = shallowRef<IntegrationConnection | null>(null)
 const detailError = ref('')
 const detailLoading = ref(false)
+const detailTab = ref('basic')
+const warehouseVisited = ref(false)
+const warehouseBusy = ref(false)
+const warehouseTabs = computed(() => permissions.hasPermission('warehouse.catalog.view') ||
+  permissions.hasPermission('warehouse.catalog.sync')
+  ? [{ value: 'basic', label: '基本信息' }, { value: 'warehouse', label: '仓库' }]
+  : [{ value: 'basic', label: '基本信息' }])
 let detailRevision = 0
 const editor = shallowRef<{ mode: 'create' | 'basic' | 'api' | 'web'; row?: IntegrationConnection } | null>(null)
 const form = reactive({ name: '', is_active: true, app_key: '', app_secret: '', username: '', password: '' })
@@ -69,6 +78,8 @@ async function openDetail(id: number) {
   if (!canView.value) return
   const requestId = ++detailRevision
   detailId.value = id
+  detailTab.value = 'basic'
+  warehouseVisited.value = false
   detail.value = null
   detailError.value = ''
   detailLoading.value = true
@@ -87,6 +98,7 @@ function closeDetail() {
   detailRevision += 1
   detailId.value = null
   detail.value = null
+  warehouseBusy.value = false
 }
 
 /** 打开表单时只带入公开字段，密码和密钥从空白开始。 */
@@ -171,6 +183,10 @@ watch(canView, (allowed) => {
     closeEditor()
   }
 }, { immediate: true })
+watch(detailTab, (tab) => {
+  // 首次切到仓库才查询，切回基本信息时保留正在处理的仓库操作。
+  if (tab === 'warehouse') warehouseVisited.value = true
+})
 onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
 </script>
 
@@ -207,16 +223,22 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
       </template>
     </AppDataRegion>
 
-    <AppModal :model-value="detailId !== null" title="连接详情" size="medium"
+    <AppModal :model-value="detailId !== null" title="连接详情" size="medium" stable-body :close-disabled="warehouseBusy"
       @update:model-value="!$event && closeDetail()">
       <AppDataState v-if="detailLoading" title="正在读取连接详情" variant="loading" compact embedded />
       <AppDataState v-else-if="detailError" title="连接详情读取失败" :description="detailError"
         variant="error" action-text="重新加载" compact embedded @action="detailId !== null && openDetail(detailId)" />
-      <AppDetailFields v-else-if="detail">
-        <div><dt>连接名称</dt><dd>{{ detail.name }}</dd></div>
-        <div><dt>服务商</dt><dd>{{ detail.provider_code === 'yc' ? '元仓' : detail.provider_code }}</dd></div>
-        <div><dt>启用状态</dt><dd>{{ detail.is_active ? '已启用' : '已停用' }}</dd></div>
-      </AppDetailFields>
+      <template v-else-if="detail">
+        <AppTabs v-if="warehouseTabs.length > 1" v-model="detailTab" :options="warehouseTabs"
+          variant="underline" aria-label="连接详情切换" />
+        <AppDetailFields v-show="detailTab === 'basic'">
+          <div><dt>连接名称</dt><dd>{{ detail.name }}</dd></div>
+          <div><dt>服务商</dt><dd>{{ detail.provider_code === 'yc' ? '元仓' : detail.provider_code }}</dd></div>
+          <div><dt>启用状态</dt><dd>{{ detail.is_active ? '已启用' : '已停用' }}</dd></div>
+        </AppDetailFields>
+        <IntegrationWarehousePanel v-if="warehouseVisited && warehouseTabs.length > 1" v-show="detailTab === 'warehouse'"
+          :key="detail.id" :connection-id="detail.id" @busy-change="warehouseBusy = $event" />
+      </template>
     </AppModal>
 
     <AppModal :model-value="!!editor" :title="editor?.mode === 'create' ? '新增元仓连接' : editor?.mode === 'basic'

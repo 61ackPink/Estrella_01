@@ -67,3 +67,48 @@ export async function testIntegration(id: number) {
 export async function deleteIntegration(id: number) {
   return (await request.delete<ApiResponse<{ deleted_connection_id: number }>>(`${connectionsUrl}${id}/`)).data
 }
+
+export interface IntegrationWarehouse {
+  id: number
+  warehouse_code: string
+  name: string | null
+  site_code: string | null
+  is_enabled: boolean
+}
+
+// ============ 仓库清单和同步 ============
+/** 分页读取当前连接的仓库，保留停用仓和原始仓库编码。 */
+export async function listIntegrationWarehouses(id: number, page = 1, pageSize = 20) {
+  return (await request.get<ApiResponse<IntegrationPage<IntegrationWarehouse>>>(
+    `/warehouse/connections/${id}/warehouses/`, { params: { page, page_size: pageSize } },
+  )).data
+}
+
+/** 手动同步仓库，用更长的超时等待服务商返回完整清单。 */
+export async function syncIntegrationWarehouses(id: number) {
+  return (await request.post<ApiResponse<{ added_count: number; updated_count: number; missing_codes: string[] }>>(
+    `/warehouse/connections/${id}/sync/`, undefined, { timeout: 120_000 },
+  )).data
+}
+
+/** 按本地仓库 ID 保存启停状态，默认仓冲突由后端返回。 */
+export async function updateIntegrationWarehouse(id: number, warehouseId: number, enabled: boolean) {
+  return (await request.patch<ApiResponse<IntegrationWarehouse>>(
+    `/warehouse/connections/${id}/warehouses/${warehouseId}/`, { is_enabled: enabled },
+  )).data
+}
+
+// ============ 连接默认仓库 ============
+/** 读取当前连接的默认仓库，没有配置时返回 null。 */
+export async function readIntegrationDefaultWarehouse(id: number) {
+  return (await request.get<ApiResponse<{ default_warehouse: IntegrationWarehouse | null }>>(
+    `/warehouse/connections/${id}/defaults/`,
+  )).data
+}
+
+/** 保存当前连接的默认仓，传 null 清除。 */
+export async function saveIntegrationDefaultWarehouse(id: number, warehouseId: number | null) {
+  return (await request.patch<ApiResponse<{ default_warehouse: IntegrationWarehouse | null }>>(
+    `/warehouse/connections/${id}/defaults/`, { default_warehouse_id: warehouseId },
+  )).data
+}
