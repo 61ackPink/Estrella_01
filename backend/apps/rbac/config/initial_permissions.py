@@ -442,6 +442,17 @@ INITIAL_PERMISSIONS = {
             },
         },
     },
+
+    # 库存模块独立操作权限。
+    "inventory": {
+        "standalone_permissions": {
+            "bundles.sync": {
+                "audit_denial": True,
+                "name": "同步组合关系",
+                "description": "允许采集第三方连接的组合关系并同步到本地。",
+            },
+        },
+    },
 }
 
 
