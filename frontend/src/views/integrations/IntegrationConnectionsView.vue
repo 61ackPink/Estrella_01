@@ -2,6 +2,7 @@
 // 管理新版第三方连接。凭据只放在当前表单内存中。
 import { computed, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { getApiErrorMessage } from '@/api/error'
+import type { AppStatItem } from '@/components/data-display/AppStatGroup.vue'
 import type { SelectOption } from '@/components/forms/AppSelect.vue'
 import { useMessage } from '@/composables/useMessage'
 import {
@@ -15,6 +16,13 @@ const permissions = usePermissionStore()
 const message = useMessage()
 const canView = computed(() => can('view'))
 const page = shallowRef<IntegrationPage<IntegrationConnection> | null>(null)
+const activeCount = ref<number | null>(null)
+const statistics = computed<AppStatItem[]>(() => [
+  { label: '连接总数', value: page.value?.count, icon: 'bi bi-link-45deg' },
+  { label: '已启用', value: activeCount.value, icon: 'bi bi-check-circle', variant: 'success' },
+  { label: '已停用', value: page.value && activeCount.value !== null ? page.value.count - activeCount.value : null,
+    icon: 'bi bi-pause-circle', variant: 'neutral' },
+])
 const loading = ref(false)
 const error = ref('')
 const version = ref(0)
@@ -66,8 +74,27 @@ function chooseAction(action: string, row: IntegrationConnection) {
   else if (action === 'delete' && can('delete')) deleting.value = row
 }
 
-/** 切页或刷新时加载连接。丢弃权限变化前的结果。 */
-async function load(targetPage = page.value?.page ?? 1) {
+/** 读齐各页的启停状态，让统计卡片显示所有连接的数量。 */
+async function loadStatistics(currentPage: IntegrationPage<IntegrationConnection>, requestId: number) {
+  const connections = new Map(currentPage.results.map((row) => [row.id, row.is_active]))
+  try {
+    for (let number = 1; number <= currentPage.total_pages; number += 1) {
+      if (number === currentPage.page) continue
+      const { data } = await listIntegrations(number, currentPage.page_size)
+      // 如果统计过程中数据变了，就先保留占位，避免把缺失的数据算成停用。
+      if (requestId !== revision || data.count !== currentPage.count) return
+      for (const row of data.results) connections.set(row.id, row.is_active)
+    }
+    if (connections.size === currentPage.count) {
+      activeCount.value = Array.from(connections.values()).filter(Boolean).length
+    }
+  } catch {
+    // 补读失败只影响统计卡片，已读到的连接清单仍可使用。
+  }
+}
+
+/** 读取连接清单，刷新或修改连接后更新统计，普通翻页沿用已有统计。 */
+async function load(targetPage = page.value?.page ?? 1, refreshStatistics = true) {
   if (!canView.value) return
   const requestId = ++revision
   loading.value = true
@@ -75,9 +102,16 @@ async function load(targetPage = page.value?.page ?? 1) {
   try {
     const { data } = await listIntegrations(targetPage)
     if (requestId !== revision) return
-    if (targetPage > 1 && data.total_pages < targetPage) return void load(Math.max(1, data.total_pages))
+    if (targetPage > 1 && data.total_pages < targetPage) {
+      return void load(Math.max(1, data.total_pages), refreshStatistics)
+    }
+    const shouldRefreshStatistics = refreshStatistics || activeCount.value === null || page.value?.count !== data.count
     page.value = data
     version.value += 1
+    if (shouldRefreshStatistics) {
+      activeCount.value = null
+      void loadStatistics(data, requestId)
+    }
   } catch (cause) {
     if (requestId === revision) error.value = getApiErrorMessage(cause)
   } finally {
@@ -203,6 +237,7 @@ watch(canView, (allowed) => {
   else {
     revision += 1
     page.value = null
+    activeCount.value = null
     closeDetail()
     closeEditor()
   }
@@ -217,7 +252,7 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
 <template>
   <section class="integration-page">
     <header class="integration-toolbar">
-      <AppStatGroup :items="[{ label: '连接总数', value: page?.count, icon: 'bi bi-link-45deg' }]" />
+      <AppStatGroup :items="statistics" aria-label="第三方连接统计" />
       <div class="integration-actions">
         <AppButton v-if="can('create')" @click="openEditor('create')">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
@@ -248,7 +283,8 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
       </ul>
       <template #footer>
         <AppPagination v-if="page && !error" :current-page="page.page" :total-pages="page.total_pages"
-          :total-items="page.count" :page-size="page.page_size" :disabled="loading" item-label="条连接" @change="load" />
+          :total-items="page.count" :page-size="page.page_size" :disabled="loading" item-label="条连接"
+          @change="load($event, false)" />
       </template>
     </AppDataRegion>
 

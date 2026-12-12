@@ -45,6 +45,36 @@ it('连接行打开详情，快捷菜单只展示当前用户可用的操作', a
   view.unmount()
 })
 
+it('启停统计包含所有页，翻页后沿用已读取的统计', async () => {
+  const connections = Array.from({ length: 20 }, (_, index) => ({
+    id: index + 1, name: `连接 ${index + 1}`, provider_code: 'yc', is_active: true,
+  }))
+  const lastConnection = { id: 21, name: '停用连接', provider_code: 'yc', is_active: false }
+  const firstPage = { data: { code: 200, data: {
+    results: connections, count: 21, page: 1, page_size: 20, total_pages: 2,
+  } } }
+  const secondPage = { data: { code: 200, data: {
+    results: [lastConnection], count: 21, page: 2, page_size: 20, total_pages: 2,
+  } } }
+  request.get.mockReset().mockResolvedValueOnce(firstPage).mockResolvedValueOnce(secondPage)
+    .mockResolvedValueOnce(secondPage)
+  const pinia = createPinia()
+  usePermissionStore(pinia).permissionCodes = ['integrations.connection.view']
+  const view = mount(IntegrationConnectionsView, { global: { plugins: [pinia] } })
+  await flushPromises()
+
+  const values = view.get('[aria-label="第三方连接统计"] .desktop-stat-cards').findAll('strong')
+  expect(values.map((item) => item.text())).toEqual(['21', '20', '1'])
+  expect(request.get).toHaveBeenCalledTimes(2)
+
+  await view.get('button[aria-label="下一页"]').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('停用连接')
+  expect(values.map((item) => item.text())).toEqual(['21', '20', '1'])
+  expect(request.get).toHaveBeenCalledTimes(3)
+  view.unmount()
+})
+
 it.each([1, 2])('仓库总页数为 %i 时只显示可操作的分页', async (totalPages) => {
   const row = { id: 12, warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_enabled: true }
   const count = totalPages === 1 ? 1 : 21
