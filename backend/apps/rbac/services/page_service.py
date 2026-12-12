@@ -11,7 +11,7 @@ from django.db.models.deletion import ProtectedError
 
 from apps.audit.services import create_operation_log
 from apps.rbac.exceptions import PageManageError
-from apps.rbac.models import Page
+from apps.rbac.models import Page, RolePage
 from common.database import is_unique_constraint_violation
 
 
@@ -159,6 +159,15 @@ def update_page(
                 current_parent = current_parent.parent
 
     old_snapshot = _build_page_snapshot(page)
+    parent_changed = (
+        parent_id is not _PARENT_NOT_PROVIDED
+        and page.parent_id != parent_id
+    )
+    old_ancestor_ids = (
+        _get_ancestor_ids(page)
+        if parent_changed
+        else set()
+    )
     update_fields = []
 
     for field, value in data.items():
@@ -166,10 +175,7 @@ def update_page(
             setattr(page, field, value)
             update_fields.append(field)
 
-    if (
-        parent_id is not _PARENT_NOT_PROVIDED
-        and page.parent_id != parent_id
-    ):
+    if parent_changed:
         page.parent = parent
         update_fields.append("parent")
 
@@ -183,6 +189,12 @@ def update_page(
     changed_fields = list(update_fields)
     update_fields.append("updated_at")
     _save_page(page, update_fields=update_fields)
+
+    if parent_changed:
+        _sync_role_pages_after_move(
+            page=page,
+            old_ancestor_ids=old_ancestor_ids,
+        )
 
     new_snapshot = _build_page_snapshot(page)
     changes = {
@@ -206,6 +218,100 @@ def update_page(
     )
 
     return page
+
+
+def _sync_role_pages_after_move(*, page, old_ancestor_ids):
+    """页面移动后同步受影响角色的目录授权。"""
+    page_relations = list(
+        Page.objects.values_list("id", "parent_id")
+    )
+    parent_ids = {
+        page_id: parent_id
+        for page_id, parent_id in page_relations
+    }
+    subtree_ids = _get_subtree_ids(
+        page_id=page.pk,
+        page_relations=page_relations,
+    )
+    role_ids = set(
+        RolePage.objects.filter(
+            page_id__in=subtree_ids,
+        ).values_list("role_id", flat=True)
+    )
+
+    if not role_ids:
+        return
+
+    for role_id in role_ids:
+        assigned_page_ids = set(
+            RolePage.objects.filter(role_id=role_id).values_list(
+                "page_id",
+                flat=True,
+            )
+        )
+        required_ancestor_ids = set()
+
+        for assigned_page_id in assigned_page_ids:
+            parent_id = parent_ids.get(assigned_page_id)
+
+            while parent_id is not None:
+                required_ancestor_ids.add(parent_id)
+                parent_id = parent_ids.get(parent_id)
+
+        missing_ancestor_ids = (
+            required_ancestor_ids - assigned_page_ids
+        )
+        RolePage.objects.bulk_create(
+            [
+                RolePage(role_id=role_id, page_id=page_id)
+                for page_id in missing_ancestor_ids
+            ],
+            ignore_conflicts=True,
+        )
+
+        stale_ancestor_ids = (
+            set(old_ancestor_ids) - required_ancestor_ids
+        )
+        if stale_ancestor_ids:
+            RolePage.objects.filter(
+                role_id=role_id,
+                page_id__in=stale_ancestor_ids,
+            ).delete()
+
+
+def _get_ancestor_ids(page):
+    """返回页面当前的所有上级目录编号。"""
+    ancestor_ids = set()
+    parent = page.parent
+
+    while parent is not None:
+        ancestor_ids.add(parent.pk)
+        parent = parent.parent
+
+    return ancestor_ids
+
+
+def _get_subtree_ids(*, page_id, page_relations):
+    """返回页面自身及全部下级页面编号。"""
+    children_by_parent = {}
+
+    for child_id, parent_id in page_relations:
+        children_by_parent.setdefault(parent_id, []).append(child_id)
+
+    subtree_ids = {page_id}
+    pending_ids = [page_id]
+
+    while pending_ids:
+        current_id = pending_ids.pop()
+        new_child_ids = [
+            child_id
+            for child_id in children_by_parent.get(current_id, [])
+            if child_id not in subtree_ids
+        ]
+        subtree_ids.update(new_child_ids)
+        pending_ids.extend(new_child_ids)
+
+    return subtree_ids
 
 
 @transaction.atomic
