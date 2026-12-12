@@ -62,6 +62,23 @@ withDefaults(defineProps<{
   line-height: 1.2
 }
 
+/* 数字沿用手机统计栏的语义色，同一项统计换个屏幕也用同一个颜色。 */
+.is-success strong {
+  color: var(--color-success);
+}
+
+.is-warning strong {
+  color: var(--color-warning);
+}
+
+.is-danger strong {
+  color: var(--color-danger);
+}
+
+.is-neutral strong {
+  color: var(--color-text-secondary);
+}
+
 .is-primary .app-stat-icon {
   color: var(--color-primary);
   background: var(--color-primary-soft)
