@@ -11,6 +11,7 @@ import AppPagination from '@/components/data-display/AppPagination.vue'
 import AppStatGroup from '@/components/data-display/AppStatGroup.vue'
 import AppStatusBadge from '@/components/data-display/AppStatusBadge.vue'
 import AppFormField from '@/components/forms/AppFormField.vue'
+import AppSelect, { type SelectOption } from '@/components/forms/AppSelect.vue'
 import AppTabs from '@/components/navigation/AppTabs.vue'
 import AppConfirmModal from '@/components/overlays/AppConfirmModal.vue'
 import AppModal from '@/components/overlays/AppModal.vue'
@@ -45,6 +46,7 @@ let detailRevision = 0
 const editor = shallowRef<{ mode: 'create' | 'basic' | 'api' | 'web'; row?: IntegrationConnection } | null>(null)
 const form = reactive({ name: '', is_active: true, app_key: '', app_secret: '', username: '', password: '' })
 const submitting = ref(false)
+const formError = ref('')
 const deleting = shallowRef<IntegrationConnection | null>(null)
 const deleteBusy = ref(false)
 const testing = reactive(new Set<number>())
@@ -52,6 +54,28 @@ const testing = reactive(new Set<number>())
 /** 每个按钮使用自己对应的新版权限。 */
 function can(action: string) {
   return permissions.hasPermission(`integrations.connection.${action}`)
+}
+
+/** 按操作权限列出当前连接的菜单项，测试中仍能看到进度。 */
+function connectionActions(row: IntegrationConnection): SelectOption[] {
+  const actions: SelectOption[] = []
+  if (can('update')) actions.push({ label: '编辑基本信息', value: 'basic' })
+  if (can('credentials')) {
+    actions.push({ label: '更新 API 凭据', value: 'api' }, { label: '更新网页凭据', value: 'web' })
+  }
+  if (can('test')) actions.push({
+    label: testing.has(row.id) ? '正在测试连接' : '测试 API 连接',
+    value: 'test', disabled: !row.is_active || testing.has(row.id),
+  })
+  if (can('delete')) actions.push({ label: '删除连接', value: 'delete' })
+  return actions
+}
+
+/** 菜单操作沿用各自的表单、测试和删除确认。 */
+function chooseAction(action: string, row: IntegrationConnection) {
+  if (action === 'basic' || action === 'api' || action === 'web') openEditor(action, row)
+  else if (action === 'test') void test(row)
+  else if (action === 'delete' && can('delete')) deleting.value = row
 }
 
 /** 切页或刷新时加载连接。丢弃权限变化前的结果。 */
@@ -107,12 +131,14 @@ function openEditor(mode: NonNullable<typeof editor.value>['mode'], row?: Integr
   Object.assign(form, { name: row?.name ?? '', is_active: row?.is_active ?? true,
     app_key: '', app_secret: '', username: '', password: '' })
   editor.value = { mode, row }
+  formError.value = ''
 }
 
 /** 结束编辑时清空所有密钥和密码。 */
 function closeEditor() {
   Object.assign(form, { app_key: '', app_secret: '', username: '', password: '' })
   editor.value = null
+  formError.value = ''
 }
 
 /** 按当前表单只提交该入口允许修改的字段。 */
@@ -120,9 +146,19 @@ async function save() {
   const target = editor.value
   if (!target || submitting.value || !can(target.mode === 'create' ? 'create' : target.mode === 'basic' ? 'update' : 'credentials')) return
   const name = form.name.trim()
-  if ((target.mode === 'create' || target.mode === 'basic') && !name) return
-  if ((target.mode === 'create' || target.mode === 'api') && (!form.app_key.trim() || !form.app_secret.trim())) return
-  if (target.mode === 'web' && (!form.username.trim() || !form.password)) return
+  if ((target.mode === 'create' || target.mode === 'basic') && !name) {
+    formError.value = '请填写连接名称。'
+    return
+  }
+  if ((target.mode === 'create' || target.mode === 'api') && (!form.app_key.trim() || !form.app_secret.trim())) {
+    formError.value = '请填写完整的 App Key 和 App Secret。'
+    return
+  }
+  if (target.mode === 'web' && (!form.username.trim() || !form.password)) {
+    formError.value = '请填写网页用户名和密码。'
+    return
+  }
+  formError.value = ''
   submitting.value = true
   try {
     const api = { app_key: form.app_key, app_secret: form.app_secret }
@@ -136,7 +172,7 @@ async function save() {
     message.success(result.message)
     void load()
   } catch (cause) {
-    message.error(getApiErrorMessage(cause))
+    formError.value = getApiErrorMessage(cause)
   } finally {
     submitting.value = false
   }
@@ -195,7 +231,10 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
     <header class="integration-toolbar">
       <AppStatGroup :items="[{ label: '连接总数', value: page?.count, icon: 'bi bi-link-45deg' }]" />
       <div class="integration-actions">
-        <AppButton v-if="can('create')" @click="openEditor('create')">新增连接</AppButton>
+        <AppButton v-if="can('create')" @click="openEditor('create')">
+          <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
+          新增连接
+        </AppButton>
         <AppRefreshButton label="刷新第三方连接" :loading="loading" @refresh="load()" />
       </div>
     </header>
@@ -205,16 +244,18 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
         <li v-for="row in page?.results" :key="row.id" class="integration-row">
           <button type="button" class="integration-detail-trigger" aria-haspopup="dialog"
             :aria-label="`查看连接详情：${row.name}`" @click="openDetail(row.id)" />
-          <div><strong>{{ row.name }}</strong><span>{{ row.provider_code === 'yc' ? '元仓' : row.provider_code }}</span></div>
-          <AppStatusBadge :variant="row.is_active ? 'success' : 'neutral'">{{ row.is_active ? '已启用' : '已停用' }}</AppStatusBadge>
-          <div class="integration-actions integration-row-actions">
-            <AppButton v-if="can('update')" variant="secondary" @click="openEditor('basic', row)">编辑</AppButton>
-            <AppButton v-if="can('credentials')" variant="secondary" @click="openEditor('api', row)">API 凭据</AppButton>
-            <AppButton v-if="can('credentials')" variant="secondary" @click="openEditor('web', row)">网页凭据</AppButton>
-            <AppButton v-if="can('test')" variant="secondary" :loading="testing.has(row.id)"
-              :disabled="!row.is_active" loading-text="测试中" @click="test(row)">测试连接</AppButton>
-            <AppButton v-if="can('delete')" variant="danger" @click="deleting = row">删除</AppButton>
+          <div class="integration-identity">
+            <strong>{{ row.name }}</strong>
+            <div class="integration-meta">
+              <span>{{ row.provider_code === 'yc' ? '元仓' : row.provider_code }}</span>
+              <AppStatusBadge :variant="row.is_active ? 'success' : 'neutral'">{{ row.is_active ? '已启用' : '已停用' }}</AppStatusBadge>
+              <span v-if="testing.has(row.id)" role="status">测试中</span>
+            </div>
           </div>
+          <AppSelect v-if="connectionActions(row).length" class="integration-row-actions" model-value="" variant="icon"
+            :aria-label="`连接快捷操作：${row.name}`" :options="connectionActions(row)" @update:model-value="chooseAction($event, row)">
+            <template #trigger><i class="bi bi-three-dots" aria-hidden="true"></i></template>
+          </AppSelect>
         </li>
       </ul>
       <template #footer>
@@ -223,12 +264,12 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
       </template>
     </AppDataRegion>
 
-    <AppModal :model-value="detailId !== null" title="连接详情" size="medium" stable-body :close-disabled="warehouseBusy"
+    <AppModal :model-value="detailId !== null" title="连接详情" size="medium" stable-body="compact" :close-disabled="warehouseBusy"
       @update:model-value="!$event && closeDetail()">
       <AppDataState v-if="detailLoading" title="正在读取连接详情" variant="loading" compact embedded />
       <AppDataState v-else-if="detailError" title="连接详情读取失败" :description="detailError"
         variant="error" action-text="重新加载" compact embedded @action="detailId !== null && openDetail(detailId)" />
-      <template v-else-if="detail">
+      <div v-else-if="detail" class="integration-detail">
         <AppTabs v-if="warehouseTabs.length > 1" v-model="detailTab" :options="warehouseTabs"
           variant="underline" aria-label="连接详情切换" />
         <AppDetailFields v-show="detailTab === 'basic'">
@@ -238,12 +279,14 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
         </AppDetailFields>
         <IntegrationWarehousePanel v-if="warehouseVisited && warehouseTabs.length > 1" v-show="detailTab === 'warehouse'"
           :key="detail.id" :connection-id="detail.id" @busy-change="warehouseBusy = $event" />
-      </template>
+      </div>
     </AppModal>
 
     <AppModal :model-value="!!editor" :title="editor?.mode === 'create' ? '新增元仓连接' : editor?.mode === 'basic'
       ? '编辑基本信息' : editor?.mode === 'api' ? '更新 API 凭据' : '更新网页凭据'"
-      size="medium" :close-disabled="submitting" @update:model-value="!$event && closeEditor()">
+      size="medium" :initial-focus="editor?.mode === 'web' ? '#integration-user'
+        : editor?.mode === 'api' ? '#integration-key' : '#integration-name'"
+      :close-disabled="submitting" @update:model-value="!$event && closeEditor()">
       <form id="integration-editor" class="app-entity-form" autocomplete="off" @submit.prevent="save">
         <AppFormField v-if="editor?.mode === 'create' || editor?.mode === 'basic'" label="连接名称" control-id="integration-name" required>
           <input id="integration-name" v-model="form.name" class="app-field-control" maxlength="100" required />
@@ -251,7 +294,8 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
         <AppFormField v-if="editor?.mode === 'basic'" label="启用状态" control-id="integration-active">
           <div class="app-switch-row">
             <span>{{ form.is_active ? '已启用' : '已停用' }}</span>
-            <button id="integration-active" type="button" role="switch" :aria-checked="form.is_active" :class="{ 'is-on': form.is_active }"
+            <button id="integration-active" type="button" role="switch" aria-label="启用连接"
+              :aria-checked="form.is_active" :class="{ 'is-on': form.is_active }"
               @click="form.is_active = !form.is_active"><span></span></button>
           </div>
         </AppFormField>
@@ -263,6 +307,7 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
             <input id="integration-secret" v-model="form.app_secret" class="app-field-control" type="password" autocomplete="new-password" required />
           </AppFormField>
         </template>
+        <p v-if="formError" class="integration-form-error" role="alert">{{ formError }}</p>
         <template v-else-if="editor?.mode === 'web'">
           <AppFormField label="网页用户名" control-id="integration-user" required>
             <input id="integration-user" v-model="form.username" class="app-field-control" autocomplete="off" required />
@@ -284,15 +329,33 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
 </template>
 
 <style scoped>
-.integration-page { display: flex; flex-direction: column; gap: var(--space-4); }
-.integration-toolbar, .integration-row, .integration-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.integration-page { display: flex; min-width: 0; min-height: var(--admin-page-min-height); flex-direction: column; gap: var(--space-4); }
+.integration-toolbar, .integration-actions, .integration-meta { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
 .integration-toolbar { justify-content: space-between; }
 .integration-list { display: grid; gap: var(--space-3); padding: 0; margin: 0; list-style: none; }
-.integration-row { position: relative; gap: var(--space-3); padding: var(--space-3) var(--space-4);
-  background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-control); }
-.integration-row strong, .integration-row span { display: block; overflow-wrap: anywhere; }
-.integration-row-actions { margin-inline-start: auto; position: relative; }
+.integration-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4);
+  background: var(--color-surface); border: 1px solid var(--color-divider); border-radius: var(--radius-control);
+  transition: var(--transition-hover); }
+.integration-identity { min-width: 0; overflow-wrap: anywhere; }
+.integration-identity strong { display: block; margin-block-end: var(--space-1); }
+.integration-meta { color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
+.integration-row-actions { position: relative; }
 .integration-detail-trigger { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
-.integration-row:has(.integration-detail-trigger:is(:hover, :focus-visible)) { background: var(--color-hover-background); }
-@media (max-width: 640px) { .integration-row-actions { width: 100%; margin-inline-start: 0; } }
+.integration-row:has(.integration-detail-trigger:focus-visible) {
+  background: var(--color-hover-background);
+  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+.integration-detail { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
+.integration-form-error { margin: 0; color: var(--color-danger); }
+@media (hover: hover) {
+  .integration-row:has(.integration-detail-trigger:hover) {
+    background: var(--color-hover-background);
+    box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+  }
+}
+@media (max-width: 820px) {
+  .integration-toolbar { align-items: stretch; flex-direction: column; gap: var(--space-3); }
+  .integration-actions { justify-content: flex-end; }
+}
 </style>

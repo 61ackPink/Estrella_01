@@ -88,6 +88,8 @@ const statistics = computed(() => [
 ])
 const readTime = computed(() => snapshot.value
   ? new Date(snapshot.value.fetched_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
+const readClock = computed(() => snapshot.value
+  ? new Date(snapshot.value.fetched_at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
 const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看实时库存'
     : keyword.value || availability.value !== 'all' ? '没有匹配的库存明细' : '该仓暂无库存明细'))
@@ -147,15 +149,21 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
         <AppSearchInput v-model="keyword" class="inventory-search" :disabled="!snapshot"
           placeholder="搜索 SKU 或商品名" aria-label="搜索库存 SKU 或商品名" />
       </header>
-      <AppResponsiveFilterBar mobile-filter-label="库存筛选" wrap-on-desktop>
+      <AppResponsiveFilterBar mobile-filter-label="库存筛选" wrap-on-desktop
+        :active-filter-count="availability === 'all' ? 0 : 1" :can-reset="availability !== 'all'" @reset="availability = 'all'">
         <template #filters>
           <InventoryWarehouseFilters :connection-id="connectionId" :warehouse-code="warehouseCode"
             :connection-options="connectionOptions" :warehouse-options="warehouseOptions"
             @change-connection="chooseConnection" @change-warehouse="chooseWarehouse" />
           <AppFilterField label="库存状态">
-            <AppSelect v-model="availability" :options="availabilityOptions" :disabled="!snapshot" aria-label="库存状态" />
+            <AppSelect v-model="availability" class="inventory-availability" :options="availabilityOptions"
+              :disabled="!snapshot" aria-label="库存状态" />
           </AppFilterField>
-          <time v-if="snapshot" data-desktop-filter-only class="inventory-meta" :datetime="snapshot.fetched_at">读取 {{ readTime }}</time>
+          <time v-if="snapshot" data-desktop-filter-only class="inventory-meta inventory-filter-time"
+            :datetime="snapshot.fetched_at" :title="`库存读取时间 ${readTime}`">
+            <span class="inventory-full-time">读取 {{ readTime }}</span>
+            <span class="inventory-short-time">读取 {{ readClock }}</span>
+          </time>
         </template>
         <template #mobile-filter-actions>
           <AppSelect v-model="sortOrder" class="inventory-sort-mobile" :options="sortOptions"
@@ -172,8 +180,9 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
         </template>
       </AppResponsiveFilterBar>
       <div v-if="selectedWarehouseLabel" class="inventory-meta inventory-readout">
-        <span>{{ selectedWarehouseLabel }}</span>
-        <time v-if="snapshot" :datetime="snapshot.fetched_at">读取 {{ readTime }}</time>
+        <span class="inventory-current-warehouse">{{ selectedWarehouseLabel }}</span>
+        <time v-if="snapshot" class="inventory-mobile-time" :datetime="snapshot.fetched_at"
+          :title="`库存读取时间 ${readTime}`">读取 {{ readClock }}</time>
       </div>
     </template>
 
@@ -193,7 +202,10 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
             </div>
           </div>
           <dl class="inventory-quantities">
-            <div class="quantity-available"><dt>可用库存</dt><dd>{{ item.available_quantity ?? '—' }}</dd></div>
+            <div class="quantity-available"><dt>可用库存</dt>
+              <dd :class="{ 'is-empty': item.available_quantity !== null && item.available_quantity <= 0,
+                'is-missing': item.available_quantity == null }">{{ item.available_quantity ?? '—' }}</dd>
+            </div>
             <div class="quantity-transit"><dt>在途</dt><dd>{{ item.prepare_quantity ?? '—' }}</dd></div>
             <div class="quantity-pending"><dt>待上架</dt><dd>{{ item.pending_quantity ?? '—' }}</dd></div>
             <div class="quantity-total"><dt>占用库存</dt><dd>{{ item.occupied_quantity ?? '—' }}</dd></div>
@@ -248,6 +260,10 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   width: 150px;
 }
 
+.inventory-availability {
+  width: 148px;
+}
+
 .inventory-meta {
   min-width: 0;
   margin: 0;
@@ -299,47 +315,6 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   background: var(--color-surface);
   overflow-wrap: anywhere;
   transition: var(--transition-hover);
-}
-
-.inventory-detail-trigger {
-  position: absolute;
-  inset: 0;
-  padding: 0;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  cursor: pointer;
-}
-
-.is-grid .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.is-list .inventory-row:has(.inventory-detail-trigger:is(:hover, :focus-visible)) {
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-}
-
-@media (hover: none) {
-  .inventory-list:is(.is-grid, .is-list)
-    .inventory-row:has(.inventory-detail-trigger:hover:not(:focus-visible)) {
-    border-color: var(--color-divider);
-    background: var(--color-surface);
-    box-shadow: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .inventory-row {
-    transition: none;
-  }
-}
-
-/* 复制 SKU 仍由自己的入口处理，不会同时打开详情。 */
-.inventory-sku {
-  position: relative;
-  z-index: 1;
 }
 
 .is-grid .inventory-row {
@@ -417,6 +392,12 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   background: var(--color-status-success-background);
 }
 
+.quantity-available dd.is-empty,
+.quantity-available dd.is-missing {
+  color: var(--color-status-disabled);
+  background: var(--color-status-disabled-background);
+}
+
 .quantity-transit dd {
   color: var(--color-status-info);
   background: var(--color-status-info-background);
@@ -456,7 +437,8 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
 }
 
 @media (min-width: 821px) and (max-width: 1150px) {
-  .inventory-page-size-filter {
+  .inventory-page-size-filter,
+  .inventory-availability {
     width: 110px;
     min-width: 0;
   }
@@ -482,7 +464,8 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
     align-items: stretch;
   }
 
-  .inventory-search {
+  .inventory-search,
+  .inventory-availability {
     width: 100%;
     min-width: 0;
   }

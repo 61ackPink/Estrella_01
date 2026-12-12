@@ -109,34 +109,46 @@ onBeforeUnmount(() => { alive = false; revision += 1; emit('busy-change', false)
 <template>
   <section class="warehouse-panel">
     <div class="warehouse-toolbar">
-      <span v-if="defaultWarehouse">默认仓库 · {{ defaultWarehouse.name || defaultWarehouse.warehouse_code }}</span>
+      <div v-if="canView" class="warehouse-summary">
+        <AppStatusBadge v-if="page" variant="neutral">共 {{ page.count }} 个仓库</AppStatusBadge>
+        <span v-if="defaultWarehouse">默认仓库 · {{ defaultWarehouse.name || defaultWarehouse.warehouse_code }}</span>
+      </div>
       <AppButton v-if="canSync" variant="secondary" :loading="busy === 'sync'" :disabled="!!busy || loading"
-        loading-text="同步中" @click="sync">同步仓库</AppButton>
+        loading-text="同步中" @click="sync">
+        <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+        同步仓库
+      </AppButton>
     </div>
     <AppDataRegion v-if="canView" :loading="loading && !page" :updating="loading && !!page"
       :error="error" :empty="!page?.results.length" :content-key="version" empty-title="暂无仓库"
       @retry="load()">
       <ul class="warehouse-list">
         <li v-for="row in page?.results" :key="row.id" class="app-switch-row warehouse-entry">
-          <div>
+          <div class="warehouse-identity">
             <strong>{{ row.name || row.warehouse_code }}</strong>
-            <span>{{ row.warehouse_code }} {{ row.site_code }}</span>
+            <div class="warehouse-meta">
+              <span>编码 {{ row.warehouse_code }}</span>
+              <AppStatusBadge v-if="row.site_code" variant="neutral" compact>{{ row.site_code }}</AppStatusBadge>
+              <AppStatusBadge v-if="row.id === defaultWarehouse?.id" variant="info" compact>默认</AppStatusBadge>
+            </div>
           </div>
           <div class="warehouse-actions">
-            <AppStatusBadge v-if="row.id === defaultWarehouse?.id" variant="info">默认</AppStatusBadge>
             <AppButton v-if="canChangeDefault && (row.is_enabled || row.id === defaultWarehouse?.id)"
               variant="secondary" :disabled="!!busy || loading" @click="changeDefault(row)">
               {{ row.id === defaultWarehouse?.id ? '取消默认' : '设为默认' }}
             </AppButton>
-            <span>{{ row.is_enabled ? '已启用' : '已停用' }}</span>
-            <button v-if="canChangeStatus" type="button" role="switch" :aria-label="`启用仓库 ${row.warehouse_code}`"
-              :aria-checked="row.is_enabled" :class="{ 'is-on': row.is_enabled }"
-              :disabled="!!busy || loading" @click="toggleStatus(row)"><span></span></button>
+            <div class="warehouse-switch">
+              <span>{{ row.is_enabled ? '已启用' : '已停用' }}</span>
+              <button v-if="canChangeStatus" type="button" role="switch" :aria-label="`启用仓库 ${row.warehouse_code}`"
+                :aria-checked="row.is_enabled" :class="{ 'is-on': row.is_enabled }"
+                :disabled="!!busy || loading" @click="toggleStatus(row)"><span></span></button>
+            </div>
           </div>
         </li>
       </ul>
-      <template #footer>
-        <AppPagination v-if="page && !error" :current-page="page.page" :total-pages="page.total_pages"
+      <template v-if="page && page.total_pages > 1 && !error" #footer>
+        <AppPagination class="warehouse-pagination" variant="integrated" aria-label="仓库分页"
+          :current-page="page.page" :total-pages="page.total_pages"
           :total-items="page.count" :page-size="page.page_size" :disabled="loading || !!busy" item-label="个仓库"
           @change="load" />
       </template>
@@ -145,10 +157,22 @@ onBeforeUnmount(() => { alive = false; revision += 1; emit('busy-change', false)
 </template>
 
 <style scoped>
-.warehouse-toolbar, .warehouse-entry, .warehouse-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.warehouse-toolbar, .warehouse-entry, .warehouse-actions, .warehouse-summary, .warehouse-meta, .warehouse-switch {
+  display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2);
+}
 .warehouse-toolbar, .warehouse-entry { justify-content: space-between; }
 .warehouse-toolbar { margin-block-end: var(--space-3); }
-.warehouse-toolbar > button { margin-inline-start: auto; }
+.warehouse-toolbar > button { margin-inline-start: auto; flex: 0 0 auto; white-space: nowrap; }
+.warehouse-summary, .warehouse-identity { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.warehouse-summary, .warehouse-meta, .warehouse-switch { color: var(--color-text-secondary); font-size: var(--font-size-caption); }
 .warehouse-list { display: grid; gap: var(--space-2); padding: 0; margin: 0; list-style: none; }
-.warehouse-entry strong { display: block; }
+.warehouse-pagination { margin-block-start: var(--space-2); }
+.warehouse-entry strong { display: block; margin-block-end: var(--space-1); }
+.warehouse-actions { justify-content: flex-end; }
+.warehouse-switch { flex-wrap: nowrap; }
+.warehouse-switch button:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 640px) {
+  .warehouse-toolbar { flex-wrap: nowrap; }
+  .warehouse-entry { flex-direction: column; align-items: stretch; }
+}
 </style>

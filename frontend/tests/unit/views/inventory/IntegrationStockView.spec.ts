@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { expect, it, vi } from 'vitest'
 
 import AppSelect from '@/components/forms/AppSelect.vue'
+import AppResponsiveFilterBar from '@/components/layout/AppResponsiveFilterBar.vue'
 import { usePermissionStore } from '@/stores/permission'
 import IntegrationStockView from '@/views/inventory/IntegrationStockView.vue'
 import InventoryWorkspace from '@/views/inventory/InventoryWorkspace.vue'
@@ -37,7 +38,8 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   const view = mount(InventoryWorkspace, {
     global: {
       plugins: [pinia],
-      stubs: { AppResponsiveFilterBar: { template: '<div><slot name="filters"/><slot name="tools"/></div>' } },
+      stubs: { AppResponsiveFilterBar: { props: ['activeFilterCount', 'canReset'],
+        template: '<div><slot name="filters"/><slot name="tools"/></div>' } },
     },
   })
   await flushPromises()
@@ -56,11 +58,46 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   filter.vm.$emit('update:modelValue', 'empty')
   await flushPromises()
   expect(view.findAll('.inventory-row')).toHaveLength(1)
+  expect(view.get('.quantity-available dd').classes()).toContain('is-empty')
+  const filterBar = view.getComponent(AppResponsiveFilterBar)
+  expect(filterBar.props('activeFilterCount')).toBe(1)
+  expect(filterBar.props('canReset')).toBe(true)
+  filterBar.vm.$emit('reset')
+  await flushPromises()
+  expect(view.findAll('.inventory-row')).toHaveLength(20)
   expect(request.get.mock.calls.filter(([url]) => url === '/inventory/stock/')).toHaveLength(1)
   await view.get('button[aria-label="刷新库存"]').trigger('click')
   await flushPromises()
   expect(request.get.mock.calls.filter(([url]) => url === '/inventory/stock/')).toHaveLength(2)
   view.unmount()
+
+  // 手机端走真实的公共筛选栏和弹窗开关。
+  vi.stubGlobal('matchMedia', () => ({
+    matches: true, addEventListener: () => undefined, removeEventListener: () => undefined,
+  }))
+  const mobile = mount(IntegrationStockView, {
+    global: {
+      plugins: [pinia],
+      stubs: { AppModal: { props: ['modelValue', 'title'],
+        template: '<section v-if="modelValue" role="dialog" :aria-label="title"><slot /><slot name="footer" /></section>' } },
+    },
+  })
+  try {
+    await flushPromises()
+    expect(mobile.find('[aria-label="库存状态"]').exists()).toBe(false)
+    await mobile.findAll('button').find((button) => button.text() === '库存筛选')!.trigger('click')
+    const dialog = mobile.get('[aria-label="库存筛选"][role="dialog"]')
+    expect(dialog.find('[aria-label="选择库存仓库"]').exists()).toBe(true)
+    const mobileFilter = mobile.findAllComponents(AppSelect).find((item) => item.props('ariaLabel') === '库存状态')!
+    mobileFilter.vm.$emit('update:modelValue', 'empty')
+    await flushPromises()
+    expect(mobile.text()).toContain('库存筛选（1）')
+    await dialog.findAll('button').find((button) => button.text() === '重置筛选')!.trigger('click')
+    expect(mobile.findAll('.inventory-row')).toHaveLength(20)
+  } finally {
+    mobile.unmount()
+    vi.unstubAllGlobals()
+  }
 })
 
 it('缺少新版选项权限时提示授权，不向新版接口发请求', () => {
