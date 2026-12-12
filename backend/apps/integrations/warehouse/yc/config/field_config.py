@@ -42,7 +42,7 @@ all_field = {
         "bundle_id": "id",  # 元仓组合记录 ID
         "bundle_name": "originSkuName",  # 组合名称
         "bundle_sku": "originSku",  # 组合sku
-        "img_url": "imageUrl",  # 组合图片
+        "img_url": "imageUrls",  # 组合图片
         "creator": "creator",  # 创建者
         "create_at": "createdAt",   # 创建时间
         "update_at": "updatedAt",   # 更新时间
