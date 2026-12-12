@@ -19,7 +19,9 @@ FIELD_NAMES = {
     "provider_code": "服务商",
     "credentials_configured": "已设置凭据",
     "added_count": "新增数量",
+    "created_count": "新增数量",
     "updated_count": "更新数量",
+    "unchanged_count": "未变化数量",
     "missing_count": "本次未返回数量",
     "is_visible": "菜单可见状态",
     "page_type": "页面类型",
@@ -115,6 +117,7 @@ MODULE_NAMES = {
     "products": "商品管理",
     "integrations": "第三方数据集成",
     "warehouse": "仓库管理",
+    "inventory": "库存",
     "overseas_warehouse": "海外仓接入",
 }
 

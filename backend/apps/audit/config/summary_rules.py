@@ -28,6 +28,10 @@ ACTION_SUMMARY_RULES = {
         "template": "同步了连接{target}的仓库清单",
         "failed_template": "同步连接{target}的仓库清单",
     },
+    "inventory.sync_bundles": {
+        "template": "同步了连接{target}的组合关系",
+        "failed_template": "同步连接{target}的组合关系",
+    },
     "warehouse.catalog.change_status": {
         "failed_template": "修改仓库{target}的启停状态",
     },
@@ -191,7 +195,9 @@ FIELD_NAMES = {
     "default_warehouse_code": "默认仓库",
     "warehouse_code": "仓库编码",
     "added_count": "新增数量",
+    "created_count": "新增数量",
     "updated_count": "更新数量",
+    "unchanged_count": "未变化数量",
     "missing_count": "本次未返回数量",
     "warehouse_count": "同步后开通仓库数",
     "removed_warehouse_count": "本次撤销仓库数",
