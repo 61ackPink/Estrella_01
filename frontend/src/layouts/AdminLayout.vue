@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 后台页面共用的侧边栏、顶部栏和内容区域
 
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   RouterView,
   useRoute,
@@ -28,6 +28,8 @@ interface MenuItem {
 interface MenuSection {
   code: string
   label: string
+  icon: string
+  isDirectory: boolean
   items: MenuItem[]
 }
 
@@ -40,7 +42,13 @@ const workspaceMenus: MenuItem[] = [
 const SIDEBAR_KEY = 'estrella_sidebar_collapsed'
 const MOBILE_VIEWPORT_QUERY = '(max-width: 820px)'
 const isSidebarCollapsed = ref(false)
+const isMobileViewport = ref(false)
 const isMobileMenuOpen = ref(false)
+const expandedMobileSections = ref(new Set<string>())
+const openDesktopCode = ref<string | null>(null)
+const desktopFlyout = ref<HTMLElement | null>(null)
+const flyoutPosition = ref<{ top: number; left: number } | null>(null)
+let desktopAnchor: HTMLButtonElement | null = null
 const isAccountMenuOpen = ref(false)
 const accountArea = ref<HTMLElement | null>(null)
 const activeMenu = ref('仪表盘')
@@ -86,6 +94,8 @@ const systemMenuSections = computed<MenuSection[]>(() => {
     .map((page) => ({
       code: page.code,
       label: page.name,
+      icon: resolveBootstrapIcon(page.icon === 'product' ? 'bi-boxes' : page.icon, 'bi-folder'),
+      isDirectory: page.page_type === 'directory',
       items: page.page_type === 'directory'
         ? collectPageMenus(page.children)
         : collectPageMenus([page]),
@@ -151,14 +161,78 @@ function isMenuActive(item: MenuItem) {
   return !isProfilePage.value && activeMenu.value === item.label
 }
 
+const activeSectionCode = computed(() => systemMenuSections.value.find((section) => (
+  section.isDirectory && section.items.some(isMenuActive)
+))?.code)
+const desktopSection = computed(() => permissionStore.isLoaded
+  ? systemMenuSections.value.find((section) => section.isDirectory && section.code === openDesktopCode.value)
+  : undefined)
+
+watch([() => route.path, activeSectionCode], ([, code]) => {
+  // 直接打开页面或前进后退时，打开手机抽屉就能找到当前页。
+  if (code) expandedMobileSections.value.add(code)
+  closeDesktopFlyout()
+}, { immediate: true })
+
 // ============ 侧边栏操作 ============
+/** 按实际浮层大小对齐模块按钮，靠近视口边缘时把菜单留在屏幕内。 */
+function positionDesktopFlyout() {
+  if (!desktopAnchor || !desktopFlyout.value) return
+  const edge = 8
+  const anchor = desktopAnchor.getBoundingClientRect()
+  const menu = desktopFlyout.value.getBoundingClientRect()
+  flyoutPosition.value = {
+    top: Math.max(edge, Math.min(anchor.top, window.innerHeight - menu.height - edge)),
+    left: Math.max(edge, Math.min(anchor.right + edge, window.innerWidth - menu.width - edge)),
+  }
+}
+
+/** 清除已打开的桌面浮层，按 Esc 时可把键盘焦点还给模块按钮。 */
+function closeDesktopFlyout(restoreFocus = false) {
+  if (restoreFocus) desktopAnchor?.focus()
+  desktopAnchor = null
+  openDesktopCode.value = null
+  flyoutPosition.value = null
+}
+
+/** 手机在抽屉内展开分组，电脑在当前模块按钮旁边打开页面菜单。 */
+async function toggleSection(code: string, event: MouseEvent) {
+  if (isMobileViewport.value) {
+    const sections = expandedMobileSections.value
+    if (sections.has(code)) sections.delete(code)
+    else sections.add(code)
+    return
+  }
+  if (openDesktopCode.value === code) {
+    closeDesktopFlyout()
+    return
+  }
+
+  desktopAnchor = event.currentTarget as HTMLButtonElement
+  openDesktopCode.value = code
+  flyoutPosition.value = null
+  // 等菜单内容出来再测量，新模块的页面数量可能不同。
+  await nextTick()
+  if (openDesktopCode.value !== code) return
+  positionDesktopFlyout()
+  if (event.detail === 0) {
+    // 键盘打开分组后，下一步就可以直接在浮层里选择页面。
+    await nextTick()
+    if (openDesktopCode.value === code) desktopFlyout.value?.querySelector('button')?.focus()
+  }
+}
+
+/** 收窄或展开桌面侧栏时先关闭浮层，避免沿用原来按钮的位置。 */
 function toggleSidebar() {
+  closeDesktopFlyout()
   isSidebarCollapsed.value = !isSidebarCollapsed.value
   localStorage.setItem(SIDEBAR_KEY, String(isSidebarCollapsed.value))
 }
 
+/** 打开手机抽屉时把当前页面所在分组展开。 */
 function toggleMobileMenu() {
   isMobileMenuOpen.value = !isMobileMenuOpen.value
+  if (isMobileMenuOpen.value && activeSectionCode.value) expandedMobileSections.value.add(activeSectionCode.value)
   isAccountMenuOpen.value = false
 }
 
@@ -166,14 +240,18 @@ function closeMobileMenu() {
   isMobileMenuOpen.value = false
 }
 
+/** 跨过响应式断点时关闭另一端的导航浮层。 */
 function handleMobileViewportChange(event: MediaQueryListEvent) {
-  // F12 从手机预览切回电脑宽度时，移动端菜单状态也要同步关闭，不能只依赖 CSS 隐藏侧边栏。
-  if (!event.matches) closeMobileMenu()
+  isMobileViewport.value = event.matches
+  if (event.matches) closeDesktopFlyout()
+  else closeMobileMenu()
 }
 
+/** 选中页面后清理导航浮层，再走原有路由。 */
 async function selectMenu(item: MenuItem) {
   activeMenu.value = item.label
   closeMobileMenu()
+  closeDesktopFlyout()
 
   if (item.path) {
     await router.push(item.path)
@@ -199,19 +277,23 @@ async function openProfile() {
   })
 }
 
+/** Esc 关闭侧栏浮层、手机抽屉和账号菜单。 */
 function handleEscape(event: KeyboardEvent) {
   if (event.key !== 'Escape') return
 
   isMobileMenuOpen.value = false
   isAccountMenuOpen.value = false
+  closeDesktopFlyout(true)
 }
 
-function handleOutsideAccountClick(event: MouseEvent) {
-  if (
-    isAccountMenuOpen.value &&
-    !accountArea.value?.contains(event.target as Node)
-  ) {
+/** 点击浮层和触发按钮以外的区域时关闭对应菜单。 */
+function handleOutsideMenuClick(event: PointerEvent) {
+  const target = event.target as Node | null
+  if (isAccountMenuOpen.value && !accountArea.value?.contains(target)) {
     isAccountMenuOpen.value = false
+  }
+  if (desktopAnchor && !desktopAnchor.contains(target) && !desktopFlyout.value?.contains(target)) {
+    closeDesktopFlyout()
   }
 }
 
@@ -255,15 +337,18 @@ async function handleLogout() {
 onMounted(() => {
   isSidebarCollapsed.value = localStorage.getItem(SIDEBAR_KEY) === 'true'
   mobileViewportQuery = window.matchMedia(MOBILE_VIEWPORT_QUERY)
+  isMobileViewport.value = mobileViewportQuery.matches
   mobileViewportQuery.addEventListener('change', handleMobileViewportChange)
   window.addEventListener('keydown', handleEscape)
-  document.addEventListener('mousedown', handleOutsideAccountClick)
+  window.addEventListener('resize', positionDesktopFlyout)
+  document.addEventListener('pointerdown', handleOutsideMenuClick)
 })
 
 onUnmounted(() => {
   mobileViewportQuery?.removeEventListener('change', handleMobileViewportChange)
   window.removeEventListener('keydown', handleEscape)
-  document.removeEventListener('mousedown', handleOutsideAccountClick)
+  window.removeEventListener('resize', positionDesktopFlyout)
+  document.removeEventListener('pointerdown', handleOutsideMenuClick)
 })
 </script>
 
@@ -273,7 +358,7 @@ onUnmounted(() => {
     'is-mobile-menu-open': isMobileMenuOpen,
   }">
     <!-- ============ 后台左侧菜单 ============ -->
-    <aside class="admin-sidebar" aria-label="主导航">
+    <aside class="admin-sidebar" aria-label="主导航" :inert="isMobileViewport && !isMobileMenuOpen">
       <div class="brand">
         <span class="brand-mark" aria-hidden="true">
           <i class="bi bi-stars"></i>
@@ -281,36 +366,52 @@ onUnmounted(() => {
         <span class="brand-name">Estrella</span>
       </div>
 
-      <span class="nav-label">工作空间</span>
-      <nav aria-label="工作空间">
-        <ul class="nav-list">
-          <li v-for="item in workspaceMenus" :key="item.label">
-            <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
-              :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
-              <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
-              <span class="nav-text">{{ item.label }}</span>
-              <span v-if="item.count" class="nav-count">{{ item.count }}</span>
-            </button>
-          </li>
-        </ul>
-      </nav>
+      <div class="sidebar-navigation" @scroll.passive="closeDesktopFlyout()">
+        <span class="nav-label">工作空间</span>
+        <nav aria-label="工作空间">
+          <ul class="nav-list">
+            <li v-for="item in workspaceMenus" :key="item.label">
+              <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
+                :aria-current="isMenuActive(item) ? 'page' : undefined"
+                :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
+                <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+                <span class="nav-text">{{ item.label }}</span>
+                <span v-if="item.count" class="nav-count">{{ item.count }}</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
 
-      <template v-if="permissionStore.isLoaded">
-        <template v-for="section in systemMenuSections" :key="section.code">
-          <span class="nav-label">{{ section.label }}</span>
-          <nav :aria-label="section.label">
-            <ul class="nav-list">
-              <li v-for="item in section.items" :key="item.code || item.label">
-                <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
-                  :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
-                  <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
-                  <span class="nav-text">{{ item.label }}</span>
-                </button>
-              </li>
-            </ul>
-          </nav>
+        <template v-if="permissionStore.isLoaded">
+          <div v-for="section in systemMenuSections" :key="section.code" class="sidebar-module">
+            <button v-if="section.isDirectory" class="nav-link sidebar-module-button app-navigation-item" type="button"
+              :class="{ 'is-active': !isMobileViewport && (desktopSection?.code ?? activeSectionCode) === section.code }"
+              :aria-expanded="isMobileViewport ? expandedMobileSections.has(section.code) : desktopSection?.code === section.code"
+              :aria-controls="isMobileViewport ? `sidebar-section-${section.code}` : desktopSection?.code === section.code ? 'sidebar-page-flyout' : undefined"
+              :title="isSidebarCollapsed ? section.label : undefined" @click="toggleSection(section.code, $event)">
+              <i class="bi nav-icon" :class="section.icon" aria-hidden="true"></i>
+              <span class="nav-text">{{ section.label }}</span>
+              <i class="bi bi-chevron-right sidebar-module-chevron" aria-hidden="true"></i>
+            </button>
+
+            <nav v-if="!section.isDirectory || isMobileViewport"
+              v-show="!section.isDirectory || expandedMobileSections.has(section.code)"
+              :id="`sidebar-section-${section.code}`" :class="{ 'sidebar-mobile-submenu': section.isDirectory }"
+              :aria-label="section.label">
+              <ul class="nav-list">
+                <li v-for="item in section.items" :key="item.code || item.label">
+                  <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
+                    :aria-current="isMenuActive(item) ? 'page' : undefined"
+                    :title="isSidebarCollapsed ? item.label : undefined" @click="selectMenu(item)">
+                    <i class="bi nav-icon" :class="item.icon" aria-hidden="true"></i>
+                    <span class="nav-text">{{ item.label }}</span>
+                  </button>
+                </li>
+              </ul>
+            </nav>
+          </div>
         </template>
-      </template>
+      </div>
 
       <div class="sidebar-bottom">
         <span class="sidebar-version">Estrella · 内部系统</span>
@@ -320,6 +421,19 @@ onUnmounted(() => {
         </button>
       </div>
     </aside>
+
+    <nav v-if="desktopSection && !isMobileViewport" id="sidebar-page-flyout" ref="desktopFlyout"
+      class="sidebar-page-flyout" :aria-label="desktopSection.label"
+      :style="flyoutPosition ? { top: `${flyoutPosition.top}px`, left: `${flyoutPosition.left}px` } : { visibility: 'hidden' }">
+      <ul class="nav-list">
+        <li v-for="item in desktopSection.items" :key="item.code || item.label">
+          <button class="nav-link app-navigation-item" :class="{ 'is-active': isMenuActive(item) }" type="button"
+            :aria-current="isMenuActive(item) ? 'page' : undefined" @click="selectMenu(item)">
+            {{ item.label }}
+          </button>
+        </li>
+      </ul>
+    </nav>
 
     <!-- ============ 后台右侧区域 ============ -->
     <div class="admin-main">
@@ -432,6 +546,7 @@ button {
 
 .brand {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   min-height: 42px;
   gap: var(--space-3);
@@ -470,6 +585,20 @@ button {
     max-width 260ms ease-in-out,
     opacity 180ms ease-in-out,
     transform 260ms ease-in-out;
+}
+
+.sidebar-navigation {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-1);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.sidebar-navigation > * {
+  flex-shrink: 0;
 }
 
 .nav-label {
@@ -544,6 +673,34 @@ button {
   background: var(--color-primary-soft);
 }
 
+.sidebar-module-chevron {
+  flex-shrink: 0;
+  margin-inline-start: auto;
+  font-size: var(--font-size-caption);
+  transition: transform 160ms ease;
+}
+
+.sidebar-mobile-submenu {
+  margin-top: var(--space-1);
+  padding-inline-start: var(--space-4);
+}
+
+/* 页面菜单独立覆盖在内容区上方，打开时页面和左栏的宽度都不改变。 */
+.sidebar-page-flyout {
+  position: fixed;
+  z-index: 31;
+  width: 224px;
+  max-height: calc(100dvh - var(--space-4));
+  padding: var(--space-2);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-dropdown);
+  scrollbar-width: thin;
+}
+
 .nav-count {
   min-width: 22px;
   margin-left: auto;
@@ -557,6 +714,7 @@ button {
 
 .sidebar-bottom {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   flex-direction: column;
   gap: 8px;
@@ -626,7 +784,7 @@ button {
   pointer-events: none;
 }
 
-.is-sidebar-collapsed .nav-link {
+.is-sidebar-collapsed .admin-sidebar .nav-link {
   justify-content: center;
   gap: 0;
   padding-inline: 0;
@@ -634,6 +792,12 @@ button {
 
 .is-sidebar-collapsed .nav-count {
   display: none;
+}
+
+@media (width > 820px) {
+  .is-sidebar-collapsed .sidebar-module-chevron {
+    display: none;
+  }
 }
 
 /* ============ 顶部工作区样式 ============ */
@@ -903,7 +1067,7 @@ button:focus-visible {
     padding: 10px 12px;
   }
 
-  .is-sidebar-collapsed .nav-link {
+  .is-sidebar-collapsed .admin-sidebar .nav-link {
     justify-content: flex-start;
     gap: 12px;
     padding: 10px 13px;
@@ -911,6 +1075,10 @@ button:focus-visible {
 
   .sidebar-collapse {
     display: none;
+  }
+
+  .sidebar-module-button[aria-expanded='true'] .sidebar-module-chevron {
+    transform: rotate(90deg);
   }
 
   .workspace-bar {
