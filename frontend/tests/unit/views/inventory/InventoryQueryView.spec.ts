@@ -448,7 +448,7 @@ describe('库存查询', () => {
     expect(pageComponentRegistry['inventory-query']?.permissionCode).toBe('inventory.view')
     expect(await pageComponentRegistry['inventory-query']?.component()).toHaveProperty(
       'default',
-      InventoryQueryView,
+      (await import('@/views/inventory/InventoryWorkspace.vue')).default,
     )
     const sample = result().data.results[0]!
     const rows = Array.from({ length: 230 }, (_, index) => ({

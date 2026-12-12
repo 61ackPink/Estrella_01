@@ -20,15 +20,19 @@ export function useInventoryWarehouseSelection({
   permissionCode,
   clearResults,
   readFirstPage,
+  readConnections = getInventoryConnectionOptions,
+  readWarehouses = getInventoryWarehouseOptions,
 }: {
   permissionCode: string
   clearResults: () => void
   readFirstPage: () => void
+  readConnections?: () => Promise<{ data: InventoryConnectionOptions }>
+  readWarehouses?: (id: number) => Promise<{ data: Omit<InventoryWarehouseOptions, 'synced_at'> & { synced_at?: string | null } }>
 }) {
   const permissionStore = usePermissionStore()
   const canView = computed(() => permissionStore.hasPermission(permissionCode))
   const connections = shallowRef<InventoryConnectionOptions | null>(null)
-  const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
+  const warehouses = shallowRef<(Omit<InventoryWarehouseOptions, 'synced_at'> & { synced_at?: string | null }) | null>(null)
   const connectionId = ref<number | null>(null)
   const warehouseCode = ref('')
   const loading = ref(false)
@@ -50,6 +54,9 @@ export function useInventoryWarehouseSelection({
   )
   const selectedWarehouseLabel = computed(() =>
     warehouseOptions.value.find((option) => option.value === warehouseCode.value)?.label,
+  )
+  const selectedWarehouseId = computed(() =>
+    warehouses.value?.warehouses.find((item) => item.warehouse_code === warehouseCode.value)?.id,
   )
   const selectionEmptyTitle = computed(() => {
     if (!connectionOptions.value.length) return '暂无启用的海外仓账号'
@@ -95,7 +102,7 @@ export function useInventoryWarehouseSelection({
   async function loadConnections() {
     const requestRevision = beginRequest()
     try {
-      const { data } = await getInventoryConnectionOptions()
+      const { data } = await readConnections()
       if (!isCurrent(requestRevision)) return
       connections.value = data
       const defaultId = data.default_connection_id
@@ -117,7 +124,7 @@ export function useInventoryWarehouseSelection({
     warehouseCode.value = ''
     clearResults()
     try {
-      const { data } = await getInventoryWarehouseOptions(id)
+      const { data } = await readWarehouses(id)
       if (!isCurrent(requestRevision)) return
       warehouses.value = data
       if (data.default_warehouse_code) chooseWarehouse(data.default_warehouse_code)
@@ -172,7 +179,7 @@ export function useInventoryWarehouseSelection({
 
   return {
     canView, denied, error, loading,
-    connectionId, warehouseCode, connectionOptions, warehouseOptions, selectedWarehouseLabel,
+    connectionId, warehouseCode, connectionOptions, warehouseOptions, selectedWarehouseLabel, selectedWarehouseId,
     selectionEmptyTitle, selectionEmptyDescription,
     chooseConnection, chooseWarehouse, retryOptions,
     beginRequest, finishRequest, isCurrent, showError,

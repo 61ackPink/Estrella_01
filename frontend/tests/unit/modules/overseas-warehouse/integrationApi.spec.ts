@@ -7,10 +7,10 @@ import {
 } from '@/modules/overseas-warehouse/integrationApi'
 
 const request = vi.hoisted(() => ({
-  get: vi.fn().mockResolvedValue({ data: {} }),
-  post: vi.fn().mockResolvedValue({ data: {} }),
-  patch: vi.fn().mockResolvedValue({ data: {} }),
-  delete: vi.fn().mockResolvedValue({ data: {} }),
+  get: vi.fn<(path: string, config?: unknown) => Promise<{ data: unknown }>>().mockResolvedValue({ data: {} }),
+  post: vi.fn<(path: string, body?: unknown, config?: unknown) => Promise<{ data: unknown }>>().mockResolvedValue({ data: {} }),
+  patch: vi.fn<(path: string, body: unknown) => Promise<{ data: unknown }>>().mockResolvedValue({ data: {} }),
+  delete: vi.fn<(path: string) => Promise<{ data: unknown }>>().mockResolvedValue({ data: {} }),
 }))
 vi.mock('@/api/request', () => ({ default: request }))
 

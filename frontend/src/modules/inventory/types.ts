@@ -6,9 +6,30 @@ export interface InventoryConnectionOptions {
 }
 
 export interface InventoryWarehouse {
+  id?: number
   warehouse_code: string
   name: string | null
   site_code: string | null
+}
+
+export interface IntegrationStockRow {
+  product_sku: string
+  erp_sku: string | null
+  product_name: string | null
+  product_name_en: string | null
+  available_quantity: number | null
+  prepare_quantity: number | null
+  pending_quantity: number | null
+  occupied_quantity: number | null
+  image_url: string | null
+}
+
+export interface IntegrationStockSnapshot {
+  connection_id: number
+  warehouse: InventoryWarehouse & { id: number }
+  count: number
+  fetched_at: string
+  results: IntegrationStockRow[]
 }
 
 export interface InventoryWarehouseOptions {

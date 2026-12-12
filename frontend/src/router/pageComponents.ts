@@ -58,7 +58,7 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
   },
   'inventory-query': {
     label: '库存查询',
-    component: () => import('@/views/inventory/InventoryQueryView.vue'),
+    component: () => import('@/views/inventory/InventoryWorkspace.vue'),
     permissionCode: 'inventory.view',
   },
   'inventory-bundle-query': {
