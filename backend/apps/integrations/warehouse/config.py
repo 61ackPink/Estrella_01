@@ -36,6 +36,7 @@ field_config = {
 
     # 组合字段
     "bundle": {
+        "bundle_id": {"type": str},  # 服务商组合记录 ID，必填
         "bundle_name": {"type": str | None, "default": None},  # 组合名称
         "bundle_sku": {"type": str},  # 组合 SKU，必填
         "img_url": {"type": str | None, "default": None},  # 组合图片
