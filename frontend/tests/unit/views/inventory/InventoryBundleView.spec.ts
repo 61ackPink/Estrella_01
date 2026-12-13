@@ -17,7 +17,10 @@ const warehouse = { id: 12, warehouse_code: '055', name: '默认仓', site_code:
 const rows = Array.from({ length: 23 }, (_, i) => ({
   id: i, bundle_sku: `SET-${i}`, bundle_name: `组合${i}`, available_sets: 22 - i,
   img_url: i ? null : '/bad.png',
-  items: i === 1 ? [] : [{ product_name: `配件${i}`, product_sku: `PART-${i}`, erp_sku: 'ERP-A',
+  items: i === 0 ? Array.from({ length: 10 }, (_, j) => ({
+    product_name: `杯子${j}`, product_sku: `CUP-${j}`, erp_sku: null,
+    img_url: '/cup.png', required_quantity: j + 1, available_quantity: 22,
+  })) : i === 1 ? [] : [{ product_name: `配件${i}`, product_sku: `PART-${i}`, erp_sku: 'ERP-A',
     img_url: null, required_quantity: 2, available_quantity: 2 * (22 - i) }],
 }))
 const stock = { connection_id: 7, warehouse, count: rows.length, results: rows, fetched_at: '2026-12-12T12:00:00+08:00' }
@@ -48,16 +51,19 @@ afterEach(() => {
 async function openPage(codes = rights) {
   const pinia = createPinia()
   usePermissionStore(pinia).permissionCodes = [...codes]
-  const view = mount(InventoryBundleView, { global: { plugins: [pinia] } })
+  const view = mount(InventoryBundleView, { global: { plugins: [pinia], stubs: { teleport: true } } })
   await flushPromises()
   return view
 }
 
-it('默认仓只读一次，翻页、搜索子商品、排序、筛选和展开都在本地完成', async () => {
+it('默认仓只读一次，翻页、搜索子商品、排序、筛选和打开详情都在本地完成', async () => {
   const view = await openPage()
   expect(request.get).toHaveBeenLastCalledWith('/inventory/bundles/', { params: { connection_id: 7, warehouse_id: 12 } })
   expect(view.find('.bundle-sync').exists()).toBe(false)
   expect(view.findAll('.bundle-row')).toHaveLength(20)
+  expect(view.get('.bundle-row').findAll('.bundle-preview img')).toHaveLength(8)
+  expect(view.get('.bundle-more').text()).toBe('+2')
+  expect(view.get('.bundle-preview').text()).toContain('×2')
   await view.get('.bundle-row img').trigger('error')
   expect(view.get('.bundle-row').find('.bi-image').exists()).toBe(true)
   await view.get('button[aria-label="下一页"]').trigger('click')
@@ -69,8 +75,10 @@ it('默认仓只读一次，翻页、搜索子商品、排序、筛选和展开�
     expect(view.get('.bundle-row').text()).toContain('可组 0 套')
   }
   await view.get('.bundle-row').trigger('click')
-  expect(view.get('.bundle-details').text()).toContain('ERP-A')
-  expect(view.get('.bundle-details').text()).toContain('可用库存0')
+  expect(view.get('.bundle-items').text()).toContain('ERP-A')
+  expect(view.get('.bundle-items').text()).toContain('可用库存0')
+  await view.get('[aria-label="关闭弹出层"]').trigger('click')
+  expect(view.find('.bundle-items').exists()).toBe(false)
   await input.setValue('')
   view.findAllComponents(AppSelect).find((s) => s.props('ariaLabel') === '库存排序')!.vm.$emit('update:modelValue', 'low')
   await flushPromises()
@@ -85,18 +93,26 @@ it('默认仓只读一次，翻页、搜索子商品、排序、筛选和展开�
   view.unmount()
 })
 
-it('手机卡片两列共用一行明细，空子商品和复制操作互不影响', async () => {
+it('手机卡片预览前三种，弹窗显示全部子商品，复制不会打开弹窗', async () => {
   vi.stubGlobal('innerWidth', 390)
   vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }))
   const view = await openPage()
+  expect(view.get('.bundle-row').findAll('.bundle-preview img')).toHaveLength(3)
+  expect(view.get('.bundle-more').text()).toBe('+7')
+  expect(view.find('.bundle-part').exists()).toBe(false)
   await view.get('[aria-label="卡片视图"]').trigger('click')
   expect(view.findAll('.bundle-row')).toHaveLength(12)
-  await view.get('.bundle-row').trigger('click')
-  expect(view.get('.inventory-list').element.children[2]?.classList.contains('bundle-details')).toBe(true)
-  await view.findAll('.bundle-row')[1]!.trigger('click')
-  expect(view.get('.bundle-details').text()).toContain('暂无子商品')
   await view.get('.app-copy-text').trigger('click')
-  expect(view.get('.bundle-details').text()).toContain('暂无子商品')
+  expect(view.find('.bundle-items').exists()).toBe(false)
+  expect(view.get('.bundle-more').text()).toBe('+7')
+  await view.get('.bundle-row').trigger('click')
+  expect(view.get('[role="dialog"][aria-label="组合详情"]').text()).toContain('SET-0')
+  expect(view.findAll('.bundle-item')).toHaveLength(10)
+  expect(view.get('.inventory-list').element.children).toHaveLength(12)
+  await view.get('[aria-label="关闭弹出层"]').trigger('click')
+  await view.findAll('.bundle-row')[1]!.get('.bundle-label button').trigger('click')
+  expect(view.get('.bundle-items').text()).toContain('暂无子商品')
+  expect(request.get).toHaveBeenCalledTimes(4)
   view.unmount()
 })
 
@@ -155,7 +171,7 @@ it('多账号先手选，换账号后旧账号同步完成不会刷新新账号�
     .mockResolvedValueOnce(response({ default_warehouse: null }))
   filters.vm.$emit('change-connection', '9')
   await flushPromises()
-  expect(view.find('.bundle-details').exists()).toBe(false)
+  expect(view.find('.bundle-items').exists()).toBe(false)
   expect(view.text()).toContain('请选择仓库')
   filters.vm.$emit('change-warehouse', '055')
   await flushPromises()

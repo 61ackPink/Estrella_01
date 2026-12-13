@@ -8,7 +8,7 @@ import { getApiErrorMessage } from '@/api/error'
 import { usePermissionStore } from '@/stores/permission'
 import InventoryBundleItems from './InventoryBundleItems.vue'
 import { getBundleStock, syncBundles } from '@/modules/inventory/api'
-import type { BundleStockSnapshot } from '@/modules/inventory/types'
+import type { BundleStockSnapshot, InventoryBundle } from '@/modules/inventory/types'
 import { useInventoryWarehouseSelection } from '@/modules/inventory/useInventoryWarehouseSelection'
 import InventoryThumbnail from './InventoryThumbnail.vue'
 import InventoryWarehouseFilters from './InventoryWarehouseFilters.vue'
@@ -20,6 +20,21 @@ const sortOrder = ref('original')
 const currentPage = ref(1)
 const version = ref(0)
 const viewMode = useStoredViewMode('estrella.inventory-bundles.view-mode', 'list')
+const mobileScreen = window.matchMedia('(max-width: 820px)')
+const narrowScreen = window.matchMedia('(max-width: 1199px)')
+const listLimit = ref(3)
+const previewLimit = computed(() => viewMode.value === 'list' ? listLimit.value : 3)
+
+/** 窗口变窄时少放几张预览，给右边的可组套数留出位置。 */
+function updatePreviewLimit() {
+  listLimit.value = mobileScreen.matches ? 3 : narrowScreen.matches ? 4 : 8
+}
+
+updatePreviewLimit()
+for (const screen of [mobileScreen, narrowScreen]) {
+  screen.addEventListener('change', updatePreviewLimit)
+  onBeforeUnmount(() => screen.removeEventListener('change', updatePreviewLimit))
+}
 const message = useMessage()
 const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
   viewMode, [[2200, 10], [1940, 8], [1720, 7], [1510, 6], [1300, 5], [1100, 4], [661, 3], [0, 2]],
@@ -37,7 +52,7 @@ const sortOptions = [
   { label: '可组套数 低-高', value: 'low' },
 ]
 const permissions = usePermissionStore()
-const expandedId = ref<number | null>(null)
+const selectedBundle = shallowRef<InventoryBundle | null>(null)
 const syncing = ref(new Set<number>())
 let disposed = false
 onBeforeUnmount(() => { disposed = true })
@@ -81,13 +96,6 @@ const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / 
 const visibleRows = computed(() => sorted.value.slice(
   (currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value,
 ))
-// 明细放在所选卡片这一行的末尾，最后一行没排满也能正确展开。
-const expandedIndex = computed(() => visibleRows.value.findIndex((row) => row.id === expandedId.value))
-const expanded = computed(() => visibleRows.value[expandedIndex.value])
-const detailAfter = computed(() => {
-  const columns = cardGridStyle.value?.['--card-columns'] ?? 1
-  return Math.min(Math.ceil((expandedIndex.value + 1) / columns) * columns, visibleRows.value.length)
-})
 const statistics = computed(() => [
   { label: '组合总数', value: snapshot.value?.count, icon: 'bi bi-box-seam' },
   { label: '可组套', value: snapshot.value?.results.filter((row) => row.available_sets > 0).length,
@@ -102,11 +110,6 @@ const readClock = computed(() => snapshot.value
 const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看组合库存'
     : normalizedKeyword.value || availability.value !== 'all' ? '没有匹配的组合' : '该仓暂无组合'))
-
-/** 再点同一个组合就收起明细。 */
-function toggleBundle(id: number) {
-  expandedId.value = expandedId.value === id ? null : id
-}
 
 /** 每个连接单独防重，切到别的账号后不刷新它的仓库。 */
 async function syncCurrentConnection() {
@@ -130,7 +133,7 @@ async function syncCurrentConnection() {
 /** 换仓先清掉旧行和筛选条件。 */
 function clearStock() {
   snapshot.value = null
-  expandedId.value = null
+  selectedBundle.value = null
   keyword.value = ''
   availability.value = 'all'
   currentPage.value = 1
@@ -143,7 +146,7 @@ async function loadStock() {
   try {
     const { data } = await getBundleStock({ connection_id: connectionId.value, warehouse_id: selectedWarehouseId.value })
     if (!isCurrent(id)) return
-    expandedId.value = null
+    selectedBundle.value = null
     snapshot.value = data
     currentPage.value = 1
     version.value += 1
@@ -174,7 +177,6 @@ function retry() {
 }
 
 watch([keyword, availability, sortOrder, pageSize, viewMode], () => { currentPage.value = 1 })
-watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () => { expandedId.value = null })
 </script>
 
 <template>
@@ -234,27 +236,32 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
       :empty-title="emptyTitle"
       :retry-text="canView && !denied ? '重新加载' : ''" @retry="retry">
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="组合明细">
-        <template v-for="(row, index) in visibleRows" :key="row.id">
-          <li class="bundle-row" :class="{ 'is-expanded': expandedId === row.id }" @click="toggleBundle(row.id)">
-            <InventoryThumbnail :src="row.img_url" />
-            <div class="bundle-label">
-              <strong>{{ row.bundle_name || '未提供组合名称' }}</strong>
-              <AppCopyText :text="row.bundle_sku" :label="`复制 SKU ${row.bundle_sku}`" />
+        <li v-for="row in visibleRows" :key="row.id" class="bundle-row" @click="selectedBundle = row">
+          <InventoryThumbnail class="bundle-cover" :src="row.img_url" />
+          <div class="bundle-label">
+            <button type="button" aria-haspopup="dialog" :aria-label="`查看 ${row.bundle_sku} 组合详情`">
+              {{ row.bundle_name || '未提供组合名称' }}
+            </button>
+            <AppCopyText :text="row.bundle_sku" :label="`复制 SKU ${row.bundle_sku}`" />
+          </div>
+          <div class="bundle-summary">
+            <div class="bundle-preview" :title="`共 ${row.items.length} 种子商品`">
+              <template v-for="item in row.items.slice(0, previewLimit)" :key="item.product_sku">
+                <div v-if="previewLimit > 3" class="bundle-part"
+                  :title="`${item.product_name || item.product_sku} · 每套用量 ${item.required_quantity}`">
+                  <InventoryThumbnail :src="item.img_url" :alt="item.product_name || item.product_sku" />
+                  <span>×{{ item.required_quantity }}</span>
+                </div>
+                <InventoryThumbnail v-else :src="item.img_url" :alt="item.product_name || item.product_sku" />
+              </template>
+              <span v-if="row.items.length > previewLimit" class="bundle-more">+{{ row.items.length - previewLimit }}</span>
+              <span v-else-if="!row.items.length">暂无子商品</span>
             </div>
-            <div class="bundle-summary">
-              <span>{{ row.items.length }} 种子商品</span>
-              <AppStatusBadge :variant="row.available_sets ? 'success' : 'danger'">可组 {{ row.available_sets }} 套</AppStatusBadge>
-              <button type="button" :aria-expanded="expandedId === row.id"
-                :aria-label="`${expandedId === row.id ? '收起' : '展开'} ${row.bundle_sku} 子商品`"
-                @click.stop="toggleBundle(row.id)">
-                <i class="bi" :class="expandedId === row.id ? 'bi-chevron-up' : 'bi-chevron-down'" aria-hidden="true"></i>
-              </button>
-            </div>
-          </li>
-          <li v-if="expanded && index + 1 === detailAfter" class="bundle-details">
-            <InventoryBundleItems :bundle="expanded" />
-          </li>
-        </template>
+            <AppStatusBadge :variant="row.available_sets ? 'success' : 'danger'">
+              可组 <span class="bundle-count">{{ row.available_sets }}</span> 套
+            </AppStatusBadge>
+          </div>
+        </li>
       </ul>
       <template #footer>
         <AppPagination v-if="snapshot && !error" :current-page="currentPage" :total-pages="totalPages"
@@ -262,6 +269,10 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
           item-label="个组合" @change="currentPage = $event" />
       </template>
     </AppDataRegion>
+
+    <AppModal :model-value="!!selectedBundle" title="组合详情" size="large" @close="selectedBundle = null">
+      <InventoryBundleItems v-if="selectedBundle" :bundle="selectedBundle" />
+    </AppModal>
   </section>
 </template>
 
@@ -363,12 +374,18 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
   transition: var(--transition-hover);
 }
 
-.bundle-row:hover, .bundle-row:focus-within, .bundle-row.is-expanded {
+.bundle-row:hover, .bundle-row:focus-within {
   border-color: var(--color-primary);
   box-shadow: var(--shadow-card-hover);
 }
 
-.bundle-label strong {
+.bundle-label button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  overflow-wrap: anywhere;
+  cursor: pointer;
   display: block;
   margin-bottom: var(--space-1);
   color: var(--color-heading);
@@ -383,17 +400,79 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
   gap: var(--space-2);
 }
 
-.bundle-summary > span:first-child {
+.bundle-preview {
+  display: flex;
+  align-items: center;
+  min-height: 32px;
+  gap: var(--space-1);
   margin-right: auto;
   font-size: var(--font-size-caption);
 }
 
-.bundle-summary button {
-  padding: var(--space-1);
-  border: 0;
-  background: transparent;
-  color: var(--color-primary);
-  cursor: pointer;
+.bundle-preview .inventory-thumbnail, .bundle-more {
+  width: 32px;
+  border-radius: var(--radius-small);
+}
+
+.bundle-more {
+  display: grid;
+  place-items: center;
+  min-height: 32px;
+  background: var(--color-surface-muted);
+  font-weight: 600;
+}
+
+.bundle-count {
+  margin-inline: var(--space-1);
+}
+
+.is-list .bundle-preview {
+  min-width: 156px;
+}
+
+@media (min-width: 821px) {
+  .is-list .bundle-row {
+    grid-template-columns: auto minmax(0, calc(35% - 48px - var(--space-3))) minmax(0, 1fr);
+  }
+
+  .is-list .bundle-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(92px, 23%);
+    justify-items: end;
+  }
+
+  .is-list .bundle-preview {
+    min-width: 0;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .bundle-part {
+    position: relative;
+  }
+
+  .bundle-part .inventory-thumbnail, .is-list .bundle-more {
+    width: 40px;
+    min-height: 40px;
+  }
+
+  .bundle-part span {
+    position: absolute;
+    right: -2px;
+    bottom: -2px;
+    padding-inline: var(--space-1);
+    border: 1px solid var(--color-surface);
+    border-radius: var(--radius-small);
+    color: var(--color-primary);
+    background: var(--color-primary-soft);
+    font-weight: 600;
+    line-height: 16px;
+  }
+
+  .is-list .bundle-count {
+    font-size: var(--font-size-card-title);
+    font-variant-numeric: tabular-nums;
+  }
 }
 
 .is-grid .bundle-row {
@@ -403,14 +482,19 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
   padding: var(--space-3);
 }
 
-.is-grid .inventory-thumbnail {
+.is-grid .bundle-cover {
   width: min(100%, 168px);
   justify-self: center;
 }
 
-.bundle-details {
-  grid-column: 1 / -1;
-  min-width: 0;
+.is-grid .bundle-summary {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.is-grid .bundle-preview .inventory-thumbnail, .is-grid .bundle-more {
+  width: 26px;
+  min-height: 26px;
 }
 
 @media (min-width: 821px) and (max-width: 1150px) {
@@ -482,12 +566,18 @@ watch([currentPage, keyword, availability, sortOrder, pageSize, viewMode], () =>
     gap: var(--space-1);
   }
 
-  .is-grid .bundle-summary > span:first-child {
+  .is-list .bundle-preview {
+    min-width: 0;
+  }
+
+  .is-grid .bundle-preview {
     width: 100%;
   }
 
-  .is-grid .bundle-summary button {
-    margin-left: auto;
+  .is-grid .bundle-preview .inventory-thumbnail, .is-grid .bundle-more {
+    width: min(26px, calc((100% - 3 * var(--space-1)) / 4));
+    min-height: 0;
+    aspect-ratio: 1;
   }
 }
 </style>
