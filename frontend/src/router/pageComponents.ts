@@ -3,6 +3,7 @@
 import type { RouteComponent } from 'vue-router'
 
 interface PageComponentDefinition {
+  pageCode?: string
   label: string
   component: () => Promise<RouteComponent>
   permissionCode: string
@@ -58,6 +59,12 @@ export const pageComponentRegistry: Record<string, PageComponentDefinition> = {
     label: '库存查询',
     component: () => import('@/views/inventory/InventoryWorkspace.vue'),
     permissionCode: 'inventory.stock.view',
+  },
+  'inventory-bundle-query': {
+    label: '组合查询',
+    pageCode: 'inventory_bundles',
+    component: () => import('@/views/inventory/InventoryBundleView.vue'),
+    permissionCode: 'inventory.bundles.view',
   },
 }
 

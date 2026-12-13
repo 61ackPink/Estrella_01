@@ -18,15 +18,19 @@ function regionLabel(code: string | null) {
 /** 复用选仓流程，由调用页指定查看权限，以及切仓后清理和读取哪些数据。 */
 export function useInventoryWarehouseSelection({
   permissionCode,
+  optionPermissions = [],
   clearResults,
   readFirstPage,
 }: {
   permissionCode: string
+  optionPermissions?: readonly string[]
   clearResults: () => void
   readFirstPage: () => void
 }) {
   const permissionStore = usePermissionStore()
-  const canView = computed(() => permissionStore.hasPermission(permissionCode))
+  // 连接和仓库清单各有查看权限，缺少时不发起选仓请求。
+  const canView = computed(() => permissionStore.hasPermission(permissionCode)
+    && optionPermissions.every((code) => permissionStore.hasPermission(code)))
   const connections = shallowRef<InventoryConnectionOptions | null>(null)
   const warehouses = shallowRef<InventoryWarehouseOptions | null>(null)
   const connectionId = ref<number | null>(null)

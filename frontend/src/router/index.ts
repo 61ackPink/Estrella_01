@@ -19,9 +19,11 @@ const AdminDynamicRoutePlaceholder = {
 }
 
 // ============ 根据后端页面树登记前端路由 ============
+/** 按页面树登记路由，已经登记过的页面不用重复添加。 */
 function registerPageRoutes(nodes: PageNode[]) {
   let addedRoute = false
 
+  /** 逐层找到页面，确认它可以使用对应的组件。 */
   function register(items: PageNode[]) {
     items.forEach((page) => {
       if (page.page_type === 'directory') {
@@ -35,6 +37,8 @@ function registerPageRoutes(nodes: PageNode[]) {
       const routeName = `managed-page-${page.code}`
 
       if (!definition || router.hasRoute(routeName)) return
+      // 新旧组合页面沿用了同一个组件键，旧页面不能挂载新版组件。
+      if (definition.pageCode && definition.pageCode !== page.code) return
 
       router.addRoute('admin', {
         path: page.route_path,

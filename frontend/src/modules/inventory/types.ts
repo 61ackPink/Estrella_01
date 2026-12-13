@@ -37,3 +37,33 @@ export interface InventoryWarehouseOptions {
   warehouses: InventoryWarehouse[]
   default_warehouse_code: string | null
 }
+
+export interface InventoryBundleItem {
+  product_sku: string
+  product_name: string | null
+  erp_sku: string | null
+  img_url: string | null
+  required_quantity: number
+  available_quantity: number
+  status: unknown
+}
+
+export interface InventoryBundle {
+  id: number
+  bundle_sku: string
+  bundle_name: string | null
+  img_url: string | null
+  available_sets: number
+  items: InventoryBundleItem[]
+}
+
+export interface BundleStockSnapshot extends Omit<IntegrationStockSnapshot, 'results'> {
+  results: InventoryBundle[]
+}
+
+export interface BundleSyncResult {
+  count: number
+  created_count: number
+  updated_count: number
+  unchanged_count: number
+}

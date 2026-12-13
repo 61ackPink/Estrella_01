@@ -26,8 +26,11 @@ it('新版连接和库存使用独立路由，旧组合组件无法注册', asyn
     ...connectionPage, id: 3, code: 'overseas_warehouse_bundles', name: '组合查询',
     route_path: '/overseas-warehouse/bundles', component_key: 'inventory-bundle-query',
   }
+  const bundlePage: PageNode = {
+    ...legacyBundlePage, id: 4, code: 'inventory_bundles', route_path: '/inventory/bundles',
+  }
   permission.isLoaded = true
-  permission.pages = [connectionPage, inventoryPage, legacyBundlePage]
+  permission.pages = [connectionPage, inventoryPage, legacyBundlePage, bundlePage]
   permission.permissionCodes = ['integrations.connection.view', 'inventory.stock.view']
 
   await router.push(connectionPage.route_path)
@@ -35,4 +38,9 @@ it('新版连接和库存使用独立路由，旧组合组件无法注册', asyn
   await router.push(inventoryPage.route_path)
   expect(router.currentRoute.value.meta.pageTitle).toBe('库存查询')
   expect(router.hasRoute('managed-page-overseas_warehouse_bundles')).toBe(false)
+  await router.push(bundlePage.route_path)
+  expect(router.currentRoute.value.path).not.toBe(bundlePage.route_path)
+  permission.permissionCodes = ['inventory.bundles.view']
+  await router.push(bundlePage.route_path)
+  expect(router.currentRoute.value.meta.pageCode).toBe('inventory_bundles')
 })

@@ -1,7 +1,7 @@
 // 这个文件负责：读取库存账号、仓库选项和单仓实时库存。
 
 import request from '@/api/request'
-import type { IntegrationStockSnapshot } from '@/modules/inventory/types'
+import type { BundleStockSnapshot, BundleSyncResult, IntegrationStockSnapshot } from '@/modules/inventory/types'
 import type { ApiResponse } from '@/types/api'
 import {
   listIntegrations, listIntegrationWarehouses, readIntegrationDefaultWarehouse, type IntegrationPage,
@@ -42,4 +42,17 @@ export async function getIntegrationStockWarehouses(connectionId: number) {
 /** 新版库存仅接收连接 ID 和本地仓库 ID，返回整仓一次供前端筛选翻页。 */
 export async function getIntegrationStock(params: { connection_id: number; warehouse_id: number }) {
   return (await request.get<ApiResponse<IntegrationStockSnapshot>>('/inventory/stock/', { params })).data
+}
+
+// ============ 组合查询 ============
+/** 读取当前仓的全部组合和子商品，展开时直接用这份数据。 */
+export async function getBundleStock(params: { connection_id: number; warehouse_id: number }) {
+  return (await request.get<ApiResponse<BundleStockSnapshot>>('/inventory/bundles/', { params })).data
+}
+
+/** 同一连接的仓库共用组合关系。后端要求空请求体，连空对象也不能传。 */
+export async function syncBundles(connectionId: number) {
+  return (await request.post<ApiResponse<BundleSyncResult>>(
+    `/inventory/connections/${connectionId}/bundles/sync/`, undefined, { timeout: 120_000 },
+  )).data
 }
