@@ -39,7 +39,7 @@ const {
   connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
   chooseConnection, chooseWarehouse, retryOptions, beginRequest, finishRequest, isCurrent, showError,
 } = useInventoryWarehouseSelection({
-  permissionCode: 'inventory.view', clearResults: clearStock, readFirstPage: loadStock,
+  permissionCode: 'inventory.stock.view', clearResults: clearStock, readFirstPage: loadStock,
 })
 
 const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())

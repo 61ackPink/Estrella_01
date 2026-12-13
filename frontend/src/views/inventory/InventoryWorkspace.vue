@@ -4,7 +4,7 @@ import { usePermissionStore } from '@/stores/permission'
 import IntegrationStockView from './IntegrationStockView.vue'
 
 const permissions = usePermissionStore()
-const currentAllowed = computed(() => ['inventory.view', 'integrations.connection.view', 'warehouse.catalog.view']
+const currentAllowed = computed(() => ['inventory.stock.view', 'integrations.connection.view', 'warehouse.catalog.view']
   .every((code) => permissions.hasPermission(code)))
 </script>
 

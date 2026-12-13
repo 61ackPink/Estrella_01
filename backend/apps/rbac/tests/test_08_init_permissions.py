@@ -37,22 +37,22 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 49)
+        self.assertEqual(Permission.objects.count(), 48)
         credentials = Permission.objects.get(code="integrations.connection.credentials")
-        self.assertIsNone(credentials.page_id)
+        self.assertEqual(credentials.page.code, "integrations_connection")
         self.assertTrue(credentials.is_active)
         self.assertTrue(credentials.is_system)
         connection_create = Permission.objects.get(code="integrations.connection.create")
-        self.assertIsNone(connection_create.page_id)
+        self.assertEqual(connection_create.page.code, "integrations_connection")
         self.assertTrue(connection_create.is_system)
         self.assertTrue(connection_create.is_active)
-        warehouse_page = Page.objects.get(code="overseas_warehouse_configuration")
+        warehouse_page = Page.objects.get(code="integrations_connection")
         self.assertIsNone(warehouse_page.parent_id)
         self.assertTrue(warehouse_page.is_visible)
         self.assertEqual(warehouse_page.name, "第三方连接管理")
         self.assertEqual(warehouse_page.route_path, "/integrations/connections")
         self.assertEqual(warehouse_page.component_key, "integration-connections")
-        inventory_page = Page.objects.get(code="overseas_warehouse_inventory")
+        inventory_page = Page.objects.get(code="inventory_stock")
         warehouse_directory = Page.objects.get(code="warehouse")
         self.assertEqual(warehouse_directory.name, "仓库")
         self.assertEqual(warehouse_directory.page_type, Page.Type.DIRECTORY)
@@ -62,16 +62,16 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(inventory_page.is_visible)
         self.assertEqual(inventory_page.route_path, "/inventory/stock")
         self.assertEqual(inventory_page.component_key, "inventory-query")
-        bundle_page = Page.objects.get(code="overseas_warehouse_bundles")
-        self.assertEqual(bundle_page.parent.code, "overseas_warehouse")
-        self.assertFalse(bundle_page.parent.is_visible)
-        self.assertEqual(bundle_page.route_path, "/overseas-warehouse/bundles")
+        bundle_page = Page.objects.get(code="inventory_bundles")
+        self.assertEqual(bundle_page.parent_id, warehouse_directory.pk)
+        self.assertTrue(bundle_page.parent.is_visible)
+        self.assertEqual(bundle_page.route_path, "/inventory/bundles")
         self.assertEqual(bundle_page.component_key, "inventory-bundle-query")
-        self.assertFalse(bundle_page.is_visible)
+        self.assertTrue(bundle_page.is_visible)
         self.assertTrue(bundle_page.is_active)
         self.assertEqual(
-            set(Permission.objects.filter(page=warehouse_page).values_list("code", flat=True)),
-            {"overseas_warehouse.view", "overseas_warehouse.manage_connections"},
+            set(Permission.objects.filter(page=bundle_page).values_list("code", flat=True)),
+            {"inventory.bundles.view", "inventory.bundles.sync"},
         )
 
         directory = Page.objects.get(code="system")
@@ -207,7 +207,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增15项", output)
-        self.assertIn("权限新增49项", output)
+        self.assertIn("权限新增48项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """页面权限应关联到对应页面，独立权限没有页面。"""
@@ -222,9 +222,8 @@ class InitPermissionsTests(TestCase):
             "assets": "products_asset",
             "products": "products_master",
             "products_taxonomy": "products_taxonomy",
-            "overseas_warehouse": "overseas_warehouse_configuration",
-            "inventory": "overseas_warehouse_inventory",
-            "inventory_bundles": "overseas_warehouse_bundles",
+            "integrations": "integrations_connection",
+            "inventory": "inventory_stock",
         }
 
         for permission in Permission.objects.select_related("page"):
@@ -232,12 +231,6 @@ class InitPermissionsTests(TestCase):
 
             with self.subTest(permission_code=permission.code):
                 if permission.code in {
-                    "integrations.connection.create",
-                    "integrations.connection.view",
-                    "integrations.connection.update",
-                    "integrations.connection.credentials",
-                    "integrations.connection.delete",
-                    "integrations.connection.test",
                     "warehouse.catalog.sync",
                     "warehouse.catalog.view",
                     "warehouse.catalog.change_status",
@@ -247,6 +240,8 @@ class InitPermissionsTests(TestCase):
                     continue
 
                 expected_page_code = expected_page_codes[module]
+                if permission.code.startswith("inventory.bundles."):
+                    expected_page_code = "inventory_bundles"
                 if permission.code == "products.manage_taxonomy":
                     expected_page_code = "products_taxonomy"
                 self.assertEqual(permission.page.code, expected_page_code)
@@ -278,7 +273,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 49)
+        self.assertEqual(Permission.objects.count(), 48)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -294,22 +289,23 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
         self.assertIn("页面新增14项、更新1项", output)
-        self.assertIn("权限新增48项、更新1项", output)
+        self.assertIn("权限新增47项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复初始化保留新版菜单的可见性设置，隐藏旧版入口。"""
         self.run_command()
-        Page.objects.filter(code="overseas_warehouse_configuration").update(is_visible=False)
-        Page.objects.filter(code__in=["overseas_warehouse", "overseas_warehouse_bundles"]).update(is_visible=True)
+        Page.objects.filter(code="integrations_connection").update(is_visible=False)
+        Page.objects.filter(code="overseas_warehouse").update(is_visible=True)
+        Page.objects.filter(code="inventory_bundles").update(is_visible=False)
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 49)
-        self.assertFalse(Page.objects.get(code="overseas_warehouse_configuration").is_visible)
+        self.assertEqual(Permission.objects.count(), 48)
+        self.assertFalse(Page.objects.get(code="integrations_connection").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse").is_visible)
-        self.assertFalse(Page.objects.get(code="overseas_warehouse_bundles").is_visible)
+        self.assertFalse(Page.objects.get(code="inventory_bundles").is_visible)
         self.assertIn("页面新增0项、更新15项", output)
-        self.assertIn("权限新增0项、更新49项", output)
+        self.assertIn("权限新增0项、更新48项", output)
 
     def test_inventory_menu_move_preserves_existing_role_access(self):
         """移动库存页面后，原有角色能看到仓库目录，其他角色不会拿到授权。"""
@@ -339,3 +335,30 @@ class InitPermissionsTests(TestCase):
         self.assertEqual(access["pages"][0]["children"][0]["id"], inventory.pk)
         self.assertEqual(access["permission_codes"], ["inventory.view"])
         self.assertFalse(unrelated_role.pages.exists())
+
+    def test_bundle_menu_migration_preserves_grants(self):
+        """旧角色保留页面和操作授权，重复初始化也不会把查看升级为同步。"""
+        self.run_command()
+        migration = import_module("apps.rbac.migrations.0006_warehouse_bundle_menu")
+        editor = SimpleNamespace(connection=connection)
+        migration.restore_bundle_menu(apps, editor)
+        bundle = Page.objects.get(code="overseas_warehouse_bundles")
+        view = Permission.objects.get(code="inventory_bundles.view")
+        role = Role.objects.create(code="reader", name="组合查看")
+        role.pages.add(bundle)
+        role.permissions.add(view)
+        other = Role.objects.create(code="other", name="其他角色")
+
+        migration.move_bundle_menu(apps, editor)
+        self.run_command()
+
+        bundle.refresh_from_db()
+        view.refresh_from_db()
+        self.assertEqual(bundle.code, "inventory_bundles")
+        self.assertEqual(bundle.parent.code, "warehouse")
+        self.assertTrue(bundle.is_visible)
+        self.assertEqual(view.code, "inventory.bundles.view")
+        self.assertEqual(role.permissions.get().pk, view.pk)
+        self.assertSetEqual(set(role.pages.values_list("pk", flat=True)), {bundle.pk, bundle.parent_id})
+        self.assertFalse(other.pages.exists())
+        self.assertEqual(Permission.objects.get(code="inventory.bundles.sync").page_id, bundle.pk)

@@ -30,7 +30,7 @@ class StockView(RBACAPIView):
     """读取指定仓库的全部库存，供前端本地搜索。"""
 
     permission_map = {
-        "GET": "inventory.view"
+        "GET": "inventory.stock.view"
     }
 
     def get(self, request):

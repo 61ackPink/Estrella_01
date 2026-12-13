@@ -13,13 +13,13 @@ it('新版连接和库存使用独立路由，旧组合组件无法注册', asyn
   const { default: router } = await import('@/router')
   const permission = usePermissionStore(setActivePinia(createPinia()))
   const connectionPage: PageNode = {
-    id: 1, code: 'overseas_warehouse_configuration', name: '第三方连接管理', page_type: 'page',
+    id: 1, code: 'integrations_connection', name: '第三方连接管理', page_type: 'page',
     page_type_label: '页面', parent_id: null, route_path: '/integrations/connections',
     icon: 'gear', component_key: 'integration-connections', sort_order: 3,
     is_visible: true, is_active: true, children: [],
   }
   const inventoryPage: PageNode = {
-    ...connectionPage, id: 2, code: 'overseas_warehouse_inventory', name: '库存查询',
+    ...connectionPage, id: 2, code: 'inventory_stock', name: '库存查询',
     route_path: '/inventory/stock', component_key: 'inventory-query',
   }
   const legacyBundlePage: PageNode = {
@@ -28,7 +28,7 @@ it('新版连接和库存使用独立路由，旧组合组件无法注册', asyn
   }
   permission.isLoaded = true
   permission.pages = [connectionPage, inventoryPage, legacyBundlePage]
-  permission.permissionCodes = ['integrations.connection.view', 'inventory.view']
+  permission.permissionCodes = ['integrations.connection.view', 'inventory.stock.view']
 
   await router.push(connectionPage.route_path)
   expect(router.currentRoute.value.meta.pageTitle).toBe('第三方连接管理')

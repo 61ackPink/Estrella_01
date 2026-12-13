@@ -21,7 +21,7 @@ from apps.warehouse.models import Warehouse
 class StockAPITests(APITestCase):
     def setUp(self):
         self.role = Role.objects.create(name="库存查询角色", code="inventory_reader")
-        self.permission = Permission.objects.create(code="inventory.view", name="查看库存")
+        self.permission = Permission.objects.create(code="inventory.stock.view", name="查看库存")
         user = User.objects.create(
             username="inventoryreader", nickname="测试用户", role=self.role, status=User.Status.ACTIVE,
         )

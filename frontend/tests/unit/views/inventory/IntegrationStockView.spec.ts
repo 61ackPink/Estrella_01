@@ -34,7 +34,7 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
     return { data: { code: 200, data: responses[url] } }
   })
   const pinia = createPinia()
-  usePermissionStore(pinia).permissionCodes = ['inventory.view', 'integrations.connection.view', 'warehouse.catalog.view']
+  usePermissionStore(pinia).permissionCodes = ['inventory.stock.view', 'integrations.connection.view', 'warehouse.catalog.view']
   const view = mount(InventoryWorkspace, {
     global: {
       plugins: [pinia],
@@ -103,7 +103,7 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
 it('缺少新版选项权限时提示授权，不向新版接口发请求', () => {
   request.get.mockClear()
   const pinia = createPinia()
-  usePermissionStore(pinia).permissionCodes = ['inventory.view']
+  usePermissionStore(pinia).permissionCodes = ['inventory.stock.view']
   const view = mount(InventoryWorkspace, { global: { plugins: [pinia] } })
   expect(view.text()).toContain('请联系管理员授予库存查看、第三方连接查看和仓库清单查看权限。')
   expect(request.get).not.toHaveBeenCalled()

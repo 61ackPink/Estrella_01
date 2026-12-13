@@ -308,30 +308,14 @@ INITIAL_PERMISSIONS = {
                 "sort_order": 3,
                 "is_visible": False,
             },
-            "overseas_warehouse_bundles": {
-                "parent_code": "overseas_warehouse",
-                "name": "组合查询",
-                "page_type": Page.Type.PAGE,
-                "route_path": "/overseas-warehouse/bundles",
-                "icon": "box-seam",
-                "component_key": "inventory-bundle-query",
-                "sort_order": 3,
-                "is_visible": False,
-                "permissions": {
-                    "inventory_bundles.view": {
-                        "name": "查看组合",
-                        "description": "查看组合列表、可组套数和子件库存详情。",
-                    },
-                },
-            },
         },
     },
 
-    # 沿用页面编码，保留角色已有的页面授权。
-    "integrations_inventory_pages": {
+    # 第三方数据集成权限。
+    "integrations": {
         "preserve_menu_visibility": True,
         "pages": {
-            "overseas_warehouse_configuration": {
+            "integrations_connection": {
                 "parent_code": None,
                 "name": "第三方连接管理",
                 "page_type": Page.Type.PAGE,
@@ -341,17 +325,44 @@ INITIAL_PERMISSIONS = {
                 "sort_order": 3,
                 "is_visible": True,
                 "permissions": {
-                    "overseas_warehouse.view": {
-                        "name": "查看海外仓连接",
-                        "description": "查看海外仓连接的普通配置。",
-                    },
-                    "overseas_warehouse.manage_connections": {
+                    "integrations.connection.create": {
                         "audit_denial": True,
-                        "name": "管理海外仓连接",
-                        "description": "创建、修改、删除和测试海外仓连接，并替换凭据。",
+                        "name": "新增第三方连接",
+                        "description": "允许创建第三方连接并保存 API 凭据。",
+                    },
+                    "integrations.connection.view": {
+                        "name": "查看第三方连接",
+                        "description": "允许查看第三方连接列表及公开信息。",
+                    },
+                    "integrations.connection.update": {
+                        "audit_denial": True,
+                        "name": "修改第三方连接",
+                        "description": "允许修改第三方连接的名称和启停状态。",
+                    },
+                    "integrations.connection.credentials": {
+                        "audit_denial": True,
+                        "name": "修改第三方连接凭据",
+                        "description": "允许更新第三方连接的 API 凭据及网页登录凭据。",
+                    },
+                    "integrations.connection.delete": {
+                        "audit_denial": True,
+                        "name": "删除第三方连接",
+                        "description": "允许删除没有关联仓库的第三方连接。",
+                    },
+                    "integrations.connection.test": {
+                        "audit_denial": True,
+                        "name": "测试第三方连接",
+                        "description": "允许验证第三方连接已保存的凭据。",
                     },
                 },
             },
+        },
+    },
+
+    # 仓库目录和连接管理面板使用的仓库操作权限。
+    "warehouse": {
+        "preserve_menu_visibility": True,
+        "pages": {
             "warehouse": {
                 "parent_code": None,
                 "name": "仓库",
@@ -362,64 +373,7 @@ INITIAL_PERMISSIONS = {
                 "sort_order": 4,
                 "is_visible": True,
             },
-            "overseas_warehouse_inventory": {
-                "parent_code": "warehouse",
-                "name": "库存查询",
-                "page_type": Page.Type.PAGE,
-                "route_path": "/inventory/stock",
-                "icon": "box-seam",
-                "component_key": "inventory-query",
-                "sort_order": 4,
-                "is_visible": True,
-                "permissions": {
-                    "inventory.view": {
-                        "name": "查看库存",
-                        "description": "查看已启用仓库的实时库存。",
-                    },
-                },
-            },
         },
-    },
-
-    # 第三方数据集成权限。
-    "integrations": {
-        # 新版管理页面上线前先登记独立操作权限。
-        "standalone_permissions": {
-            # 第三方连接
-            "connection.create": {
-                "audit_denial": True,
-                "name": "新增第三方连接",
-                "description": "允许创建第三方连接并保存 API 凭据。",
-            },
-            "connection.view": {
-                "name": "查看第三方连接",
-                "description": "允许查看第三方连接列表及公开信息。",
-            },
-            "connection.update": {
-                "audit_denial": True,
-                "name": "修改第三方连接",
-                "description": "允许修改第三方连接的名称和启停状态。",
-            },
-            "connection.credentials": {
-                "audit_denial": True,
-                "name": "修改第三方连接凭据",
-                "description": "允许更新第三方连接的 API 凭据及网页登录凭据。",
-            },
-            "connection.delete": {
-                "audit_denial": True,
-                "name": "删除第三方连接",
-                "description": "允许删除没有关联仓库的第三方连接。",
-            },
-            "connection.test": {
-                "audit_denial": True,
-                "name": "测试第三方连接",
-                "description": "允许验证第三方连接已保存的凭据。",
-            },
-        },
-    },
-
-    # 新版仓库管理权限，页面交付前登记为独立权限。
-    "warehouse": {
         "standalone_permissions": {
             "catalog.view": {
                 "name": "查看仓库清单",
@@ -443,13 +397,46 @@ INITIAL_PERMISSIONS = {
         },
     },
 
-    # 库存模块独立操作权限。
+    # 库存查询和组合查询。
     "inventory": {
-        "standalone_permissions": {
-            "bundles.sync": {
-                "audit_denial": True,
-                "name": "同步组合关系",
-                "description": "允许采集第三方连接的组合关系并同步到本地。",
+        "preserve_menu_visibility": True,
+        "pages": {
+            "inventory_stock": {
+                "parent_code": "warehouse",
+                "name": "库存查询",
+                "page_type": Page.Type.PAGE,
+                "route_path": "/inventory/stock",
+                "icon": "box-seam",
+                "component_key": "inventory-query",
+                "sort_order": 4,
+                "is_visible": True,
+                "permissions": {
+                    "inventory.stock.view": {
+                        "name": "查看库存",
+                        "description": "查看已启用仓库的实时库存。",
+                    },
+                },
+            },
+            "inventory_bundles": {
+                "parent_code": "warehouse",
+                "name": "组合查询",
+                "page_type": Page.Type.PAGE,
+                "route_path": "/inventory/bundles",
+                "icon": "box-seam",
+                "component_key": "inventory-bundle-query",
+                "sort_order": 5,
+                "is_visible": True,
+                "permissions": {
+                    "inventory.bundles.view": {
+                        "name": "查看组合",
+                        "description": "查看组合列表、可组套数和子件库存详情。",
+                    },
+                    "inventory.bundles.sync": {
+                        "audit_denial": True,
+                        "name": "同步组合关系",
+                        "description": "允许采集第三方连接的组合关系并同步到本地。",
+                    },
+                },
             },
         },
     },

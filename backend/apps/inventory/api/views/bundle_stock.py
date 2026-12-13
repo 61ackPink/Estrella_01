@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 class BundleStockView(RBACAPIView):
     """查询指定仓库的全部组合库存。"""
 
-    permission_map = {"GET": "inventory_bundles.view"}
+    permission_map = {"GET": "inventory.bundles.view"}
 
     def get(self, request):
         # 1. 校验查询参数，取得连接 ID 和本地仓库 ID。
