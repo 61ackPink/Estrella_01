@@ -347,7 +347,7 @@ function getChangedFieldLabels(row: ProductExcelPreviewRow) {
   align-items: center;
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
-  border: 1px dashed var(--color-border-strong);
+  border: 1px dashed var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-muted);
   cursor: pointer;

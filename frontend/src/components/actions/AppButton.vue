@@ -89,7 +89,7 @@ const variantClasses = computed(() => {
 
 .primary-button {
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-primary);
   box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 20%, transparent);
 }
@@ -118,7 +118,7 @@ const variantClasses = computed(() => {
 
 .danger-button.is-emphasis {
   border-color: var(--color-danger);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-danger);
 }
 
@@ -147,7 +147,7 @@ const variantClasses = computed(() => {
 
 .danger-button:hover:not(:disabled) {
   border-color: var(--color-danger-hover);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-danger-hover);
   box-shadow: 0 10px 24px color-mix(in srgb, var(--color-danger) 22%, transparent);
 }

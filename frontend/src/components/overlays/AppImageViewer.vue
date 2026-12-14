@@ -412,7 +412,7 @@ watch(
   z-index: 1000;
   inset: 0;
   overflow: hidden;
-  background: rgb(15 23 42 / 42%);
+  background: var(--color-overlay);
   backdrop-filter: blur(3px);
 }
 

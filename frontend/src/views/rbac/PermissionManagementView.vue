@@ -663,7 +663,6 @@ onUnmounted(() => {
   display: flex;
   min-height: var(--admin-page-min-height);
   font-family: var(--font-family-base);
-  font-size: var(--font-size-body);
   flex-direction: column
 }
 
@@ -675,15 +674,11 @@ onUnmounted(() => {
 }
 
 .page-header {
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 22px;
-  padding-top: 6px
+  justify-content: space-between
 }
 
 .header-actions {
-  justify-content: flex-end;
-  gap: 10px
+  justify-content: flex-end
 }
 
 .header-actions .create-button {
@@ -706,8 +701,7 @@ onUnmounted(() => {
 
 .permission-collection.is-grid {
   display: grid;
-  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
-  gap: 18px
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr))
 }
 
 .permission-card {
@@ -773,8 +767,6 @@ onUnmounted(() => {
   min-height: 42px;
   margin: 15px 0 0;
   overflow: hidden;
-  color: #707c90;
-  font-size: 13px;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2
 }
@@ -784,12 +776,7 @@ onUnmounted(() => {
 }
 
 .page-field {
-  margin-top: 13px;
-  padding: 11px 12px;
-  border-radius: 11px;
-  color: #59677b;
-  background: #f7f8fa;
-  font-size: 12px
+  background: var(--color-surface-muted)
 }
 
 .page-field>span {
@@ -799,14 +786,13 @@ onUnmounted(() => {
 }
 
 .page-field i {
-  color: #7d86bd
+  color: var(--color-primary)
 }
 
 .badges {
   display: flex;
   flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 13px
+  gap: 7px
 }
 
 .badges>div {
@@ -817,24 +803,18 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 15px;
-  padding-top: 13px;
-  border-top: 1px solid #edf0f5
+  border-top: 1px solid var(--color-divider)
 }
 
 .permission-card>footer>span>span {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #7f899b;
-  font-size: 12px;
-  font-weight: 500;
   white-space: nowrap
 }
 
 .permission-card>footer i {
-  color: #8b96a8
+  color: var(--color-text-muted)
 }
 
 .card-actions {
@@ -844,16 +824,13 @@ onUnmounted(() => {
 }
 
 .permission-collection.is-list {
-  display: grid;
-  gap: 10px
+  display: grid
 }
 
 .is-list .permission-card {
   display: grid;
   grid-template-columns: minmax(230px, 1fr) minmax(230px, 1.1fr) minmax(180px, .8fr) minmax(210px, .9fr) minmax(210px, .8fr) var(--control-height-default);
-  align-items: center;
-  gap: var(--list-field-gap);
-  padding: 13px 16px
+  align-items: center
 }
 
 .is-list .card-top {
@@ -905,17 +882,7 @@ onUnmounted(() => {
 
 .is-list .list-label {
   display: block;
-  margin-bottom: 5px;
-  color: var(--list-label-color);
-  font-size: var(--list-label-size);
   font-weight: 400
-}
-
-.is-list .description>span,
-.is-list .page-field>span,
-.is-list .permission-card>footer>span>span {
-  color: #4d596c;
-  font-size: var(--list-value-size)
 }
 
 .detail-content {
@@ -924,10 +891,7 @@ onUnmounted(() => {
 
 .detail-content>header {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 13px;
-  padding-bottom: 16px;
   border-bottom: 1px solid var(--color-border)
 }
 
@@ -935,9 +899,8 @@ onUnmounted(() => {
   display: grid;
   width: 52px;
   height: 52px;
-  border-radius: 15px;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   place-items: center
 }
 
@@ -947,14 +910,13 @@ onUnmounted(() => {
 }
 
 .detail-content h3 {
-  color: var(--color-heading);
-  font-size: 18px
+  color: var(--color-heading)
 }
 
 .detail-content code {
   display: block;
   margin-top: 2px;
-  color: #7b8798;
+  color: var(--color-text-muted);
   font: 12px var(--font-family-base)
 }
 
@@ -1046,43 +1008,28 @@ onUnmounted(() => {
 
 /* ============ 权限页面使用全站字体层级 ============ */
 .description {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-body);
-  line-height: 1.65
+  color: var(--color-text-muted)
 }
 
 .page-field {
   color: var(--color-text);
-  font-size: var(--font-size-body);
   font-weight: 500
 }
 
 .permission-card>footer>span>span {
   color: var(--list-label-color);
-  font-size: var(--font-size-sm);
   font-weight: 500
 }
 
 .is-list .list-label {
-  color: var(--list-label-color);
-  font-size: var(--list-label-size)
+  color: var(--list-label-color)
 }
 
 .is-list .description>span,
 .is-list .page-field>span,
 .is-list .permission-card>footer>span>span {
   color: var(--color-text);
-  font-size: var(--list-value-size);
   font-weight: 500
-}
-
-.detail-content h3 {
-  font-size: 18px;
-  font-weight: 700
-}
-
-.detail-content code {
-  font-size: var(--font-size-sm)
 }
 
 /* ============ 列表模式字段独立等分 ============ */

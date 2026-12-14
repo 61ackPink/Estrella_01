@@ -567,7 +567,7 @@ onBeforeUnmount(() => {
 .confirm-button {
   margin-left: auto;
   border: 1px solid var(--color-primary);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-primary);
 }
 

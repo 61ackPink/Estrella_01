@@ -588,23 +588,15 @@ defineExpose({ open: openAuthorizationModal })
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 15px;
-  padding: 0 0 17px
+  gap: 15px
 }
 
-.authorization>header strong,
-.authorization>header code {
+.authorization>header strong {
   display: block
 }
 
 .authorization>header strong {
-  color: var(--color-heading);
-  font-size: 16px
-}
-
-.authorization>header code {
-  color: #7d8799;
-  font-size: 12px
+  color: var(--color-heading)
 }
 
 .authorization>header>div {
@@ -613,10 +605,9 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .authorization>header>div span {
-  padding: 7px 10px;
   border-radius: 9px;
-  color: #555db0;
-  background: #eeeeff;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
   font-size: 11px;
   font-weight: 700
 }
@@ -625,21 +616,12 @@ defineExpose({ open: openAuthorizationModal })
   display: flex;
   min-height: 360px;
   align-items: center;
-  justify-content: center;
-  gap: 8px;
-  color: #7f899b
-}
-
-.authorization-state.is-error {
-  color: var(--color-message-error)
+  justify-content: center
 }
 
 .authorization-layout {
   display: grid;
-  grid-template-columns: 270px minmax(0, 1fr);
-  min-height: 430px;
-  margin: 0 -24px -24px;
-  border-top: 1px solid var(--color-border)
+  min-height: 430px
 }
 
 .page-tree-scroll>button {
@@ -649,18 +631,10 @@ defineExpose({ open: openAuthorizationModal })
   align-items: center;
   gap: 9px;
   min-height: 54px;
-  padding: 6px 10px 6px calc(10px + var(--depth, 0) * 14px);
   border: 0;
-  border-radius: 12px;
-  color: #536077;
+  color: var(--color-text);
   background: transparent;
   text-align: left
-}
-
-.page-tree-scroll>button.is-active {
-  color: var(--color-primary);
-  background: #eeeeff;
-  box-shadow: inset 3px 0 0 var(--color-primary)
 }
 
 .page-tree-scroll>button>span:nth-child(2) {
@@ -680,7 +654,7 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree small {
-  color: #8993a4;
+  color: var(--color-text-muted);
   font-size: 11px
 }
 
@@ -688,34 +662,28 @@ defineExpose({ open: openAuthorizationModal })
   display: grid;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
-  color: #68758a;
-  background: #edf0f5;
+  color: var(--color-text-secondary);
+  background: var(--color-divider);
   place-items: center
 }
 
 .page-tree-scroll>button.is-active .page-type-icon {
   color: var(--color-primary);
-  background: #fff
+  background: var(--color-surface)
 }
 
 .page-granted {
   padding: 3px 6px;
   border-radius: 6px;
-  color: #8b94a5;
-  background: #edf0f5;
+  color: var(--color-text-muted);
+  background: var(--color-divider);
   font-size: 10px;
   white-space: nowrap
 }
 
-.page-granted.is-selected {
-  color: #157b62;
-  background: #eaf8f3
-}
-
 .page-granted.is-backend {
-  color: #555bb2;
-  background: #eeeeff
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft)
 }
 
 .permission-panel h3 {
@@ -723,32 +691,22 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-panel h3 {
-  color: var(--color-heading);
-  font-size: 19px
+  color: var(--color-heading)
 }
 
 .permission-heading {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: 15px;
-  margin: 19px 0 11px
+  gap: 15px
 }
 
-.permission-heading strong,
-.permission-heading small {
+.permission-heading strong {
   display: block
 }
 
 .permission-heading strong {
-  color: var(--color-heading);
-  font-size: 13px
-}
-
-.permission-heading small {
-  margin-top: 2px;
-  color: #8993a4;
-  font-size: 11px
+  color: var(--color-heading)
 }
 
 .permission-quick {
@@ -757,53 +715,32 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-quick button {
-  min-height: 32px;
-  padding: 0 10px;
-  border: 0;
-  border-radius: 9px;
-  color: #555db0;
-  background: #eeeeff;
-  font-size: 11px;
-  font-weight: 700
+  min-height: 32px
 }
 
 .permission-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 9px
+  display: grid
 }
 
 .permission-grid>button {
   display: grid;
   grid-template-columns: 23px minmax(0, 1fr);
   align-items: center;
-  gap: 10px;
   min-height: 78px;
-  padding: 12px;
-  border: 1px solid transparent;
-  border-radius: 12px;
-  color: #596274;
-  background: #f7f8fa;
+  color: var(--color-text);
   text-align: left
-}
-
-.permission-grid>button.is-selected {
-  border-color: rgb(99 102 241 / 16%);
-  background: #f0f0ff
 }
 
 .permission-grid>button>span:first-child {
   display: grid;
   width: 23px;
   height: 23px;
-  border-radius: 7px;
   color: transparent;
-  background: #e1e5ec;
   place-items: center
 }
 
 .permission-grid>button.is-selected>span:first-child {
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-primary)
 }
 
@@ -814,32 +751,23 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-grid strong {
-  color: #465368;
-  font-size: 13px
-}
-
-.permission-grid code {
-  margin-top: 1px;
-  color: #777fb1;
-  font-size: 11px
+  color: var(--color-text)
 }
 
 .permission-grid small {
   margin-top: 3px;
-  color: #8993a4;
+  color: var(--color-text-muted);
   font-size: 11px
 }
 
 .permission-empty {
   padding: 32px 12px;
-  color: #8993a4;
+  color: var(--color-text-muted);
   text-align: center
 }
 
 .unsaved-hint {
-  margin-right: auto;
-  color: #a66c13;
-  font-size: 12px
+  color: var(--color-warning-hover)
 }
 
 @media(max-width:700px) {
@@ -896,10 +824,6 @@ defineExpose({ open: openAuthorizationModal })
   font-size: 16px
 }
 
-.authorization>header code {
-  font-size: 12px
-}
-
 .authorization>header>div span {
   display: inline-flex;
   align-items: center;
@@ -909,10 +833,6 @@ defineExpose({ open: openAuthorizationModal })
 
 .authorization>header>div b {
   font-size: 14px
-}
-
-.authorization-layout {
-  grid-template-columns: 280px minmax(0, 1fr)
 }
 
 .page-tree-scroll>button {
@@ -925,14 +845,14 @@ defineExpose({ open: openAuthorizationModal })
   align-items: center;
   gap: 8px;
   margin: 15px 10px 7px;
-  color: #9aa3b2;
+  color: var(--color-text-muted);
   font-size: 10px
 }
 
 .tree-divider::after {
   height: 1px;
   flex: 1;
-  background: #e4e8ef;
+  background: var(--color-divider);
   content: ''
 }
 
@@ -941,18 +861,11 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-heading {
-  margin: 20px 0 12px;
-  padding-bottom: 11px;
-  border-bottom: 1px solid #edf0f5
-}
-
-.permission-quick button {
-  padding-inline: 12px
+  padding-bottom: 11px
 }
 
 .permission-groups {
-  display: grid;
-  gap: 18px
+  display: grid
 }
 
 .permission-group {
@@ -963,8 +876,7 @@ defineExpose({ open: openAuthorizationModal })
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 9px
+  gap: 12px
 }
 
 .permission-group>header>span {
@@ -973,17 +885,11 @@ defineExpose({ open: openAuthorizationModal })
   gap: 8px
 }
 
-.permission-group>header strong {
-  color: #4b576a;
-  font-size: 13px
-}
-
 .permission-group>header small {
   padding: 2px 7px;
   border-radius: 999px;
-  color: #68758a;
-  background: #edf0f5;
-  font-size: 10px
+  color: var(--color-text-secondary);
+  background: var(--color-divider)
 }
 
 .permission-group>header>div {
@@ -995,31 +901,19 @@ defineExpose({ open: openAuthorizationModal })
   padding: 4px 8px;
   border: 0;
   border-radius: 7px;
-  color: #6c739f;
-  background: #f1f1ff;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
   font-size: 10px
 }
 
 .permission-grid>button {
-  border-color: #edf0f5;
-  background: #fafbfc;
+  border-color: var(--color-divider);
   transition: border-color .18s, background .18s, box-shadow .18s
 }
 
-.permission-grid>button:hover {
-  border-color: rgb(99 102 241 / 20%);
-  background: #f7f7ff
-}
-
-.permission-grid>button.is-selected {
-  border-color: rgb(99 102 241 / 35%);
-  background: #f0f0ff;
-  box-shadow: 0 6px 16px rgb(99 102 241 / 7%)
-}
-
 .permission-grid>button>span:first-child {
-  border: 1px solid #dce1e9;
-  background: #fff
+  border: 1px solid var(--color-border);
+  background: var(--color-surface)
 }
 
 .permission-grid>button.is-selected>span:first-child {
@@ -1074,10 +968,6 @@ defineExpose({ open: openAuthorizationModal })
     gap: 10px
   }
 
-  .permission-heading>span small {
-    line-height: 1.5
-  }
-
   .permission-quick {
     align-self: flex-end
   }
@@ -1104,7 +994,6 @@ defineExpose({ open: openAuthorizationModal })
   display: flex;
   height: min(650px, calc(100dvh - 238px));
   min-height: 430px;
-  font-family: var(--font-family-base);
   flex-direction: column
 }
 
@@ -1137,13 +1026,7 @@ defineExpose({ open: openAuthorizationModal })
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  margin: 0 10px 10px
-}
-
-.page-tree-heading>strong {
-  color: #818c9e;
-  font-size: 12px
+  gap: 8px
 }
 
 .page-tree-heading>span {
@@ -1157,13 +1040,8 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-granted:hover {
-  color: #555bb2;
-  background: #e7e7ff
-}
-
-.page-granted.is-selected:hover {
-  color: #a14d5e;
-  background: #fbeef1
+  color: var(--color-primary-hover);
+  background: var(--color-icon-button-hover-background)
 }
 
 @media(max-width:700px) {
@@ -1184,7 +1062,7 @@ defineExpose({ open: openAuthorizationModal })
     align-items: center;
     margin: 0 5px 0 0;
     padding-right: 5px;
-    background: #fafbfc
+    background: var(--color-surface-muted)
   }
 
   .page-tree-heading>strong {
@@ -1239,52 +1117,26 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .authorization {
-  height: min(680px, calc(100dvh - 220px));
-  color: var(--color-text);
-  font-size: var(--font-size-body);
-  line-height: 1.6
+  height: min(680px, calc(100dvh - 220px))
 }
 
 .authorization-summary {
   display: grid !important;
   min-height: 74px !important;
   grid-template-columns: 1fr auto;
-  align-items: center !important;
-  padding: 12px 2px 14px !important
+  align-items: center !important
 }
 
-.authorization-summary>span strong,
-.authorization-summary>span small {
+.authorization-summary>span strong {
   display: block
 }
 
 .authorization-summary>span strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-body);
-  font-weight: 600
-}
-
-.authorization-summary>span small {
-  margin-top: 1px;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption)
+  color: var(--color-heading)
 }
 
 .authorization-summary>div {
   align-items: center
-}
-
-.authorization-summary>div span {
-  border-radius: 10px !important;
-  font-size: 12px !important
-}
-
-.authorization-layout {
-  grid-template-columns: 300px minmax(0, 1fr)
-}
-
-.page-tree-heading {
-  margin: 0 7px 9px
 }
 
 .page-tree-heading>strong {
@@ -1301,19 +1153,7 @@ defineExpose({ open: openAuthorizationModal })
 
 .page-tree-scroll>button {
   min-height: 61px;
-  margin-bottom: 7px;
-  padding: 9px 11px 9px calc(11px + var(--depth, 0) * 14px);
-  border-radius: 16px
-}
-
-.page-tree-scroll>button:hover {
-  background: #fff
-}
-
-.page-tree-scroll>button.is-active {
-  color: var(--color-primary);
-  background: #fff;
-  box-shadow: 0 10px 26px rgb(99 102 241 / 12%)
+  margin-bottom: 7px
 }
 
 .page-tree-scroll>button.is-active::before {
@@ -1325,33 +1165,21 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree-scroll>button>span:nth-child(2) strong {
-  color: #273449;
-  font-size: 13px
+  color: var(--color-heading)
 }
 
 .page-tree-scroll>button.is-active>span:nth-child(2) strong {
   color: var(--color-primary)
 }
 
-.page-tree-scroll>button>span:nth-child(2) small {
-  font-size: 10px
-}
-
 .page-type-icon {
   width: 39px;
-  height: 39px;
-  border-radius: 12px
+  height: 39px
 }
 
 .page-count {
   display: grid;
-  min-width: 27px;
   height: 25px;
-  padding: 0 6px;
-  border-radius: 8px;
-  color: #7b8698;
-  background: #edf0f4;
-  font-size: 10px;
   font-weight: 700;
   place-items: center
 }
@@ -1362,53 +1190,34 @@ defineExpose({ open: openAuthorizationModal })
 
 .permission-pane-head {
   display: flex;
-  align-items: flex-start;
   justify-content: space-between;
   gap: 18px
 }
 
-.permission-pane-head h3,
-.permission-pane-head p {
+.permission-pane-head h3 {
   margin: 0
 }
 
 .permission-pane-head h3 {
-  color: #273449;
-  font-size: 21px
-}
-
-.permission-pane-head p {
-  max-width: 520px;
-  margin-top: 3px;
-  color: #7b8799;
-  font-size: 12px
+  color: var(--color-heading)
 }
 
 .compact-page-switch {
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 9px;
-  padding: 9px 11px;
-  border-radius: var(--radius-control);
-  background: var(--color-surface-muted)
+  gap: 9px
 }
 
 .compact-page-switch>strong {
-  color: var(--color-text);
-  font-size: var(--font-size-secondary)
+  color: var(--color-text)
 }
 
 .access-note {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin-top: 17px;
-  padding: 13px 14px;
-  border-radius: var(--radius-control);
-  color: var(--color-text);
-  background: var(--color-surface-muted);
-  font-size: var(--font-size-caption)
+  color: var(--color-text)
 }
 
 .access-note i {
@@ -1428,28 +1237,20 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-group>header strong {
-  color: #273449;
-  font-size: 15px
+  color: var(--color-heading)
 }
 
 .permission-grid>button {
-  min-height: 72px;
-  border-radius: 16px
+  min-height: 72px
 }
 
 .permission-grid>button>span:first-child {
   width: 25px;
-  height: 25px;
-  border-radius: 8px
-}
-
-.permission-grid strong {
-  font-size: 13px
+  height: 25px
 }
 
 .permission-grid code {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption)
+  color: var(--color-text-muted)
 }
 
 @media(max-width:700px) {
@@ -1556,9 +1357,8 @@ defineExpose({ open: openAuthorizationModal })
 .authorization {
   height: min(650px, calc(100dvh - 220px));
   min-height: 520px;
-  color: #526178;
+  color: var(--color-text);
   font-family: var(--font-family-base);
-  font-size: 14px;
   line-height: 1.5;
 }
 
@@ -1567,23 +1367,12 @@ defineExpose({ open: openAuthorizationModal })
   margin: -24px -24px 0;
   padding: 10px 24px !important;
   border-bottom: 1px solid var(--color-border);
-  background: #f8fafc;
-}
-
-.authorization-summary>span strong {
-  font-size: 14px
-}
-
-.authorization-summary>span small {
-  font-size: 12px
+  background: var(--color-surface-muted);
 }
 
 .authorization-summary>div span {
-  padding: 5px 9px !important;
   border: 1px solid var(--color-border);
-  border-radius: 999px !important;
-  background: #fff !important;
-  font-size: 11px !important;
+  background: var(--color-surface) !important;
 }
 
 .authorization-layout {
@@ -1599,7 +1388,7 @@ defineExpose({ open: openAuthorizationModal })
   padding: 0;
   overflow: hidden;
   border-right: 1px solid var(--color-border);
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .page-tree-scroll {
@@ -1614,7 +1403,6 @@ defineExpose({ open: openAuthorizationModal })
 
 .page-tree-heading {
   margin: 0;
-  padding: 12px 16px 6px;
 }
 
 .page-tree-scroll>button {
@@ -1625,13 +1413,13 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree-scroll>button:hover {
-  background: #f9fafb;
+  background: var(--color-surface-muted);
   box-shadow: none
 }
 
 .page-tree-scroll>button.is-active {
   color: var(--color-primary);
-  background: #eef2ff;
+  background: var(--color-primary-soft);
   box-shadow: none;
 }
 
@@ -1642,15 +1430,6 @@ defineExpose({ open: openAuthorizationModal })
   font-size: 14px;
 }
 
-.page-tree-scroll>button>span:nth-child(2) strong {
-  font-size: 13px;
-  font-weight: 600
-}
-
-.page-tree-scroll>button>span:nth-child(2) small {
-  font-size: 10px
-}
-
 .page-count {
   height: 22px;
   border-radius: 999px
@@ -1658,48 +1437,29 @@ defineExpose({ open: openAuthorizationModal })
 
 .permission-pane-head {
   align-items: center;
-  padding-bottom: 15px;
   border-bottom: 1px solid var(--color-border);
-}
-
-.permission-pane-head h3 {
-  font-size: 17px
-}
-
-.permission-pane-head p {
-  margin-top: 2px;
-  font-size: 12px
 }
 
 .compact-page-switch {
   padding: 7px 9px;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--color-surface-muted);
 }
 
 .access-note {
   margin-top: 14px;
-  padding: 10px 12px;
   border-radius: 8px;
-  background: #f8fafc;
+  background: var(--color-surface-muted);
 }
 
 .permission-heading {
-  margin: 17px 0 12px;
   padding: 0;
   border-bottom: 0;
-}
-
-.permission-heading strong {
-  font-size: 14px
 }
 
 .permission-quick button,
 .permission-group>header button {
   min-height: 28px;
-  padding: 0 8px;
-  border-radius: 6px;
-  font-size: 11px;
 }
 
 .permission-groups {
@@ -1710,36 +1470,26 @@ defineExpose({ open: openAuthorizationModal })
   margin-bottom: 8px
 }
 
-.permission-group>header strong {
-  font-size: 13px
-}
-
 .permission-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 9px;
-  padding: 12px;
   border: 1px solid var(--color-border);
-  border-radius: 9px;
-  background: #f9fafb;
+  background: var(--color-surface-muted);
 }
 
 .permission-grid>button {
   min-height: 58px;
-  padding: 9px 10px;
   border: 1px solid transparent;
-  border-radius: 7px;
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .permission-grid>button:hover {
-  border-color: #dfe3ea;
-  background: #fff;
+  border-color: var(--color-border);
+  background: var(--color-surface);
   box-shadow: none;
 }
 
 .permission-grid>button.is-selected {
-  border-color: #cfd2ff;
-  background: #f5f5ff;
+  border-color: var(--color-navigation-active-border);
+  background: var(--color-primary-soft);
   box-shadow: none;
 }
 
@@ -1747,11 +1497,6 @@ defineExpose({ open: openAuthorizationModal })
   width: 20px;
   height: 20px;
   border-radius: 5px;
-}
-
-.permission-grid strong {
-  font-size: 13px;
-  font-weight: 600
 }
 
 .permission-grid code {
@@ -1766,7 +1511,6 @@ defineExpose({ open: openAuthorizationModal })
 .authorization-footer-summary {
   margin-right: auto;
   color: var(--color-text-muted);
-  font-size: 12px;
 }
 
 .authorization-footer-summary strong {
@@ -1829,7 +1573,6 @@ defineExpose({ open: openAuthorizationModal })
 
 /* ============ 授权弹窗按参考稿降低信息密度 ============ */
 .authorization {
-  font-size: 14px;
   -webkit-font-smoothing: auto
 }
 
@@ -1843,14 +1586,8 @@ defineExpose({ open: openAuthorizationModal })
   font-weight: 600
 }
 
-.authorization-summary>span small {
-  margin-top: 3px;
-  font-size: 13px
-}
-
 .authorization-summary>div span {
   padding: 6px 10px !important;
-  font-size: 12px !important;
   font-weight: 500
 }
 
@@ -1879,29 +1616,19 @@ defineExpose({ open: openAuthorizationModal })
   height: 24px;
   padding: 0 8px;
   border: 1px solid var(--color-border);
-  color: #8a94a6;
-  background: #fff;
+  color: var(--color-text-muted);
+  background: var(--color-surface);
   font-size: 11px
 }
 
 .page-count.has-selected {
-  border-color: #cfd2ff;
+  border-color: var(--color-navigation-active-border);
   color: var(--color-primary);
-  background: #eef2ff
-}
-
-.permission-pane-head {
-  padding-bottom: 18px
+  background: var(--color-primary-soft)
 }
 
 .permission-pane-head h3 {
-  font-size: 18px;
   font-weight: 600
-}
-
-.permission-pane-head p {
-  margin-top: 4px;
-  font-size: 13px
 }
 
 .compact-page-switch>strong {
@@ -1921,15 +1648,9 @@ defineExpose({ open: openAuthorizationModal })
   font-size: 15px
 }
 
-.permission-heading small {
-  margin-top: 3px;
-  font-size: 12px
-}
-
 .permission-quick button {
   min-height: 32px;
-  padding-inline: 11px;
-  font-size: 12px
+  padding-inline: 11px
 }
 
 .permission-group>header strong {
@@ -1945,15 +1666,11 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-grid {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  padding: 16px
+  grid-template-columns: repeat(3, minmax(0, 1fr))
 }
 
 .permission-grid>button {
-  min-height: 52px;
-  padding: 10px 12px;
-  gap: 9px
+  min-height: 52px
 }
 
 .permission-grid strong {
@@ -2004,7 +1721,6 @@ defineExpose({ open: openAuthorizationModal })
 /* ============ 授权目录折叠和内容切换 ============ */
 .page-tree-list {
   display: grid;
-  gap: 2px;
   padding: 0 8px
 }
 
@@ -2016,31 +1732,27 @@ defineExpose({ open: openAuthorizationModal })
   min-height: 50px;
   grid-template-columns: 31px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 9px;
   padding: 8px 9px 8px calc(9px + var(--depth, 0) * 20px);
   border: 0;
-  border-radius: 7px;
-  color: #536077;
+  color: var(--color-text);
   background: transparent;
   text-align: left;
   overflow: hidden;
   transform-origin: top center;
-  transition: color 180ms ease, background-color 180ms ease;
 }
 
 .page-tree-list>button:hover {
-  background: #f9fafb
+  background: var(--color-surface-muted)
 }
 
 .page-tree-list>button.is-active {
-  color: var(--color-primary);
-  background: #eef2ff
+  background: var(--color-primary-soft)
 }
 
 .page-tree-list>button.is-directory {
   min-height: 42px;
   margin-top: 6px;
-  color: #6b7280
+  color: var(--color-text-secondary)
 }
 
 .page-tree-list>button>span:nth-child(2) {
@@ -2056,14 +1768,13 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree-list>button strong {
-  color: #273449;
-  font-size: 14px;
+  color: var(--color-heading);
   font-weight: 600
 }
 
 .page-tree-list>button small {
   margin-top: 2px;
-  color: #7b8799;
+  color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 600;
   transition: color 180ms ease
@@ -2074,16 +1785,12 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree-list>button:not(.is-granted) small {
-  color: #8a94a6
-}
-
-.page-tree-list>button.is-active strong {
-  color: var(--color-primary)
+  color: var(--color-text-muted)
 }
 
 .page-tree-list>button.is-directory .page-type-icon {
-  color: #f59e0b;
-  background: #fff8e8;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
 }
 
 .directory-collapse {
@@ -2092,7 +1799,7 @@ defineExpose({ open: openAuthorizationModal })
   height: 28px;
   border: 0;
   border-radius: 7px;
-  color: #7b8799;
+  color: var(--color-text-muted);
   background: transparent;
   cursor: pointer;
   place-items: center;
@@ -2100,11 +1807,11 @@ defineExpose({ open: openAuthorizationModal })
 
 .directory-collapse:hover {
   color: var(--color-primary);
-  background: #fff
+  background: var(--color-surface)
 }
 
 .directory-collapse:focus-visible {
-  outline: 3px solid rgb(99 102 241 / 14%);
+  outline: 3px solid color-mix(in srgb, var(--color-primary) 14%, transparent);
   outline-offset: 1px
 }
 
@@ -2194,7 +1901,7 @@ defineExpose({ open: openAuthorizationModal })
 
 .access-note.is-inline.is-allowed i {
   color: var(--color-status-success);
-  background: #fff
+  background: var(--color-surface)
 }
 
 .status-text-enter-active,
@@ -2214,10 +1921,10 @@ defineExpose({ open: openAuthorizationModal })
   justify-content: center;
   gap: 6px;
   padding: 0 12px;
-  border: 1px solid #dedffd;
+  border: 1px solid var(--color-navigation-active-border);
   border-radius: 9px;
-  color: #555db0;
-  background: #f3f3ff;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
   cursor: pointer;
   font-size: 12px;
   font-weight: 600;
@@ -2225,22 +1932,22 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .permission-quick button:hover:not(:disabled) {
-  border-color: #c9cbf8;
+  border-color: var(--color-navigation-active-border);
   color: var(--color-primary);
-  background: #fff;
-  box-shadow: 0 8px 20px rgb(99 102 241 / 12%), 0 0 0 3px rgb(99 102 241 / 6%);
+  background: var(--color-surface);
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-primary) 12%, transparent), 0 0 0 3px color-mix(in srgb, var(--color-primary) 6%, transparent);
 }
 
 .permission-quick button.is-clear {
   color: var(--color-status-danger);
   background: var(--color-status-danger-background);
-  border-color: rgb(196 79 102 / 16%)
+  border-color: color-mix(in srgb, var(--color-danger) 16%, transparent)
 }
 
 .permission-quick button.is-clear:hover:not(:disabled) {
-  border-color: rgb(196 79 102 / 28%);
+  border-color: color-mix(in srgb, var(--color-danger) 28%, transparent);
   color: var(--color-status-danger);
-  box-shadow: 0 8px 20px rgb(196 79 102 / 12%), 0 0 0 3px rgb(196 79 102 / 5%)
+  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-danger) 12%, transparent), 0 0 0 3px color-mix(in srgb, var(--color-danger) 5%, transparent)
 }
 
 .permission-quick button:disabled {
@@ -2296,7 +2003,7 @@ defineExpose({ open: openAuthorizationModal })
 
 .permission-grid>button.is-required:disabled>span:first-child {
   color: var(--color-primary);
-  border-color: rgb(99 102 241 / 20%);
+  border-color: color-mix(in srgb, var(--color-primary) 20%, transparent);
   background: var(--color-tab-active-background);
 }
 
@@ -2328,7 +2035,7 @@ defineExpose({ open: openAuthorizationModal })
 }
 
 .page-tree-list>button:hover:not(.is-active) {
-  border-color: rgb(99 102 241 / 8%);
+  border-color: var(--color-navigation-hover-border);
   background: var(--color-navigation-hover-background);
   box-shadow: none;
 }
@@ -2365,16 +2072,14 @@ defineExpose({ open: openAuthorizationModal })
 
 .permission-panel {
   padding: var(--space-6);
-  background: #fff;
+  background: var(--color-surface);
 }
 
 .permission-pane-head h3 {
   font-size: var(--font-size-section-title);
 }
 
-.permission-pane-head p,
 .access-note,
-.permission-heading small,
 .permission-group>header small,
 .authorization-footer-summary,
 .unsaved-hint {
@@ -2508,6 +2213,4 @@ defineExpose({ open: openAuthorizationModal })
   }
 
 }
-
-/* ============ 无行操作权限时移除空操作位 ============ */
 </style>

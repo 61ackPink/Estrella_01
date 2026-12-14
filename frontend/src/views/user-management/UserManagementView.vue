@@ -698,7 +698,11 @@ onUnmounted(() => {
                 <span class="avatar-wrap">
                   <img v-if="user.avatar" :src="getAvatarUrl(user.avatar)" alt="" @error="handleAvatarError(user)" />
                   <span v-else class="user-avatar">{{ getInitials(user) }}</span>
-                  <span class="status-dot" :class="`dot-${user.status}`"></span>
+                  <span class="app-status-dot" aria-hidden="true" :class="{
+                    'is-warning': user.status === 'pending_review',
+                    'is-danger': user.status === 'rejected',
+                    'is-disabled': user.status === 'disabled',
+                  }"></span>
                 </span>
                 <AppSelect model-value="" variant="icon" aria-label="用户快捷操作" :options="getUserActions(user)" @click.stop
                   @update:model-value="handleUserAction($event, user)">
@@ -997,7 +1001,7 @@ onUnmounted(() => {
 .user-card {
   min-width: 0;
   padding: var(--space-5);
-  border: 1px solid rgb(226 232 240 / 75%);
+  border: 1px solid color-mix(in srgb, var(--color-border) 75%, transparent);
   border-radius: var(--radius-card);
   outline: 0;
   background: var(--color-surface);
@@ -1032,40 +1036,10 @@ onUnmounted(() => {
 }
 
 .user-avatar {
-  color: #5d63b6;
-  background: #eeeeff;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
   font-size: 16px;
   font-weight: 700;
-}
-
-.status-dot {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 15px;
-  height: 15px;
-  border: 3px solid white;
-  border-radius: 50%;
-}
-
-.dot-active {
-  background: #16a37b;
-  box-shadow: 0 0 0 2px rgb(22 163 123 / 13%), 0 0 8px rgb(22 163 123 / 24%);
-}
-
-.dot-pending_review {
-  background: #d39831;
-  box-shadow: 0 0 0 2px rgb(211 152 49 / 14%), 0 0 8px rgb(211 152 49 / 20%);
-}
-
-.dot-disabled {
-  background: #9b7a84;
-  box-shadow: 0 0 0 2px rgb(155 122 132 / 12%);
-}
-
-.dot-rejected {
-  background: #c44f66;
-  box-shadow: 0 0 0 2px rgb(196 79 102 / 13%), 0 0 8px rgb(196 79 102 / 20%);
 }
 
 .user-info {
@@ -1089,7 +1063,7 @@ onUnmounted(() => {
 .user-info p {
   margin: 4px 0 0;
   overflow: hidden;
-  color: #6f7b8f;
+  color: var(--color-text-secondary);
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1101,21 +1075,18 @@ onUnmounted(() => {
   gap: 10px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #edf0f5;
+  border-top: 1px solid var(--color-divider);
 }
 
 .card-facts small {
   display: block;
-  color: #7f8a9d;
-  font-size: 12px;
 }
 
 .card-facts strong {
   display: block;
   margin-top: 3px;
   overflow: hidden;
-  color: #465368;
-  font-size: 13px;
+  color: var(--color-text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1127,14 +1098,14 @@ onUnmounted(() => {
   gap: 10px;
   margin-top: 15px;
   padding-top: 13px;
-  border-top: 1px solid #edf0f5;
+  border-top: 1px solid var(--color-divider);
 }
 
 .card-footer span {
   display: flex;
   align-items: center;
   gap: var(--space-1);
-  color: #7f899b;
+  color: var(--color-text-muted);
   font-size: 12px;
 }
 
@@ -1269,7 +1240,7 @@ onUnmounted(() => {
   border-radius: 50%;
   object-fit: cover;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-weight: 700;
   place-items: center;
 }
@@ -1287,7 +1258,7 @@ onUnmounted(() => {
 
 .detail-profile p {
   margin-top: 3px;
-  color: #6f7b8f;
+  color: var(--color-text-secondary);
   font-size: 13px;
 }
 
@@ -1296,8 +1267,8 @@ onUnmounted(() => {
   margin-top: 7px;
   padding: 3px 8px;
   border-radius: var(--radius-small);
-  color: #555bb2;
-  background: #eeeeff;
+  color: var(--color-primary-hover);
+  background: var(--color-primary-soft);
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
@@ -1326,7 +1297,7 @@ onUnmounted(() => {
   border-radius: 50%;
   object-fit: cover;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-size: 13px;
   font-weight: 700;
   place-items: center;
@@ -1364,7 +1335,7 @@ onUnmounted(() => {
 .role-field>small {
   display: block;
   margin-top: 8px;
-  color: #7f899b;
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.5;
 }
@@ -1374,7 +1345,7 @@ onUnmounted(() => {
   padding: 10px 12px;
   border-radius: var(--radius-small);
   color: var(--color-message-error);
-  background: #fff0f3;
+  background: var(--color-danger-soft);
   font-size: 12px;
 }
 
@@ -1411,7 +1382,7 @@ onUnmounted(() => {
   border-radius: 50%;
   object-fit: cover;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-size: 13px;
   font-weight: 700;
   place-items: center;
@@ -1447,10 +1418,10 @@ onUnmounted(() => {
   min-height: 64px;
   gap: 10px;
   padding: var(--space-3);
-  border: 1px solid #e1e5ed;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
-  color: #697487;
-  background: white;
+  color: var(--color-text-secondary);
+  background: var(--color-surface);
   cursor: pointer;
   text-align: left;
   transition: border-color 180ms ease-in-out, background 180ms ease-in-out, box-shadow 180ms ease-in-out;
@@ -1476,17 +1447,17 @@ onUnmounted(() => {
 }
 
 .review-choice button.is-approved {
-  border-color: rgb(22 134 103 / 32%);
-  color: #168667;
-  background: #f2fbf7;
-  box-shadow: 0 0 0 3px rgb(22 134 103 / 7%);
+  border-color: color-mix(in srgb, var(--color-success) 32%, transparent);
+  color: var(--color-success);
+  background: var(--color-success-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-success) 7%, transparent);
 }
 
 .review-choice button.is-rejected {
-  border-color: rgb(196 79 102 / 30%);
-  color: #c44f66;
-  background: #fff5f7;
-  box-shadow: 0 0 0 3px rgb(196 79 102 / 7%);
+  border-color: color-mix(in srgb, var(--color-danger) 30%, transparent);
+  color: var(--color-danger);
+  background: var(--color-danger-soft);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 7%, transparent);
 }
 
 .reason-field {
@@ -1507,17 +1478,17 @@ onUnmounted(() => {
   min-height: 104px;
   padding: var(--space-3) var(--space-3) var(--space-6);
   resize: vertical;
-  border: 1px solid #dfe4ee;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   outline: 0;
   color: var(--color-heading);
-  background: #fafbfe;
+  background: var(--color-input-background);
   font-size: var(--font-size-body);
   line-height: 1.6;
 }
 
 .reason-field textarea::placeholder {
-  color: #929cad;
+  color: var(--color-text-muted);
   font-size: var(--font-size-body);
 }
 
@@ -1531,7 +1502,7 @@ onUnmounted(() => {
   position: absolute;
   right: 10px;
   bottom: 8px;
-  color: #9aa2b1;
+  color: var(--color-text-muted);
   font-size: var(--font-size-caption);
 }
 
@@ -1622,26 +1593,6 @@ onUnmounted(() => {
 
 .card-facts strong {
   font-size: var(--list-value-size)
-}
-
-.dot-active {
-  background: var(--color-status-success);
-  box-shadow: 0 0 0 2px rgb(22 163 74 / 12%), 0 0 8px rgb(22 163 74 / 18%)
-}
-
-.dot-pending_review {
-  background: var(--color-status-warning);
-  box-shadow: 0 0 0 2px rgb(217 119 6 / 12%), 0 0 8px rgb(217 119 6 / 16%)
-}
-
-.dot-disabled {
-  background: var(--color-status-disabled);
-  box-shadow: 0 0 0 2px rgb(100 116 139 / 12%)
-}
-
-.dot-rejected {
-  background: var(--color-status-danger);
-  box-shadow: 0 0 0 2px rgb(220 76 100 / 12%), 0 0 8px rgb(220 76 100 / 16%)
 }
 
 /* ============ 用户列表统一等分字段 ============ */

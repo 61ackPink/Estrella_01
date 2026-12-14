@@ -481,7 +481,10 @@ onUnmounted(() => {
             :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
             @click="detailDialog?.open(role)" @keydown.enter.self="detailDialog?.open(role)">
             <div class="card-top">
-              <span class="role-mark">{{ role.name.trim().slice(0, 1).toUpperCase() }}</span>
+              <span class="role-mark">
+                {{ role.name.trim().slice(0, 1).toUpperCase() }}
+                <span class="app-status-dot" :class="{ 'is-disabled': !role.is_active }" aria-hidden="true"></span>
+              </span>
               <div class="role-identity">
                 <h2>{{ role.name }}</h2><code>{{ role.code }}</code>
               </div>
@@ -597,7 +600,6 @@ onUnmounted(() => {
   display: flex;
   min-height: var(--admin-page-min-height);
   font-family: inherit;
-  font-size: 15px;
   flex-direction: column
 }
 
@@ -608,10 +610,7 @@ onUnmounted(() => {
 .role-page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 26px;
-  margin-bottom: 22px;
-  padding-top: 6px
+  justify-content: space-between
 }
 
 .management-toolbar {
@@ -621,8 +620,7 @@ onUnmounted(() => {
 .role-header-actions {
   display: flex;
   align-items: center;
-  justify-content: flex-end;
-  gap: 10px
+  justify-content: flex-end
 }
 
 .role-header-actions .create-button {
@@ -632,8 +630,7 @@ onUnmounted(() => {
 
 .toolbar-right {
   display: flex;
-  align-items: center;
-  gap: 7px
+  align-items: center
 }
 
 .role-content {
@@ -643,8 +640,7 @@ onUnmounted(() => {
 
 .role-collection.is-grid {
   display: grid;
-  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
-  gap: 18px
+  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr))
 }
 
 .role-card {
@@ -684,19 +680,6 @@ onUnmounted(() => {
   place-items: center
 }
 
-.role-mark::after {
-  position: absolute;
-  right: -1px;
-  bottom: -1px;
-  width: 15px;
-  height: 15px;
-  border: 3px solid #fff;
-  border-radius: 50%;
-  background: #16a37b;
-  box-shadow: 0 0 0 2px rgb(22 163 123 / 13%), 0 0 8px rgb(22 163 123 / 24%);
-  content: ''
-}
-
 .role-identity {
   min-width: 0
 }
@@ -714,7 +697,7 @@ onUnmounted(() => {
   display: block;
   margin-top: 2px;
   overflow: hidden;
-  color: #7b8798;
+  color: var(--color-text-muted);
   font-size: 12px;
   text-overflow: ellipsis;
   white-space: nowrap
@@ -725,29 +708,23 @@ onUnmounted(() => {
   min-height: 42px;
   margin: 15px 0 0;
   overflow: hidden;
-  color: #707c90;
-  font-size: 13px;
+  color: var(--color-text-secondary);
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2
 }
 
 .role-badges {
   display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-  margin-top: 12px
+  flex-wrap: wrap
 }
 
 .card-footer {
   display: flex;
-  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
   margin-top: 16px;
   padding-top: 14px;
-  border-top: 1px solid #edf0f5;
-  color: #7f899b;
-  font-size: 12px
+  border-top: 1px solid var(--color-divider)
 }
 
 .card-footer>span:first-child {
@@ -767,33 +744,29 @@ onUnmounted(() => {
 }
 
 .card-footer>span:last-child small {
-  color: #7b8698;
+  color: var(--color-text-muted);
   font-size: 12px;
   line-height: 1.35
 }
 
 .card-footer>span:last-child strong {
   margin-top: 2px;
-  color: #4d596c;
+  color: var(--color-text);
   font-size: 13px;
   line-height: 1.35
 }
 
 .card-footer strong {
-  color: #59677b
+  color: var(--color-text)
 }
 
 .role-collection.is-list {
-  display: grid;
-  gap: 10px
+  display: grid
 }
 
 .is-list .role-card {
   display: grid;
-  grid-template-columns: minmax(230px, 1fr) minmax(240px, 1.4fr) auto minmax(150px, .6fr);
-  align-items: center;
-  gap: 20px;
-  padding: 13px 16px
+  align-items: center
 }
 
 .is-list .card-top {
@@ -805,8 +778,7 @@ onUnmounted(() => {
 
 .is-list .role-mark {
   width: 46px;
-  height: 46px;
-  border-radius: 14px
+  height: 46px
 }
 
 .is-list .card-top>.app-select {
@@ -815,8 +787,6 @@ onUnmounted(() => {
 }
 
 .is-list .role-description {
-  grid-column: 2;
-  grid-row: 1;
   min-height: 0;
   margin: 0;
   -webkit-line-clamp: 2
@@ -825,21 +795,15 @@ onUnmounted(() => {
 .is-list .role-badges {
   grid-column: 3;
   grid-row: 1;
-  min-width: 150px;
   margin: 0
 }
 
 .is-list .card-footer {
   grid-column: 4;
   grid-row: 1;
-  min-width: 150px;
   margin: 0;
   padding: 0;
   border: 0
-}
-
-.is-list .card-footer>span:last-child {
-  min-width: 86px
 }
 
 .list-field-label {
@@ -850,14 +814,10 @@ onUnmounted(() => {
   display: flex
 }
 
-.is-list .role-card {
-  grid-template-columns: minmax(230px, 1fr) minmax(220px, 1.2fr) minmax(210px, .8fr) minmax(210px, .75fr)
-}
-
 .is-list .list-field-label {
   display: block;
   margin-bottom: 5px;
-  color: #8b95a6;
+  color: var(--color-text-muted);
   font-size: 11px;
   font-weight: 400
 }
@@ -869,7 +829,7 @@ onUnmounted(() => {
 .is-list .role-description>span {
   display: block;
   overflow: hidden;
-  color: #4d596c;
+  color: var(--color-text);
   text-overflow: ellipsis;
   white-space: nowrap
 }
@@ -891,18 +851,14 @@ onUnmounted(() => {
 .is-list .card-footer>span {
   display: block
 }
-
-.is-list .card-footer>span:last-child {
-  text-align: left
-}
 .role-card {
   cursor: pointer
 }
 
 .role-card:focus-visible {
   outline: none;
-  border-color: rgb(99 102 241 / 34%);
-  box-shadow: 0 15px 36px rgb(99 102 241 / 13%), 0 0 0 3px rgb(99 102 241 / 8%)
+  border-color: color-mix(in srgb, var(--color-primary) 34%, transparent);
+  box-shadow: 0 15px 36px color-mix(in srgb, var(--color-primary) 13%, transparent), 0 0 0 3px color-mix(in srgb, var(--color-primary) 8%, transparent)
 }
 
 @media(max-width:1300px) {
@@ -1025,11 +981,6 @@ onUnmounted(() => {
   }
 }
 
-.role-card.is-disabled .role-mark::after {
-  background: #9b7a84;
-  box-shadow: 0 0 0 2px rgb(155 122 132 / 12%)
-}
-
 .role-actions {
   position: absolute;
   top: var(--space-5);
@@ -1037,9 +988,7 @@ onUnmounted(() => {
 }
 
 .is-list .role-card {
-  grid-template-columns: 60px minmax(160px, 1fr) minmax(180px, 1.15fr) 105px 100px 105px 125px var(--control-height-default);
-  gap: 14px;
-  padding: 13px 16px
+  grid-template-columns: 60px minmax(160px, 1fr) minmax(180px, 1.15fr) 105px 100px 105px 125px var(--control-height-default)
 }
 
 .is-list .card-top {
@@ -1113,8 +1062,6 @@ onUnmounted(() => {
 .is-list .card-footer small {
   display: block;
   margin: 0 0 4px;
-  color: #7f8a9d;
-  font-size: 12px;
   font-weight: 400;
   line-height: 1.25
 }
@@ -1224,29 +1171,15 @@ onUnmounted(() => {
 }
 
 /* ============ 全站统一列表字段 ============ */
-.is-list .role-card {
-  gap: var(--list-field-gap)
-}
 
 .is-list .list-field-label,
 .is-list .card-footer small {
-  color: var(--list-label-color);
-  font-size: var(--list-label-size)
+  color: var(--list-label-color)
 }
 
 .is-list .role-description>span,
 .is-list .card-footer strong {
   font-size: var(--list-value-size)
-}
-
-.role-mark::after {
-  background: var(--color-status-success);
-  box-shadow: 0 0 0 2px rgb(22 163 74 / 12%), 0 0 8px rgb(22 163 74 / 18%)
-}
-
-.role-card.is-disabled .role-mark::after {
-  background: var(--color-status-disabled);
-  box-shadow: 0 0 0 2px rgb(100 116 139 / 12%)
 }
 
 /* ============ 角色卡片和列表统一规范 ============ */
@@ -1257,7 +1190,7 @@ onUnmounted(() => {
 
 .card-footer {
   align-items: center;
-  color: #7f899b;
+  color: var(--color-text-muted);
   font-family: var(--font-family-base);
   font-size: 12px;
   font-weight: 500
@@ -1280,7 +1213,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: #7f899b;
+  color: var(--color-text-muted);
   font-size: 12px;
   font-weight: 500;
   line-height: 1.5;
@@ -1288,7 +1221,7 @@ onUnmounted(() => {
 }
 
 .role-footer-value i {
-  color: #8b96a8;
+  color: var(--color-text-muted);
   font-size: 12px
 }
 
@@ -1301,7 +1234,7 @@ onUnmounted(() => {
 }
 
 .is-list .role-footer-value {
-  color: #4d596c;
+  color: var(--color-text);
   font-size: var(--list-value-size);
   font-weight: 500
 }

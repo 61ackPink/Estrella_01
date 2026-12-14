@@ -101,28 +101,24 @@ const hasMessages = computed(() => message.messages.value.length > 0)
   --message-color: var(--color-message-info);
   --message-background: var(--color-message-info-background);
   --message-icon-background: var(--color-message-info-icon);
-  --message-shadow: rgb(79 126 232 / 22%);
 }
 
 .is-success {
   --message-color: var(--color-message-success);
   --message-background: var(--color-message-success-background);
   --message-icon-background: var(--color-message-success-icon);
-  --message-shadow: rgb(11 143 105 / 22%);
 }
 
 .is-warning {
   --message-color: var(--color-message-warning);
   --message-background: var(--color-message-warning-background);
   --message-icon-background: var(--color-message-warning-icon);
-  --message-shadow: rgb(182 107 8 / 22%);
 }
 
 .is-error {
   --message-color: var(--color-message-error);
   --message-background: var(--color-message-error-background);
   --message-icon-background: var(--color-message-error-icon);
-  --message-shadow: rgb(196 71 91 / 22%);
 }
 
 /* ============ 消息内容样式 ============ */

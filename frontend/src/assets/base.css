@@ -128,7 +128,7 @@ select:focus-visible,
   box-shadow: var(--shadow-focus);
 }
 
-/* ============ 非后台侧边栏使用的公共导航项 ============ */
+/* ============ 侧边栏和授权树共用导航状态，布局由各自的容器控制 ============ */
 .app-navigation-item:not(.nav-link) {
   position: relative;
   min-height: var(--navigation-item-height);
@@ -142,18 +142,45 @@ select:focus-visible,
     box-shadow 180ms ease;
 }
 
-.app-navigation-item:not(.nav-link):hover:not(.is-active) {
+.app-navigation-item:hover:not(.is-active) {
   color: var(--color-primary);
-  border-color: rgb(99 102 241 / 8%);
+  border-color: var(--color-navigation-hover-border);
   background: var(--color-navigation-hover-background);
   box-shadow: none;
 }
 
-.app-navigation-item:not(.nav-link).is-active {
+button.app-navigation-item.is-active {
   color: var(--color-primary);
   border-color: var(--color-navigation-active-border);
   background: var(--color-navigation-active-background);
   box-shadow: inset 3px 0 0 var(--color-navigation-active-marker), var(--shadow-navigation-active);
+}
+
+/* ============ 头像右下角的状态点 ============ */
+.app-status-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 15px;
+  height: 15px;
+  border: 3px solid var(--color-surface);
+  border-radius: 50%;
+  color: var(--color-status-success);
+  background: currentColor;
+  box-shadow: var(--shadow-indicator-active);
+}
+
+.app-status-dot.is-disabled {
+  color: var(--color-status-disabled);
+  box-shadow: var(--shadow-indicator-disabled);
+}
+
+.app-status-dot.is-warning {
+  color: var(--color-status-warning);
+}
+
+.app-status-dot.is-danger {
+  color: var(--color-status-danger);
 }
 
 /* ============ 全站表单控件状态样式 ============ */

@@ -39,6 +39,9 @@
   --color-primary-soft: #eeeeff;
   --color-page-background: #f1f5f9;
   --color-surface: #ffffff;
+  --color-on-accent: #ffffff;
+  --color-overlay: rgb(15 23 42 / 42%);
+  --color-overlay-nested: rgb(15 23 42 / 18%);
   --color-surface-muted: #f8fafc;
   --color-heading: #1f2937;
   --color-text: #4b5563;
@@ -86,6 +89,9 @@
   --shadow-dropdown: 0 16px 38px rgb(15 23 42 / 13%);
   --shadow-modal: 0 24px 70px rgb(15 23 42 / 18%);
   --shadow-focus: 0 0 0 4px rgb(99 102 241 / 14%);
+  /* 状态点的光晕跟随圆点颜色，停用时只保留外圈。 */
+  --shadow-indicator-disabled: 0 0 0 2px color-mix(in srgb, currentColor 12%, transparent);
+  --shadow-indicator-active: var(--shadow-indicator-disabled), 0 0 8px color-mix(in srgb, currentColor 18%, transparent);
 
   /* ============ 全站控件尺寸 ============ */
   --control-height-small: 36px;
@@ -98,6 +104,7 @@
   --navigation-item-height: 44px;
   --navigation-item-gap: 12px;
   --color-navigation-hover-background: #f8f8ff;
+  --color-navigation-hover-border: color-mix(in srgb, var(--color-primary) 8%, transparent);
   --color-navigation-active-background: var(--color-primary-soft);
   --color-navigation-active-border: rgb(99 102 241 / 18%);
   --color-navigation-active-marker: var(--color-primary);

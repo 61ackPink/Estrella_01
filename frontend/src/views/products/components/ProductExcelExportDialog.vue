@@ -368,7 +368,7 @@ watch(
 .field-heading h3,
 .group-heading h4 {
   margin: 0;
-  color: var(--color-text-strong);
+  color: var(--color-heading);
 }
 
 .field-heading h3 {
@@ -455,7 +455,7 @@ watch(
   flex: 0 0 auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-small);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-surface);
   place-items: center;
 }

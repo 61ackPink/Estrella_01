@@ -727,7 +727,7 @@ onUnmounted(() => {
   background: var(--color-surface);
   font-size: var(--font-size-caption);
   font-weight: 600;
-  box-shadow: 0 2px 6px rgb(30 41 59 / 4%);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--color-heading) 4%, transparent);
 }
 
 .audit-list-header>span:nth-child(6),
@@ -781,7 +781,7 @@ onUnmounted(() => {
   border: 1px solid color-mix(in srgb, var(--color-primary) 32%, transparent);
   color: var(--color-primary);
   background: var(--color-surface);
-  box-shadow: 0 1px 3px rgb(79 70 229 / 12%);
+  box-shadow: 0 1px 3px color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 
 .audit-list-time {

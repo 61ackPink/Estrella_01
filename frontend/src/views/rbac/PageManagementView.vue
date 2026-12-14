@@ -783,8 +783,6 @@ onUnmounted(() => {
 .page-management {
   display: flex;
   min-height: var(--admin-page-min-height);
-  font-family: inherit;
-  font-size: 15px;
   flex-direction: column
 }
 
@@ -803,10 +801,7 @@ onUnmounted(() => {
 .page-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 24px;
-  margin-bottom: 22px;
-  padding-top: 6px
+  justify-content: space-between
 }
 
 .management-toolbar {
@@ -815,8 +810,7 @@ onUnmounted(() => {
 
 .header-actions {
   display: flex;
-  align-items: center;
-  gap: 10px
+  align-items: center
 }
 
 .toolbar-actions {
@@ -857,18 +851,7 @@ onUnmounted(() => {
 /* ============ 与用户、角色页面统一基础排版 ============ */
 .page-management {
   width: 100%;
-  margin: 0 auto;
-  font-family: var(--font-family-base)
-}
-
-.page-management button,
-.page-management input,
-.page-management code {
-  font-family: inherit
-}
-
-.page-header {
-  gap: 26px
+  margin: 0 auto
 }
 
 /* ============ 修正整体字体和顶部尺寸 ============ */
@@ -922,18 +905,12 @@ onUnmounted(() => {
 /* ============ 卡片式页面树 ============ */
 .tree-card-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 18px
+  grid-template-columns: repeat(3, minmax(0, 1fr))
 }
 
 .tree-card {
   min-width: 0;
-  padding: 19px;
-  border: 1px solid rgb(226 232 240 / 70%);
-  border-radius: 20px;
-  background: #fff;
-  box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
-  transition: border-color .22s, box-shadow .22s
+  border: 1px solid color-mix(in srgb, var(--color-border) 70%, transparent)
 }
 
 .tree-card.is-disabled {
@@ -943,8 +920,7 @@ onUnmounted(() => {
 .tree-card>header {
   display: grid;
   grid-template-columns: 46px minmax(0, 1fr) var(--control-height-default);
-  align-items: center;
-  gap: 11px
+  align-items: center
 }
 
 .tree-card-icon {
@@ -952,9 +928,8 @@ onUnmounted(() => {
   display: grid;
   width: 46px;
   height: 46px;
-  border-radius: 14px;
-  color: #a66c13;
-  background: #fff4df;
+  color: var(--color-warning-hover);
+  background: var(--color-warning-soft);
   font-size: 18px;
   place-items: center
 }
@@ -972,20 +947,13 @@ onUnmounted(() => {
 }
 
 .tree-card-title strong {
-  color: #273449;
-  font-size: 16px
-}
-
-.tree-card-title code {
-  margin-top: 1px;
-  color: #8490a3;
-  font-size: 11px
+  color: var(--color-heading)
 }
 
 .tree-children {
   margin: 17px 0 0 18px;
   padding-left: 18px;
-  border-left: 2px solid #e6eaf1
+  border-left: 2px solid var(--color-divider)
 }
 
 .tree-child {
@@ -1003,7 +971,7 @@ onUnmounted(() => {
   left: -20px;
   width: 15px;
   height: 1px;
-  background: #d8dee8;
+  background: var(--color-border);
   content: ''
 }
 
@@ -1017,7 +985,7 @@ onUnmounted(() => {
 
 .tree-child>span:first-child>i {
   grid-row: 1/span 2;
-  color: #8993a4
+  color: var(--color-text-muted)
 }
 
 .tree-child strong,
@@ -1029,22 +997,19 @@ onUnmounted(() => {
 }
 
 .tree-child strong {
-  color: #526178;
+  color: var(--color-text);
   font-size: 13px
 }
 
 .tree-child code {
-  color: #929bab;
+  color: var(--color-text-muted);
   font-size: 10px
 }
 
 .tree-empty {
   margin-top: 16px;
-  padding: 18px;
-  border-radius: 12px;
-  color: #929bab;
-  background: #f8f9fb;
-  font-size: 12px;
+  color: var(--color-text-muted);
+  background: var(--color-surface-muted);
   text-align: center
 }
 
@@ -1053,7 +1018,7 @@ onUnmounted(() => {
   overflow: hidden;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-card);
-  background: #fff;
+  background: var(--color-surface);
   box-shadow: var(--shadow-card);
 }
 
@@ -1069,7 +1034,7 @@ onUnmounted(() => {
   padding: 0 var(--space-5);
   gap: var(--list-field-gap);
   color: var(--list-label-color);
-  background: #f7f8fa;
+  background: var(--color-surface-muted);
   font-size: var(--font-size-caption);
   font-weight: 700
 }
@@ -1079,7 +1044,7 @@ onUnmounted(() => {
 }
 
 .tree-table>section+section {
-  border-top: 1px solid #edf0f5
+  border-top: 1px solid var(--color-divider)
 }
 
 .tree-row {
@@ -1091,14 +1056,13 @@ onUnmounted(() => {
 
 .tree-row.is-child {
   min-height: 55px;
-  border-top: 1px solid #f0f2f6
+  border-top: 1px solid var(--color-page-background)
 }
 
 .tree-name {
   display: flex;
   min-width: 0;
-  align-items: center;
-  gap: 10px
+  align-items: center
 }
 
 .tree-name>button,
@@ -1109,7 +1073,7 @@ onUnmounted(() => {
   flex: 0 0 auto;
   border: 0;
   border-radius: 7px;
-  color: #8993a4;
+  color: var(--color-text-muted);
   background: transparent;
   place-items: center
 }
@@ -1128,14 +1092,14 @@ onUnmounted(() => {
   height: 36px;
   flex: 0 0 auto;
   border-radius: 10px;
-  color: #6366f1;
-  background: #eeeeff;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
   place-items: center
 }
 
 .is-root .row-icon {
-  color: #a66c13;
-  background: #fff4df
+  color: var(--color-warning-hover);
+  background: var(--color-warning-soft)
 }
 
 .tree-name>span:last-child {
@@ -1151,13 +1115,13 @@ onUnmounted(() => {
 }
 
 .tree-name strong {
-  color: #273449;
+  color: var(--color-heading);
   font-size: 13px
 }
 
 .tree-name code,
 .tree-row>code {
-  color: #8993a4;
+  color: var(--color-text-muted);
   font-size: 11px
 }
 
@@ -1170,8 +1134,8 @@ onUnmounted(() => {
   width: 20px;
   height: 30px;
   flex: 0 0 auto;
-  border-bottom: 1px solid #d8dee8;
-  border-left: 1px solid #d8dee8;
+  border-bottom: 1px solid var(--color-border);
+  border-left: 1px solid var(--color-border);
   border-radius: 0 0 0 6px;
   transform: translateY(-15px)
 }
@@ -1227,7 +1191,7 @@ onUnmounted(() => {
   }
 
   .tree-table>section+section {
-    border-top: 8px solid #eef2f7
+    border-top: 8px solid var(--color-page-background)
   }
 
   .tree-row {
@@ -1291,7 +1255,7 @@ onUnmounted(() => {
 /* ============ 使用全站状态色，并收紧目录卡片细节 ============ */
 .tree-card>header {
   padding-bottom: 14px;
-  border-bottom: 1px solid #edf0f5
+  border-bottom: 1px solid var(--color-divider)
 }
 
 .tree-card-icon {
@@ -1300,18 +1264,10 @@ onUnmounted(() => {
   border-radius: 12px
 }
 
-.tree-card-title strong {
-  font-size: 15px
-}
-
 .tree-card-title code {
   margin-top: 3px;
-  color: #94a3b8;
+  color: var(--color-text-muted);
   font-size: 11px
-}
-
-.tree-children {
-  margin-top: 14px
 }
 
 .tree-child {
@@ -1324,7 +1280,7 @@ onUnmounted(() => {
   bottom: -24px;
   width: 2px;
   height: 24px;
-  background: #fff;
+  background: var(--color-surface);
   content: ''
 }
 
@@ -1350,17 +1306,14 @@ onUnmounted(() => {
 
 /* ============ 页面列表统一等分字段 ============ */
 .tree-card {
-  border-color: rgb(226 232 240 / 75%);
-  box-shadow: var(--shadow-card);
   transform: none;
-  transition: var(--transition-hover);
 }
 
 .tree-card-icon,
 .is-root .row-icon {
   border-radius: 10px;
-  color: #f59e0b;
-  background: #fff8e8;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
   font-size: 18px;
 }
 
@@ -1376,7 +1329,7 @@ onUnmounted(() => {
 
 .tree-child>span:first-child>i,
 .is-child .row-icon {
-  color: #94a3b8;
+  color: var(--color-text-muted);
   background: transparent;
   font-size: 14px;
 }
@@ -1411,9 +1364,6 @@ onUnmounted(() => {
 }
 
 /* ============ 页面详情头部网格 ============ */
-.page-detail>header {
-  grid-template-columns: 52px minmax(0, 1fr)
-}
 
 @media(max-width:620px) {
   .page-detail>header {
@@ -1437,22 +1387,19 @@ onUnmounted(() => {
 
 /* 卡片式里每个子页面都要有独立的可点击提示 */
 .tree-card-grid .tree-child {
-  margin-right: 8px;
-  padding: 0 8px;
-  border-radius: 10px;
   box-shadow: inset 0 0 0 1px transparent;
   transition: background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
 }
 
 .tree-card-grid .tree-card:has(.tree-child:hover),
 .tree-card-grid .tree-card:has(.tree-child:focus-visible) {
-  border-color: rgb(226 232 240 / 70%);
-  box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
+  border-color: color-mix(in srgb, var(--color-border) 70%, transparent);
+  box-shadow: var(--shadow-card);
 }
 
 .tree-card-grid .tree-child:hover strong,
 .tree-card-grid .tree-child:focus-visible strong {
-  color: #526178
+  color: var(--color-text)
 }
 
 /* 树枝从竖线开始，不再向左突出 */
@@ -1484,8 +1431,6 @@ onUnmounted(() => {
   display: grid;
   grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 13px;
-  padding-bottom: 17px;
   border-bottom: 1px solid var(--color-border)
 }
 
@@ -1493,16 +1438,8 @@ onUnmounted(() => {
   display: grid;
   width: 52px;
   height: 52px;
-  border-radius: 14px;
-  color: var(--color-primary);
-  background: #eeeeff;
   font-size: 18px;
   place-items: center
-}
-
-.page-detail>header>span.is-directory {
-  color: #f59e0b;
-  background: #fff8e8
 }
 
 .page-detail h3,
@@ -1513,8 +1450,6 @@ onUnmounted(() => {
 
 .page-detail h3 {
   color: var(--color-heading);
-  font-size: var(--font-size-base);
-  font-weight: 700;
   line-height: 1.35
 }
 
@@ -1542,13 +1477,13 @@ onUnmounted(() => {
 .tree-card-icon:not(.is-directory),
 .row-icon.is-page {
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
 }
 
 .tree-card-icon.is-directory,
 .row-icon.is-directory {
-  color: #f59e0b;
-  background: #fff8e8;
+  color: var(--color-warning);
+  background: var(--color-warning-soft);
 }
 
 .is-child .row-icon.is-page {
@@ -1556,7 +1491,7 @@ onUnmounted(() => {
   height: 30px;
   border-radius: 9px;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-size: 13px;
 }
 
@@ -1605,8 +1540,8 @@ onUnmounted(() => {
   left: 18px;
   width: 10px;
   height: 30px;
-  border-bottom: 1px solid #d8dee8;
-  border-left: 1px solid #d8dee8;
+  border-bottom: 1px solid var(--color-border);
+  border-left: 1px solid var(--color-border);
   border-radius: 0 0 0 6px;
   content: '';
 }
@@ -1626,7 +1561,6 @@ onUnmounted(() => {
 .tree-card-grid .tree-child {
   grid-template-columns: minmax(0, 1fr) 46px var(--control-height-default);
   min-height: 56px;
-  gap: 10px;
   margin-right: 0;
   padding: 4px 6px 4px 8px;
 }
@@ -1642,7 +1576,7 @@ onUnmounted(() => {
   height: 28px;
   border-radius: 8px;
   color: var(--color-primary);
-  background: #eeeeff;
+  background: var(--color-primary-soft);
   font-size: 13px;
   place-items: center;
 }

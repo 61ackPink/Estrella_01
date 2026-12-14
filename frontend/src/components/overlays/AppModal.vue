@@ -254,7 +254,7 @@ onUnmounted(() => {
   display: grid;
   padding: var(--space-6);
   overflow-y: auto;
-  background: rgb(15 23 42 / 42%);
+  background: var(--color-overlay);
   backdrop-filter: blur(3px);
   place-items: center;
 }
@@ -266,7 +266,7 @@ onUnmounted(() => {
 
 /* 嵌套确认弹窗不重复模糊背景，避免两层滤镜造成掉帧。 */
 .modal-overlay.is-nested {
-  background: rgb(15 23 42 / 18%);
+  background: var(--color-overlay-nested);
   backdrop-filter: none;
 }
 

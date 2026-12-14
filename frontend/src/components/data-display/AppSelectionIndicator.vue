@@ -50,7 +50,7 @@ withDefaults(
 
 .app-selection-indicator.is-selected {
   border-color: var(--color-primary);
-  color: #fff;
+  color: var(--color-on-accent);
   background: var(--color-primary);
   box-shadow: 0 2px 6px color-mix(in srgb, var(--color-primary) 28%, transparent);
 }

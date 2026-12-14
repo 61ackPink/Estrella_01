@@ -75,16 +75,12 @@ defineExpose({ open: openDetailModal })
 
 .role-detail {
   display: grid;
-  gap: 16px;
   font-family: var(--font-family-base)
 }
 
 .role-detail>header {
   display: grid;
-  grid-template-columns: 52px minmax(0, 1fr) auto;
   align-items: center;
-  gap: 13px;
-  padding-bottom: 16px;
   border-bottom: 1px solid var(--color-border)
 }
 
@@ -92,10 +88,8 @@ defineExpose({ open: openDetailModal })
   display: grid;
   width: 52px;
   height: 52px;
-  border-radius: 15px;
   color: var(--color-primary);
-  background: #eeeeff;
-  font-size: 17px;
+  background: var(--color-primary-soft);
   font-weight: 800;
   place-items: center
 }
@@ -108,34 +102,25 @@ defineExpose({ open: openDetailModal })
 
 .role-detail h3 {
   color: var(--color-heading);
-  font-size: 18px;
   line-height: 1.4
 }
 
 .role-detail code {
   display: block;
   margin-top: 2px;
-  color: #7b8798;
+  color: var(--color-text-muted);
   font-family: inherit;
   font-size: 12px
 }
 
-.role-detail-description {
-  padding: 13px 14px;
-  border-radius: 12px;
-  background: #f7f8fa
-}
-
 .role-detail small {
   display: block;
-  color: #8490a3;
+  color: var(--color-text-muted);
   font-size: 12px
 }
 
 .role-detail-description p {
   margin-top: 5px;
-  color: #526178;
-  font-size: 13px;
   line-height: 1.7
 }
 

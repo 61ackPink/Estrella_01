@@ -485,14 +485,10 @@ async function handleRequest() {
   min-height: 100dvh;
   place-items: center;
   overflow: auto;
-  padding: 12px 0;
   color: var(--color-text);
   background: var(--color-page-background);
   font-family: var(--font-family-base);
-  font-size: 15px;
   font-synthesis: none;
-  letter-spacing: 0.012em;
-  line-height: 1.68;
   text-rendering: optimizeLegibility;
 }
 
@@ -504,11 +500,7 @@ async function handleRequest() {
   min-height: 740px;
   margin: 0;
   overflow: hidden;
-  border-radius: 30px;
   background: var(--color-surface);
-  box-shadow:
-    0 24px 70px rgb(99 102 241 / 13%),
-    0 8px 24px rgb(71 85 105 / 7%);
 }
 
 /* ============ 登录页左侧样式 ============ */
@@ -518,9 +510,8 @@ async function handleRequest() {
   flex-direction: column;
   justify-content: space-between;
   min-height: 100%;
-  padding: 40px 44px;
   overflow: hidden;
-  background: rgb(255 255 255 / 74%);
+  background: color-mix(in srgb, var(--color-surface) 74%, transparent);
 }
 
 .brand,
@@ -529,10 +520,7 @@ async function handleRequest() {
   z-index: 3;
   display: flex;
   align-items: center;
-  gap: 12px;
   color: var(--color-heading);
-  font-size: 20px;
-  font-weight: 700;
   letter-spacing: 0.025em;
 }
 
@@ -540,16 +528,13 @@ async function handleRequest() {
   display: grid;
   width: 44px;
   height: 44px;
-  border-radius: 16px;
   color: var(--color-primary);
   background: var(--color-surface);
-  box-shadow: 0 10px 24px rgb(99 102 241 / 18%);
   place-items: center;
 }
 
 .brand-mark i {
   display: grid;
-  font-size: 23px;
   line-height: 1;
   place-items: center;
 }
@@ -573,8 +558,8 @@ async function handleRequest() {
   inset: 50%;
   border-radius: 9999px;
   box-shadow:
-    0 0 0 1px rgb(99 102 241 / 13%),
-    0 22px 60px rgb(99 102 241 / 7%);
+    0 0 0 1px color-mix(in srgb, var(--color-primary) 13%, transparent),
+    0 22px 60px color-mix(in srgb, var(--color-primary) 7%, transparent);
   transform: translate(-50%, -50%);
 }
 
@@ -591,8 +576,8 @@ async function handleRequest() {
 .orbit-three {
   width: 37%;
   height: 37%;
-  background: rgb(99 102 241 / 7%);
-  box-shadow: 0 20px 60px rgb(99 102 241 / 12%);
+  background: color-mix(in srgb, var(--color-primary) 7%, transparent);
+  box-shadow: 0 20px 60px color-mix(in srgb, var(--color-primary) 12%, transparent);
 }
 
 .star-core {
@@ -605,7 +590,7 @@ async function handleRequest() {
   border-radius: 26px;
   color: var(--color-primary);
   background: var(--color-surface);
-  box-shadow: 0 20px 48px rgb(99 102 241 / 24%);
+  box-shadow: 0 20px 48px color-mix(in srgb, var(--color-primary) 24%, transparent);
   place-items: center;
   transform: translate(-50%, -50%) rotate(8deg);
 }
@@ -621,7 +606,7 @@ async function handleRequest() {
 .planet {
   position: absolute;
   border-radius: 9999px;
-  box-shadow: 0 12px 28px rgb(99 102 241 / 16%);
+  box-shadow: 0 12px 28px color-mix(in srgb, var(--color-primary) 16%, transparent);
 }
 
 .planet-pink {
@@ -653,7 +638,6 @@ async function handleRequest() {
   position: relative;
   display: grid;
   min-height: 100%;
-  padding: 18px;
   background: var(--color-surface);
   place-items: center;
 }
@@ -671,17 +655,11 @@ async function handleRequest() {
 .auth-card {
   width: min(410px, 100%);
   min-height: 0;
-  padding: 20px;
-}
-
-.auth-head {
-  margin-bottom: 28px;
 }
 
 .auth-head h1 {
   margin: 0;
   color: var(--color-heading);
-  font-size: 31px;
   letter-spacing: 0;
   line-height: 1.3;
 }
@@ -689,30 +667,18 @@ async function handleRequest() {
 .auth-head p {
   margin: 8px 0 0;
   color: var(--color-text-muted);
-  font-size: 14px;
 }
 
 .auth-switch {
   position: relative;
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 6px;
-  margin-bottom: 24px;
-  padding: 5px;
-  border-radius: 20px;
-  background: var(--color-page-background);
 }
 
 .auth-switch::before {
   position: absolute;
-  top: 5px;
-  bottom: 5px;
-  left: 5px;
   z-index: 0;
   width: calc(50% - 8px);
-  border-radius: 16px;
-  background: var(--color-surface);
-  box-shadow: 0 7px 18px rgb(99 102 241 / 13%);
   content: '';
   transform: translateX(0);
   transition: transform 300ms ease-in-out;
@@ -727,14 +693,10 @@ async function handleRequest() {
   z-index: 1;
   min-height: 44px;
   border: 0;
-  border-radius: 16px;
-  color: #646d7e;
+  color: var(--color-text-secondary);
   background: transparent;
   cursor: pointer;
   font-weight: 600;
-  transition:
-    color 200ms ease-in-out,
-    transform 200ms ease-in-out;
 }
 
 .switch-button[aria-selected='true'],
@@ -776,10 +738,6 @@ async function handleRequest() {
   transition-delay: 0s;
 }
 
-.field {
-  margin-bottom: 10px;
-}
-
 .input-wrap {
   position: relative;
 }
@@ -787,12 +745,10 @@ async function handleRequest() {
 .input-icon {
   position: absolute;
   top: 50%;
-  left: 16px;
   display: grid;
   width: 20px;
   height: 20px;
-  color: #7c8494;
-  font-size: 18px;
+  color: var(--color-text-muted);
   line-height: 1;
   pointer-events: none;
   place-items: center;
@@ -802,9 +758,6 @@ async function handleRequest() {
 input {
   width: 100%;
   min-height: 48px;
-  padding: 10px 48px;
-  border: 0;
-  border-radius: 17px;
   outline: none;
   color: var(--color-heading);
   background: var(--color-input-background);
@@ -814,20 +767,17 @@ input {
 }
 
 input::placeholder {
-  color: #8c94a3;
+  color: var(--color-text-muted);
 }
 
 input:focus {
   background: var(--color-surface);
-  box-shadow:
-    0 0 0 4px rgb(99 102 241 / 14%),
-    0 10px 24px rgb(99 102 241 / 10%);
 }
 
 /* ============ 字段错误样式 ============ */
 input[aria-invalid='true'] {
   background: var(--color-message-error-background);
-  box-shadow: 0 0 0 2px rgb(196 71 91 / 18%);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-danger) 18%, transparent);
 }
 
 .input-wrap:has(input[aria-invalid='true']) .input-icon {
@@ -846,7 +796,6 @@ input[aria-invalid='true'] {
   width: 40px;
   height: 40px;
   border: 0;
-  border-radius: 14px;
   color: var(--color-text-muted);
   background: transparent;
   cursor: pointer;
@@ -860,20 +809,17 @@ input[aria-invalid='true'] {
 
 .eye-button:hover {
   color: var(--color-primary);
-  background: rgb(99 102 241 / 9%);
-  box-shadow: 0 8px 20px rgb(99 102 241 / 12%);
+  background: color-mix(in srgb, var(--color-primary) 9%, transparent);
 }
 
 .eye-button i {
   display: grid;
-  font-size: 19px;
   line-height: 1;
   place-items: center;
 }
 
 button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 5px rgb(99 102 241 / 18%);
 }
 
 /* ============ 平板和手机样式 ============ */

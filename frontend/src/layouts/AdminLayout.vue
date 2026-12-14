@@ -675,19 +675,6 @@ button {
   text-align: center;
 }
 
-.nav-link:hover:not(.is-active) {
-  color: var(--color-primary);
-  border-color: rgb(99 102 241 / 8%);
-  background: var(--color-navigation-hover-background);
-}
-
-.nav-link.is-active {
-  color: var(--color-primary);
-  border-color: var(--color-navigation-active-border);
-  background: var(--color-navigation-active-background);
-  box-shadow: inset 3px 0 0 var(--color-navigation-active-marker), var(--shadow-navigation-active);
-}
-
 .nav-link:active {
   background: var(--color-primary-soft);
 }
@@ -725,8 +712,8 @@ button {
   margin-left: auto;
   padding: 1px 7px;
   border-radius: 9999px;
-  color: #9a6410;
-  background: rgb(245 158 11 / 13%);
+  color: var(--color-warning-hover);
+  background: color-mix(in srgb, var(--color-warning) 13%, transparent);
   font-size: 12px;
   text-align: center;
 }
@@ -745,7 +732,7 @@ button {
   max-height: 38px;
   padding: 10px 12px;
   overflow: hidden;
-  color: #9aa1af;
+  color: var(--color-text-muted);
   font-size: 12px;
   opacity: 1;
   text-align: center;
@@ -756,11 +743,10 @@ button {
   display: grid;
   width: 44px;
   height: 44px;
-  border: 0;
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--color-primary);
-  background: rgb(99 102 241 / 9%);
+  background: color-mix(in srgb, var(--color-primary) 9%, transparent);
   box-shadow: var(--shadow-card);
   cursor: pointer;
   place-items: center;
@@ -771,7 +757,7 @@ button {
 }
 
 .sidebar-collapse:hover {
-  background: rgb(99 102 241 / 13%);
+  background: color-mix(in srgb, var(--color-primary) 13%, transparent);
   border-color: var(--color-hover-border);
   box-shadow: var(--shadow-card-hover);
 }
@@ -838,8 +824,8 @@ button {
   min-height: 62px;
   gap: var(--space-4);
   padding: var(--space-2) var(--space-5);
-  background: rgb(255 255 255 / 94%);
-  border-bottom: 1px solid rgb(226 232 240 / 72%);
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 72%, transparent);
   box-shadow: var(--shadow-card);
   backdrop-filter: blur(12px);
 }
@@ -859,7 +845,7 @@ button {
   padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-control);
   color: var(--color-primary);
-  background: rgb(99 102 241 / 10%);
+  background: color-mix(in srgb, var(--color-primary) 10%, transparent);
   box-shadow: var(--shadow-navigation-active);
   font-weight: 600;
 }
@@ -870,7 +856,7 @@ button {
   height: 44px;
   border: 0;
   border-radius: var(--radius-control);
-  color: #596274;
+  color: var(--color-text);
   background: var(--color-surface);
   box-shadow: var(--shadow-card);
   cursor: pointer;
@@ -897,7 +883,7 @@ button {
   border: 1px solid transparent;
   border-radius: var(--radius-control);
   color: var(--color-text);
-  background: #f7f8fc;
+  background: var(--color-surface-muted);
   cursor: pointer;
   transition:
     border-color 180ms ease-in-out,
@@ -916,7 +902,7 @@ button {
   height: 34px;
   border-radius: 9999px;
   color: var(--color-primary);
-  background: rgb(99 102 241 / 12%);
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
   font-size: 13px;
   font-weight: 700;
   place-items: center;
@@ -954,7 +940,7 @@ button {
 }
 
 .account-chevron {
-  color: #8a92a2;
+  color: var(--color-text-muted);
   font-size: 13px;
   transition: transform 200ms ease-in-out;
 }
@@ -985,7 +971,7 @@ button {
   padding: var(--space-2) var(--space-3);
   border: 0;
   border-radius: var(--radius-small);
-  color: #596274;
+  color: var(--color-text);
   background: transparent;
   cursor: pointer;
   text-align: left;
@@ -993,7 +979,7 @@ button {
 
 .account-menu button:hover {
   color: var(--color-primary);
-  background: rgb(99 102 241 / 8%);
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
 }
 
 .account-menu button:disabled {
@@ -1025,12 +1011,12 @@ button {
   z-index: 25;
   inset: 0;
   border: 0;
-  background: rgb(31 41 55 / 22%);
+  background: color-mix(in srgb, var(--color-heading) 22%, transparent);
 }
 
 button:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 5px rgb(99 102 241 / 17%);
+  box-shadow: var(--shadow-focus);
 }
 
 /* ============ 手机和平板样式 ============ */
@@ -1050,7 +1036,7 @@ button:focus-visible {
     left: 0;
     width: min(78vw, 280px);
     padding: 20px 12px;
-    box-shadow: 18px 0 42px rgb(31 41 55 / 16%);
+    box-shadow: 18px 0 42px color-mix(in srgb, var(--color-heading) 16%, transparent);
     transform: translateX(-105%);
   }
 

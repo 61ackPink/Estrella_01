@@ -610,18 +610,9 @@ onUnmounted(() => {
 /* ============ 页面整体布局 ============ */
 .profile-page {
     width: min(1280px, 100%);
-    margin: 0 auto;
 }
 
 /* ============ 左侧用户卡片 ============ */
-.profile-summary {
-    padding: 34px 28px 28px;
-    border: 1px solid rgb(226 232 240 / 85%);
-    border-radius: 18px;
-    background: var(--color-surface);
-    box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
-    text-align: center;
-}
 
 .avatar-area {
     position: relative;
@@ -636,13 +627,11 @@ onUnmounted(() => {
     height: 112px;
     border-radius: 50%;
     object-fit: cover;
-    border: 5px solid #f5f6ff;
-    box-shadow: 0 12px 28px rgb(99 102 241 / 16%);
 }
 
 .avatar-placeholder {
     display: grid;
-    color: white;
+    color: var(--color-on-accent);
     background: var(--color-primary);
     font-size: 30px;
     font-weight: 600;
@@ -651,22 +640,15 @@ onUnmounted(() => {
 
 .avatar-button {
     position: absolute;
-    right: -2px;
-    bottom: 4px;
     display: grid;
     width: 38px;
     height: 38px;
     border: 4px solid var(--color-surface);
     border-radius: 50%;
-    color: white;
+    color: var(--color-on-accent);
     background: var(--color-primary);
-    box-shadow: 0 8px 18px rgb(99 102 241 / 25%);
     cursor: pointer;
     place-items: center;
-}
-
-.avatar-button:hover {
-    transform: translateY(-1px);
 }
 
 .avatar-input {
@@ -676,21 +658,18 @@ onUnmounted(() => {
 .summary-name {
     margin: 0;
     color: var(--color-heading);
-    font-size: 21px;
     line-height: 1.4;
 }
 
 .summary-email {
     margin: 5px 0 0;
     color: var(--color-text-muted);
-    font-size: 14px;
     overflow-wrap: anywhere;
 }
 
 .avatar-help {
     margin: 0;
     color: var(--color-text-muted);
-    font-size: 13px;
     line-height: 1.7;
 }
 
@@ -701,32 +680,21 @@ onUnmounted(() => {
 
 /* ============ 右侧设置面板 ============ */
 .profile-panel {
-    min-width: 0;
     min-height: 590px;
     overflow: hidden;
-    border: 1px solid rgb(226 232 240 / 85%);
-    border-radius: 18px;
     background: var(--color-surface);
-    box-shadow: 0 12px 32px rgb(71 85 105 / 7%);
 }
 
 .profile-tabs {
     display: flex;
     min-height: 64px;
-    gap: 32px;
-    padding: 0 34px;
-    border-bottom: 1px solid var(--color-border);
 }
 
 .profile-tabs button {
     position: relative;
-    padding: 0 7px;
     border: 0;
-    color: var(--color-text-muted);
     background: transparent;
     cursor: pointer;
-    font-size: 16px;
-    font-weight: 600;
 }
 
 .profile-tabs button::after {
@@ -744,58 +712,35 @@ onUnmounted(() => {
         transform 200ms ease-in-out;
 }
 
-.profile-tabs button.is-active {
-    color: var(--color-primary);
-}
-
 .profile-tabs button.is-active::after {
     opacity: 1;
     transform: scaleX(1);
 }
 
 /* ============ 表单样式 ============ */
-.settings-form {
-    padding: 32px 36px 36px;
-}
-
-.form-heading {
-    margin-bottom: 30px;
-}
 
 .form-heading h2 {
     margin: 0;
     color: var(--color-heading);
-    font-size: 21px;
 }
 
 .form-heading p {
     margin: 5px 0 0;
     color: var(--color-text-muted);
-    font-size: 14px;
-}
-
-.field {
-    max-width: 680px;
-    margin-bottom: 22px;
 }
 
 .field label {
     display: block;
-    margin-bottom: 8px;
     color: var(--color-heading);
-    font-size: 14px;
     font-weight: 600;
 }
 
 .field input {
     width: 100%;
     min-height: 50px;
-    padding: 11px 15px;
     border: 1px solid var(--color-border);
-    border-radius: 12px;
     outline: none;
     color: var(--color-heading);
-    background: #f7f8fc;
     transition:
         background 200ms ease-in-out,
         border-color 200ms ease-in-out,
@@ -809,26 +754,24 @@ onUnmounted(() => {
 }
 
 .field input:disabled {
-    color: #64748b;
-    background: #eef1f6;
+    color: var(--color-status-disabled);
     cursor: not-allowed;
 }
 
 .field input[aria-invalid='true'] {
-    border-color: rgb(196 71 91 / 35%);
+    border-color: color-mix(in srgb, var(--color-danger) 35%, transparent);
     background: var(--color-message-error-background);
-    box-shadow: 0 0 0 3px rgb(196 71 91 / 10%);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 10%, transparent);
 }
 
 .field-help,
 .field-error {
     margin: 6px 0 0;
-    font-size: 12px;
     line-height: 1.5;
 }
 
 .field-help {
-    color: #8a92a2;
+    color: var(--color-text-muted);
 }
 
 .field-error {
@@ -838,9 +781,6 @@ onUnmounted(() => {
 
 .form-actions {
     display: flex;
-    justify-content: flex-end;
-    max-width: 680px;
-    padding-top: 10px;
 }
 
 .profile-submit-button {
@@ -894,21 +834,17 @@ onUnmounted(() => {
     grid-template-columns: 300px minmax(0, 1fr);
     min-height: var(--admin-page-min-height);
     overflow: hidden;
-    border: 1px solid rgb(226 232 240 / 90%);
-    border-radius: 20px;
+    border: 1px solid color-mix(in srgb, var(--color-border) 90%, transparent);
     background: var(--color-surface);
-    box-shadow: 0 14px 38px rgb(71 85 105 / 8%);
 }
 
 /* ============ 左侧账号信息 ============ */
 .profile-summary {
     display: flex;
     min-width: 0;
-    padding: 38px 24px 28px;
     border: 0;
     border-right: 1px solid var(--color-border);
     border-radius: 0;
-    background: #fbfcff;
     box-shadow: none;
     flex-direction: column;
     text-align: center;
@@ -921,32 +857,21 @@ onUnmounted(() => {
 .avatar-area {
     width: 104px;
     height: 104px;
-    margin-bottom: 16px;
     padding: 0;
     border: 0;
     border-radius: 50%;
     background: transparent;
     cursor: pointer;
-    transition:
-        box-shadow 200ms ease-in-out,
-        transform 200ms ease-in-out;
-}
-
-.avatar-area:hover {
-    box-shadow: 0 0 0 6px rgb(99 102 241 / 8%);
-    transform: translateY(-2px);
 }
 
 .avatar-area:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 5px rgb(99 102 241 / 16%);
 }
 
 .profile-avatar {
     width: 104px;
     height: 104px;
-    border: 4px solid white;
-    box-shadow: 0 10px 26px rgb(99 102 241 / 17%);
+    border: 4px solid var(--color-surface);
 }
 
 .avatar-button {
@@ -956,14 +881,9 @@ onUnmounted(() => {
     height: 36px;
 }
 
-.summary-name {
-    font-size: 20px;
-}
-
 .summary-email {
     min-height: 22px;
     margin-top: 4px;
-    font-size: 13px;
 }
 
 .avatar-help {
@@ -980,7 +900,6 @@ onUnmounted(() => {
 .profile-tabs {
     display: grid;
     min-height: 0;
-    gap: 7px;
     margin-top: 0;
     padding: 20px 0 0;
     border-top: 1px solid var(--color-border);
@@ -992,16 +911,7 @@ onUnmounted(() => {
     grid-template-columns: 22px 1fr 16px;
     align-items: center;
     min-height: 48px;
-    gap: 10px;
-    padding: 11px 14px;
-    border-radius: 12px;
-    font-size: 14px;
     text-align: left;
-    transition:
-        color 220ms ease-in-out,
-        background 220ms ease-in-out,
-        box-shadow 220ms ease-in-out,
-        transform 220ms ease-in-out;
 }
 
 .profile-tabs button::after {
@@ -1009,20 +919,12 @@ onUnmounted(() => {
 }
 
 .profile-tabs button>i:first-child {
-    font-size: 17px;
     text-align: center;
 }
 
 .profile-tabs button.is-active {
     color: var(--color-primary);
-    background: rgb(99 102 241 / 10%);
-    box-shadow: inset 3px 0 0 var(--color-primary);
-}
-
-.profile-tabs button:not(.is-active):hover {
-    color: #4f5668;
-    background: rgb(99 102 241 / 5%);
-    transform: translateX(2px);
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
 }
 
 .tab-arrow {
@@ -1049,17 +951,10 @@ onUnmounted(() => {
     box-shadow: none;
 }
 
-.settings-form {
-    padding: 46px 52px 44px;
-}
-
 .form-heading {
     display: flex;
     align-items: center;
     max-width: 720px;
-    gap: 14px;
-    margin-bottom: 36px;
-    padding-bottom: 24px;
     border-bottom: 1px solid var(--color-border);
 }
 
@@ -1068,42 +963,23 @@ onUnmounted(() => {
     flex: 0 0 auto;
     width: 44px;
     height: 44px;
-    border-radius: 13px;
     color: var(--color-primary);
-    background: rgb(99 102 241 / 10%);
-    font-size: 19px;
+    background: color-mix(in srgb, var(--color-primary) 10%, transparent);
     place-items: center;
-}
-
-.form-heading h2 {
-    font-size: 22px;
-}
-
-.form-heading p {
-    margin-top: 4px;
-    font-size: 13px;
 }
 
 .field {
     max-width: 720px;
-    margin-bottom: 24px;
-}
-
-.field label {
-    margin-bottom: 9px;
-    font-size: 14px;
 }
 
 .field input {
     min-height: 52px;
-    border-color: #dfe4ee;
-    border-radius: 11px;
-    background: #fafbfe;
-    font-size: 14px;
+    border-color: var(--color-border);
+    background: var(--color-input-background);
 }
 
 .field input:disabled {
-    background: #f0f2f6;
+    background: var(--color-page-background);
 }
 
 /* ============ 密码输入框 ============ */
@@ -1124,8 +1000,7 @@ onUnmounted(() => {
     height: 36px;
     padding: 0;
     border: 0;
-    border-radius: 9px;
-    color: #7b8495;
+    color: var(--color-text-muted);
     background: transparent;
     cursor: pointer;
     transform: translateY(-50%);
@@ -1134,35 +1009,25 @@ onUnmounted(() => {
 
 .password-input button:hover {
     color: var(--color-primary);
-    background: rgb(99 102 241 / 8%);
+    background: color-mix(in srgb, var(--color-primary) 8%, transparent);
 }
 
 .password-input button:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 3px rgb(99 102 241 / 14%);
+    box-shadow: var(--shadow-focus);
 }
 
 .password-input button i {
-    font-size: 17px;
     line-height: 1;
-}
-
-.field-help,
-.field-error {
-    font-size: 13px;
 }
 
 .security-tip {
     display: flex;
     align-items: flex-start;
     max-width: 720px;
-    gap: 10px;
     margin: 2px 0 24px;
-    padding: 13px 15px;
-    border-radius: 11px;
-    color: #596274;
-    background: #f5f7fb;
-    font-size: 13px;
+    color: var(--color-text);
+    background: var(--color-surface-muted);
     line-height: 1.6;
 }
 
@@ -1251,7 +1116,6 @@ onUnmounted(() => {
 .profile-tabs button {
     color: var(--color-tab-text);
     font-family: inherit;
-    font-size: var(--font-size-tab);
     font-weight: var(--font-weight-tab)
 }
 
