@@ -144,6 +144,7 @@ const statusTabs: Array<{ label: string; value: UserStatus | '' }> = [
 ]
 
 let latestRequestId = 0
+let latestStatsRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const roleOptions = computed(() => [
@@ -160,7 +161,9 @@ const selectedRole = computed(() => {
 })
 
 // ============ 获取用户统计 ============
+/** 只采用最后一次统计，避免刷新前的数字覆盖修改后的结果。 */
 async function loadStats() {
+  const requestId = ++latestStatsRequestId
   try {
     const [all, active, review] = await Promise.all([
       getUserList({ page: 1, page_size: 1 }),
@@ -168,6 +171,7 @@ async function loadStats() {
       getUserList({ status: 'pending_review', page: 1, page_size: 1 }),
     ])
 
+    if (requestId !== latestStatsRequestId) return
     stats.total = all.data.count
     stats.active = active.data.count
     stats.pending = review.data.count
@@ -177,7 +181,13 @@ async function loadStats() {
 }
 
 // ============ 获取用户列表 ============
+/** 筛选或刷新已经带上最新关键词时，取消等待中的搜索，避免重复请求。 */
 async function loadUsers() {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+    filters.page = 1
+  }
   const requestId = ++latestRequestId
   const isFirstLoad = !hasLoaded.value
 
@@ -227,7 +237,6 @@ async function loadUsers() {
 
 // ============ 搜索、Tab 和分页 ============
 function handleSearch() {
-  if (searchTimer) clearTimeout(searchTimer)
   filters.page = 1
   loadUsers()
 }
@@ -615,15 +624,14 @@ watch(
   () => {
     if (searchTimer) clearTimeout(searchTimer)
 
-    searchTimer = setTimeout(() => {
-      filters.page = 1
-      loadUsers()
-    }, 150)
+    searchTimer = setTimeout(loadUsers, 150)
   },
 )
 
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  latestRequestId += 1
+  latestStatsRequestId += 1
 })
 </script>
 

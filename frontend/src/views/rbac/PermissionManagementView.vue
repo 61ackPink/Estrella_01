@@ -61,6 +61,8 @@ const canDelete = computed(() => permissionStore.hasPermission('permissions.dele
 const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 let latestRequestId = 0
+let latestStatsRequestId = 0
+let latestOptionsRequestId = 0
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 
 const statusTabs = [
@@ -86,7 +88,13 @@ function getPermissionIcon(permission: PermissionItem) {
   return resolveBootstrapIcon(pageIcon, 'bi-shield-check')
 }
 // ============ 获取权限列表、统计和页面选项 ============
+/** 筛选或刷新已经带上最新关键词时，取消等待中的搜索，避免重复请求。 */
 async function loadPermissions() {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+    currentPage.value = 1
+  }
   const requestId = ++latestRequestId
   const firstLoad = !hasLoaded.value
   if (firstLoad) isLoading.value = true
@@ -126,13 +134,16 @@ async function loadPermissions() {
   }
 }
 
+/** 只采用最后一次统计，避免刷新前的数字覆盖修改后的结果。 */
 async function loadStats() {
+  const requestId = ++latestStatsRequestId
   try {
     const [all, active, disabled] = await Promise.all([
       getPermissionList({ page: 1, page_size: 1 }),
       getPermissionList({ is_active: true, page: 1, page_size: 1 }),
       getPermissionList({ is_active: false, page: 1, page_size: 1 }),
     ])
+    if (requestId !== latestStatsRequestId) return
     stats.total = all.data.count
     stats.active = active.data.count
     stats.disabled = disabled.data.count
@@ -141,11 +152,15 @@ async function loadStats() {
   }
 }
 
+/** 刷新时保留最新请求的结果，旧请求失败也不能清空新数据。 */
 async function loadPageOptions() {
+  const requestId = ++latestOptionsRequestId
   try {
     const result = await getPageList({ page_type: 'page', page: 1, page_size: 100 })
+    if (requestId !== latestOptionsRequestId) return
     availablePages.value = result.data.results
   } catch {
+    if (requestId !== latestOptionsRequestId) return
     availablePages.value = []
   }
 }
@@ -175,7 +190,7 @@ function changePage(nextPage: number) {
 
 watch(searchKeyword, () => {
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(resetAndLoad, 150)
+  searchTimer = setTimeout(loadPermissions, 150)
 })
 
 // ============ 查看权限详情 ============
@@ -389,7 +404,12 @@ function formatDate(value: string) {
 }
 
 onMounted(() => Promise.all([loadPermissions(), loadStats(), loadPageOptions()]))
-onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
+onUnmounted(() => {
+  if (searchTimer) clearTimeout(searchTimer)
+  latestRequestId += 1
+  latestStatsRequestId += 1
+  latestOptionsRequestId += 1
+})
 </script>
 
 <template>

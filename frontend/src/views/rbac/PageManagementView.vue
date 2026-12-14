@@ -45,6 +45,8 @@ const message = useMessage()
 const permissionStore = usePermissionStore()
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let latestRequestId = 0
+let latestStatsRequestId = 0
+let latestTreeRequestId = 0
 
 const canCreate = computed(() => permissionStore.hasPermission('pages.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('pages.update'))
@@ -138,13 +140,16 @@ function toggleGroup(pageId: number) {
   collapsedGroupIds.value = next
 }
 
+/** 只采用最后一次统计，避免刷新前的数字覆盖修改后的结果。 */
 async function loadStats() {
+  const requestId = ++latestStatsRequestId
   try {
     const [all, directories, ordinaryPages] = await Promise.all([
       getPageList({ page: 1, page_size: 1 }),
       getPageList({ page_type: 'directory', page: 1, page_size: 1 }),
       getPageList({ page_type: 'page', page: 1, page_size: 1 }),
     ])
+    if (requestId !== latestStatsRequestId) return
     stats.total = all.data.count
     stats.directories = directories.data.count
     stats.pages = ordinaryPages.data.count
@@ -153,7 +158,13 @@ async function loadStats() {
   }
 }
 
+/** 筛选或刷新已经带上最新关键词时，取消等待中的搜索，避免重复请求。 */
 async function loadPages() {
+  if (searchTimer !== null) {
+    clearTimeout(searchTimer)
+    searchTimer = null
+    currentPage.value = 1
+  }
   const requestId = ++latestRequestId
   const firstLoad = !hasLoaded.value
   if (firstLoad) isLoading.value = true
@@ -191,11 +202,15 @@ async function loadPages() {
   }
 }
 
+/** 刷新时保留最新请求的结果，旧请求失败也不能清空新数据。 */
 async function loadTree() {
+  const requestId = ++latestTreeRequestId
   try {
     const result = await getPageTree()
+    if (requestId !== latestTreeRequestId) return
     pageTree.value = result.data
   } catch {
+    if (requestId !== latestTreeRequestId) return
     pageTree.value = []
   }
 }
@@ -223,18 +238,18 @@ function clearSecondaryFilters() {
 function changePage(value: number) {
   if (value < 1 || value > totalPages.value || value === currentPage.value) return
   currentPage.value = value
+  void loadPages()
 }
 
-watch([typeFilter, statusFilter, pageSize, currentPage], () => void loadPages())
+// 页码由翻页动作直接处理，避免搜索回到第一页时重复加载。
+watch([typeFilter, statusFilter, pageSize], () => void loadPages())
 watch(searchKeyword, () => {
   if (searchTimer) clearTimeout(searchTimer)
-  searchTimer = setTimeout(() => {
-    currentPage.value = 1
-    void loadPages()
-  }, 260)
+  searchTimer = setTimeout(loadPages, 260)
 })
 
 // ============ 查看页面详情 ============
+let latestDetailRequestId = 0
 const isDetailOpen = ref(false)
 const isDetailLoading = ref(false)
 const detailError = ref('')
@@ -245,7 +260,9 @@ const detailTabOptions = computed(() => [
   ...(permissionStore.hasPermission('audit_logs.view') ? [{ label: '操作记录', value: 'audit' }] : []),
 ])
 
+/** 每次打开都重新编号，关闭再打开同一页面也不会收到旧详情。 */
 async function openPageDetail(pageItem: PageItem) {
+  const requestId = ++latestDetailRequestId
   selectedPage.value = pageItem
   detailTab.value = 'profile'
   detailError.value = ''
@@ -253,12 +270,20 @@ async function openPageDetail(pageItem: PageItem) {
   isDetailLoading.value = true
   try {
     const result = await getPageDetail(pageItem.id)
+    if (requestId !== latestDetailRequestId) return
     selectedPage.value = result.data
   } catch (error) {
+    if (requestId !== latestDetailRequestId) return
     detailError.value = getApiErrorMessage(error)
   } finally {
-    isDetailLoading.value = false
+    if (requestId === latestDetailRequestId) isDetailLoading.value = false
   }
+}
+
+/** 关闭弹窗时立即作废未返回的详情请求。 */
+function closePageDetail() {
+  latestDetailRequestId += 1
+  isDetailOpen.value = false
 }
 
 // ============ 新建和编辑页面 ============
@@ -451,6 +476,10 @@ function formatDate(value: string) {
 onMounted(() => refreshData())
 onUnmounted(() => {
   if (searchTimer) clearTimeout(searchTimer)
+  latestRequestId += 1
+  latestStatsRequestId += 1
+  latestTreeRequestId += 1
+  latestDetailRequestId += 1
 })
 </script>
 
@@ -592,7 +621,8 @@ onUnmounted(() => {
     </AppDataRegion>
 
     <!-- ============ 页面详情 ============ -->
-    <AppModal v-model="isDetailOpen" title="页面详情" size="medium" stable-body>
+    <AppModal :model-value="isDetailOpen" title="页面详情" size="medium" stable-body
+      @update:model-value="!$event && closePageDetail()">
       <div v-if="isDetailLoading" class="detail-state app-tabbed-detail"><i
           class="bi bi-arrow-repeat loading-icon"></i><strong>正在加载页面详情</strong></div>
       <div v-else-if="detailError" class="detail-state app-tabbed-detail is-error"><i
