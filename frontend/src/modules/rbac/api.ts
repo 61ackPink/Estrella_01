@@ -105,13 +105,6 @@ export async function getPermissionList(params?: PermissionListParams) {
   return response.data
 }
 
-export async function getPermissionDetail(permissionId: number) {
-  const response = await request.get<ApiResponse<PermissionItem>>(
-    `/rbac/permissions/${permissionId}/`,
-  )
-  return response.data
-}
-
 export async function createPermission(params: PermissionPayload) {
   const response = await request.post<ApiResponse<PermissionItem>>(
     '/rbac/permissions/',
