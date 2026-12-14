@@ -4,6 +4,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
 import { getApiErrorMessage, getApiFieldErrors } from '@/api/error'
+import { readAllOptions } from '@/api/pagination'
 import { useMessage } from '@/composables/useMessage'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
 import { useCardPagination } from '@/composables/useCardPagination'
@@ -58,6 +59,15 @@ const permissionStore = usePermissionStore()
 const canCreate = computed(() => permissionStore.hasPermission('permissions.create'))
 const canUpdate = computed(() => permissionStore.hasPermission('permissions.update'))
 const canDelete = computed(() => permissionStore.hasPermission('permissions.delete'))
+const canViewPages = computed(() => permissionStore.hasPermission('pages.view'))
+const loadingPages = ref(false)
+const pageOptionsError = ref('')
+const pageOptionsHint = computed(() => {
+  if (!canViewPages.value) return '缺少页面查看权限，无法选择所属页面。'
+  if (loadingPages.value) return '正在加载所属页面…'
+  if (pageOptionsError.value) return pageOptionsError.value
+  return availablePages.value.length ? '' : '暂无可选的普通页面。'
+})
 const hasRowActions = computed(() => canUpdate.value || canDelete.value)
 
 let latestRequestId = 0
@@ -152,18 +162,35 @@ async function loadStats() {
   }
 }
 
-/** 刷新时保留最新请求的结果，旧请求失败也不能清空新数据。 */
+/** 只读取有权查看的普通页面，翻页期间如果权限变了就停止读取。 */
 async function loadPageOptions() {
   const requestId = ++latestOptionsRequestId
-  try {
-    const result = await getPageList({ page_type: 'page', page: 1, page_size: 100 })
-    if (requestId !== latestOptionsRequestId) return
-    availablePages.value = result.data.results
-  } catch {
-    if (requestId !== latestOptionsRequestId) return
+  pageOptionsError.value = ''
+  loadingPages.value = canViewPages.value
+  if (!canViewPages.value) {
     availablePages.value = []
+    return
+  }
+  try {
+    const rows = await readAllOptions((page) => {
+      if (requestId !== latestOptionsRequestId) throw new Error('页面选项请求已失效')
+      return getPageList({ page_type: 'page', page, page_size: 100 })
+    })
+    if (requestId !== latestOptionsRequestId) return
+    availablePages.value = rows
+  } catch (error) {
+    if (requestId !== latestOptionsRequestId) return
+    pageOptionsError.value = getApiErrorMessage(error)
+  } finally {
+    if (requestId === latestOptionsRequestId) loadingPages.value = false
   }
 }
+
+watch(canViewPages, (allowed) => {
+  void loadPageOptions()
+  // 不保留已经无法看到的筛选条件。
+  if (!allowed && pageFilter.value) clearSecondaryFilters()
+})
 
 async function refreshData() {
   if (isLoading.value || isUpdating.value) return
@@ -243,7 +270,9 @@ function updatePermissionPage(value: string | number) {
   clearPermissionFieldError('page_id')
 }
 
+/** 新建权限必须能选择所属页面。 */
 function openCreateModal() {
+  if (pageOptionsHint.value) return
   formMode.value = 'create'
   formTarget.value = null
   Object.assign(permissionForm, { name: '', code: '', pageId: '', description: '', isActive: true })
@@ -267,18 +296,23 @@ function openEditModal(permission: PermissionItem) {
   isFormOpen.value = true
 }
 
+/** 编辑时若无法选择页面，保留已有归属，仍然允许修改其他字段。 */
 function validateForm() {
   resetFormErrors()
   if (permissionForm.name.trim().length < 2) formErrors.name = '权限名称至少需要 2 个字符'
-  if (!/^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$/.test(permissionForm.code.trim())) {
+  // 后端允许多段编码，例如 inventory.stock.view，编辑时也要能保留它。
+  if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/.test(permissionForm.code.trim())) {
     formErrors.code = '权限编码必须使用“模块.操作”格式'
   }
-  if (!permissionForm.pageId) formErrors.page_id = '请选择权限所属页面'
+  if (!pageOptionsHint.value && !availablePages.value.some((item) => String(item.id) === permissionForm.pageId)) {
+    formErrors.page_id = '请选择权限所属页面'
+  }
   return !Object.keys(formErrors).length
 }
 
+/** 选项不可用时不提交页面编号，避免把原来的归属改成空值。 */
 async function submitForm() {
-  if (isFormSubmitting.value) return
+  if (isFormSubmitting.value || (formMode.value === 'create' && pageOptionsHint.value)) return
 
   const canSubmit = formMode.value === 'create' ? canCreate.value : canUpdate.value
   if (!canSubmit) {
@@ -291,18 +325,18 @@ async function submitForm() {
     return
   }
   isFormSubmitting.value = true
-  const payload: PermissionPayload = {
+  const payload: Omit<PermissionPayload, 'page_id'> = {
     name: permissionForm.name.trim(),
     code: permissionForm.code.trim(),
-    page_id: Number(permissionForm.pageId),
     description: permissionForm.description.trim(),
     is_active: permissionForm.isActive,
   }
 
   try {
+    const withPage = { ...payload, page_id: Number(permissionForm.pageId) }
     const result = formMode.value === 'create'
-      ? await createPermission(payload)
-      : await updatePermission(formTarget.value!.id, payload)
+      ? await createPermission(withPage)
+      : await updatePermission(formTarget.value!.id, pageOptionsHint.value ? payload : withPage)
     closeFormAfterSave()
     message.success(result.message)
     await Promise.all([loadPermissions(), loadStats()])
@@ -419,7 +453,7 @@ onUnmounted(() => {
       <AppStatGroup :items="statItems" aria-label="权限统计" :mobile-columns="3" />
       <div class="header-actions">
         <AppSearchInput v-model="searchKeyword" placeholder="搜索权限名称或编码" aria-label="搜索操作权限" />
-        <AppButton v-if="canCreate" class="create-button" @click="openCreateModal">
+        <AppButton v-if="canCreate" class="create-button" :disabled="!!pageOptionsHint" @click="openCreateModal">
           <template #icon><i class="bi bi-plus-lg" aria-hidden="true"></i></template>
           新建权限
         </AppButton>
@@ -434,8 +468,9 @@ onUnmounted(() => {
           @update:model-value="statusFilter = $event as StatusFilter; resetAndLoad()" />
       </template>
       <template #filters>
-        <AppFilterField label="所属页面">
+        <AppFilterField v-if="canViewPages" label="所属页面">
           <AppSelect class="page-filter-select" :model-value="pageFilter" :options="pageOptions" aria-label="所属页面"
+            :disabled="!!pageOptionsHint && !pageFilter"
             @update:model-value="pageFilter = String($event); resetAndLoad()" />
         </AppFilterField>
         <AppSelect class="page-size-select" :model-value="String(pageSize)" :options="pageSizeOptions" aria-label="每页数量"
@@ -449,6 +484,11 @@ onUnmounted(() => {
         </div>
       </template>
     </AppResponsiveFilterBar>
+
+    <div v-if="pageOptionsHint && !loadingPages" class="app-form-caption" role="status">
+      {{ pageOptionsHint }}
+      <AppButton v-if="pageOptionsError" variant="secondary" @click="loadPageOptions">重新加载所属页面</AppButton>
+    </div>
 
     <!-- ============ 稳定权限数据区 ============ -->
     <AppDataRegion class="permission-content" :loading="isLoading" :updating="isUpdating"
@@ -561,7 +601,7 @@ onUnmounted(() => {
           label="权限编码"
           required
           :error="formErrors.code"
-          :helper="formTarget?.is_system ? '系统权限不能修改编码。' : '使用“模块.操作”格式，例如 users.view。'"
+          :helper="formTarget?.is_system ? '系统权限不能修改编码。' : '用点分隔模块和操作，例如 users.view 或 inventory.stock.view。'"
         >
           <input id="permission-code" v-model="permissionForm.code" class="app-field-control" maxlength="100" placeholder="例如：users.view"
             :disabled="formTarget?.is_system" :class="{ 'is-error': invalid }" :aria-invalid="invalid"
@@ -572,10 +612,13 @@ onUnmounted(() => {
           v-slot="{ invalid, describedBy }"
           control-id="permission-page"
           label="所属页面"
-          required
+          :required="!pageOptionsHint"
+          :helper="pageOptionsHint"
           :error="formErrors.page_id"
         >
-          <AppSelect control-id="permission-page" class="app-field-control" :class="{ 'is-error': invalid }"
+          <input v-if="pageOptionsHint" id="permission-page" class="app-field-control" readonly
+            :value="formTarget?.page_name || '未关联页面'" :aria-describedby="describedBy" />
+          <AppSelect v-else control-id="permission-page" class="app-field-control" :class="{ 'is-error': invalid }"
             :model-value="permissionForm.pageId" :options="formPageOptions" :aria-invalid="invalid"
             :aria-describedby="describedBy" @update:model-value="updatePermissionPage" />
         </AppFormField>
@@ -589,7 +632,8 @@ onUnmounted(() => {
       </form>
       <template #footer>
         <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
-        <AppButton :loading="isFormSubmitting" loading-text="正在保存" @click="submitForm">保存权限</AppButton>
+        <AppButton :loading="isFormSubmitting" :disabled="formMode === 'create' && !!pageOptionsHint"
+          loading-text="正在保存" @click="submitForm">保存权限</AppButton>
       </template>
     </AppModal>
 

@@ -16,6 +16,7 @@ import {
   getApiFieldErrors,
 } from '@/api/error'
 import { useFormModalGuard } from '@/composables/useFormModalGuard'
+import { readAllOptions } from '@/api/pagination'
 import { useMessage } from '@/composables/useMessage'
 import { useCurrentUser } from '@/composables/useCurrentUser'
 import { useCardPagination } from '@/composables/useCardPagination'
@@ -90,6 +91,8 @@ const selectedRoleId = ref('')
 const isRoleLoading = ref(false)
 const isRoleSubmitting = ref(false)
 const roleError = ref('')
+const roleLoadError = ref('')
+let roleRequestId = 0
 
 const {
   isDiscardOpen: isRoleDiscardOpen,
@@ -120,6 +123,8 @@ const {
 const message = useMessage()
 const { currentUser } = useCurrentUser()
 const permissionStore = usePermissionStore()
+const canReadRoleOptions = computed(() =>
+  permissionStore.hasPermission('users.update') && permissionStore.hasPermission('roles.view'))
 
 const filters = reactive({
   keyword: '',
@@ -322,9 +327,9 @@ function canChangeUserStatus(user: ManagedUser) {
   return permissionStore.hasPermission('users.update') && !user.is_root && user.id !== currentUser.value?.id
 }
 
+/** 分配角色需要同时能改用户、看角色，并且不能修改自己或根管理员。 */
 function canAssignUserRole(user: ManagedUser) {
-  return permissionStore.hasPermission('users.update') &&
-    permissionStore.hasPermission('roles.view') &&
+  return canReadRoleOptions.value &&
     !user.is_root &&
     user.id !== currentUser.value?.id
 }
@@ -381,19 +386,34 @@ function getUserActions(user: ManagedUser) {
 }
 
 // ============ 分配用户角色 ============
-async function loadRoles() {
-  if (isRoleLoading.value) return
+watch(canReadRoleOptions, (allowed) => {
+  if (allowed) return
+  // 收回权限时清掉缓存，迟到的角色清单也不能再显示。
+  roleRequestId += 1
+  roles.value = []
+  isRoleLoading.value = false
+  isRoleModalOpen.value = false
+  isRoleDiscardOpen.value = false
+})
 
+/** 读取所有角色，只有整份清单成功返回后才允许分配。 */
+async function loadRoles() {
+  if (isRoleLoading.value || !canReadRoleOptions.value) return
+
+  const requestId = ++roleRequestId
   isRoleLoading.value = true
-  roleError.value = ''
+  roleLoadError.value = ''
 
   try {
-    const result = await getRoleList({ page: 1, page_size: 100 })
-    roles.value = result.data.results
+    const rows = await readAllOptions((page) => {
+      if (requestId !== roleRequestId) throw new Error('角色选项请求已失效')
+      return getRoleList({ page, page_size: 100 })
+    })
+    if (requestId === roleRequestId) roles.value = rows
   } catch (error) {
-    roleError.value = getApiErrorMessage(error)
+    if (requestId === roleRequestId) roleLoadError.value = getApiErrorMessage(error)
   } finally {
-    isRoleLoading.value = false
+    if (requestId === roleRequestId) isRoleLoading.value = false
   }
 }
 
@@ -411,7 +431,9 @@ function openRoleModal(user: ManagedUser) {
   }
 }
 
+/** 角色还没读完或读取失败时，不允许把未加载的选择当成清除角色。 */
 async function submitRoleAssignment() {
+  if (isRoleLoading.value || roleLoadError.value) return
   if (!roleTarget.value || isRoleSubmitting.value || !canAssignUserRole(roleTarget.value)) return
 
   const nextRoleId = selectedRoleId.value ? Number(selectedRoleId.value) : null
@@ -629,6 +651,7 @@ watch(
 )
 
 onUnmounted(() => {
+  roleRequestId += 1
   if (searchTimer) clearTimeout(searchTimer)
   latestRequestId += 1
   latestStatsRequestId += 1
@@ -830,15 +853,15 @@ onUnmounted(() => {
         <div class="role-field">
           <label>用户角色</label>
           <AppSelect v-model="selectedRoleId" :options="roleOptions" placeholder="请选择用户角色" aria-label="选择用户角色"
-            :disabled="isRoleLoading || isRoleSubmitting" />
+            :disabled="isRoleLoading || !!roleLoadError || isRoleSubmitting" />
           <small v-if="isRoleLoading">正在加载角色...</small>
           <small v-else-if="selectedRole">{{ selectedRole.description || '这个角色暂时没有说明' }}</small>
-          <small v-else>清除角色后，该用户将处于待分配状态。</small>
+          <small v-else-if="!roleLoadError">清除角色后，该用户将处于待分配状态。</small>
         </div>
 
-        <p v-if="roleError" class="role-error">
-          {{ roleError }}
-          <button v-if="!roles.length" type="button" @click="loadRoles">重新加载</button>
+        <p v-if="roleLoadError || roleError" class="role-error">
+          {{ roleLoadError || roleError }}
+          <button v-if="roleLoadError" type="button" @click="loadRoles">重新加载</button>
         </p>
       </form>
 
@@ -847,7 +870,7 @@ onUnmounted(() => {
           取消
         </AppButton>
         <AppButton type="submit" form="role-assignment-form" :loading="isRoleSubmitting" loading-text="正在保存"
-          :disabled="isRoleLoading || Boolean(roleError && !roles.length)">
+          :disabled="isRoleLoading || !!roleLoadError">
           保存角色
         </AppButton>
       </template>

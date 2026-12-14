@@ -1,24 +1,14 @@
 // 这个文件负责加载选仓数据、查询整仓库存和组合库存，以及同步组合关系。
 
 import request from '@/api/request'
+import { readAllOptions } from '@/api/pagination'
 import type { BundleStockSnapshot, BundleSyncResult, IntegrationStockSnapshot } from '@/modules/inventory/types'
 import type { ApiResponse } from '@/types/api'
 import {
-  listIntegrations, listIntegrationWarehouses, readIntegrationDefaultWarehouse, type IntegrationPage,
+  listIntegrations, listIntegrationWarehouses, readIntegrationDefaultWarehouse,
 } from '@/modules/integrations/api'
 
 // ============ 库存和组合查询共用的选仓数据 ============
-/** 先读第一页拿到总页数，再读齐剩余选项，避免下拉框只显示第一页。 */
-async function readAllOptions<T>(readPage: (page: number) => Promise<{ data: IntegrationPage<T> }>) {
-  const { data: first } = await readPage(1)
-  const rows = [...first.results]
-  for (let page = 2; page <= first.total_pages; page += 1) {
-    const { data } = await readPage(page)
-    rows.push(...data.results)
-  }
-  return rows
-}
-
 /**
  * 读齐所有连接，只保留启用的账号。仅有一个可用账号时自动选中。
  *
