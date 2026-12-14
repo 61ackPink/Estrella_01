@@ -1,6 +1,6 @@
 <script setup lang="ts">
 // 授权弹窗独立管理页面树、操作权限和未保存的修改。
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref } from 'vue'
 
 import { getApiErrorMessage } from '@/api/error'
 import { useMessage } from '@/composables/useMessage'
@@ -29,7 +29,9 @@ const initialPermissionIds = ref<number[]>([])
 const activePageId = ref<number | null>(null)
 const isAuthorizationLoading = ref(false)
 const isAuthorizationSaving = ref(false)
-const authorizationError = ref('')
+const loadError = ref('')
+let loadRevision = 0
+onBeforeUnmount(() => { loadRevision += 1 })
 const pageSearchKeyword = ref('')
 const collapsedAuthorizationDirectoryIds = ref(new Set<number>())
 
@@ -137,7 +139,7 @@ function requestCloseAuthorization() {
     return
   }
 
-  isAuthorizationOpen.value = false
+  closeAuthorization()
 }
 
 /** 关闭按钮和遮罩点击都走同一套未保存检查。 */
@@ -150,8 +152,9 @@ function handleAuthorizationModelUpdate(value: boolean) {
   requestCloseAuthorization()
 }
 
-/** 确认放弃后同时关闭提示和授权弹窗。 */
-function discardAuthorizationChanges() {
+/** 关闭时作废未完成的读取，避免旧结果或错误提示影响下次打开。 */
+function closeAuthorization() {
+  loadRevision += 1
   isAuthorizationDiscardOpen.value = false
   isAuthorizationOpen.value = false
 }
@@ -343,13 +346,24 @@ function clearPermissionGroup(permissions: PermissionItem[]) {
 
 /** 检查操作权限后打开弹窗，读取目标角色可分配和已选的权限。 */
 async function openAuthorizationModal(role: RoleItem) {
+  if (isAuthorizationSaving.value) return
   if (!props.canAuthorizeRole(role)) {
     message.warning('不能修改自己当前角色的权限。')
     return
   }
 
+  // 即使连续打开同一个角色，也只接收最后一次请求的结果。
+  const revision = ++loadRevision
   authorizationTarget.value = role
-  authorizationError.value = ''
+  authorizationPages.value = []
+  authorizationPermissions.value = []
+  selectedPageIds.value = new Set()
+  selectedPermissionIds.value = new Set()
+  initialPageIds.value = []
+  initialPermissionIds.value = []
+  activePageId.value = null
+  isAuthorizationDiscardOpen.value = false
+  loadError.value = ''
   pageSearchKeyword.value = ''
   collapsedAuthorizationDirectoryIds.value = new Set()
   isAuthorizationOpen.value = true
@@ -357,6 +371,7 @@ async function openAuthorizationModal(role: RoleItem) {
 
   try {
     const result = await getRoleAuthorization(role.id)
+    if (revision !== loadRevision) return
     authorizationPages.value = result.data.available_pages
     authorizationPermissions.value = result.data.available_permissions
     const normalizedPageIds = normalizeSelectedPages(new Set(result.data.page_ids))
@@ -377,37 +392,47 @@ async function openAuthorizationModal(role: RoleItem) {
     ))
     activePageId.value = firstPageWithPermissions?.id ?? null
   } catch (error) {
-    authorizationError.value = getApiErrorMessage(error)
-    message.error(authorizationError.value)
+    if (revision !== loadRevision) return
+    loadError.value = getApiErrorMessage(error)
+    message.error(loadError.value)
   } finally {
-    isAuthorizationLoading.value = false
+    if (revision === loadRevision) isAuthorizationLoading.value = false
   }
 }
 
 /** 保存前再检查一次操作权限，改到自己的角色时刷新当前账号权限。 */
 async function saveAuthorization() {
-  if (!authorizationTarget.value || isAuthorizationSaving.value) return
-  if (!props.canAuthorizeRole(authorizationTarget.value)) {
+  const role = authorizationTarget.value
+  // 授权接口会整体替换权限，清单还没读成功时不能提交空集合。
+  if (!role || !isAuthorizationOpen.value || isAuthorizationLoading.value || loadError.value || isAuthorizationSaving.value) return
+  if (!props.canAuthorizeRole(role)) {
     message.warning('当前账号不能修改这个角色的权限')
     return
   }
   isAuthorizationSaving.value = true
 
   try {
-    const result = await updateRoleAuthorization(authorizationTarget.value.id, {
+    const result = await updateRoleAuthorization(role.id, {
       page_ids: [...selectedPageIds.value],
       permission_ids: [...selectedPermissionIds.value],
     })
     initialPageIds.value = result.data.page_ids
     initialPermissionIds.value = result.data.permission_ids
-    if (authorizationTarget.value.id === permissionStore.roleId) {
-      await permissionStore.loadAccess({ force: true })
+    if (role.id === permissionStore.roleId) {
+      try {
+        await permissionStore.loadAccess({ force: true })
+      } catch {
+        // 服务端已经保存成功，刷新失败时不要让用户重复提交。
+        closeAuthorization()
+        message.warning('授权已保存，当前账号权限刷新失败，请刷新页面。')
+        return
+      }
     }
-    isAuthorizationOpen.value = false
+    closeAuthorization()
     message.success(result.message)
   } catch (error) {
-    authorizationError.value = getApiErrorMessage(error)
-    message.error(authorizationError.value)
+    // 保存失败只提示原因，保留当前勾选，方便用户修改后重试。
+    message.error(getApiErrorMessage(error))
   } finally {
     isAuthorizationSaving.value = false
   }
@@ -436,8 +461,8 @@ defineExpose({ open: openAuthorizationModal })
       </header>
       <div v-if="isAuthorizationLoading" class="authorization-state"><i
           class="bi bi-arrow-repeat loading-icon"></i><span>正在加载授权信息...</span></div>
-      <div v-else-if="authorizationError" class="authorization-state is-error"><i
-          class="bi bi-exclamation-circle"></i><span>{{ authorizationError }}</span></div>
+      <div v-else-if="loadError" class="authorization-state is-error"><i
+          class="bi bi-exclamation-circle"></i><span>{{ loadError }}</span></div>
       <div v-else class="authorization-layout">
         <nav class="page-tree" aria-label="页面权限">
           <div class="page-search">
@@ -534,7 +559,7 @@ defineExpose({ open: openAuthorizationModal })
         取消
       </AppButton>
       <AppButton :loading="isAuthorizationSaving" loading-text="正在保存"
-        :disabled="isAuthorizationLoading || Boolean(authorizationError)" @click="saveAuthorization">
+        :disabled="isAuthorizationLoading || Boolean(loadError)" @click="saveAuthorization">
         保存授权
       </AppButton>
     </template>
@@ -543,7 +568,7 @@ defineExpose({ open: openAuthorizationModal })
   <!-- ============ 放弃未保存的授权修改 ============ -->
   <AppConfirmModal v-model="isAuthorizationDiscardOpen" title="放弃授权修改" heading="确定关闭角色授权？"
     description="当前权限配置还没有保存，关闭后本次修改将会丢失。" variant="danger" icon="bi bi-exclamation-circle" confirm-text="放弃修改"
-    cancel-text="继续编辑" @confirm="discardAuthorizationChanges" />
+      cancel-text="继续编辑" @confirm="closeAuthorization" />
 </template>
 
 <style scoped>
