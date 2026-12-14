@@ -252,6 +252,7 @@ onUnmounted(() => {
   z-index: 1000;
   inset: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   padding: var(--space-6);
   overflow-y: auto;
   background: var(--color-overlay);
@@ -350,7 +351,9 @@ onUnmounted(() => {
 }
 
 .modal-header h2 {
+  min-width: 0;
   margin: 0;
+  overflow-wrap: anywhere;
   color: var(--color-heading);
   font-size: var(--font-size-section-title);
   font-weight: 600;
@@ -518,6 +521,7 @@ onUnmounted(() => {
   }
 
   .modal-header {
+    gap: var(--space-2);
     min-height: var(--modal-section-height);
     padding: var(--space-3) var(--space-4);
   }
@@ -536,6 +540,20 @@ onUnmounted(() => {
     min-width: 0;
     min-height: var(--control-height-large);
     flex: 1 1 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .modal-overlay {
+    padding-inline: var(--space-3);
+  }
+
+  .modal-panel {
+    width: 100%;
+  }
+
+  .modal-footer {
+    gap: var(--space-2);
   }
 }
 

@@ -207,7 +207,6 @@ onUnmounted(() => {
     gap: var(--space-2);
     grid-template-areas:
       'primary primary'
-      'toggle tools'
       'toggle tools';
     grid-template-columns: minmax(0, 1fr) auto;
   }
@@ -253,6 +252,8 @@ onUnmounted(() => {
   .mobile-filter-toggle {
     display: inline-flex;
     min-width: 0;
+    padding-inline: var(--space-2);
+    gap: var(--space-1);
     grid-area: toggle;
   }
 
@@ -263,14 +264,23 @@ onUnmounted(() => {
 
   .filter-tools {
     min-width: 0;
+    flex-wrap: wrap;
     justify-content: flex-end;
     grid-area: tools;
   }
 
 }
 
+@media (max-width: 380px) {
+  /* 有筛选数量时优先留住文字，给旁边的排序框腾出空间。 */
+  .mobile-filter-toggle > i {
+    display: none;
+  }
+}
+
 .mobile-filter-form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
 }
 

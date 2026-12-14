@@ -87,9 +87,10 @@ const resolvedMobileColumns = computed(() => (
   .mobile-stat-summary > div {
     position: relative;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     min-width: 0;
     gap: 2px;
-    padding: 2px var(--space-3);
+    padding: 2px clamp(var(--space-1), calc(5vw - 12px), var(--space-3));
   }
 
   .mobile-stat-summary > div:first-child {
@@ -120,6 +121,8 @@ const resolvedMobileColumns = computed(() => (
 
   .mobile-stat-summary dd {
     margin: 0;
+    overflow-wrap: anywhere;
+    font-variant-numeric: tabular-nums;
     color: var(--color-heading);
     font-size: var(--font-size-section-title);
     font-weight: 750;

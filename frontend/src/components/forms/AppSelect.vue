@@ -593,6 +593,14 @@ onUnmounted(() => {
   }
 }
 
+/* 手机筛选栏一行要放两个控件，给选中的文字留出空间。 */
+@media (max-width: 380px) {
+  .app-select:not(.is-icon) .select-trigger {
+    gap: var(--space-1);
+    padding-inline: var(--space-2);
+  }
+}
+
 /* ============ 展开动画 ============ */
 .select-options-enter-active,
 .select-options-leave-active {

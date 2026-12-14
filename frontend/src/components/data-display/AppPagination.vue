@@ -30,13 +30,11 @@ const emit = defineEmits<{
 
 const safeTotalPages = computed(() => Math.max(props.totalPages, 1))
 
-const pageDescription = computed(() => {
-  if (props.loading) return '正在加载数据'
-  if (props.totalItems === 0) return `共 0 ${props.itemLabel}`
-
+// 窄屏只隐藏当前页的范围，总数和翻页按钮始终保留。
+const pageRange = computed(() => {
   const start = (props.currentPage - 1) * props.pageSize + 1
   const end = Math.min(props.currentPage * props.pageSize, props.totalItems)
-  return `显示 ${start}-${end}，共 ${props.totalItems} ${props.itemLabel}`
+  return `显示 ${start}-${end}，`
 })
 
 function changePage(page: number) {
@@ -51,7 +49,10 @@ function changePage(page: number) {
 
 <template>
   <footer class="app-pagination" :class="[`is-${variant}`, { 'is-loading': loading }]" :aria-label="ariaLabel">
-    <span class="pagination-description">{{ pageDescription }}</span>
+    <span v-if="loading" class="pagination-description">正在加载数据</span>
+    <span v-else class="pagination-description">
+      <span v-if="totalItems" class="pagination-range">{{ pageRange }}</span>共 {{ totalItems }} {{ itemLabel }}
+    </span>
 
     <div class="pagination-controls">
       <button
@@ -85,6 +86,7 @@ function changePage(page: number) {
 }
 
 .app-pagination {
+  container-type: inline-size;
   justify-content: space-between;
   gap: var(--space-4);
   margin-top: auto;
@@ -143,6 +145,19 @@ function changePage(page: number) {
   color: var(--color-text-secondary);
   font-weight: 600;
   text-align: center;
+  white-space: nowrap;
+}
+
+/* 弹窗里的分页比页面窄，按分页本身的可用宽度决定是否精简。 */
+@container (max-width: 380px) {
+  .pagination-range {
+    display: none;
+  }
+
+  .pagination-description {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
 }
 
 @media (max-width: 820px) {

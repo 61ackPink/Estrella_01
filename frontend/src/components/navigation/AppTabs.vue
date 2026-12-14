@@ -31,12 +31,23 @@ const indicatorStyle = ref<CSSProperties>({
 let resizeObserver: ResizeObserver | null = null
 let indicatorFrame = 0
 
-function updateIndicator() {
-  if (props.variant !== 'segmented') return
+/** 只横向移动标签栏，让选中的标签露出来，避免把弹窗正文一起滚走。 */
+function revealActiveTab(root: HTMLElement, button: HTMLElement) {
+  if (root.scrollWidth <= root.clientWidth) return
+  const start = button.offsetLeft
+  const end = start + button.offsetWidth
+  if (start < root.scrollLeft) root.scrollLeft = start
+  else if (end > root.scrollLeft + root.clientWidth) root.scrollLeft = end - root.clientWidth
+}
 
+/** 两种标签都要跟随选中项，只有分段标签需要计算滑块的位置。 */
+function updateIndicator() {
   const root = tabsRoot.value
   const activeButton = root?.querySelector<HTMLElement>('button[aria-selected="true"]')
-  if (!activeButton) return
+  if (!root || !activeButton) return
+
+  revealActiveTab(root, activeButton)
+  if (props.variant !== 'segmented') return
 
   indicatorStyle.value = {
     '--tab-indicator-x': `${activeButton.offsetLeft}px`,
@@ -203,9 +214,11 @@ onUnmounted(() => {
   transform: scaleX(1);
 }
 
-@media(max-width:640px) {
+@media (max-width: 820px) {
   .app-tabs {
     display: flex;
+    min-width: 0;
+    max-width: 100%;
     overflow-x: auto;
     scrollbar-width: none
   }
@@ -217,6 +230,7 @@ onUnmounted(() => {
   .app-tabs button {
     min-width: 88px;
     flex: 1 0 auto;
+    white-space: nowrap;
     padding-inline: var(--space-3)
   }
 

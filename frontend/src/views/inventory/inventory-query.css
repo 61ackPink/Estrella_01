@@ -1,6 +1,7 @@
 /* 库存和组合查询共用工具栏、读取时间和列表布局，各自的商品行样式留在页面里。 */
 .inventory-page {
   display: flex;
+  min-width: 0;
   width: 100%;
   min-height: var(--admin-page-min-height);
   flex-direction: column;
@@ -64,6 +65,7 @@
 
 .inventory-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
   margin: 0;
   padding: 0;

@@ -21,7 +21,9 @@ withDefaults(defineProps<{
 <style scoped>
 .app-stat-card {
   display: flex;
-  width: 150px;
+  /* 常规数字保持原宽度，位数多时随内容扩展，由统计组负责换行。 */
+  width: max-content;
+  flex-shrink: 0;
   min-width: 150px;
   height: 76px;
   min-height: 76px;
