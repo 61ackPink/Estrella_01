@@ -604,9 +604,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 }
 
 .page-header,
-.toolbar,
 .header-actions,
-.toolbar-right,
 .toolbar-actions {
   display: flex;
   align-items: center
@@ -629,29 +627,12 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   white-space: nowrap;
 }
 
-.toolbar {
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px
-}
-
 .management-toolbar {
   margin-bottom: 18px;
 }
 
-.toolbar-right,
 .toolbar-actions {
   gap: 7px
-}
-
-.is-spinning {
-  animation: spin .8s linear infinite
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg)
-  }
 }
 
 .permission-content {
@@ -937,15 +918,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
     justify-content: space-between
   }
 
-  .toolbar {
-    align-items: stretch;
-    flex-direction: column
-  }
-
-  .toolbar-right {
-    justify-content: space-between
-  }
-
   .permission-collection.is-list {
     display: grid
   }
@@ -998,17 +970,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   .header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
-  }
-
-  .toolbar-right {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr))
-  }
-
-  .toolbar-right .page-filter-select,
-  .toolbar-right .page-size-select {
-    width: 100%;
-    min-width: 0;
   }
 
   /* 手机端筛选和操作各占一行，避免按钮跟随可用宽度随机换位。 */
@@ -1145,15 +1106,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
 
 .header-actions {
   gap: var(--space-3);
-}
-
-.toolbar {
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.toolbar-right {
-  gap: var(--space-2);
 }
 
 .permission-collection.is-grid {

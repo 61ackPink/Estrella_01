@@ -1171,31 +1171,6 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.stat-icon {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 auto;
-  border-radius: 50%;
-  font-size: 18px;
-  place-items: center
-}
-
-.stat-icon.is-total {
-  color: var(--color-primary);
-  background: #eeeeff
-}
-
-.stat-icon.is-active {
-  color: #168667;
-  background: #eaf8f3
-}
-
-.stat-icon.is-disabled {
-  color: #a14d5e;
-  background: #fbeef1
-}
-
 .role-header-actions {
   display: flex;
   align-items: center;
@@ -1206,28 +1181,6 @@ onUnmounted(() => {
 .role-header-actions .create-button {
   flex: 0 0 auto;
   white-space: nowrap;
-}
-
-.role-toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 18px;
-  margin-bottom: 18px
-}
-
-.tab-indicator {
-  position: absolute;
-  z-index: 0;
-  top: 5px;
-  left: 5px;
-  width: calc((100% - 20px) / 3);
-  height: 36px;
-  border-radius: 11px;
-  background: #eeeeff;
-  box-shadow: 0 6px 15px rgb(99 102 241 / 10%);
-  transform: translateX(calc(var(--tab-index) * (100% + 5px)));
-  transition: transform 300ms ease-in-out
 }
 
 .toolbar-right {
@@ -1460,12 +1413,6 @@ onUnmounted(() => {
   display: flex
 }
 
-.user-count {
-  display: flex;
-  align-items: center;
-  gap: 5px
-}
-
 .is-list .role-card {
   grid-template-columns: minmax(230px, 1fr) minmax(220px, 1.2fr) minmax(210px, .8fr) minmax(210px, .75fr)
 }
@@ -1510,10 +1457,6 @@ onUnmounted(() => {
 
 .is-list .card-footer>span:last-child {
   text-align: left
-}
-
-.is-list .user-count {
-  min-height: 24px
 }
 
 /* ============ 角色详情 ============ */
@@ -1603,100 +1546,6 @@ onUnmounted(() => {
     height: 46px;
     border-radius: 14px
   }
-}
-
-.confirm-content {
-  text-align: center
-}
-
-.confirm-content>span {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 14px;
-  border-radius: 18px;
-  font-size: 24px;
-  place-items: center
-}
-
-.confirm-content>span.is-danger {
-  color: #c44f66;
-  background: #fff0f3
-}
-
-.confirm-content>span.is-success {
-  color: #168667;
-  background: #eaf8f3
-}
-
-.confirm-content h3,
-.confirm-content p {
-  margin: 0
-}
-
-.confirm-content h3 {
-  color: var(--color-heading);
-  font-size: 18px
-}
-
-.confirm-content p {
-  margin-top: 8px;
-  color: #778399;
-  font-size: 13px;
-  line-height: 1.7
-}
-
-.delete-content>div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 13px;
-  border-radius: 12px;
-  background: #f7f8fa
-}
-
-.delete-content>div>span {
-  display: grid;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  color: #c44f66;
-  background: #fff0f3;
-  place-items: center
-}
-
-.delete-content p,
-.delete-content strong,
-.delete-content small {
-  margin: 0
-}
-
-.delete-content strong,
-.delete-content small {
-  display: block
-}
-
-.delete-content strong {
-  color: var(--color-heading)
-}
-
-.delete-content small {
-  color: #7c8799;
-  font-size: 12px
-}
-
-.delete-content>p {
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 11px;
-  color: #7c8799;
-  background: #f7f8fa;
-  font-size: 12px
-}
-
-.delete-content>p.is-blocked {
-  color: #a13f54;
-  background: #fff0f3
 }
 
 .authorization>header {
@@ -1842,82 +1691,6 @@ onUnmounted(() => {
   font-size: 19px
 }
 
-.page-access {
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 46px;
-  align-items: center;
-  gap: 12px;
-  margin-top: 17px;
-  padding: 14px;
-  border: 1px solid #e3e7ef;
-  border-radius: 14px;
-  background: #f7f8fa
-}
-
-.page-access.is-selected {
-  border-color: rgb(22 134 103 / 22%);
-  background: #f1faf7
-}
-
-.page-access>span {
-  display: grid;
-  width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  color: #8a94a6;
-  background: #fff;
-  place-items: center
-}
-
-.page-access.is-selected>span {
-  color: #168667;
-  background: #e5f6f0
-}
-
-.page-access strong,
-.page-access small {
-  display: block
-}
-
-.page-access strong {
-  color: var(--color-heading);
-  font-size: 13px
-}
-
-.page-access small {
-  margin-top: 2px;
-  color: #7f899b;
-  font-size: 11px
-}
-
-.page-access>button {
-  position: relative;
-  width: 46px;
-  height: 27px;
-  border: 0;
-  border-radius: 999px;
-  background: #c9d0dc
-}
-
-.page-access>button span {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: #fff;
-  transition: transform .2s
-}
-
-.page-access>button.is-on {
-  background: #168667
-}
-
-.page-access>button.is-on span {
-  transform: translateX(19px)
-}
-
 .permission-heading {
   display: flex;
   align-items: flex-end;
@@ -2049,11 +1822,6 @@ onUnmounted(() => {
     justify-content: space-between
   }
 
-  .role-toolbar {
-    align-items: stretch;
-    flex-direction: column
-  }
-
   .toolbar-right {
     justify-content: space-between
   }
@@ -2084,10 +1852,6 @@ onUnmounted(() => {
   .role-header-actions {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto
-  }
-
-  .role-toolbar {
-    gap: 12px
   }
 
   .toolbar-right {
@@ -2181,11 +1945,6 @@ onUnmounted(() => {
 
   .page-granted {
     display: none
-  }
-
-  .page-access {
-    grid-template-columns: 38px minmax(0, 1fr) 46px;
-    padding: 12px
   }
 
   .permission-heading {
@@ -2299,10 +2058,6 @@ onUnmounted(() => {
 .is-list .card-footer>span:last-child strong {
   margin-top: 0;
   font-size: 13px
-}
-
-.is-list .user-count {
-  min-height: 23px
 }
 
 @media(max-width:1300px) {
@@ -2462,17 +2217,6 @@ onUnmounted(() => {
 
 .permission-panel h3 {
   font-size: 20px
-}
-
-.page-access {
-  margin-top: 16px;
-  border-width: 1px;
-  transition: border-color .18s, background .18s, box-shadow .18s
-}
-
-.page-access.is-selected {
-  border-color: rgb(22 134 103 / 28%);
-  box-shadow: 0 8px 20px rgb(22 134 103 / 6%)
 }
 
 .permission-heading {
@@ -3119,8 +2863,7 @@ onUnmounted(() => {
 }
 
 .is-list .role-description>span,
-.is-list .card-footer strong,
-.is-list .user-count {
+.is-list .card-footer strong {
   font-size: var(--list-value-size)
 }
 
@@ -3247,59 +2990,11 @@ onUnmounted(() => {
 }
 
 /* ============ 授权页面可以直接勾选访问权限 ============ */
-.page-item-actions {
-  display: flex;
-  align-items: center;
-  gap: 7px
-}
-
-.page-access-check {
-  display: grid;
-  width: 25px;
-  height: 25px;
-  flex: 0 0 auto;
-  border: 1px solid #dce1e9;
-  border-radius: 8px;
-  color: transparent;
-  background: #fff;
-  cursor: pointer;
-  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
-  place-items: center
-}
-
-.page-access-check:hover {
-  border-color: var(--color-hover-border);
-  background: #f7f7ff
-}
-
-.page-access-check:focus-visible {
-  outline: 3px solid rgb(99 102 241 / 16%);
-  outline-offset: 2px
-}
-
-.page-access-check.is-selected {
-  border-color: var(--color-primary);
-  color: #fff;
-  background: var(--color-primary);
-  box-shadow: 0 5px 12px rgb(99 102 241 / 18%)
-}
-
-.page-access-check i {
-  font-size: 12px
-}
 
 @media(max-width:700px) {
-  .page-item-actions {
-    gap: 0
-  }
 
   .page-count {
     display: none
-  }
-
-  .page-access-check {
-    width: 23px;
-    height: 23px
   }
 }
 
@@ -3402,19 +3097,9 @@ onUnmounted(() => {
   font-size: 10px
 }
 
-.page-item-actions {
-  gap: 5px
-}
-
 .page-count {
   height: 22px;
   border-radius: 999px
-}
-
-.page-access-check {
-  width: 22px;
-  height: 22px;
-  border-radius: 6px
 }
 
 .permission-pane-head {
@@ -4087,19 +3772,6 @@ onUnmounted(() => {
   gap: var(--space-3);
 }
 
-.role-toolbar {
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.tab-indicator {
-  top: var(--space-1);
-  left: var(--space-1);
-  border-radius: var(--radius-small);
-  background: var(--color-primary-soft);
-  box-shadow: var(--shadow-navigation-active);
-}
-
 .toolbar-right {
   gap: var(--space-2);
 }
@@ -4202,8 +3874,7 @@ onUnmounted(() => {
 }
 
 .page-type-icon,
-.directory-collapse,
-.page-access-check {
+.directory-collapse {
   border-radius: var(--radius-small);
 }
 

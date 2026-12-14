@@ -943,79 +943,7 @@ onUnmounted(() => {
   margin-bottom: var(--space-5);
 }
 
-.stat-card {
-  display: flex;
-  align-items: center;
-  min-width: 150px;
-  min-height: 64px;
-  gap: var(--space-3);
-  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-2);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.stat-icon {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  font-size: 18px;
-  place-items: center;
-}
-
-.stat-all {
-  color: var(--color-primary);
-  background: #eeeeff;
-}
-
-.stat-active {
-  color: #168667;
-  background: #eaf8f3;
-}
-
-.stat-pending {
-  color: #a66c13;
-  background: #fff4df;
-}
-
-.stat-card small {
-  display: block;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.stat-card strong {
-  display: block;
-  margin-top: 2px;
-  color: var(--color-heading);
-  font-size: var(--font-size-metric);
-  line-height: 1.2;
-}
-
 /* ============ Tab 和视图切换 ============ */
-.toolbar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  margin-bottom: var(--space-5);
-}
-
-.tab-indicator {
-  position: absolute;
-  z-index: 0;
-  top: var(--space-1);
-  left: var(--space-1);
-  width: calc((100% - 30px) / 5);
-  height: 36px;
-  border-radius: var(--radius-small);
-  background: var(--color-primary-soft);
-  box-shadow: var(--shadow-navigation-active);
-  transform: translateX(calc(var(--tab-index) * (100% + 5px)));
-  transition: transform 300ms ease-in-out;
-}
 
 .view-controls {
   display: flex;
@@ -1136,32 +1064,6 @@ onUnmounted(() => {
   white-space: nowrap;
 }
 
-.role-badge {
-  display: inline-flex;
-  min-height: 26px;
-  align-items: center;
-  margin-top: var(--space-3);
-  padding: 0 var(--space-2);
-  border-radius: var(--radius-small);
-  font-size: var(--font-size-caption);
-  font-weight: 700;
-}
-
-.role-root {
-  color: #555bb2;
-  background: #eeeeff;
-}
-
-.role-assigned {
-  color: #157b62;
-  background: #eaf8f3;
-}
-
-.role-unassigned {
-  color: #9b6715;
-  background: #fff5df;
-}
-
 .card-facts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1185,53 +1087,6 @@ onUnmounted(() => {
   font-size: 13px;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.card-facts .role-badge,
-.card-facts .status-text {
-  display: inline-flex;
-  min-height: 23px;
-  align-items: center;
-  margin-top: 3px;
-  padding: 0 8px;
-  border-radius: var(--radius-small);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.card-facts .role-root {
-  color: #555bb2;
-  background: #eeeeff;
-}
-
-.card-facts .role-assigned {
-  color: #157b62;
-  background: #eaf8f3;
-}
-
-.card-facts .role-unassigned {
-  color: #9b6715;
-  background: #fff5df;
-}
-
-.card-facts .text-active {
-  color: #16805b;
-  background: #eaf8f3;
-}
-
-.card-facts .text-pending_review {
-  color: #a66c13;
-  background: #fff5df;
-}
-
-.card-facts .text-disabled {
-  color: #a14d5e;
-  background: #fbeef1;
-}
-
-.card-facts .text-rejected {
-  color: #c44f66;
-  background: #fff0f3;
 }
 
 .card-footer {
@@ -1362,17 +1217,6 @@ onUnmounted(() => {
   display: none;
 }
 
-/* ============ 状态和分页 ============ */
-.loading-icon {
-  animation: loading-rotate 800ms linear infinite;
-}
-
-@keyframes loading-rotate {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
 /* ============ 用户详情弹出层 ============ */
 .detail-content {
   height: min(400px, calc(100dvh - 190px));
@@ -1426,21 +1270,6 @@ onUnmounted(() => {
   font-size: 12px;
   font-style: normal;
   font-weight: 700;
-}
-
-.detail-profile em.role-root {
-  color: #555bb2;
-  background: #eeeeff;
-}
-
-.detail-profile em.role-assigned {
-  color: #157b62;
-  background: #eaf8f3;
-}
-
-.detail-profile em.role-unassigned {
-  color: #9b6715;
-  background: #fff5df;
 }
 
 /* ============ 分配用户角色弹出层 ============ */
@@ -1527,95 +1356,6 @@ onUnmounted(() => {
   cursor: pointer;
   font-weight: 700;
   text-decoration: underline;
-}
-
-/* ============ 停用和恢复确认弹出层 ============ */
-.status-confirm {
-  padding: 8px 4px 4px;
-  text-align: center;
-}
-
-.status-confirm-icon {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  margin: 0 auto var(--space-4);
-  border-radius: var(--radius-card);
-  font-size: var(--font-size-page-title);
-  place-items: center;
-}
-
-.status-confirm-icon.is-disable {
-  color: #c44f66;
-  background: #fff0f3;
-}
-
-.status-confirm-icon.is-restore {
-  color: #168667;
-  background: #eaf8f3;
-}
-
-.delete-user-confirm {
-  text-align: center
-}
-
-.delete-user-confirm>span {
-  display: grid;
-  width: 58px;
-  height: 58px;
-  margin: 0 auto 14px;
-  border-radius: var(--radius-card);
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background);
-  font-size: var(--font-size-page-title);
-  place-items: center
-}
-
-.delete-user-confirm h3,
-.delete-user-confirm p,
-.delete-user-confirm small {
-  margin: 0
-}
-
-.delete-user-confirm h3 {
-  color: var(--color-heading);
-  font-size: 18px
-}
-
-.delete-user-confirm p {
-  margin-top: 9px;
-  color: var(--color-heading);
-  font-size: 14px
-}
-
-.delete-user-confirm small {
-  display: block;
-  margin-top: 6px;
-  color: var(--color-text-muted);
-  font-size: 12px;
-  line-height: 1.65
-}
-
-.status-confirm h3,
-.status-confirm p {
-  margin: 0;
-}
-
-.status-confirm h3 {
-  color: var(--color-heading);
-  font-size: 18px;
-}
-
-.status-confirm p {
-  max-width: 330px;
-  margin: 8px auto 0;
-  color: #778399;
-  font-size: 13px;
-  line-height: 1.7;
-}
-
-.status-confirm p strong {
-  color: var(--color-heading);
 }
 
 /* ============ 用户审核弹出层 ============ */
@@ -1776,26 +1516,6 @@ onUnmounted(() => {
     align-items: stretch;
     flex-direction: column;
   }
-
-  .toolbar {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .view-actions {
-    justify-content: space-between;
-  }
-}
-
-@media (max-width:620px) {
-  .stat-card {
-    min-width: 0;
-  }
-
-  .tab-indicator {
-    display: none;
-  }
-
 }
 
 @media (max-width:620px) {
@@ -1857,40 +1577,10 @@ onUnmounted(() => {
     font-size: 12px;
   }
 
-  .is-list .role-badge {
-    grid-column: 2;
-    grid-row: 2;
-    justify-self: start;
-    min-height: 24px;
-    margin: 2px 0 0;
-    font-size: var(--font-size-caption);
-  }
-
   .is-list .card-facts {
     display: none;
   }
 
-}
-
-/* ============ 用户状态使用全站状态色 ============ */
-.card-facts .text-active {
-  color: var(--color-status-success);
-  background: var(--color-status-success-background)
-}
-
-.card-facts .text-pending_review {
-  color: var(--color-status-warning);
-  background: var(--color-status-warning-background)
-}
-
-.card-facts .text-disabled {
-  color: var(--color-status-disabled);
-  background: var(--color-status-disabled-background)
-}
-
-.card-facts .text-rejected {
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background)
 }
 
 /* ============ 全站统一状态和列表字段 ============ */
@@ -1901,20 +1591,6 @@ onUnmounted(() => {
 
 .card-facts strong {
   font-size: var(--list-value-size)
-}
-
-.role-assigned,
-.card-facts .role-assigned,
-.detail-profile em.role-assigned {
-  color: var(--color-status-success);
-  background: var(--color-status-success-background)
-}
-
-.role-unassigned,
-.card-facts .role-unassigned,
-.detail-profile em.role-unassigned {
-  color: var(--color-status-warning);
-  background: var(--color-status-warning-background)
 }
 
 .dot-active {
@@ -1982,20 +1658,8 @@ onUnmounted(() => {
   line-height: 1.4;
 }
 
-.detail-content,
-.review-modal-content,
-.role-modal-content {
+.detail-content {
   font-family: var(--font-family-base);
-}
-
-.review-information dt {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.review-information dd {
-  color: var(--color-text);
-  font-size: var(--font-size-body);
 }
 
 </style>

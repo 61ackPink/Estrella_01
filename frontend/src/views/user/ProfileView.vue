@@ -613,42 +613,6 @@ onUnmounted(() => {
     margin: 0 auto;
 }
 
-.page-heading {
-    display: flex;
-    align-items: flex-end;
-    justify-content: space-between;
-    margin-bottom: 20px;
-    padding: 8px 2px 0;
-}
-
-.page-eyebrow {
-    display: block;
-    margin-bottom: 4px;
-    color: var(--color-primary);
-    font-size: 13px;
-    font-weight: 700;
-}
-
-.page-heading h1 {
-    margin: 0;
-    color: var(--color-heading);
-    font-size: 26px;
-    line-height: 1.35;
-}
-
-.page-heading p {
-    margin: 6px 0 0;
-    color: var(--color-text-muted);
-    font-size: 14px;
-}
-
-.profile-content {
-    display: grid;
-    grid-template-columns: 300px minmax(0, 1fr);
-    align-items: start;
-    gap: 26px;
-}
-
 /* ============ 左侧用户卡片 ============ */
 .profile-summary {
     padding: 34px 28px 28px;
@@ -721,12 +685,6 @@ onUnmounted(() => {
     color: var(--color-text-muted);
     font-size: 14px;
     overflow-wrap: anywhere;
-}
-
-.summary-line {
-    height: 1px;
-    margin: 20px 0 17px;
-    background: var(--color-border);
 }
 
 .avatar-help {
@@ -891,22 +849,6 @@ onUnmounted(() => {
 
 /* ============ 手机和平板样式 ============ */
 @media (max-width: 760px) {
-    .profile-content {
-        grid-template-columns: 1fr;
-        gap: 16px;
-    }
-
-    .page-heading {
-        margin-bottom: 16px;
-    }
-
-    .page-heading h1 {
-        font-size: 23px;
-    }
-
-    .page-heading p {
-        font-size: 13px;
-    }
 
     .profile-summary {
         padding: 24px 20px;
@@ -1321,21 +1263,6 @@ onUnmounted(() => {
 /* ============ 本阶段统一个人资料页面视觉规范 ============ */
 .profile-page {
     font-size: var(--font-size-body);
-}
-
-.page-heading {
-    margin-bottom: var(--space-5);
-    padding-top: 0;
-}
-
-.page-heading h1 {
-    font-size: var(--font-size-page-title);
-    font-weight: 600;
-}
-
-.page-heading p {
-    margin-top: var(--space-1);
-    font-size: var(--font-size-secondary);
 }
 
 .settings-shell {

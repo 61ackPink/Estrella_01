@@ -568,34 +568,18 @@ onUnmounted(() => {
   font-family: var(--font-family-base);
 }
 
-.page-topbar,
-.filter-topbar,
-.filter-actions {
+.page-topbar {
   display: flex;
   align-items: center;
 }
 
-.page-topbar,
-.filter-topbar {
+.page-topbar {
   justify-content: space-between;
   gap: var(--space-4);
 }
 
 .audit-search {
   width: min(360px, 100%);
-}
-
-.filter-topbar :deep(.app-tabs) {
-  width: 360px;
-}
-
-.filter-actions {
-  gap: var(--space-2);
-}
-
-.filter-refresh {
-  display: flex;
-  align-items: center;
 }
 
 .object-scope {
@@ -636,30 +620,6 @@ onUnmounted(() => {
 
 .scope-reset-mobile {
   display: none;
-}
-
-.filter-actions :deep(.app-select) {
-  min-width: 150px;
-}
-
-.card-footer button {
-  display: grid;
-  width: var(--control-height-default);
-  height: var(--control-height-default);
-  border: 1px solid transparent;
-  border-radius: var(--radius-control);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
-  cursor: pointer;
-  place-items: center;
-  transition: var(--transition-hover);
-}
-
-.card-footer button:hover {
-  border-color: var(--color-hover-border);
-  color: var(--color-primary);
-  background: var(--color-hover-background);
-  box-shadow: var(--shadow-card-hover);
 }
 
 .audit-data-region {
@@ -963,266 +923,6 @@ onUnmounted(() => {
   color: var(--color-status-danger);
 }
 
-.is-spinning {
-  animation: spin 800ms linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.audit-collection.is-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-4);
-}
-
-.list-header {
-  display: none;
-}
-
-.audit-card {
-  position: relative;
-  display: grid;
-  min-width: 0;
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  cursor: pointer;
-  outline: 0;
-  transition: var(--transition-hover);
-}
-
-.audit-card:hover,
-.audit-card:focus-visible {
-  border-color: var(--color-hover-border);
-  box-shadow: var(--shadow-card-hover);
-}
-
-.is-grid .audit-card {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--space-3);
-  padding: var(--space-4);
-}
-
-.action-cell {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-3);
-}
-
-.action-icon {
-  display: grid;
-  width: 42px;
-  height: 42px;
-  flex: 0 0 42px;
-  border-radius: var(--radius-control);
-  color: var(--color-status-success);
-  background: var(--color-status-success-background);
-  place-items: center;
-}
-
-.action-icon.is-failed {
-  color: var(--color-status-danger);
-  background: var(--color-status-danger-background);
-}
-
-.action-cell div {
-  min-width: 0;
-}
-
-.is-grid .action-cell {
-  grid-column: 1/-1;
-  padding-right: 72px;
-}
-
-.action-cell strong,
-.meta-cell strong {
-  display: block;
-  overflow: hidden;
-  color: var(--color-heading);
-  font-size: 14px;
-  font-weight: 600;
-  line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.action-cell code,
-.meta-cell span {
-  display: block;
-  margin-top: 3px;
-  overflow: hidden;
-  color: var(--color-text-muted);
-  font-family: var(--font-family-base);
-  font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.summary {
-  grid-column: 1/-1;
-  min-height: 42px;
-  margin: 0;
-  padding: var(--space-3);
-  border-radius: var(--radius-control);
-  color: var(--color-text-secondary);
-  background: var(--color-page-background);
-  font-size: var(--font-size-body);
-  line-height: 1.6;
-}
-
-.meta-cell small,
-.result-cell small,
-.time-cell small {
-  display: block;
-  margin-bottom: 4px;
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
-}
-
-.result-cell {
-  text-align: right;
-}
-
-.is-grid .result-cell {
-  position: absolute;
-  top: var(--space-4);
-  right: var(--space-4);
-}
-
-.is-grid .result-cell small {
-  display: none;
-}
-
-.time-cell {
-  text-align: right;
-}
-
-.is-grid .time-cell {
-  text-align: left;
-}
-
-.time-cell time {
-  color: var(--color-text);
-  font-size: var(--font-size-secondary);
-}
-
-.card-footer {
-  display: flex;
-  grid-column: 1/-1;
-  align-items: center;
-  justify-content: space-between;
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--color-divider);
-  color: var(--color-text-muted);
-  font-size: var(--font-size-secondary);
-}
-
-.card-footer button {
-  width: 32px;
-  height: 32px;
-}
-
-.audit-collection.is-list {
-  display: grid;
-  overflow: hidden;
-  border: 1px solid var(--color-divider);
-  border-radius: var(--radius-card);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
-
-.is-list .list-header,
-.is-list .audit-card {
-  display: grid;
-  grid-template-columns: minmax(260px, 2fr) minmax(130px, 1fr) minmax(150px, 1fr) 90px 170px 44px;
-  align-items: center;
-  column-gap: var(--space-4);
-}
-
-.is-list .list-header {
-  min-height: 44px;
-  padding: 0 var(--space-4);
-  color: var(--color-text-muted);
-  background: var(--color-page-background);
-  font-size: var(--font-size-caption);
-}
-
-.is-list .audit-card {
-  min-height: 78px;
-  padding: var(--space-3) var(--space-4);
-  border: 0;
-  border-top: 1px solid var(--color-divider);
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.is-list .audit-card:hover {
-  background: var(--color-hover-background);
-}
-
-.is-list .summary {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip: rect(0 0 0 0);
-}
-
-.is-list .action-cell {
-  grid-column: 1;
-}
-
-.is-list .operator {
-  grid-column: 2;
-}
-
-.is-list .target {
-  grid-column: 3;
-}
-
-.is-list .result-cell {
-  grid-column: 4;
-  text-align: left;
-}
-
-.is-list .time-cell {
-  grid-column: 5;
-  text-align: left;
-}
-
-.is-list .card-footer {
-  display: block;
-  grid-column: 6;
-  padding: 0;
-  border: 0;
-}
-
-.is-list .card-footer>span {
-  display: none;
-}
-
-@media (max-width: 1200px) {
-  .audit-collection.is-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-topbar {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-
-  .filter-actions {
-    width: 100%;
-    flex-wrap: wrap;
-  }
-}
-
 @media (max-width: 980px) {
   .audit-workspace {
     display: block;
@@ -1273,35 +973,6 @@ onUnmounted(() => {
 
   .audit-search {
     width: 100%;
-  }
-
-  .filter-topbar :deep(.app-tabs) {
-    width: 100%;
-  }
-
-  .filter-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .filter-actions :deep(.app-select:first-child) {
-    grid-column: 1/-1;
-    grid-row: 1;
-    margin-right: calc(var(--control-height-large) + var(--space-2));
-  }
-
-  .filter-actions :deep(.app-select) {
-    min-width: 0;
-  }
-
-  .filter-actions :deep(.app-date-time-range) {
-    grid-column: 1/-1;
-  }
-
-  .filter-refresh {
-    grid-column: 1/-1;
-    grid-row: 1;
-    justify-self: end;
   }
 
   .audit-list {
@@ -1382,75 +1053,6 @@ onUnmounted(() => {
     display: none;
   }
 
-  .audit-collection.is-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .is-grid .audit-card {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .is-grid .time-cell {
-    grid-column: 1/-1;
-  }
-
-  .is-list .list-header {
-    display: none;
-  }
-
-  .is-list.audit-collection {
-    display: grid;
-    gap: var(--space-3);
-    overflow: visible;
-    border: 0;
-    background: transparent;
-    box-shadow: none;
-  }
-
-  .is-list .audit-card {
-    display: grid;
-    min-height: 0;
-    grid-template-columns: 1fr 1fr;
-    gap: var(--space-3);
-    padding: var(--space-4);
-    border: 1px solid var(--color-divider);
-    border-radius: var(--radius-card);
-    box-shadow: var(--shadow-card);
-  }
-
-  .is-list .action-cell {
-    grid-column: 1/-1;
-  }
-
-  .is-list .operator,
-  .is-list .target,
-  .is-list .result-cell,
-  .is-list .time-cell {
-    grid-column: auto;
-  }
-
-  .is-list .card-footer {
-    display: flex;
-    grid-column: 1/-1;
-    padding-top: var(--space-3);
-    border-top: 1px solid var(--color-divider);
-  }
-
-  .is-list .card-footer>span {
-    display: block;
-  }
-
-  .result-cell,
-  .time-cell {
-    text-align: left;
-  }
-
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .is-spinning {
-    animation-duration: 0.01ms;
-  }
 }
 
 </style>
