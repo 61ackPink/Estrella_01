@@ -47,6 +47,7 @@ function getStatusVariant(status: ProductStatus) {
 <template>
   <button type="button" class="product-entry" :class="[
     `is-${viewMode}`,
+    `app-data-${viewMode}`,
     {
       'is-selecting': selectionMode,
       'is-selected': selected,
@@ -154,28 +155,6 @@ function getStatusVariant(status: ProductStatus) {
   box-shadow: var(--shadow-card);
 }
 
-.product-entry.is-grid:hover,
-.product-entry.is-grid:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card-hover);
-  outline: none;
-}
-
-.product-entry.is-list:hover,
-.product-entry.is-list:focus-visible {
-  border-color: var(--color-divider);
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  outline: none;
-}
-
-.product-entry.is-selected:hover,
-.product-entry.is-selected:focus-visible {
-  border-color: var(--color-primary);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-}
 
 .product-entry:disabled {
   cursor: progress;
@@ -440,13 +419,6 @@ function getStatusVariant(status: ProductStatus) {
   }
 }
 
-@media (hover: none) {
-  .product-entry:not(.is-selected):hover {
-    border-color: var(--color-divider);
-    background: var(--color-surface);
-    box-shadow: none;
-  }
-}
 
 @media (prefers-reduced-motion: reduce) {
   .product-entry {

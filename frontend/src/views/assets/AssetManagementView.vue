@@ -692,7 +692,7 @@ onUnmounted(() => {
       >
           <div class="asset-gallery">
             <div class="asset-grid">
-              <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card" :class="{
+              <button v-for="imageAsset in imageAssets" :key="imageAsset.id" class="asset-card app-data-grid" :class="{
                 'is-selecting': isSelectionMode,
                 'is-selected': selectedImageIds.has(imageAsset.id),
               }" type="button" :disabled="isBatchDeleteSubmitting" :title="imageAsset.original_filename" :aria-label="isSelectionMode
@@ -884,11 +884,6 @@ onUnmounted(() => {
   place-items: center;
 }
 
-.asset-card:hover {
-  border-color: var(--color-hover-border);
-  background: var(--color-hover-background);
-  box-shadow: 0 8px 20px color-mix(in srgb, var(--color-heading) 7%, transparent);
-}
 
 .asset-card:focus-visible {
   outline: none;

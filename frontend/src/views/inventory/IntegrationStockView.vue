@@ -5,12 +5,14 @@ import { useCardPagination } from '@/composables/useCardPagination'
 import { useMessage } from '@/composables/useMessage'
 import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { getIntegrationStock } from '@/modules/inventory/api'
-import type { IntegrationStockSnapshot } from '@/modules/inventory/types'
+import type { IntegrationStockRow, IntegrationStockSnapshot } from '@/modules/inventory/types'
 import { useInventoryWarehouseSelection } from '@/modules/inventory/useInventoryWarehouseSelection'
 import InventoryThumbnail from './InventoryThumbnail.vue'
 import InventoryWarehouseFilters from './InventoryWarehouseFilters.vue'
 
 const snapshot = shallowRef<IntegrationStockSnapshot | null>(null)
+// 直接展示点中的库存行，避免同一 SKU 在不同仓库的数量混在一起。
+const selectedProduct = shallowRef<IntegrationStockRow | null>(null)
 const keyword = ref('')
 const availability = ref('all')
 const sortOrder = ref('original')
@@ -84,21 +86,23 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看实时库存'
     : keyword.value || availability.value !== 'all' ? '没有匹配的库存明细' : '该仓暂无库存明细'))
 
-/** 换仓先清掉旧行和筛选条件。 */
+/** 切换仓库或失去权限时，关闭商品详情并清掉旧库存和筛选条件。 */
 function clearStock() {
+  selectedProduct.value = null
   snapshot.value = null
   keyword.value = ''
   availability.value = 'all'
   currentPage.value = 1
 }
 
-/** 只使用这次选仓对应的新版 ID，忽略旧仓迟到的结果。 */
+/** 只读取当前仓的库存，刷新后不再展示上一批商品的详情。 */
 async function loadStock() {
   if (!canView.value || denied.value || connectionId.value === null || selectedWarehouseId.value === undefined) return
   const id = beginRequest()
   try {
     const { data } = await getIntegrationStock({ connection_id: connectionId.value, warehouse_id: selectedWarehouseId.value })
     if (!isCurrent(id)) return
+    selectedProduct.value = null
     snapshot.value = data
     currentPage.value = 1
     version.value += 1
@@ -183,11 +187,15 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
       :empty-title="emptyTitle"
       :retry-text="canView && !denied ? '重新加载' : ''" @retry="retry">
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="库存明细">
-        <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row">
+        <li v-for="(item, index) in visibleRows" :key="index" class="inventory-row"
+          :class="`app-data-${viewMode}`" @click="selectedProduct = item">
           <div class="inventory-product">
             <InventoryThumbnail :src="item.image_url" />
             <div>
-              <strong>{{ item.product_name || item.product_name_en || '未提供商品名称' }}</strong>
+              <button type="button" class="app-data-trigger" aria-haspopup="dialog"
+                :aria-label="`查看 ${item.product_sku} 商品详情`">
+                {{ item.product_name || item.product_name_en || '未提供商品名称' }}
+              </button>
               <AppCopyText :text="item.product_sku" :label="`复制 SKU ${item.product_sku}`" />
             </div>
           </div>
@@ -208,6 +216,28 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
           item-label="条库存明细" @change="currentPage = $event" />
       </template>
     </AppDataRegion>
+
+    <AppModal :model-value="!!selectedProduct" title="商品详情" @close="selectedProduct = null">
+      <template v-if="selectedProduct && snapshot">
+        <div class="inventory-product stock-heading">
+          <InventoryThumbnail :src="selectedProduct.image_url" />
+          <div>
+            <strong>{{ selectedProduct.product_name || selectedProduct.product_name_en || '未提供商品名称' }}</strong>
+            <AppCopyText :text="selectedProduct.product_sku" :label="`复制 SKU ${selectedProduct.product_sku}`" />
+          </div>
+        </div>
+        <AppDetailFields>
+          <div><dt>英文名称</dt><dd>{{ selectedProduct.product_name_en || '—' }}</dd></div>
+          <div><dt>ERP SKU</dt><dd>{{ selectedProduct.erp_sku || '—' }}</dd></div>
+          <div><dt>当前仓库</dt><dd>{{ selectedWarehouseLabel }}（{{ snapshot.warehouse.warehouse_code }}）</dd></div>
+          <div><dt>库存读取时间</dt><dd>{{ readTime }}</dd></div>
+          <div><dt>可用库存</dt><dd>{{ selectedProduct.available_quantity ?? '—' }}</dd></div>
+          <div><dt>在途</dt><dd>{{ selectedProduct.prepare_quantity ?? '—' }}</dd></div>
+          <div><dt>待上架</dt><dd>{{ selectedProduct.pending_quantity ?? '—' }}</dd></div>
+          <div><dt>占用库存</dt><dd>{{ selectedProduct.occupied_quantity ?? '—' }}</dd></div>
+        </AppDetailFields>
+      </template>
+    </AppModal>
   </section>
 </template>
 
@@ -294,6 +324,7 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
 }
 
 .inventory-row {
+  cursor: pointer;
   position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
@@ -407,13 +438,31 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   font-size: var(--font-size-caption);
 }
 
-.inventory-product strong,
+.inventory-product .app-data-trigger {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+}
+
+.stock-heading {
+  margin-bottom: var(--space-3);
+}
+
+.stock-heading .inventory-thumbnail {
+  width: clamp(64px, 18vw, 96px);
+  height: auto;
+}
+
+.inventory-product :is(strong, .app-data-trigger),
 .inventory-quantities dt {
   display: block;
   margin-bottom: var(--space-1);
 }
 
-.inventory-product strong {
+.inventory-product :is(strong, .app-data-trigger) {
+  overflow-wrap: anywhere;
   color: var(--color-heading);
   font-size: var(--font-size-body);
   font-weight: 600;

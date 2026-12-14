@@ -38,7 +38,7 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   const view = mount(InventoryWorkspace, {
     global: {
       plugins: [pinia],
-      stubs: { AppResponsiveFilterBar: { props: ['activeFilterCount', 'canReset'],
+      stubs: { teleport: true, AppResponsiveFilterBar: { props: ['activeFilterCount', 'canReset'],
         template: '<div><slot name="filters"/><slot name="tools"/></div>' } },
     },
   })
@@ -53,6 +53,19 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   await search.setValue('item-23')
   expect(view.findAll('.inventory-row')).toHaveLength(1)
   expect(view.get('.inventory-row').text()).toContain('ITEM-23')
+  expect(view.get('.inventory-row').classes()).toContain('app-data-list')
+  await view.get('.app-copy-text').trigger('click')
+  expect(view.find('[role="dialog"]').exists()).toBe(false)
+  await view.get('.inventory-row').trigger('click')
+  const detail = view.get('[role="dialog"][aria-label="商品详情"]')
+  expect(detail.text()).toContain('ITEM-23')
+  expect(detail.text()).toContain('默认仓')
+  expect(detail.text()).toContain('055')
+  expect(detail.text()).toContain('可用库存0')
+  expect(detail.text()).toContain('待上架—')
+  expect(request.get).toHaveBeenCalledTimes(4)
+  await detail.get('[aria-label="关闭弹出层"]').trigger('click')
+  expect(view.find('[role="dialog"]').exists()).toBe(false)
   await search.setValue('')
   const filter = view.findAllComponents(AppSelect).find((item) => item.props('ariaLabel') === '库存状态')!
   filter.vm.$emit('update:modelValue', 'empty')
@@ -84,6 +97,16 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   })
   try {
     await flushPromises()
+    await mobile.get('[aria-label="卡片视图"]').trigger('click')
+    expect(mobile.get('.inventory-row').classes()).toContain('app-data-grid')
+    await mobile.get('.inventory-row .app-data-trigger').trigger('click')
+    expect(mobile.get('[aria-label="商品详情"]').text()).toContain('ITEM-1')
+    usePermissionStore(pinia).permissionCodes = []
+    await flushPromises()
+    expect(mobile.find('[aria-label="商品详情"]').exists()).toBe(false)
+    usePermissionStore(pinia).permissionCodes = ['inventory.stock.view', 'integrations.connection.view', 'warehouse.catalog.view']
+    await flushPromises()
+    await mobile.get('[aria-label="列表视图"]').trigger('click')
     expect(mobile.find('[aria-label="库存状态"]').exists()).toBe(false)
     await mobile.findAll('button').find((button) => button.text() === '库存筛选')!.trigger('click')
     const dialog = mobile.get('[aria-label="库存筛选"][role="dialog"]')

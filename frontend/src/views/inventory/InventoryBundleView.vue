@@ -236,10 +236,10 @@ watch([keyword, availability, sortOrder, pageSize, viewMode], () => { currentPag
       :empty-title="emptyTitle"
       :retry-text="canView && !denied ? '重新加载' : ''" @retry="retry">
       <ul class="inventory-list" :class="`is-${viewMode}`" :style="cardGridStyle" aria-label="组合明细">
-        <li v-for="row in visibleRows" :key="row.id" class="bundle-row" @click="selectedBundle = row">
+        <li v-for="row in visibleRows" :key="row.id" class="bundle-row" :class="`app-data-${viewMode}`" @click="selectedBundle = row">
           <InventoryThumbnail class="bundle-cover" :src="row.img_url" />
           <div class="bundle-label">
-            <button type="button" aria-haspopup="dialog" :aria-label="`查看 ${row.bundle_sku} 组合详情`">
+            <button class="bundle-name app-data-trigger" type="button" aria-haspopup="dialog" :aria-label="`查看 ${row.bundle_sku} 组合详情`">
               {{ row.bundle_name || '未提供组合名称' }}
             </button>
             <AppCopyText :text="row.bundle_sku" :label="`复制 SKU ${row.bundle_sku}`" />
@@ -374,12 +374,9 @@ watch([keyword, availability, sortOrder, pageSize, viewMode], () => { currentPag
   transition: var(--transition-hover);
 }
 
-.bundle-row:hover, .bundle-row:focus-within {
-  border-color: var(--color-primary);
-  box-shadow: var(--shadow-card-hover);
-}
 
-.bundle-label button {
+/* 只给组合名称设置样式，避免覆盖 SKU 复制组件的图标间距。 */
+.bundle-name {
   padding: 0;
   border: 0;
   background: transparent;

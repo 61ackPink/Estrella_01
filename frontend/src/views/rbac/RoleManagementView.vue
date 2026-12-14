@@ -875,7 +875,7 @@ onUnmounted(() => {
         <div class="role-collection"
           :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]" :style="cardGridStyle">
           <article v-for="role in roles" :key="role.id" class="role-card"
-            :class="{ 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
+            :class="{ [`app-data-${viewMode}`]: true, 'is-disabled': !role.is_active, 'is-system-role': role.is_system }"
             :style="getRoleCardStyle(role)" role="button" tabindex="0" :aria-label="`查看角色 ${role.name}`"
             @click="openDetailModal(role)" @keydown.enter.self="openDetailModal(role)">
             <div class="card-top">
@@ -4409,27 +4409,6 @@ onUnmounted(() => {
     gap: var(--space-4);
   }
 
-}
-/* ============ 统一数据项悬浮反馈 ============ */
-.role-collection.is-grid .role-card:hover,
-.role-collection.is-grid .role-card:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
-.role-collection.is-list .role-card:hover,
-.role-collection.is-list .role-card:focus-visible {
-  border-color: var(--color-divider);
-  outline: 0;
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  transform: none;
-}
-
-@media (hover: none) {
-  .role-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
 }
 
 /* ============ 无行操作权限时移除空操作位 ============ */

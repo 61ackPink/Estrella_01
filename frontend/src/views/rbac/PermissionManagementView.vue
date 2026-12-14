@@ -440,7 +440,7 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
         <div class="permission-collection"
           :class="[`is-${viewMode}`, { 'has-row-actions': hasRowActions }]" :style="cardGridStyle">
           <article v-for="permission in permissions" :key="permission.id" class="permission-card"
-            :class="{ 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
+            :class="{ [`app-data-${viewMode}`]: true, 'is-disabled': !permission.is_active }" role="button" tabindex="0" @click="openDetail(permission)"
             @keydown.enter.self="openDetail(permission)">
             <header class="card-top"><span class="permission-mark"><i class="bi"
                   :class="getPermissionIcon(permission)"></i></span>
@@ -1292,27 +1292,6 @@ onUnmounted(() => { if (searchTimer) clearTimeout(searchTimer) })
   .is-list .badges {
     gap: var(--space-2);
   }
-}
-/* ============ 统一数据项悬浮反馈 ============ */
-.permission-collection.is-grid .permission-card:hover,
-.permission-collection.is-grid .permission-card:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
-.permission-collection.is-list .permission-card:hover,
-.permission-collection.is-list .permission-card:focus-visible {
-  border-color: var(--color-divider);
-  outline: 0;
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  transform: none;
-}
-
-@media (hover: none) {
-  .permission-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
 }
 
 /* ============ 无行操作权限时移除空操作位 ============ */

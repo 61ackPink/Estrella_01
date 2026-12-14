@@ -264,8 +264,8 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
     <AppDataRegion :loading="loading && !page" :updating="loading && !!page" :error="error"
       :empty="!page?.results.length" :content-key="version" empty-title="暂无第三方连接" @retry="load()">
       <ul class="integration-list">
-        <li v-for="row in page?.results" :key="row.id" class="integration-row">
-          <button type="button" class="integration-detail-trigger" aria-haspopup="dialog"
+        <li v-for="row in page?.results" :key="row.id" class="integration-row app-data-list">
+          <button type="button" class="integration-detail-trigger app-data-trigger" aria-haspopup="dialog"
             :aria-label="`查看连接详情：${row.name}`" @click="openDetail(row.id)" />
           <div class="integration-identity">
             <strong>{{ row.name }}</strong>
@@ -366,18 +366,8 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
 .integration-meta { color: var(--color-text-secondary); font-size: var(--font-size-secondary); }
 .integration-row-actions { position: relative; }
 .integration-detail-trigger { position: absolute; inset: 0; border: 0; border-radius: inherit; background: transparent; cursor: pointer; }
-.integration-row:has(.integration-detail-trigger:focus-visible) {
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-}
 .integration-detail { display: grid; align-content: start; gap: var(--space-4); min-width: 0; }
 .integration-form-error { margin: 0; color: var(--color-danger); }
-@media (hover: hover) {
-  .integration-row:has(.integration-detail-trigger:hover) {
-    background: var(--color-hover-background);
-    box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  }
-}
 @media (max-width: 820px) {
   .integration-toolbar { align-items: stretch; flex-direction: column; gap: var(--space-3); }
   .integration-actions { justify-content: flex-end; }

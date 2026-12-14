@@ -473,7 +473,7 @@ onUnmounted(() => {
               <section v-for="group in groupedLogs" :key="group.key" class="audit-list-group">
                 <header class="audit-list-date"><time>{{ group.label }}</time><span>{{ group.logs.length }} 条</span>
                 </header>
-                <article v-for="log in group.logs" :key="log.record_key" class="audit-list-row"
+                <article v-for="log in group.logs" :key="log.record_key" class="audit-list-row app-data-list"
                   :class="{ 'is-selected': selectedRecordKey === log.record_key }" role="row" tabindex="0"
                   @click="openRecord(log)" @keydown.enter="openRecord(log)">
                   <time class="audit-list-time">{{ formatTime(log.created_at) }}</time>
@@ -1453,19 +1453,4 @@ onUnmounted(() => {
   }
 }
 
-/* ============ 统一数据项悬浮反馈 ============ */
-.audit-list-row:not(.is-selected):hover,
-.audit-list-row:not(.is-selected):focus-visible {
-  outline: 0;
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  transform: none;
-}
-
-@media (hover: none) {
-  .audit-list-row:not(.is-selected):hover {
-    background: var(--color-surface);
-    box-shadow: none;
-  }
-}
 </style>

@@ -501,7 +501,7 @@ onUnmounted(() => {
         <div class="page-data-content">
           <!-- ============ 卡片式：一个目录是一组页面 ============ -->
           <div v-if="viewMode === 'grid'" class="tree-card-grid" :class="{ 'has-row-actions': hasRowActions }">
-            <article v-for="group in pageGroups" :key="group.root.id" class="tree-card"
+            <article v-for="group in pageGroups" :key="group.root.id" class="tree-card app-data-grid"
               :class="{ 'is-disabled': !group.root.is_active }" tabindex="0" @click="openPageDetail(group.root)"
               @keydown.enter="openPageDetail(group.root)">
               <header>
@@ -516,7 +516,7 @@ onUnmounted(() => {
                 </AppSelect>
               </header>
               <div v-if="group.children.length" class="tree-children">
-                <div v-for="child in group.children" :key="child.id" class="tree-child" tabindex="0"
+                <div v-for="child in group.children" :key="child.id" class="tree-child app-data-list" tabindex="0"
                   @click.stop="openPageDetail(child)" @keydown.enter.stop="openPageDetail(child)">
                   <span><i class="bi bi-file-earmark"></i><strong>{{ child.name }}</strong><code>{{ child.route_path || child.code
         }}</code></span>
@@ -538,7 +538,7 @@ onUnmounted(() => {
           <div v-else class="tree-table" :class="{ 'is-flat': typeFilter !== 'all', 'has-row-actions': hasRowActions }">
             <header><span>页面名称</span><span>路由路径</span><span>类型</span><span>状态</span><span v-if="hasRowActions">操作</span></header>
             <section v-for="group in pageGroups" :key="group.root.id">
-              <div class="tree-row is-root" tabindex="0" @click="openPageDetail(group.root)"
+              <div class="tree-row is-root app-data-list" tabindex="0" @click="openPageDetail(group.root)"
                 @keydown.enter="openPageDetail(group.root)">
                 <div class="tree-name">
                   <button v-if="group.children.length" type="button"
@@ -564,7 +564,7 @@ onUnmounted(() => {
               </div>
               <div class="tree-collapse" :class="{ 'is-collapsed': collapsedGroupIds.has(group.root.id) }">
                 <div>
-                  <div v-for="child in group.children" :key="child.id" class="tree-row is-child" tabindex="0"
+                  <div v-for="child in group.children" :key="child.id" class="tree-row is-child app-data-list" tabindex="0"
                     @click="openPageDetail(child)" @keydown.enter="openPageDetail(child)">
                     <div class="tree-name"><span class="child-branch"></span><span class="row-icon is-page"><i
                           class="bi bi-file-earmark"></i></span><span><strong>{{ child.name }}</strong><code>{{ child.code
@@ -2750,31 +2750,6 @@ onUnmounted(() => {
     padding: var(--space-4);
   }
 
-}
-/* ============ 统一数据项悬浮反馈 ============ */
-.tree-card-grid .tree-card:hover,
-.tree-card-grid .tree-card:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
-.tree-table .tree-row:hover,
-.tree-table .tree-row:focus-visible,
-.tree-card-grid .tree-child:hover,
-.tree-card-grid .tree-child:focus-visible {
-  border-color: var(--color-divider);
-  outline: 0;
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  transform: none;
-}
-
-@media (hover: none) {
-  .tree-card:hover { border-color: var(--color-divider); background: var(--color-surface); box-shadow: var(--shadow-card); }
-  .tree-row:hover,
-  .tree-child:hover { background: var(--color-surface); box-shadow: none; }
 }
 
 /* ============ 无行操作权限时移除空操作位 ============ */

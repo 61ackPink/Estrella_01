@@ -661,7 +661,7 @@ onUnmounted(() => {
       empty-title="没有符合条件的用户" empty-description="可以切换状态或调整搜索内容。" empty-icon="bi bi-person-x"
       aria-label="用户列表数据区" @retry="loadUsers">
       <div class="user-collection" :class="`is-${viewMode}`" :style="cardGridStyle">
-            <article v-for="user in users" :key="user.id" class="user-card" tabindex="0" @click="openUserDetail(user)"
+            <article v-for="user in users" :key="user.id" class="user-card" :class="`app-data-${viewMode}`" tabindex="0" @click="openUserDetail(user)"
               @keydown.enter="openUserDetail(user)">
               <div class="card-top">
                 <span class="avatar-wrap">
@@ -1998,29 +1998,4 @@ onUnmounted(() => {
   font-size: var(--font-size-body);
 }
 
-/* ============ 统一数据项悬浮反馈 ============ */
-.user-collection.is-grid .user-card:hover,
-.user-collection.is-grid .user-card:focus-visible {
-  border-color: var(--color-hover-border);
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card-hover);
-  transform: none;
-}
-
-.user-collection.is-list .user-card:hover,
-.user-collection.is-list .user-card:focus-visible {
-  border-color: var(--color-divider);
-  outline: 0;
-  background: var(--color-hover-background);
-  box-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
-  transform: none;
-}
-
-@media (hover: none) {
-  .user-card:hover {
-    border-color: var(--color-divider);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-card);
-  }
-}
 </style>

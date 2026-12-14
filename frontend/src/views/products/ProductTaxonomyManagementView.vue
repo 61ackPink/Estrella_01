@@ -607,10 +607,10 @@ onUnmounted(() => {
         <article
           v-for="item in items"
           :key="`${taxonomyMode}-${item.id}`"
-          class="taxonomy-card"
+          class="taxonomy-card app-data-list"
           :class="{ 'is-disabled': !item.is_active, 'has-row-actions': canManage }"
         >
-          <button type="button" class="card-main" @click="openDetail(item)">
+          <button type="button" class="card-main app-data-trigger" @click="openDetail(item)">
             <span class="item-mark">
               <i :class="taxonomyMode === 'category' ? 'bi bi-diagram-3' : 'bi bi-tag'" aria-hidden="true"></i>
             </span>
@@ -844,11 +844,6 @@ onUnmounted(() => {
   transition: var(--transition-hover);
 }
 
-.taxonomy-card:hover,
-.taxonomy-card:focus-within {
-  border-color: var(--color-hover-border);
-  box-shadow: inset 3px 0 0 var(--color-primary);
-}
 
 .taxonomy-card.is-disabled {
   background: var(--color-surface-muted);

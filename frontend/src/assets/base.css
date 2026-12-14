@@ -10,6 +10,34 @@ body {
   min-height: 100%;
 }
 
+/* ============ 管理页数据项：卡片用阴影，列表用左侧色条 ============ */
+.app-data-grid {
+  --item-hover-border: var(--color-hover-border);
+  --item-hover-background: var(--color-surface);
+  --item-hover-shadow: var(--shadow-card-hover);
+}
+
+.app-data-list {
+  --item-hover-border: var(--color-divider);
+  --item-hover-background: var(--color-hover-background);
+  --item-hover-shadow: inset 3px 0 0 var(--color-primary), inset 0 0 0 1px var(--color-hover-border);
+}
+
+/* 触屏点击后不留悬浮色，批量选中的项目保留自己的选中标记。 */
+@media (hover: hover) {
+  .app-data-region :is(.app-data-grid, .app-data-list):not(.is-selected):not(:disabled):hover {
+    border-color: var(--item-hover-border);
+    background-color: var(--item-hover-background);
+    box-shadow: var(--item-hover-shadow);
+  }
+}
+
+.app-data-region :is(.app-data-grid, .app-data-list):not(.is-selected):not(:disabled):is(:focus-visible, :has(.app-data-trigger:focus-visible)) {
+  border-color: var(--item-hover-border);
+  background-color: var(--item-hover-background);
+  box-shadow: var(--item-hover-shadow);
+}
+
 /* ============ 全站滚动条 ============ */
 * {
   scrollbar-color:
