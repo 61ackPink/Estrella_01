@@ -9,6 +9,7 @@ import type { ApiErrorResponse } from '@/types/api'
  */
 
 // ============ 查找第一条错误文字 ============
+/** 从嵌套的字段错误中找到第一条可展示的提示。 */
 function findErrorMessage(value: unknown): string | null {
   if (typeof value === 'string') {
     return value
@@ -49,11 +50,13 @@ function findErrorMessage(value: unknown): string | null {
 }
 
 // ============ 获取 HTTP 状态和业务错误编码 ============
+/** 读取 HTTP 状态码，未收到响应时返回 null。 */
 export function getApiErrorStatus(error: unknown) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) return null
   return error.response?.status ?? null
 }
 
+/** 读取后端 errors.code 中的业务错误编码，便于页面区分处理。 */
 export function getApiErrorCode(error: unknown) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) return null
 
@@ -61,6 +64,7 @@ export function getApiErrorCode(error: unknown) {
   return typeof code === 'string' ? code : null
 }
 
+/** 读取指定错误字段中的文字列表，忽略非字符串项。 */
 export function getApiErrorStringList(error: unknown, field: string) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) return []
 
@@ -71,6 +75,7 @@ export function getApiErrorStringList(error: unknown, field: string) {
 }
 
 // ============ 获取请求错误文字 ============
+/** 优先展示后端的具体提示，网络异常或缺少提示时使用备用文案。 */
 export function getApiErrorMessage(error: unknown) {
   if (!axios.isAxiosError<ApiErrorResponse>(error)) {
     return '操作失败，请稍后重试'
@@ -88,6 +93,7 @@ export function getApiErrorMessage(error: unknown) {
 }
 
 // ============ 获取后端字段错误 ============
+/** 把字段错误整理为输入框提示，跳过整条请求的错误。 */
 export function getApiFieldErrors(error: unknown) {
   const fieldErrors: Record<string, string> = {}
 

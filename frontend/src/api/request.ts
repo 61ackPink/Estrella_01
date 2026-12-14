@@ -1,8 +1,8 @@
 /**
  * 这个文件负责：
- * 1. 配置后端请求地址；
- * 2. 给请求自动加上 Access Token；
- * 3. Access Token 过期后自动刷新；
+ * 1. 配置后端请求地址。
+ * 2. 给请求自动加上 Access Token。
+ * 3. Access Token 过期后自动刷新。
  * 4. 刷新成功后重新发送原来的请求。
  */
 
@@ -42,10 +42,13 @@ const publicAuthPaths = [
   '/users/token/refresh/',
 ]
 
+// ============ 判断是否需要刷新登录凭证 ============
+/** 判断是否为登录、注册或刷新请求，避免这些请求再次触发刷新。 */
 function isPublicAuthRequest(url = '') {
   return publicAuthPaths.some((path) => url.includes(path))
 }
 
+/** 检查访问凭证是否将在 15 秒内过期，给发送请求预留时间。 */
 function tokenNeedsRefresh(token: string) {
   try {
     const payload = token.split('.')[1]
@@ -59,6 +62,8 @@ function tokenNeedsRefresh(token: string) {
   }
 }
 
+// ============ 共用刷新任务 ============
+/** 让同时过期的请求共用一次刷新，结束后释放任务供下次使用。 */
 function getRefreshPromise() {
   if (!refreshPromise) {
     refreshPromise = refreshAccessToken()
@@ -115,7 +120,7 @@ request.interceptors.response.use(
     const requestUrl = originalRequest?.url ?? ''
     const isPublicRequest = isPublicAuthRequest(requestUrl)
 
-    // 不是 Token 过期，直接把原来的错误交给页面处理。
+    // 只有普通请求第一次收到 401 才尝试刷新，避免反复重试。
     if (
       !isUnauthorized ||
       !originalRequest ||

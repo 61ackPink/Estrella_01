@@ -1,4 +1,4 @@
-// 获取和修改当前用户资料
+// 这个文件负责读取当前用户、更新个人资料和修改密码。
 
 import request from '@/api/request'
 import type {
@@ -9,6 +9,12 @@ import type {
 import type { ApiResponse } from '@/types/api'
 
 // ============ 获取当前用户 ============
+/**
+ * 读取当前登录用户的个人资料。
+ *
+ * 接口：GET /api/users/me/
+ * 权限：需要登录
+ */
 export async function getCurrentUser() {
   const response = await request.get<ApiResponse<UserInfo>>(
     '/users/me/',
@@ -18,6 +24,12 @@ export async function getCurrentUser() {
 }
 
 // ============ 修改个人资料 ============
+/**
+ * 用表单提交昵称和邮箱，选了新头像才上传图片。
+ *
+ * 接口：PATCH /api/users/me/
+ * 权限：需要登录
+ */
 export async function updateCurrentUser(
   params: UpdateProfileParams,
 ) {
@@ -39,6 +51,12 @@ export async function updateCurrentUser(
 }
 
 // ============ 修改密码 ============
+/**
+ * 提交当前用户的密码修改信息，成功时无需读取额外数据。
+ *
+ * 接口：POST /api/users/password/change/
+ * 权限：需要登录
+ */
 export async function changePassword(
   params: ChangePasswordParams,
 ) {
