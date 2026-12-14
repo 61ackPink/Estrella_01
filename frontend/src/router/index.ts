@@ -6,6 +6,7 @@ import {
 } from 'vue-router'
 
 import { useCurrentUser } from '@/composables/useCurrentUser'
+import { getApiErrorMessage } from '@/api/error'
 import { useMessage } from '@/composables/useMessage'
 import type { PageNode } from '@/modules/rbac/types'
 import { pageComponentRegistry } from '@/router/pageComponents'
@@ -107,7 +108,8 @@ const router = createRouter({
           },
         },
         {
-          path: ':pathMatch(.*)*',
+          // 后端登记的页面也可能在 /inventory 等路径下，直达时同样需要登录和加载权限。
+          path: '/:pathMatch(.*)*',
           name: 'admin-dynamic-placeholder',
           component: AdminDynamicRoutePlaceholder,
           meta: {
@@ -121,6 +123,7 @@ const router = createRouter({
 })
 
 // ============ 登录状态检查 ============
+/** 先恢复账号和权限，再匹配动态页面，避免权限未读取时直接进入业务组件。 */
 router.beforeEach(async (to) => {
   const currentUser = useCurrentUser()
   const permissionStore = usePermissionStore()
@@ -150,7 +153,7 @@ router.beforeEach(async (to) => {
     currentUser.isAuthenticated.value
   ) {
     return {
-      name: 'admin',
+      name: 'dashboard',
     }
   }
 
@@ -161,8 +164,17 @@ router.beforeEach(async (to) => {
   ) {
     try {
       await permissionStore.loadAccess()
-    } catch {
-      // 权限加载失败交给具体页面显示，不能误判为退出登录。
+    } catch (error) {
+      to.meta.accessError = getApiErrorMessage(error)
+    }
+    // 读取期间会话可能已经失效，不能把退出登录当成普通网络故障。
+    if (!currentUser.isAuthenticated.value) return { name: 'login', query: { redirect: to.fullPath } }
+    if (!permissionStore.isLoaded) {
+      // 只标记本次导航，重试时重新匹配，不能把错误写进持久的路由配置。
+      to.meta.accessError ||= '未能获取当前账号的菜单和权限，请重试。'
+      to.meta.title = 'Estrella · 权限加载失败'
+      to.meta.pageTitle = '权限加载失败'
+      return true
     }
   }
 
@@ -182,7 +194,7 @@ router.beforeEach(async (to) => {
     permissionStore.isLoaded
   ) {
     message.warning('页面不存在或暂未接入')
-    return { name: 'admin' }
+    return { name: 'dashboard' }
   }
 
   const pageCode = typeof to.meta.pageCode === 'string'
@@ -195,7 +207,7 @@ router.beforeEach(async (to) => {
     !permissionStore.hasPage(pageCode)
   ) {
     message.warning('你没有访问这个页面的权限')
-    return { name: 'admin' }
+    return { name: 'dashboard' }
   }
 
   const permissionCode = typeof to.meta.permissionCode === 'string'
@@ -207,7 +219,7 @@ router.beforeEach(async (to) => {
     !permissionStore.hasPermission(permissionCode)
   ) {
     message.warning('你没有执行这个操作的权限')
-    return { name: 'admin' }
+    return { name: 'dashboard' }
   }
 
   return true

@@ -22,6 +22,7 @@ export const usePermissionStore = defineStore('permission', () => {
   const isLoaded = ref(false)
 
   let loadPromise: Promise<UserAccess | null> | null = null
+  let accessRevision = 0
 
   const hasActiveRole = computed(() => {
     return isRoot.value || roleIsActive.value === true
@@ -38,7 +39,11 @@ export const usePermissionStore = defineStore('permission', () => {
     isLoaded.value = true
   }
 
+  /** 退出或切换账号时作废之前的请求，防止旧菜单在新账号里重新出现。 */
   function clearAccess() {
+    accessRevision += 1
+    loadPromise = null
+    isLoading.value = false
     isRoot.value = false
     roleId.value = null
     roleName.value = null
@@ -63,6 +68,7 @@ export const usePermissionStore = defineStore('permission', () => {
     return isRoot.value || findPage(pages.value)
   }
 
+  /** 同一账号共用正在读取的权限请求，旧账号的结果和错误不能影响新账号。 */
   async function loadAccess(options?: { force?: boolean }) {
     if (!hasTokens()) {
       clearAccess()
@@ -75,17 +81,21 @@ export const usePermissionStore = defineStore('permission', () => {
 
     if (loadPromise) return loadPromise
 
+    const revision = accessRevision
     isLoading.value = true
     loadPromise = getCurrentAccess()
       .then((result) => {
+        if (revision !== accessRevision) return null
         setAccess(result.data)
         return result.data
       })
       .catch((error: unknown) => {
+        if (revision !== accessRevision) return null
         clearAccess()
         throw error
       })
       .finally(() => {
+        if (revision !== accessRevision) return
         isLoading.value = false
         loadPromise = null
       })

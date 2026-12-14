@@ -140,7 +140,8 @@ async function handleLogin() {
 
     saveTokens(result.data)
     currentUser.setCurrentUser(result.data.user)
-    await permissionStore.loadAccess({ force: true })
+    // 登录已成功，清除旧账号的权限后交给路由守卫加载，失败时可直接重试。
+    permissionStore.clearAccess()
     message.success(result.message)
 
     await router.replace(getLoginRedirect())

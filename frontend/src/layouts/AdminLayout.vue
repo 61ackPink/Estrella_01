@@ -58,6 +58,19 @@ const message = useMessage()
 const permissionStore = usePermissionStore()
 const route = useRoute()
 const router = useRouter()
+const accessError = computed(() => typeof route.meta.accessError === 'string' ? route.meta.accessError : '')
+const retryingAccess = ref(false)
+
+/** 强制重新走一次原地址的路由守卫，权限恢复后仍要检查页面和操作权限。 */
+async function retryAccess() {
+  if (retryingAccess.value) return
+  retryingAccess.value = true
+  try {
+    await router.replace({ path: route.path, query: route.query, hash: route.hash, force: true })
+  } finally {
+    retryingAccess.value = false
+  }
+}
 
 const {
   currentUser,
@@ -484,7 +497,12 @@ onUnmounted(() => {
 
       <!-- ============ 后台页面内容 ============ -->
       <main class="admin-content">
-        <RouterView v-slot="{ Component }">
+        <AppDataState v-if="accessError" :variant="retryingAccess ? 'loading' : 'error'"
+          :icon="retryingAccess ? 'bi bi-arrow-repeat' : 'bi bi-exclamation-circle'"
+          :title="retryingAccess ? '正在重新加载权限' : '菜单和权限加载失败'"
+          :description="retryingAccess ? '' : accessError" :action-text="retryingAccess ? '' : '重新加载'"
+          @action="retryAccess" />
+        <RouterView v-else v-slot="{ Component }">
           <Transition name="app-fade-slide" mode="out-in">
             <component :is="Component" :key="String(route.name)" />
           </Transition>
