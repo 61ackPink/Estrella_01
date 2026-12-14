@@ -39,6 +39,7 @@ declare module 'vue' {
     AppStatCard: typeof import('./components/data-display/AppStatCard.vue')['default']
     AppStatGroup: typeof import('./components/data-display/AppStatGroup.vue')['default']
     AppStatusBadge: typeof import('./components/data-display/AppStatusBadge.vue')['default']
+    AppSwitch: typeof import('./components/forms/AppSwitch.vue')['default']
     AppTabs: typeof import('./components/navigation/AppTabs.vue')['default']
     AppViewSwitch: typeof import('./components/navigation/AppViewSwitch.vue')['default']
   }

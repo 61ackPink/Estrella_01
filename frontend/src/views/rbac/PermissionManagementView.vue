@@ -626,9 +626,9 @@ onUnmounted(() => {
         <label><span>权限说明</span><textarea v-model="permissionForm.description" rows="3" maxlength="255"
             placeholder="说明这项权限允许执行什么操作"></textarea></label>
         <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">{{ permissionForm.isActive ?
-          '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span><button type="button" role="switch" aria-label="立即启用"
-            :aria-checked="permissionForm.isActive" :class="{ 'is-on': permissionForm.isActive }"
-            @click="permissionForm.isActive = !permissionForm.isActive"><span></span></button></div>
+          '当前权限可以参与角色授权' : '停用后不再向角色提供该权限' }}</small></span>
+          <AppSwitch v-model="permissionForm.isActive" label="立即启用" />
+        </div>
       </form>
       <template #footer>
         <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>

@@ -728,7 +728,7 @@ onUnmounted(() => {
 
         <div class="app-switch-row" :class="{ 'is-disabled': isSystemCategoryForm }">
           <span><strong>立即启用</strong><small class="app-form-caption">{{ isSystemCategoryForm ? '系统“未分类”必须保持启用' : taxonomyForm.isActive ? `当前${formEntityName}可以被商品使用` : `停用后不能新增到商品` }}</small></span>
-          <button type="button" role="switch" :aria-label="`立即启用商品${formEntityName}`" :aria-checked="taxonomyForm.isActive" :disabled="isSystemCategoryForm" :class="{ 'is-on': taxonomyForm.isActive }" @click="taxonomyForm.isActive = !taxonomyForm.isActive"><span></span></button>
+          <AppSwitch v-model="taxonomyForm.isActive" :label="`立即启用商品${formEntityName}`" :disabled="isSystemCategoryForm" />
         </div>
       </form>
       <template #footer>

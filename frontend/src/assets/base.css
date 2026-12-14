@@ -277,44 +277,6 @@ select:focus-visible,
   font-size: var(--font-size-caption);
 }
 
-.app-switch-row button[role='switch'] {
-  position: relative;
-  width: 46px;
-  height: 27px;
-  flex: 0 0 auto;
-  padding: 0;
-  border: 0;
-  border-radius: 999px;
-  background: var(--color-border);
-  cursor: pointer;
-  transition: background-color 180ms ease, box-shadow 180ms ease;
-}
-
-.app-switch-row button[role='switch'] > span {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  background: var(--color-surface);
-  box-shadow: var(--shadow-card);
-  transition: transform 180ms ease;
-}
-
-.app-switch-row button[role='switch'].is-on {
-  background: var(--color-primary);
-}
-
-.app-switch-row button[role='switch'].is-on > span {
-  transform: translateX(19px);
-}
-
-.app-switch-row button[role='switch']:focus-visible {
-  outline: none;
-  box-shadow: var(--shadow-focus);
-}
-
 @media (max-width: 620px) {
   .app-form-grid,
   .app-switch-grid {

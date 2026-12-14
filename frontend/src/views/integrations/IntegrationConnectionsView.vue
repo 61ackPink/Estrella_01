@@ -318,9 +318,7 @@ onBeforeUnmount(() => { revision += 1; detailRevision += 1 })
         <AppFormField v-if="editor?.mode === 'basic'" label="启用状态" control-id="integration-active">
           <div class="app-switch-row">
             <span>{{ form.is_active ? '已启用' : '已停用' }}</span>
-            <button id="integration-active" type="button" role="switch" aria-label="启用连接"
-              :aria-checked="form.is_active" :class="{ 'is-on': form.is_active }"
-              @click="form.is_active = !form.is_active"><span></span></button>
+            <AppSwitch id="integration-active" v-model="form.is_active" label="启用连接" />
           </div>
         </AppFormField>
         <template v-if="editor?.mode === 'create' || editor?.mode === 'api'">

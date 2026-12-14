@@ -516,9 +516,11 @@ defineExpose({ open: openAuthorizationModal })
                         '开启页面访问后才能配置操作权限。' }}</span></Transition>
                   </div>
                 </span>
-                <div v-if="currentPage" class="compact-page-switch"><strong>允许访问</strong><button type="button"
-                    role="switch" :aria-checked="isCurrentPageSelected" :class="{ 'is-on': isCurrentPageSelected }"
-                    @click="togglePage(currentPage.id)"><span></span></button></div>
+                <div v-if="currentPage" class="compact-page-switch">
+                  <strong>允许访问</strong>
+                  <AppSwitch :model-value="isCurrentPageSelected" :label="`允许访问${currentPage.name}`"
+                    @update:model-value="togglePage(currentPage.id)" />
+                </div>
               </div>
               <div class="permission-heading"><span><strong>操作权限</strong></span>
                 <div class="permission-quick"><button type="button"
@@ -1395,35 +1397,6 @@ defineExpose({ open: openAuthorizationModal })
 .compact-page-switch>strong {
   color: var(--color-text);
   font-size: var(--font-size-secondary)
-}
-
-.compact-page-switch>button {
-  position: relative;
-  width: 46px;
-  height: 26px;
-  border: 0;
-  border-radius: 999px;
-  background: #cbd1dc
-}
-
-.compact-page-switch>button span {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 3px 8px rgb(71 85 105 / 18%);
-  transition: transform .22s
-}
-
-.compact-page-switch>button.is-on {
-  background: var(--color-primary)
-}
-
-.compact-page-switch>button.is-on span {
-  transform: translateX(20px)
 }
 
 .access-note {

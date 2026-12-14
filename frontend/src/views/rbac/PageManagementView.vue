@@ -745,12 +745,12 @@ onUnmounted(() => {
           </label><label><span>排序数字</span><input v-model.number="pageForm.sort_order" type="number" min="0" /><small
               class="app-field-helper">数字越小越靠前。</small></label></div>
         <div class="app-switch-grid">
-          <div class="app-switch-row"><span><strong>菜单中显示</strong><small class="app-form-caption">关闭后页面仍可存在，但不会出现在菜单。</small></span><button
-              type="button" role="switch" aria-label="菜单中显示" :aria-checked="pageForm.is_visible" :class="{ 'is-on': pageForm.is_visible }"
-              @click="pageForm.is_visible = !pageForm.is_visible"><span></span></button></div>
-          <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">停用后页面不能继续授权或访问。</small></span><button
-              type="button" role="switch" aria-label="立即启用" :aria-checked="pageForm.is_active" :class="{ 'is-on': pageForm.is_active }"
-              @click="pageForm.is_active = !pageForm.is_active"><span></span></button></div>
+          <div class="app-switch-row"><span><strong>菜单中显示</strong><small class="app-form-caption">关闭后页面仍可存在，但不会出现在菜单。</small></span>
+            <AppSwitch v-model="pageForm.is_visible" label="菜单中显示" />
+          </div>
+          <div class="app-switch-row"><span><strong>立即启用</strong><small class="app-form-caption">停用后页面不能继续授权或访问。</small></span>
+            <AppSwitch v-model="pageForm.is_active" label="立即启用" />
+          </div>
         </div>
       </form>
       <template #footer>

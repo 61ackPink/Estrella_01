@@ -22,7 +22,8 @@ const page = shallowRef<IntegrationPage<IntegrationWarehouse> | null>(null)
 const defaultWarehouse = shallowRef<IntegrationWarehouse | null>(null)
 const loading = ref(false)
 const error = ref('')
-const busy = ref<'sync' | 'default' | 'status' | null>(null)
+// 保留仓库操作互斥，只在正在保存的仓库开关上显示加载动画。
+const busy = ref<'sync' | 'default' | { warehouseId: number } | null>(null)
 const version = ref(0)
 let revision = 0
 let alive = true
@@ -66,11 +67,11 @@ async function sync() {
 }
 
 /** 保存成功才修改这一行。后端拒绝停用默认仓时保持原状态。 */
-async function toggleStatus(row: IntegrationWarehouse) {
+async function toggleStatus(row: IntegrationWarehouse, enabled: boolean) {
   if (!canChangeStatus.value || busy.value || loading.value) return
-  busy.value = 'status'
+  busy.value = { warehouseId: row.id }
   try {
-    const { data } = await updateIntegrationWarehouse(props.connectionId, row.id, !row.is_enabled)
+    const { data } = await updateIntegrationWarehouse(props.connectionId, row.id, enabled)
     if (alive && page.value) {
       page.value = { ...page.value, results: page.value.results.map((item) => item.id === row.id ? data : item) }
     }
@@ -135,9 +136,10 @@ onBeforeUnmount(() => { alive = false; revision += 1; emit('busy-change', false)
             </AppButton>
             <div class="warehouse-switch">
               <span>{{ row.is_enabled ? '已启用' : '已停用' }}</span>
-              <button v-if="canChangeStatus" type="button" role="switch" :aria-label="`启用仓库 ${row.warehouse_code}`"
-                :aria-checked="row.is_enabled" :class="{ 'is-on': row.is_enabled }"
-                :disabled="!!busy || loading" @click="toggleStatus(row)"><span></span></button>
+              <AppSwitch v-if="canChangeStatus" :label="`启用仓库 ${row.warehouse_code}`"
+                :model-value="row.is_enabled" :disabled="!!busy || loading"
+                :loading="typeof busy === 'object' && busy?.warehouseId === row.id"
+                @update:model-value="toggleStatus(row, $event)" />
             </div>
           </div>
         </li>
@@ -166,7 +168,6 @@ onBeforeUnmount(() => { alive = false; revision += 1; emit('busy-change', false)
 .warehouse-entry strong { display: block; margin-block-end: var(--space-1); }
 .warehouse-actions { justify-content: flex-end; }
 .warehouse-switch { flex-wrap: nowrap; }
-.warehouse-switch button:disabled { opacity: 0.55; cursor: not-allowed; }
 @media (max-width: 640px) {
   .warehouse-toolbar { flex-wrap: nowrap; }
   .warehouse-entry { flex-direction: column; align-items: stretch; }

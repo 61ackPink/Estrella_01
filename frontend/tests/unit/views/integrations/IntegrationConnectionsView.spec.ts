@@ -9,6 +9,7 @@ import IntegrationWarehousePanel from '@/views/integrations/IntegrationWarehouse
 
 const request = vi.hoisted(() => ({
   get: vi.fn<(path: string) => Promise<{ data: unknown }>>(),
+  patch: vi.fn(),
 }))
 vi.mock('@/api/request', () => ({ default: request }))
 vi.mock('@/config/app', () => ({ appConfig: { apiBaseUrl: 'http://localhost' } }))
@@ -88,6 +89,7 @@ it.each([1, 2])('仓库总页数为 %i 时只显示可操作的分页', async (t
   const view = mount(IntegrationWarehousePanel, { props: { connectionId: 7 }, global: { plugins: [pinia] } })
   await flushPromises()
   expect(view.text()).toContain(`共 ${count} 个仓库`)
+  expect(view.find('[role="switch"]').exists()).toBe(false)
   const pagination = view.find('[aria-label="仓库分页"]')
   expect(pagination.exists()).toBe(totalPages > 1)
   if (totalPages > 1) {
@@ -97,4 +99,39 @@ it.each([1, 2])('仓库总页数为 %i 时只显示可操作的分页', async (t
     await flushPromises()
   }
   view.unmount()
+})
+
+it('仓库开关等待保存结果，拒绝时保留原状态，重试成功后更新', async () => {
+  const row = { id: 12, warehouse_code: '055', name: 'YCTH-FULIN', site_code: 'TH', is_enabled: true }
+  request.get.mockReset().mockImplementation(async (path) => ({
+    data: { data: path.endsWith('/defaults/') ? { default_warehouse: null }
+      : { results: [row, { ...row, id: 13, warehouse_code: '008' }], count: 2, page: 1, page_size: 20, total_pages: 1 } },
+  }))
+  let rejectSave!: (cause: Error) => void
+  request.patch.mockReset().mockReturnValueOnce(new Promise((_, reject) => { rejectSave = reject }))
+    .mockResolvedValueOnce({ data: { data: { ...row, is_enabled: false } } })
+  const pinia = createPinia()
+  usePermissionStore(pinia).permissionCodes = ['warehouse.catalog.view', 'warehouse.catalog.change_status']
+  const view = mount(IntegrationWarehousePanel, { props: { connectionId: 7 }, global: { plugins: [pinia] } })
+  try {
+    await flushPromises()
+    const control = view.get('[aria-label="启用仓库 055"]')
+    await control.trigger('click')
+    await control.trigger('click')
+    expect(request.patch).toHaveBeenCalledTimes(1)
+    expect(request.patch).toHaveBeenCalledWith('/warehouse/connections/7/warehouses/12/', { is_enabled: false })
+    expect(control.attributes('aria-checked')).toBe('true')
+    expect(control.attributes('aria-busy')).toBe('true')
+    expect(view.get('[aria-label="启用仓库 008"]').attributes('aria-busy')).toBeUndefined()
+    rejectSave(new Error('保存失败'))
+    await flushPromises()
+    expect(control.attributes('aria-checked')).toBe('true')
+    expect(control.attributes('disabled')).toBeUndefined()
+    await control.trigger('click')
+    await flushPromises()
+    expect(control.attributes('aria-checked')).toBe('false')
+    expect(view.get('[aria-label="启用仓库 008"]').attributes('aria-checked')).toBe('true')
+  } finally {
+    view.unmount()
+  }
 })

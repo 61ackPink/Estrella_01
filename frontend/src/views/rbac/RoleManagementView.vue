@@ -555,9 +555,9 @@ onUnmounted(() => {
         <label><span>角色说明</span><textarea v-model="roleForm.description" rows="4"
             placeholder="说明职责范围及适用人员"></textarea></label>
         <div class="app-switch-row"><span><strong>{{ formMode === 'create' ? '立即启用' : '角色状态' }}</strong><small
-              class="app-form-caption">{{ roleForm.isActive ? '当前角色可以正常分配和使用' : '停用后不能分配给新用户' }}</small></span><button
-            type="button" role="switch" aria-label="立即启用" :aria-checked="roleForm.isActive" :class="{ 'is-on': roleForm.isActive }"
-            @click="roleForm.isActive = !roleForm.isActive"><span></span></button></div>
+              class="app-form-caption">{{ roleForm.isActive ? '当前角色可以正常分配和使用' : '停用后不能分配给新用户' }}</small></span>
+          <AppSwitch v-model="roleForm.isActive" :label="formMode === 'create' ? '立即启用' : '角色状态'" />
+        </div>
       </form>
       <template #footer>
         <AppButton variant="secondary" :disabled="isFormSubmitting" @click="requestCloseForm">取消</AppButton>
