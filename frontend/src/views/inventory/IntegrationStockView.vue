@@ -1,29 +1,38 @@
 <script setup lang="ts">
 // 新版库存按仓读取一次，搜索、筛选和翻页在浏览器内完成。
-import { computed, ref, shallowRef, watch } from 'vue'
-import { useCardPagination } from '@/composables/useCardPagination'
-import { useMessage } from '@/composables/useMessage'
-import { useStoredViewMode } from '@/composables/useStoredViewMode'
+import { computed } from 'vue'
 import { getIntegrationStock } from '@/modules/inventory/api'
-import type { IntegrationStockRow, IntegrationStockSnapshot } from '@/modules/inventory/types'
-import { useInventoryWarehouseSelection } from '@/modules/inventory/useInventoryWarehouseSelection'
+import type { IntegrationStockRow } from '@/modules/inventory/types'
+import { useInventoryQuery } from '@/modules/inventory/useInventoryQuery'
 import InventoryThumbnail from './InventoryThumbnail.vue'
 import InventoryWarehouseFilters from './InventoryWarehouseFilters.vue'
 
-const snapshot = shallowRef<IntegrationStockSnapshot | null>(null)
-// 直接展示点中的库存行，避免同一 SKU 在不同仓库的数量混在一起。
-const selectedProduct = shallowRef<IntegrationStockRow | null>(null)
-const keyword = ref('')
-const availability = ref('all')
-const sortOrder = ref('original')
-const currentPage = ref(1)
-const version = ref(0)
-const viewMode = useStoredViewMode('estrella.integration-stock.view-mode', 'list')
-const message = useMessage()
-const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
-  viewMode, [[2200, 10], [1940, 8], [1720, 7], [1510, 6], [1300, 5], [1100, 4], [661, 3], [0, 2]],
-  [5, 20, 50, 100], 20,
-)
+const {
+  canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
+  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
+  chooseConnection, chooseWarehouse, refreshStock, retry,
+  snapshot, selectedRow: selectedProduct, keyword, availability, sortOrder, version,
+  viewMode, cardGridStyle, pageSize, pageSizeOptions, changePageSize, currentPage,
+  filtered, visibleRows, totalPages, readTime, readClock,
+} = useInventoryQuery<IntegrationStockRow>({
+  permissionCode: 'inventory.stock.view',
+  viewModeKey: 'estrella.integration-stock.view-mode',
+  stockLabel: '库存',
+  fetchStock: getIntegrationStock,
+  nameOf: (row) => row.product_name || row.product_name_en || row.product_sku,
+  quantityOf: (row) => row.available_quantity,
+  /** 按 SKU 和中英文名称搜索，数量未知的商品只在全部库存中展示。 */
+  matches(item, term, status) {
+    const matches = item.product_sku.toLowerCase().includes(term) ||
+      (item.product_name ?? '').toLowerCase().includes(term) ||
+      (item.product_name_en ?? '').toLowerCase().includes(term)
+    if (!matches) return false
+    if (status === 'available') return (item.available_quantity ?? 0) > 0
+    if (status === 'empty') return item.available_quantity !== null && item.available_quantity <= 0
+    return true
+  },
+})
+
 const availabilityOptions = [
   { label: '全部库存', value: 'all' },
   { label: '有可用库存', value: 'available' },
@@ -35,42 +44,6 @@ const sortOptions = [
   { label: '可用库存 高-低', value: 'high' },
   { label: '可用库存 低-高', value: 'low' },
 ]
-const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-const {
-  canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
-  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
-  chooseConnection, chooseWarehouse, retryOptions, beginRequest, finishRequest, isCurrent, showError,
-} = useInventoryWarehouseSelection({
-  permissionCode: 'inventory.stock.view', clearResults: clearStock, readFirstPage: loadStock,
-})
-
-const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
-const filtered = computed(() => (snapshot.value?.results ?? []).filter((item) => {
-  const matches = item.product_sku.toLowerCase().includes(normalizedKeyword.value) ||
-    (item.product_name ?? '').toLowerCase().includes(normalizedKeyword.value) ||
-    (item.product_name_en ?? '').toLowerCase().includes(normalizedKeyword.value)
-  if (!matches) return false
-  if (availability.value === 'available') return (item.available_quantity ?? 0) > 0
-  if (availability.value === 'empty') return item.available_quantity !== null && item.available_quantity <= 0
-  return true
-}))
-const sorted = computed(() => {
-  if (sortOrder.value === 'original') return filtered.value
-  return [...filtered.value].sort((left, right) => {
-    if (sortOrder.value === 'name') {
-      return nameOrder.compare(left.product_name || left.product_name_en || left.product_sku,
-        right.product_name || right.product_name_en || right.product_sku)
-    }
-    // 缺失数量始终排在末尾，零库存仍参与排序。
-    if (left.available_quantity === null || right.available_quantity === null)
-      return Number(left.available_quantity === null) - Number(right.available_quantity === null)
-    return (left.available_quantity - right.available_quantity) * (sortOrder.value === 'high' ? -1 : 1)
-  })
-})
-const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
-const visibleRows = computed(() => sorted.value.slice(
-  (currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value,
-))
 const statistics = computed(() => [
   { label: '商品总数', value: snapshot.value?.count, icon: 'bi bi-box-seam' },
   { label: '可用', value: snapshot.value?.results.filter((row) => (row.available_quantity ?? 0) > 0).length,
@@ -78,61 +51,9 @@ const statistics = computed(() => [
   { label: '缺货', value: snapshot.value?.results.filter((row) => row.available_quantity !== null && row.available_quantity <= 0).length,
     icon: 'bi bi-exclamation-circle', variant: 'danger' as const },
 ])
-const readTime = computed(() => snapshot.value
-  ? new Date(snapshot.value.fetched_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
-const readClock = computed(() => snapshot.value
-  ? new Date(snapshot.value.fetched_at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
 const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看实时库存'
     : keyword.value || availability.value !== 'all' ? '没有匹配的库存明细' : '该仓暂无库存明细'))
-
-/** 切换仓库或失去权限时，关闭商品详情并清掉旧库存和筛选条件。 */
-function clearStock() {
-  selectedProduct.value = null
-  snapshot.value = null
-  keyword.value = ''
-  availability.value = 'all'
-  currentPage.value = 1
-}
-
-/** 只读取当前仓的库存，刷新后不再展示上一批商品的详情。 */
-async function loadStock() {
-  if (!canView.value || denied.value || connectionId.value === null || selectedWarehouseId.value === undefined) return
-  const id = beginRequest()
-  try {
-    const { data } = await getIntegrationStock({ connection_id: connectionId.value, warehouse_id: selectedWarehouseId.value })
-    if (!isCurrent(id)) return
-    selectedProduct.value = null
-    snapshot.value = data
-    currentPage.value = 1
-    version.value += 1
-    return true
-  } catch (cause) {
-    if (isCurrent(id)) {
-      showError(cause)
-      return false
-    }
-  } finally {
-    finishRequest(id)
-  }
-}
-
-/** 只有手动刷新显示消息，切仓继续用数据区的加载状态。 */
-async function refreshStock() {
-  if (loading.value || selectedWarehouseId.value === undefined) return
-  const notice = message.info('正在刷新库存')
-  const refreshed = await loadStock()
-  message.dismiss(notice)
-  if (refreshed === true) message.success('库存已刷新')
-  else if (refreshed === false) message.error(error.value)
-}
-
-/** 重试选项或当前仓库存，从失败的步骤继续。 */
-function retry() {
-  if (!loading.value && !denied.value && !retryOptions()) void loadStock()
-}
-
-watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 1 })
 </script>
 
 <template>

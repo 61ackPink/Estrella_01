@@ -1,25 +1,43 @@
 <script setup lang="ts">
 // 组合库存按仓读取一次，搜索、筛选和翻页在浏览器内完成。
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { useCardPagination } from '@/composables/useCardPagination'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useMessage } from '@/composables/useMessage'
-import { useStoredViewMode } from '@/composables/useStoredViewMode'
 import { getApiErrorMessage } from '@/api/error'
 import { usePermissionStore } from '@/stores/permission'
 import InventoryBundleItems from './InventoryBundleItems.vue'
 import { getBundleStock, syncBundles } from '@/modules/inventory/api'
-import type { BundleStockSnapshot, InventoryBundle } from '@/modules/inventory/types'
-import { useInventoryWarehouseSelection } from '@/modules/inventory/useInventoryWarehouseSelection'
+import type { InventoryBundle } from '@/modules/inventory/types'
+import { useInventoryQuery } from '@/modules/inventory/useInventoryQuery'
 import InventoryThumbnail from './InventoryThumbnail.vue'
 import InventoryWarehouseFilters from './InventoryWarehouseFilters.vue'
 
-const snapshot = shallowRef<BundleStockSnapshot | null>(null)
-const keyword = ref('')
-const availability = ref('all')
-const sortOrder = ref('original')
-const currentPage = ref(1)
-const version = ref(0)
-const viewMode = useStoredViewMode('estrella.inventory-bundles.view-mode', 'list')
+const {
+  canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
+  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
+  chooseConnection, chooseWarehouse, loadStock, refreshStock, retry,
+  snapshot, selectedRow: selectedBundle, keyword, normalizedKeyword, availability, sortOrder, version,
+  viewMode, cardGridStyle, pageSize, pageSizeOptions, changePageSize, currentPage,
+  filtered, visibleRows, totalPages, readTime, readClock,
+} = useInventoryQuery<InventoryBundle>({
+  permissionCode: 'inventory.bundles.view',
+  optionPermissions: ['integrations.connection.view', 'warehouse.catalog.view'],
+  viewModeKey: 'estrella.inventory-bundles.view-mode',
+  stockLabel: '组合库存',
+  fetchStock: getBundleStock,
+  nameOf: (row) => row.bundle_name || row.bundle_sku,
+  quantityOf: (row) => row.available_sets,
+  /** 按可组套数筛选，同时查找组合和子商品的名称及 SKU。 */
+  matches(row, term, status) {
+    if (status === 'available' && row.available_sets === 0) return false
+    if (status === 'empty' && row.available_sets > 0) return false
+    // 子商品命中时保留整个组合，展开后仍能看到其他子商品。
+    return !term || row.bundle_sku.toLowerCase().includes(term)
+      || row.bundle_name?.toLowerCase().includes(term)
+      || row.items.some((item) => item.product_sku.toLowerCase().includes(term)
+        || item.product_name?.toLowerCase().includes(term))
+  },
+})
+
 const mobileScreen = window.matchMedia('(max-width: 820px)')
 const narrowScreen = window.matchMedia('(max-width: 1199px)')
 const listLimit = ref(3)
@@ -36,10 +54,7 @@ for (const screen of [mobileScreen, narrowScreen]) {
   onBeforeUnmount(() => screen.removeEventListener('change', updatePreviewLimit))
 }
 const message = useMessage()
-const { cardGridStyle, pageSize, pageSizeOptions, changePageSize } = useCardPagination(
-  viewMode, [[2200, 10], [1940, 8], [1720, 7], [1510, 6], [1300, 5], [1100, 4], [661, 3], [0, 2]],
-  [5, 20, 50, 100], 20,
-)
+
 const availabilityOptions = [
   { label: '全部状态', value: 'all' },
   { label: '可组套', value: 'available' },
@@ -52,50 +67,12 @@ const sortOptions = [
   { label: '可组套数 低-高', value: 'low' },
 ]
 const permissions = usePermissionStore()
-const selectedBundle = shallowRef<InventoryBundle | null>(null)
 const syncing = ref(new Set<number>())
 let disposed = false
 onBeforeUnmount(() => { disposed = true })
 
-const nameOrder = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' })
-const {
-  canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
-  connectionOptions, warehouseOptions, selectedWarehouseLabel, selectionEmptyTitle,
-  chooseConnection, chooseWarehouse, retryOptions, beginRequest, finishRequest, isCurrent, showError,
-} = useInventoryWarehouseSelection({
-  permissionCode: 'inventory.bundles.view',
-  optionPermissions: ['integrations.connection.view', 'warehouse.catalog.view'],
-  clearResults: clearStock, readFirstPage: loadStock,
-})
-
 const canSync = computed(() => permissions.hasPermission('inventory.bundles.sync'))
 const isSyncing = computed(() => connectionId.value !== null && syncing.value.has(connectionId.value))
-const normalizedKeyword = computed(() => keyword.value.trim().toLowerCase())
-const filtered = computed(() => {
-  const term = normalizedKeyword.value
-  return (snapshot.value?.results ?? []).filter((row) => {
-    if (availability.value === 'available' && row.available_sets === 0) return false
-    if (availability.value === 'empty' && row.available_sets > 0) return false
-    // 子商品命中时保留整个组合，展开后仍能看到其他子商品。
-    return !term || row.bundle_sku.toLowerCase().includes(term)
-      || row.bundle_name?.toLowerCase().includes(term)
-      || row.items.some((item) => item.product_sku.toLowerCase().includes(term)
-        || item.product_name?.toLowerCase().includes(term))
-  })
-})
-const sorted = computed(() => {
-  if (sortOrder.value === 'original') return filtered.value
-  return [...filtered.value].sort((left, right) => {
-    if (sortOrder.value === 'name') {
-      return nameOrder.compare(left.bundle_name || left.bundle_sku, right.bundle_name || right.bundle_sku)
-    }
-    return (left.available_sets - right.available_sets) * (sortOrder.value === 'high' ? -1 : 1)
-  })
-})
-const totalPages = computed(() => Math.max(1, Math.ceil(filtered.value.length / pageSize.value)))
-const visibleRows = computed(() => sorted.value.slice(
-  (currentPage.value - 1) * pageSize.value, currentPage.value * pageSize.value,
-))
 const statistics = computed(() => [
   { label: '组合总数', value: snapshot.value?.count, icon: 'bi bi-box-seam' },
   { label: '可组套', value: snapshot.value?.results.filter((row) => row.available_sets > 0).length,
@@ -103,10 +80,6 @@ const statistics = computed(() => [
   { label: '缺货', value: snapshot.value?.results.filter((row) => row.available_sets === 0).length,
     icon: 'bi bi-exclamation-circle', variant: 'danger' as const },
 ])
-const readTime = computed(() => snapshot.value
-  ? new Date(snapshot.value.fetched_at).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
-const readClock = computed(() => snapshot.value
-  ? new Date(snapshot.value.fetched_at).toLocaleTimeString('zh-CN', { timeZone: 'Asia/Shanghai' }) : '')
 const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看组合库存'
     : normalizedKeyword.value || availability.value !== 'all' ? '没有匹配的组合' : '该仓暂无组合'))
@@ -130,53 +103,8 @@ async function syncCurrentConnection() {
   }
 }
 
-/** 换仓先清掉旧行和筛选条件。 */
-function clearStock() {
-  snapshot.value = null
-  selectedBundle.value = null
-  keyword.value = ''
-  availability.value = 'all'
-  currentPage.value = 1
-}
-
-/** 只使用这次选仓对应的新版 ID，忽略旧仓迟到的结果。 */
-async function loadStock() {
-  if (!canView.value || denied.value || connectionId.value === null || selectedWarehouseId.value === undefined) return
-  const id = beginRequest()
-  try {
-    const { data } = await getBundleStock({ connection_id: connectionId.value, warehouse_id: selectedWarehouseId.value })
-    if (!isCurrent(id)) return
-    selectedBundle.value = null
-    snapshot.value = data
-    currentPage.value = 1
-    version.value += 1
-    return true
-  } catch (cause) {
-    if (isCurrent(id)) {
-      showError(cause)
-      return false
-    }
-  } finally {
-    finishRequest(id)
-  }
-}
-
-/** 只有手动刷新显示消息，切仓继续用数据区的加载状态。 */
-async function refreshStock() {
-  if (loading.value || selectedWarehouseId.value === undefined) return
-  const notice = message.info('正在刷新组合库存')
-  const refreshed = await loadStock()
-  message.dismiss(notice)
-  if (refreshed === true) message.success('组合库存已刷新')
-  else if (refreshed === false) message.error(error.value)
-}
-
-/** 重试选项或当前仓库存，从失败的步骤继续。 */
-function retry() {
-  if (!loading.value && !denied.value && !retryOptions()) void loadStock()
-}
-
-watch([keyword, availability, sortOrder, pageSize, viewMode], () => { currentPage.value = 1 })
+// 组合页切换视图时，即使每页条数相同也回到第一页。
+watch(viewMode, () => { currentPage.value = 1 })
 </script>
 
 <template>

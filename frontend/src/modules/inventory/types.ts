@@ -24,12 +24,12 @@ export interface IntegrationStockRow {
   image_url: string | null
 }
 
-export interface IntegrationStockSnapshot {
+export interface InventorySnapshot<Row> {
   connection_id: number
   warehouse: InventoryWarehouse
   count: number
   fetched_at: string
-  results: IntegrationStockRow[]
+  results: Row[]
 }
 
 export interface InventoryWarehouseOptions {
@@ -57,9 +57,8 @@ export interface InventoryBundle {
   items: InventoryBundleItem[]
 }
 
-export interface BundleStockSnapshot extends Omit<IntegrationStockSnapshot, 'results'> {
-  results: InventoryBundle[]
-}
+export type IntegrationStockSnapshot = InventorySnapshot<IntegrationStockRow>
+export type BundleStockSnapshot = InventorySnapshot<InventoryBundle>
 
 export interface BundleSyncResult {
   count: number

@@ -18,7 +18,7 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   const warehouse = { id: 12, warehouse_code: '055', name: '默认仓', site_code: 'TH', is_enabled: true }
   const rows = Array.from({ length: 23 }, (_, index) => ({
     product_sku: `ITEM-${index + 1}`, product_name: index === 22 ? '最后一个商品' : null,
-    image_url: null, available_quantity: index === 22 ? 0 : 1, pending_quantity: null,
+    image_url: null, available_quantity: index === 22 ? 0 : index === 1 ? null : 1, pending_quantity: null,
     occupied_quantity: null, prepare_quantity: null, erp_sku: null, product_name_en: null,
   }))
   request.get.mockReset().mockImplementation(async (url: string) => {
@@ -67,6 +67,18 @@ it('普通库存角色用新版 ID 读取默认仓，搜索和分页不发出额
   await detail.get('[aria-label="关闭弹出层"]').trigger('click')
   expect(view.find('[role="dialog"]').exists()).toBe(false)
   await search.setValue('')
+  // 数量未知的商品始终排在最后，切回默认排序后恢复原来的顺序。
+  const sort = view.findAllComponents(AppSelect).find((item) => item.props('ariaLabel') === '库存排序')!
+  for (const order of ['low', 'high']) {
+    sort.vm.$emit('update:modelValue', order)
+    await flushPromises()
+    expect(view.get('.inventory-row').text()).toContain(order === 'low' ? 'ITEM-23' : 'ITEM-1')
+    await view.get('button[aria-label="下一页"]').trigger('click')
+    expect(view.findAll('.inventory-row').at(-1)!.get('.app-copy-text').text()).toBe('ITEM-2')
+  }
+  sort.vm.$emit('update:modelValue', 'original')
+  await flushPromises()
+  expect(view.findAll('.inventory-row')[1]!.get('.app-copy-text').text()).toBe('ITEM-2')
   const filter = view.findAllComponents(AppSelect).find((item) => item.props('ariaLabel') === '库存状态')!
   filter.vm.$emit('update:modelValue', 'empty')
   await flushPromises()
