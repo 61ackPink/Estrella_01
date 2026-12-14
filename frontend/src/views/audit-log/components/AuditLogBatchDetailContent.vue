@@ -176,8 +176,8 @@ function formatDateTime(value: string) {
   <div class="batch-detail-content">
     <Transition name="app-fade-slide" mode="out-in">
       <div v-if="selectedDetailId === null" key="batch-overview" class="batch-overview">
-    <section class="batch-identity">
-      <span class="batch-avatar" aria-hidden="true">
+    <section class="audit-identity">
+      <span class="audit-avatar" aria-hidden="true">
         <span>{{ operatorName().slice(0, 1).toUpperCase() }}</span>
         <img v-if="operatorAvatar()" :src="operatorAvatar()" alt="" @error="hideBrokenImage" />
       </span>
@@ -268,6 +268,7 @@ function formatDateTime(value: string) {
   </div>
 </template>
 
+<style scoped src="./audit-identity.css"></style>
 <style scoped>
 .batch-detail-content {
   min-height: 0;
@@ -278,51 +279,6 @@ function formatDateTime(value: string) {
   min-height: 0;
   flex-direction: column;
   gap: var(--space-4);
-}
-
-.batch-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.batch-avatar {
-  position: relative;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-weight: 700;
-  place-items: center;
-}
-
-.batch-avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.batch-identity > div {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.batch-identity strong {
-  color: var(--color-heading);
-}
-
-.batch-identity div span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .batch-summary {

@@ -1,0 +1,33 @@
+/* 仪表盘各面板共用空状态和加载失败提示。 */
+.dashboard-state {
+  display: flex;
+  min-height: 280px;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  border: 1px dashed var(--color-border);
+  border-radius: var(--radius-card);
+  color: var(--color-text-muted);
+  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
+  flex-direction: column;
+  text-align: center;
+}
+
+.dashboard-state i {
+  color: var(--color-danger);
+  font-size: var(--font-size-section-title);
+}
+
+.dashboard-state strong {
+  color: var(--color-heading);
+  font-size: var(--font-size-card-title);
+}
+
+.dashboard-state p {
+  margin: 0;
+  font-size: var(--font-size-secondary);
+}
+
+.dashboard-state .retry-button {
+  margin-top: var(--space-1);
+}

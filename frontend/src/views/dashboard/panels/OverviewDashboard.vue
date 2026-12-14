@@ -70,7 +70,7 @@ onMounted(loadOverview)
       <span class="is-summary"></span><span class="is-todo"></span><span class="is-system"></span><span class="is-modules"></span>
     </div>
 
-    <div v-else-if="errorMessage" class="overview-state">
+    <div v-else-if="errorMessage" class="dashboard-state">
       <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
       <strong>综合数据加载失败</strong>
       <p>{{ errorMessage }}</p>
@@ -154,6 +154,7 @@ onMounted(loadOverview)
   </section>
 </template>
 
+<style scoped src="./dashboard-state.css"></style>
 <style scoped>
 .overview-dashboard {
   width: 100%;
@@ -438,25 +439,6 @@ onMounted(loadOverview)
 .overview-skeleton .is-system { grid-column: span 8; }
 
 @keyframes skeleton { to { background-position: -220% 0; } }
-
-.overview-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
-  flex-direction: column;
-  text-align: center;
-}
-
-.overview-state i { color: var(--color-danger); font-size: var(--font-size-section-title); }
-.overview-state strong { color: var(--color-heading); font-size: var(--font-size-card-title); }
-.overview-state p { margin: 0; font-size: var(--font-size-secondary); }
-.overview-state .retry-button { margin-top: var(--space-1); }
 
 @media (max-width: 1050px) {
   .summary-card,

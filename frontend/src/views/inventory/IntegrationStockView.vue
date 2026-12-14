@@ -241,88 +241,8 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   </section>
 </template>
 
+<style scoped src="./inventory-query.css"></style>
 <style scoped>
-.inventory-page {
-  display: flex;
-  width: 100%;
-  min-height: var(--admin-page-min-height);
-  flex-direction: column;
-  gap: var(--space-4);
-  font-family: var(--font-family-base);
-}
-
-.inventory-header {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-3);
-}
-
-.inventory-search {
-  width: min(320px, 100%);
-  min-width: 0;
-  margin-inline-start: auto;
-}
-
-.inventory-sort-desktop {
-  width: 172px;
-  flex: 0 0 auto;
-}
-
-.inventory-sort-mobile {
-  width: 100%;
-  min-width: 0;
-}
-
-.inventory-page-size-filter {
-  width: 150px;
-}
-
-.inventory-availability {
-  width: 148px;
-}
-
-.inventory-meta {
-  min-width: 0;
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: var(--font-size-secondary);
-}
-
-.inventory-filter-time,
-.inventory-mobile-time {
-  white-space: nowrap;
-}
-
-.inventory-short-time,
-.inventory-readout {
-  display: none;
-}
-
-.inventory-filter-time {
-  flex: 0 0 auto;
-}
-
-.inventory-list {
-  display: grid;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.inventory-list.is-grid {
-  grid-template-columns: repeat(var(--card-columns), minmax(0, 1fr));
-  align-content: start;
-}
-
-/* 切仓时的淡入位移留在数据区内，手机页面不会被向右撑宽。 */
-.inventory-data {
-  overflow-x: clip;
-}
-
 .inventory-row {
   cursor: pointer;
   position: relative;
@@ -475,62 +395,7 @@ watch([keyword, availability, sortOrder, pageSize], () => { currentPage.value = 
   }
 }
 
-@media (min-width: 821px) and (max-width: 1150px) {
-  .inventory-page-size-filter,
-  .inventory-availability {
-    width: 110px;
-    min-width: 0;
-  }
-}
-
-@media (min-width: 821px) and (max-width: 960px) {
-  .inventory-page-size-filter {
-    width: 102px;
-  }
-
-  .inventory-full-time {
-    display: none;
-  }
-
-  .inventory-short-time {
-    display: inline;
-  }
-}
-
-@media (max-width: 820px) {
-  .inventory-header {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .inventory-search,
-  .inventory-availability {
-    width: 100%;
-    min-width: 0;
-  }
-
-  .inventory-page-size-filter,
-  .inventory-sort-desktop,
-  .inventory-filter-time {
-    display: none;
-  }
-
-  .inventory-readout {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1) var(--space-3);
-  }
-
-  .inventory-current-warehouse {
-    overflow-wrap: anywhere;
-  }
-}
-
 @media (max-width: 640px) {
-  .inventory-list.is-grid {
-    gap: var(--space-2);
-  }
-
   .is-list .inventory-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2) var(--space-3);

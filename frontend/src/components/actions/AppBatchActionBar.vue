@@ -88,7 +88,28 @@ withDefaults(defineProps<{
   gap: var(--space-2);
 }
 
+/* 页面提供两组操作，批量操作栏按屏幕宽度切换文字按钮和图标按钮。 */
+:slotted(.desktop-batch-actions),
+:slotted(.mobile-batch-actions) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+:slotted(.mobile-batch-actions) {
+  display: none;
+}
+
 @media (max-width: 640px) {
+  :slotted(.desktop-batch-actions) {
+    display: none;
+  }
+
+  :slotted(.mobile-batch-actions) {
+    display: flex;
+    gap: var(--space-1);
+  }
+
   .app-batch-action-bar {
     right: auto;
     left: 50%;

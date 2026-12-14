@@ -1494,17 +1494,6 @@ onUnmounted(() => {
   min-width: 0;
 }
 
-.desktop-batch-actions,
-.mobile-batch-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.mobile-batch-actions {
-  display: none;
-}
-
 .confirm-error {
   width: 100%;
   margin-top: var(--space-3);
@@ -1570,17 +1559,6 @@ onUnmounted(() => {
     width: 100%;
   }
 
-}
-
-@media (max-width: 640px) {
-  .desktop-batch-actions {
-    display: none;
-  }
-
-  .mobile-batch-actions {
-    display: flex;
-    gap: var(--space-1);
-  }
 }
 
 </style>

@@ -944,9 +944,7 @@ onUnmounted(() => {
 }
 
 .asset-load-more,
-.load-more-status,
-.desktop-batch-actions,
-.mobile-batch-actions {
+.load-more-status {
   display: flex;
   align-items: center;
 }
@@ -977,15 +975,6 @@ onUnmounted(() => {
   to {
     transform: rotate(360deg);
   }
-}
-
-.desktop-batch-actions,
-.mobile-batch-actions {
-  gap: var(--space-2);
-}
-
-.mobile-batch-actions {
-  display: none;
 }
 
 @media (min-width: 2200px) {
@@ -1058,15 +1047,6 @@ onUnmounted(() => {
 
   .asset-grid {
     gap: var(--space-2);
-  }
-
-  .desktop-batch-actions {
-    display: none;
-  }
-
-  .mobile-batch-actions {
-    display: flex;
-    gap: var(--space-1);
   }
 }
 

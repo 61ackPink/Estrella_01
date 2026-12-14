@@ -39,7 +39,7 @@ onMounted(loadSystemSummary)
       <span></span><span></span><span></span><span></span>
     </div>
 
-    <div v-else-if="errorMessage" class="system-state">
+    <div v-else-if="errorMessage" class="dashboard-state">
       <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
       <strong>系统数据加载失败</strong>
       <p>{{ errorMessage }}</p>
@@ -75,7 +75,7 @@ onMounted(loadSystemSummary)
       </DashboardMetricCard>
     </div>
 
-    <div v-else class="system-state">
+    <div v-else class="dashboard-state">
       <i class="bi bi-inbox" aria-hidden="true"></i>
       <strong>暂无系统数据</strong>
       <p>当前接口没有返回可展示的统计信息。</p>
@@ -84,6 +84,7 @@ onMounted(loadSystemSummary)
   </section>
 </template>
 
+<style scoped src="./dashboard-state.css"></style>
 <style scoped>
 .system-dashboard {
   width: 100%;
@@ -102,38 +103,4 @@ onMounted(loadSystemSummary)
 @keyframes skeleton {
   to { background-position: -220% 0; }
 }
-
-.system-state {
-  display: flex;
-  min-height: 280px;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  border: 1px dashed var(--color-border);
-  border-radius: var(--radius-card);
-  color: var(--color-text-muted);
-  background: color-mix(in srgb, var(--color-surface) 72%, transparent);
-  flex-direction: column;
-  text-align: center;
-}
-
-.system-state i {
-  color: var(--color-danger);
-  font-size: var(--font-size-section-title);
-}
-
-.system-state strong {
-  color: var(--color-heading);
-  font-size: var(--font-size-card-title);
-}
-
-.system-state p {
-  margin: 0;
-  font-size: var(--font-size-secondary);
-}
-
-.system-state .retry-button {
-  margin-top: var(--space-1);
-}
-
 </style>

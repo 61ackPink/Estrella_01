@@ -96,8 +96,8 @@ function formatDateTime(value: string) {
       <i class="bi bi-exclamation-circle"></i><span>{{ error }}</span>
     </div>
     <div v-else-if="detail" :key="detail.id" class="detail-content">
-      <section class="detail-identity">
-        <span class="detail-avatar"><span>{{ operatorName().slice(0, 1).toUpperCase() }}</span><img
+      <section class="audit-identity">
+        <span class="audit-avatar"><span>{{ operatorName().slice(0, 1).toUpperCase() }}</span><img
             v-if="operatorAvatar()" :src="operatorAvatar()" alt="" @error="hideBrokenImage" /></span>
         <div><strong>{{ operatorName() }}</strong><span>{{ detail.operator_role_name || '未记录角色' }}</span></div>
         <AppStatusBadge :variant="resultVariant()">{{ resultLabel() }}</AppStatusBadge>
@@ -164,6 +164,7 @@ function formatDateTime(value: string) {
   </Transition>
 </template>
 
+<style scoped src="./audit-identity.css"></style>
 <style scoped>
 .detail-content {
   display: flex;
@@ -189,51 +190,6 @@ function formatDateTime(value: string) {
 
 .detail-state.is-error i {
   color: var(--color-danger);
-}
-
-.detail-identity {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3);
-  padding-bottom: var(--space-4);
-  border-bottom: 1px solid var(--color-divider);
-}
-
-.detail-avatar {
-  position: relative;
-  display: grid;
-  width: 44px;
-  height: 44px;
-  overflow: hidden;
-  border-radius: var(--radius-round);
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-  font-weight: 700;
-  place-items: center;
-}
-
-.detail-avatar img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.detail-identity>div {
-  display: grid;
-  min-width: 0;
-  gap: 3px;
-}
-
-.detail-identity strong {
-  color: var(--color-heading);
-}
-
-.detail-identity div span {
-  color: var(--color-text-muted);
-  font-size: var(--font-size-caption);
 }
 
 .detail-summary-block {
