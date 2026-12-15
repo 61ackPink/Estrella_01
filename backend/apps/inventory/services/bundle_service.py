@@ -3,18 +3,20 @@
 @File  : bundle_service.py
 @Author: 61ackPink
 @Time : 2026/12/12 17:34
-@Desc : 
+@Desc : 比较并保存第三方连接下的组合和子商品，记录同步结果
 """
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.audit.services import create_operation_log
 from apps.integrations.models import IntegrationConnection
 from apps.inventory.models import BundleMapping, BundleMappingItem
+
+BUNDLE_BATCH_SIZE = 500
 
 BUNDLE_ITEM_FIELDS = (
     "product_sku",
@@ -27,7 +29,14 @@ BUNDLE_ITEM_FIELDS = (
 
 
 def _parse_source_time(value: str | None, ) -> datetime | None:
-    """将来源时间转成带时区的时间，来源为空时返回 None。"""
+    """
+    将来源时间转成带时区的时间，来源为空时返回 None。
+    Args:
+        value:
+
+    Returns:
+
+    """
     if not value:
         return None
 
@@ -69,21 +78,22 @@ def _get_existing_bundles(connection_id: int, ) -> dict[str, BundleMapping]:
     }
 
 
-def _save_bundle(connection: IntegrationConnection, row: dict, seen_ids: set[int], existing_bundles: dict[str, BundleMapping],) -> str:
+def _prepare_bundle(row: dict, existing_bundles: dict[str, BundleMapping], ) -> tuple[str, dict, list[dict] | None]:
     """
-    保存一条组合和完整的子件清单，返回本次保存结果
+    比较一条采集记录与已预取的本地组合，整理待写入的数据。
+
     Args:
-        connection:
-        row:
-        seen_ids:
+        row: 转换后的组合和完整子商品清单。
+        existing_bundles: 按服务商组合 ID 索引的本地组合。
 
     Returns:
-
+        来源 ID、需要写入的主表字段和需要替换的子商品清单。
+        子商品为 None 表示无需更新，空列表表示清空已有子商品。
     """
 
     # 1. 采集结果的 bundle_id 是服务商 ID，入库时对应 external_id。
-    external_id = row["bundle_id"]
-    bundle_sku = row["bundle_sku"]
+    external_id = row.get("bundle_id")
+    bundle_sku = row.get("bundle_sku")
 
     if not isinstance(external_id, str) or not external_id.strip():
         raise ValidationError("组合缺少有效的来源 ID。")
@@ -109,39 +119,22 @@ def _save_bundle(connection: IntegrationConnection, row: dict, seen_ids: set[int
     # 从提前查询好的组合字典中查找当前组合。
     external_id = external_id.strip()
     bundle = existing_bundles.get(external_id)
-    created = False
-
-    # 本地不存在时，创建组合并加入字典。
-    if bundle is None:
-        bundle, created = BundleMapping.objects.get_or_create(
-            connection=connection,
-            external_id=external_id,
-            defaults=values,
-        )
-        existing_bundles[external_id] = bundle
-
-    if bundle.pk in seen_ids:
-        raise ValidationError("本次采集包含重复的组合来源 ID。")
-    seen_ids.add(bundle.pk)
 
     # 2. 元仓明确返回更早的版本时，保留数据库中的版本。
     if (
-            source_updated_at is not None
+            bundle is not None
+            and source_updated_at is not None
             and bundle.source_updated_at is not None
             and source_updated_at < bundle.source_updated_at
     ):
-        return "unchanged"
+        return external_id, {}, None
 
-    # 3. 只更新发生变化的主表字段。
-    changed_fields = []
-    if not created:
-        for field_name, value in values.items():
-            if getattr(bundle, field_name) != value:
-                setattr(bundle, field_name, value)
-                changed_fields.append(field_name)
-
-        if changed_fields:
-            bundle.save(update_fields=changed_fields)
+    # 3. 新组合保留全部字段，已有组合只保留发生变化的字段。
+    if bundle is not None:
+        values = {
+            field: value for field, value in values.items()
+            if getattr(bundle, field) != value
+        }
 
     # 4. 按 SKU 比较完整子件清单，接口返回顺序变化也能正确比较。
     incoming_items = {
@@ -151,7 +144,7 @@ def _save_bundle(connection: IntegrationConnection, row: dict, seen_ids: set[int
     # 使用提前预取的子商品，按 SKU 建立字典。
     saved_items = {}
 
-    if not created:
+    if bundle is not None:
         saved_items = {
             item.product_sku: {
                 field: getattr(item, field)
@@ -160,18 +153,133 @@ def _save_bundle(connection: IntegrationConnection, row: dict, seen_ids: set[int
             for item in bundle.items.all()
         }
 
-    items_changed = incoming_items != saved_items
-    if items_changed:
-        bundle.items.all().delete()
-        BundleMappingItem.objects.bulk_create([
-            BundleMappingItem(bundle=bundle, **item)
-            for item in incoming_items.values()
-        ])
+    items = list(incoming_items.values()) if incoming_items != saved_items else None
+    return external_id, values, items
 
-    if created:
-        return "created"
 
-    return "updated" if changed_fields or items_changed else "unchanged"
+def _create_bundles(connection: IntegrationConnection, new_bundles: dict[str, tuple[dict, list[dict]]], ) -> int:
+    """
+    批量写入新组合和子商品。
+
+    Args:
+        connection: 已锁定的第三方连接。
+        new_bundles: 按来源 ID 保存的主表字段和子商品清单。
+
+    Returns:
+        成功新增的组合数量。
+    """
+
+    # 1. 按批次创建组合，限制每次写入和回查的记录数。
+    external_ids = list(new_bundles)
+    for start in range(0, len(external_ids), BUNDLE_BATCH_SIZE):
+        batch = external_ids[start:start + BUNDLE_BATCH_SIZE]
+        parents = []
+        for external_id in batch:
+            values, _ = new_bundles[external_id]
+            parents.append(BundleMapping(connection=connection, external_id=external_id, **values))
+        BundleMapping.objects.bulk_create(parents)
+
+        # 2. MySQL 批量新增后按连接和来源 ID 回查主键，避免依赖自增顺序。
+        bundle_ids = dict(
+            BundleMapping.objects.filter(connection=connection, external_id__in=batch)
+            .values_list("external_id", "pk")
+        )
+        if bundle_ids.keys() != set(batch):
+            raise ValidationError("未能匹配全部新增组合，请重新同步。")
+
+        # 3. 将每个子商品关联到对应的本地组合。
+        children = []
+        for external_id in batch:
+            _, items = new_bundles[external_id]
+            children.extend(
+                BundleMappingItem(bundle_id=bundle_ids[external_id], **item)
+                for item in items
+            )
+        BundleMappingItem.objects.bulk_create(children, batch_size=BUNDLE_BATCH_SIZE)
+
+    return len(external_ids)
+
+
+def _update_bundles(changes: list[tuple[BundleMapping, dict, list[dict] | None]], ) -> None:
+    """
+    按变化字段分组更新主表，分批替换有变化的子商品清单。
+    Args:
+        changes:
+
+    Returns:
+
+    """
+
+    # 1. 每组只写入实际发生变化的字段，避免覆盖来源未提供的时间。
+    groups = {}
+    replacements = []
+    for bundle, values, items in changes:
+        if items is not None:
+            replacements.append((bundle.pk, items))
+        if not values:
+            continue
+        for field, value in values.items():
+            setattr(bundle, field, value)
+        groups.setdefault(tuple(values), []).append(bundle)
+
+    # 2. 限制每次生成的 UPDATE 语句大小。
+    for fields, bundles in groups.items():
+        for start in range(0, len(bundles), BUNDLE_BATCH_SIZE):
+            batch = bundles[start:start + BUNDLE_BATCH_SIZE]
+            BundleMapping.objects.bulk_update(batch, fields)
+
+    # 3. 空清单也要删除旧子商品，未变化的清单保留原记录。
+    for start in range(0, len(replacements), BUNDLE_BATCH_SIZE):
+        batch = replacements[start:start + BUNDLE_BATCH_SIZE]
+        bundle_ids = [bundle_id for bundle_id, _ in batch]
+        BundleMappingItem.objects.filter(bundle_id__in=bundle_ids).delete()
+        children = [
+            BundleMappingItem(bundle_id=bundle_id, **item)
+            for bundle_id, items in batch
+            for item in items
+        ]
+        BundleMappingItem.objects.bulk_create(children, batch_size=BUNDLE_BATCH_SIZE)
+
+
+def _save_conflicting_bundles(connection, bundles, existing_bundles, new_bundles, seen_ids, changes):
+    """
+    批量新增遇到唯一键冲突时，按数据库的匹配结果重新核对组合。
+    Args:
+        connection:
+        bundles:
+        existing_bundles:
+        new_bundles:
+        seen_ids:
+        changes:
+
+    Returns:
+
+    """
+    # MySQL 可能将大小写不同的来源 ID 视为同一条记录。
+    # 只在唯一键冲突时逐条匹配，用本地主键检查重复。
+    saved_ids = {existing_bundles[key].pk for key in seen_ids if key in existing_bundles}
+    created_count = 0
+    for row in bundles:
+        external_id = row["bundle_id"].strip()
+        if external_id not in new_bundles:
+            continue
+        values, items = new_bundles[external_id]
+        bundle, created = BundleMapping.objects.get_or_create(
+            connection=connection, external_id=external_id, defaults=values,
+        )
+        if bundle.pk in saved_ids:
+            raise ValidationError("本次采集包含重复的组合来源 ID。") from None
+        saved_ids.add(bundle.pk)
+        if created:
+            BundleMappingItem.objects.bulk_create([
+                BundleMappingItem(bundle=bundle, **item) for item in items
+            ], batch_size=BUNDLE_BATCH_SIZE)
+            created_count += 1
+        else:
+            _, values, items = _prepare_bundle(row, {external_id: bundle})
+            if values or items is not None:
+                changes.append((bundle, values, items))
+    return created_count
 
 
 @transaction.atomic
@@ -197,21 +305,46 @@ def save_bundles(connection_id: int, bundles: list[dict], *, operator=None, audi
     # 2. 批量读取当前连接下已有的组合及子商品。
     existing_bundles = _get_existing_bundles(connection.pk) if bundles else {}
 
-    # 3. 逐条比较并保存组合数据。
-    counts = {"created_count": 0, "updated_count": 0, "unchanged_count": 0}
+    # 3. 收集新增和变化的组合，每条组合最多计入一次更新。
+    created_count = 0
     seen_ids = set()
+    new_bundles = {}
+    changes = []
 
     for row in bundles:
-        outcome = _save_bundle(
-            connection=connection,
-            row=row,
-            seen_ids=seen_ids,
-            existing_bundles=existing_bundles,
-        )
-        counts[f"{outcome}_count"] += 1
+        external_id, values, items = _prepare_bundle(row, existing_bundles)
+        if external_id in seen_ids:
+            raise ValidationError("本次采集包含重复的组合来源 ID。")
+        seen_ids.add(external_id)
 
+        bundle = existing_bundles.get(external_id)
+        if bundle is None:
+            new_bundles[external_id] = (values, items or [])
+        elif values or items is not None:
+            changes.append((bundle, values, items))
 
-    # 4. 入库和操作日志在同一事务提交，只记录本批同步数量。
+    # 4. 批量新增组合。数据库唯一键冲突时回滚本次新增，再核对来源 ID。
+    if new_bundles:
+        try:
+            with transaction.atomic():
+                created_count = _create_bundles(connection, new_bundles)
+        except IntegrityError as exc:
+            if not exc.args or exc.args[0] != 1062:
+                raise
+
+            created_count = _save_conflicting_bundles(
+                connection, bundles, existing_bundles, new_bundles, seen_ids, changes,
+            )
+
+    # 5. 统一更新已有组合，只有子商品变化时也算一次更新。
+    _update_bundles(changes)
+    counts = {
+        "created_count": created_count,
+        "updated_count": len(changes),
+        "unchanged_count": len(bundles) - created_count - len(changes),
+    }
+
+    # 6. 入库和操作日志在同一事务提交，只记录本批同步数量。
     create_operation_log(
         operator=operator,
         module="inventory",
