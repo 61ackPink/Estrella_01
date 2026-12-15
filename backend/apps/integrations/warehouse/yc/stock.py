@@ -87,9 +87,6 @@ def get_stock(*, connection_id: int, credential_version: str, credentials: dict,
         code=code,
     )
 
-    print("=========== 检测 ===========")
-    print(rows)
-
     return {
         "count": count,
         "results": map_stock(rows, code=code),
