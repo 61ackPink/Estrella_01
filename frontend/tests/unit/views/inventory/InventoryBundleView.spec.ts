@@ -60,6 +60,7 @@ it('默认仓只读一次，翻页、搜索子商品、排序、筛选和打开�
   const view = await openPage()
   expect(request.get).toHaveBeenLastCalledWith('/inventory/bundles/', { params: { connection_id: 7, warehouse_id: 12 } })
   expect(view.find('.bundle-sync').exists()).toBe(false)
+  expect(view.find('[aria-label="选择同步方式"]').exists()).toBe(false)
   expect(view.findAll('.bundle-row')).toHaveLength(20)
   expect(view.get('.bundle-row').classes()).toContain('app-data-list')
   expect(view.get('.bundle-row').findAll('.bundle-preview img')).toHaveLength(8)
@@ -126,7 +127,10 @@ it('同步不带请求体，防止重复提交，成功重读并显示统计，�
   await button.trigger('click')
   await button.trigger('click')
   expect(request.post).toHaveBeenCalledTimes(1)
-  expect(request.post).toHaveBeenCalledWith('/inventory/connections/7/bundles/sync/', undefined, { timeout: 120000 })
+  expect(request.post).toHaveBeenCalledWith('/inventory/connections/7/bundles/sync/', undefined,
+    { params: { sync_mode: 'incremental' }, timeout: 120000 })
+  expect(button.text()).toBe('同步中')
+  expect(view.get('button[aria-label="选择同步方式"]').attributes('disabled')).toBeDefined()
   finish(response({ count: 33, created_count: 3, updated_count: 2, unchanged_count: 28 }))
   await flushPromises()
   expect(useMessage().messages.value[0]?.text).toBe('采集 33 条，新增 3 条，更新 2 条，未变化 28 条')
@@ -137,6 +141,38 @@ it('同步不带请求体，防止重复提交，成功重读并显示统计，�
   expect(useMessage().messages.value[0]?.text).toBe('组合总数变化')
   expect(button.attributes('disabled')).toBeUndefined()
   expect(view.findAll('.bundle-row')).toHaveLength(20)
+  view.unmount()
+})
+
+it('下拉增量直接执行，全量取消不提交，确认后空请求体同步并刷新', async () => {
+  const view = await openPage([...rights, 'inventory.bundles.sync'])
+  const trigger = view.get('button[aria-label="选择同步方式"]')
+  const result = response({ count: 33, created_count: 0, updated_count: 0, unchanged_count: 33 })
+  request.post.mockResolvedValue(result)
+  await trigger.trigger('click')
+  const options = view.findAll('[role="option"]')
+  expect(options.map(option => option.text())).toEqual(['增量同步', '全量同步'])
+  await options[0]!.trigger('click')
+  await flushPromises()
+  expect(request.post).toHaveBeenCalledWith('/inventory/connections/7/bundles/sync/', undefined,
+    { params: { sync_mode: 'incremental' }, timeout: 120000 })
+
+  await trigger.trigger('click')
+  await view.findAll('[role="option"]')[1]!.trigger('click')
+  expect(view.get('[role="dialog"]').text()).toContain('全部历史组合，耗时可能较长')
+  await view.findAll('button').find(button => button.text() === '取消')!.trigger('click')
+  expect(request.post).toHaveBeenCalledTimes(1)
+
+  await trigger.trigger('click')
+  await view.findAll('[role="option"]')[1]!.trigger('click')
+  expect(request.post).toHaveBeenCalledTimes(1)
+  await view.findAll('button').find(button => button.text() === '确认全量同步')!.trigger('click')
+  await flushPromises()
+  expect(request.post).toHaveBeenCalledTimes(2)
+  expect(request.post).toHaveBeenLastCalledWith('/inventory/connections/7/bundles/sync/', undefined,
+    { params: { sync_mode: 'full' }, timeout: 120000 })
+  expect(request.get).toHaveBeenCalledTimes(6)
+  expect(trigger.attributes('disabled')).toBeUndefined()
   view.unmount()
 })
 

@@ -17,7 +17,12 @@ from apps.integrations.models import IntegrationConnection
 from apps.integrations.warehouse.error import BundleQueryError
 from apps.inventory.models import BundleMapping, BundleMappingItem
 from apps.inventory.services.bundle_service import save_bundles
-from apps.inventory.services.bundle_sync_service import BundleSyncConflictError, sync_bundles
+from apps.inventory.services.bundle_sync_service import (
+    BundleSyncConflictError,
+    _get_last_sync_date,
+    _get_sync_range,
+    sync_bundles,
+)
 from apps.users.models import User
 
 
@@ -32,6 +37,52 @@ class BundleServiceTests(TestCase):
             "bundle_name": "测试组合",
             "items": [{"product_sku": "SKU-A", "required_quantity": 2}],
         }
+
+    def test_last_sync_date_uses_latest_success_for_current_connection(self):
+        connection_id = self.connection.pk
+        self.assertIsNone(_get_last_sync_date(connection_id))
+
+        # 即使没有采集到组合，也应记录完整采集的结束日期。
+        start, end = date(2026, 9, 10), date(2026, 9, 15)
+        save_bundles(connection_id, [], complete_range=(start, start))
+        save_bundles(connection_id, [], complete_range=(start, end))
+        save_bundles(connection_id, [])
+        failed_log = OperationLog.objects.latest("pk")
+        failed_log.result = OperationLog.Result.FAILED
+        failed_log.save(update_fields=["result"])
+        other = IntegrationConnection.objects.create(name="其他连接", provider_code="yc", credential_ciphertext="test")
+        save_bundles(other.pk, [], complete_range=(start, start))
+        self.assertEqual(_get_last_sync_date(connection_id), end)
+
+    def test_last_sync_date_returns_none_for_missing_or_invalid_date(self):
+        connection_id = self.connection.pk
+        save_bundles(connection_id, [])
+        self.assertIsNone(_get_last_sync_date(connection_id))
+        log = OperationLog.objects.latest("pk")
+        for value in (None, 123, "2026-02-30"):
+            with self.subTest(value=value):
+                OperationLog.objects.filter(pk=log.pk).update(changes={"end_date": value})
+                self.assertIsNone(_get_last_sync_date(connection_id))
+
+    def test_sync_range_uses_last_success_and_keeps_full_start_limit(self):
+        start, end = date(2026, 9, 10), date(2026, 12, 15)
+        cases = [
+            (None, start),
+            (date(2026, 9, 9), start),
+            (date(2026, 9, 12), start),
+            (date(2026, 12, 16), start),
+            (date(2026, 12, 15), date(2026, 12, 8)),
+            (date(2026, 12, 1), date(2026, 11, 24)),
+        ]
+        for last_date, expected_start in cases:
+            with self.subTest(last_date=last_date):
+                with patch("apps.inventory.services.bundle_sync_service._get_last_sync_date", return_value=last_date):
+                    result = _get_sync_range(self.connection.pk, start_date=start, end_date=end)
+                self.assertEqual(result, (expected_start, end))
+
+    def test_sync_range_rejects_reversed_dates(self):
+        with self.assertRaises(ValueError):
+            _get_sync_range(self.connection.pk, start_date=date(2026, 12, 15), end_date=date(2026, 12, 14))
 
     def test_success_records_counts_and_display_summary(self):
         operator = User.objects.create(username="bundleoperator", status=User.Status.ACTIVE)

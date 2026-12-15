@@ -6,7 +6,6 @@
 @Desc  : 操作日志前端展示结构
 """
 
-
 FIELD_NAMES = {
     "name": "名称",
     "nickname": "昵称",
@@ -22,6 +21,9 @@ FIELD_NAMES = {
     "created_count": "新增数量",
     "updated_count": "更新数量",
     "deactivated_count": "失效组合数量",
+    "sync_mode": "同步方式",
+    "start_date": "同步开始日期",
+    "end_date": "同步结束日期",
     "unchanged_count": "未变化数量",
     "missing_count": "本次未返回数量",
     "is_visible": "菜单可见状态",
@@ -126,10 +128,10 @@ MODULE_NAMES = {
 def get_operation_log_module_name(operation_log):
     """返回日志所属的业务展示模块名称。"""
     return (
-        TARGET_MODULE_NAMES.get(operation_log.target_type)
-        or MODULE_NAMES.get(operation_log.module)
-        or operation_log.module
-        or "未分类"
+            TARGET_MODULE_NAMES.get(operation_log.target_type)
+            or MODULE_NAMES.get(operation_log.module)
+            or operation_log.module
+            or "未分类"
     )
 
 
@@ -142,9 +144,9 @@ def build_operation_log_presentation(operation_log):
             "username": operation_log.operator_username,
             "nickname": operation_log.operator_nickname,
             "display_name": (
-                operation_log.operator_nickname
-                or operation_log.operator_username
-                or "未知用户"
+                    operation_log.operator_nickname
+                    or operation_log.operator_username
+                    or "未知用户"
             ),
             "role_name": operation_log.operator_role_name,
         },
@@ -216,7 +218,7 @@ def _build_changes(changes):
         }
 
         if isinstance(change, dict) and (
-            "before" in change or "after" in change
+                "before" in change or "after" in change
         ):
             item["before"] = _build_value(change.get("before"))
             item["after"] = _build_value(change.get("after"))

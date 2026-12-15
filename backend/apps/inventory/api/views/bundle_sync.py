@@ -29,6 +29,9 @@ BUNDLE_SYNC_START_DATE = date(2026, 9, 10)
 
 # 接口错误响应和失败操作日志共用同一套提示。
 BUNDLE_SYNC_ERRORS = {
+    "bundle_sync_invalid_mode": (
+        status.HTTP_400_BAD_REQUEST, "同步方式 sync_mode 只能指定一次，取值为 incremental 或 full。",
+    ),
     "bundle_sync_body_not_allowed": (
         status.HTTP_400_BAD_REQUEST, "同步组合使用已保存的连接，请将请求体留空。",
     ),
@@ -83,12 +86,20 @@ class BundleSyncView(RBACAPIView):
                 request.user, connection_id, audit_context, "bundle_sync_body_not_allowed",
             )
 
-        # 2. 按固定日期范围采集并保存组合关系。
+        # 2. 默认增量同步，手动全量同步通过查询参数指定，请求体仍然留空。
+        sync_mode = request.query_params.get("sync_mode", "incremental")
+        if sync_mode not in ("incremental", "full") or len(request.query_params.getlist("sync_mode")) > 1:
+            return self._failed(
+                request.user, connection_id, audit_context, "bundle_sync_invalid_mode",
+            )
+
+        # 3. 服务层根据上次成功记录决定实际采集范围。
         try:
             result = sync_bundles(
                 connection_id,
                 start_date=BUNDLE_SYNC_START_DATE,
                 end_date=timezone.localdate(),
+                force_full=sync_mode == "full",
                 operator=request.user,
                 audit_context=audit_context,
             )
@@ -109,7 +120,7 @@ class BundleSyncView(RBACAPIView):
             logger.error("同步组合关系失败，连接 ID=%s", connection_id)
             code = "bundle_sync_failed"
         else:
-            # 3. 同步成功后，直接返回服务层的四项统计。
+            # 4. 同步成功后，直接返回服务层的四项统计。
             return CustomResponse(data=result, message="组合关系同步成功。")
 
         return self._failed(request.user, connection_id, audit_context, code)

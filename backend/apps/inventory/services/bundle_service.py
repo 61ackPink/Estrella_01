@@ -313,7 +313,7 @@ def _sync_bundle_status(connection_id: int, seen_ids: set[str], complete_range: 
 @transaction.atomic
 def save_bundles(
         connection_id: int, bundles: list[dict], *, complete_range: tuple[date, date] | None = None,
-        operator=None, audit_context=None,
+        sync_mode: str = "full", operator=None, audit_context=None,
 ) -> dict[str, int]:
     """
     保存一条连接采集到的整批组合关系
@@ -322,6 +322,7 @@ def save_bundles(
         connection_id: 第三方连接 ID。
         bundles: 采集结果中已经转换好的 results 列表。
         complete_range: 已完整采集的创建日期范围，包含起止日。部分保存时留空。
+        sync_mode: 同步方式，full 全量同步，incremental 增量同步。
         operator: 发起同步的操作人。
         audit_context: 操作日志需要的请求上下文。
 
@@ -377,7 +378,21 @@ def save_bundles(
         "unchanged_count": len(bundles) - created_count - len(changes),
     }
 
-    # 6. 入库和操作日志在同一事务提交，只记录本批同步数量。
+    # 6. 整理本次同步的操作日志数据。
+    log_changes = counts.copy()
+
+    # 完整采集指定日期范围时，记录同步方式、日期范围和失效数量。
+    if complete_range is not None:
+        start_date, end_date = complete_range
+
+        log_changes.update({
+            "sync_mode": sync_mode,
+            "start_date": start_date.isoformat(),
+            "end_date": end_date.isoformat(),
+            "deactivated_count": inactive_count,
+        })
+
+    # 7. 写入操作日志，确保组合入库和日志记录在同一事务中完成。
     create_operation_log(
         operator=operator,
         module="inventory",
@@ -386,7 +401,8 @@ def save_bundles(
         target_type="integration_connection",
         target_id=connection.pk,
         target_name=connection.name,
-        changes={**counts, "deactivated_count": inactive_count} if complete_range else counts,
+        changes=log_changes,
         audit_context=audit_context,
     )
+
     return counts

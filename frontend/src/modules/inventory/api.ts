@@ -70,16 +70,17 @@ export async function getBundleStock(params: { connection_id: number; warehouse_
 
 // ============ 同步组合关系 ============
 /**
- * 按第三方连接同步组合关系，同一连接的仓库共用这份关系。
+ * 按连接同步组合关系，incremental 增量采集，full 重新核对全部历史组合。
  *
  * 接口：POST /api/inventory/connections/{connection_id}/bundles/sync/
  * 权限：inventory.bundles.sync
  *
  * 返回采集、新增、更新和未变化的数量，成功后由页面重新读取当前仓的组合库存。
  */
-export async function syncBundles(connectionId: number) {
-  // 同步可能需要分批采集，单独等待两分钟。请求体必须留空，传 {} 也会报错。
+export async function syncBundles(connectionId: number, mode: 'incremental' | 'full') {
+  // 同步方式只放在查询参数里，请求体必须留空。分批采集沿用两分钟超时。
   return (await request.post<ApiResponse<BundleSyncResult>>(
-    `/inventory/connections/${connectionId}/bundles/sync/`, undefined, { timeout: 120_000 },
+    `/inventory/connections/${connectionId}/bundles/sync/`, undefined,
+    { params: { sync_mode: mode }, timeout: 120_000 },
   )).data
 }

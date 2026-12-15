@@ -6,18 +6,20 @@
 @Desc : 组合库存查询和组合同步接口自动化测试
 """
 
-from rest_framework.test import APITestCase
+from datetime import date, datetime
+from unittest.mock import patch
+
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
+from apps.audit.models import OperationLog
 from apps.integrations.models import IntegrationConnection
 from apps.inventory.models import BundleMapping, BundleMappingItem
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services import create_access_token
 from apps.warehouse.models import Warehouse
-from unittest.mock import patch
-from django.utils import timezone
 
 
 class BundleAPITests(APITestCase):
@@ -89,6 +91,49 @@ class BundleAPITests(APITestCase):
             "connection_id": self.connection.pk,
             "warehouse_id": self.warehouse.pk,
         }
+
+    def test_sync_uses_actual_range_for_query_status_and_log(self):
+        """首次全量、日常增量、手动全量，范围外的历史组合保持有效。"""
+        self.role.permissions.add(Permission.objects.create(code="inventory.bundles.sync", name="同步组合"))
+        url = reverse("inventory:bundle-sync", kwargs={"connection_id": self.connection.pk})
+        today = date(2026, 12, 15)
+        start = date(2026, 9, 10)
+        with (
+            patch("apps.inventory.api.views.bundle_sync.timezone.localdate", return_value=today),
+            patch("apps.inventory.services.bundle_sync_service.get_bundles") as fetch,
+        ):
+            fetch.return_value = self.connection, {"count": 0, "results": []}
+            for query, mode, expected_start in [
+                ("", "full", start),
+                ("", "incremental", date(2026, 12, 8)),
+                ("?sync_mode=incremental", "incremental", date(2026, 12, 8)),
+                ("?sync_mode=full", "full", start),
+            ]:
+                with self.subTest(query=query, mode=mode):
+                    response = self.client.post(url + query)
+                    self.assertEqual(response.status_code, 200)
+                    fetch.assert_called_with(self.connection.pk, start_date=expected_start, end_date=today)
+                    log = OperationLog.objects.filter(action="inventory.sync_bundles").latest("pk")
+                    self.assertEqual(log.changes["sync_mode"], mode)
+                    self.assertEqual(log.changes["start_date"], expected_start.isoformat())
+                    self.assertEqual(log.changes["end_date"], today.isoformat())
+                    if query == "" and mode == "full":
+                        # 首次同步后模拟一条创建于回溯范围之前的历史组合。
+                        self.bundle.source_created_at = timezone.make_aware(datetime(2026, 10, 15))
+                        self.bundle.save(update_fields=["source_created_at"])
+                    else:
+                        self.bundle.refresh_from_db()
+                        self.assertEqual(self.bundle.is_active, mode == "incremental")
+
+    def test_sync_rejects_invalid_mode_before_collection(self):
+        self.role.permissions.add(Permission.objects.create(code="inventory.bundles.sync", name="同步组合"))
+        url = reverse("inventory:bundle-sync", kwargs={"connection_id": self.connection.pk})
+        with patch("apps.inventory.services.bundle_sync_service.get_bundles") as fetch:
+            for query in ("?sync_mode=", "?sync_mode=other", "?sync_mode=full&sync_mode=incremental"):
+                with self.subTest(query=query):
+                    self.assertEqual(self.client.post(url + query).status_code, 400)
+                    self.assertEqual(OperationLog.objects.latest("pk").failure_code, "bundle_sync_invalid_mode")
+            fetch.assert_not_called()
 
     def test_bundle_available_sets(self):
         """验证组合商品的可组套数计算。"""

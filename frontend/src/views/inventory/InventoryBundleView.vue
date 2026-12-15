@@ -73,6 +73,16 @@ onBeforeUnmount(() => { disposed = true })
 
 const canSync = computed(() => permissions.hasPermission('inventory.bundles.sync'))
 const isSyncing = computed(() => connectionId.value !== null && syncing.value.has(connectionId.value))
+const syncOptions = [
+  { label: '增量同步', value: 'incremental' },
+  { label: '全量同步', value: 'full' },
+]
+const confirmFullSync = ref(false)
+const syncDisabled = computed(() => connectionId.value === null || isSyncing.value || confirmFullSync.value)
+
+// 确认只对打开弹窗时的账号有效，切换账号或失去权限就取消。
+watch([connectionId, canSync, canView, denied], () => { confirmFullSync.value = false })
+
 const statistics = computed(() => [
   { label: '组合总数', value: snapshot.value?.count, icon: 'bi bi-box-seam' },
   { label: '可组套', value: snapshot.value?.results.filter((row) => row.available_sets > 0).length,
@@ -84,13 +94,27 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看组合库存'
     : normalizedKeyword.value || availability.value !== 'all' ? '没有匹配的组合' : '该仓暂无组合'))
 
-/** 每个连接单独防重，切到别的账号后不刷新它的仓库。 */
-async function syncCurrentConnection() {
+/** 主按钮和菜单里的增量同步直接执行，全量同步先等用户确认。 */
+function chooseSyncMode(mode: string) {
+  if (syncDisabled.value || !canSync.value || !canView.value || denied.value) return
+  if (mode === 'full') confirmFullSync.value = true
+  else if (mode === 'incremental') void syncCurrentConnection('incremental')
+}
+
+/** 确认后收起弹窗，让按钮显示同步进度。 */
+function startFullSync() {
+  if (!confirmFullSync.value) return
+  confirmFullSync.value = false
+  void syncCurrentConnection('full')
+}
+
+/** 两种同步共用连接级防重，切到别的账号后不刷新它的仓库。 */
+async function syncCurrentConnection(mode: 'incremental' | 'full') {
   const id = connectionId.value
   if (id === null || !canView.value || denied.value || !canSync.value || syncing.value.has(id)) return
   syncing.value.add(id)
   try {
-    const { data } = await syncBundles(id)
+    const { data } = await syncBundles(id, mode)
     if (disposed || connectionId.value !== id || !canView.value || denied.value || !canSync.value) return
     message.success(`采集 ${data.count} 条，新增 ${data.created_count} 条，更新 ${data.updated_count} 条，未变化 ${data.unchanged_count} 条`,
       { duration: 5000 })
@@ -114,12 +138,23 @@ watch(viewMode, () => { currentPage.value = 1 })
         <AppStatGroup :items="statistics" aria-label="组合统计" />
         <AppSearchInput v-model="keyword" class="inventory-search" :disabled="!snapshot"
           placeholder="搜索组合或子商品的 SKU、名称" aria-label="搜索组合或子商品" />
-        <AppButton v-if="canSync" class="bundle-sync" :loading="isSyncing" :disabled="connectionId === null || isSyncing"
-          @click="syncCurrentConnection">
-          <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
-          {{ isSyncing ? '同步中' : '同步组合' }}
-        </AppButton>
+        <div v-if="canSync" class="bundle-sync-group" role="group" aria-label="组合同步">
+          <AppButton class="bundle-sync" :loading="isSyncing" loading-text="同步中" :disabled="syncDisabled"
+            title="增量同步" @click="chooseSyncMode('incremental')">
+            <template #icon><i class="bi bi-arrow-repeat" aria-hidden="true"></i></template>
+            同步组合
+          </AppButton>
+          <AppSelect variant="icon" model-value="" :options="syncOptions" :disabled="syncDisabled"
+            aria-label="选择同步方式" @update:model-value="chooseSyncMode">
+            <template #trigger>
+              <span class="bundle-sync-arrow" aria-hidden="true"><i class="bi bi-chevron-down"></i></span>
+            </template>
+          </AppSelect>
+        </div>
       </header>
+      <AppConfirmModal v-if="canSync" v-model="confirmFullSync" title="全量同步" heading="确认全量同步组合？"
+        description="将重新核对该连接的全部历史组合，耗时可能较长。" confirm-text="确认全量同步"
+        @confirm="startFullSync" />
       <AppResponsiveFilterBar mobile-filter-label="库存筛选" wrap-on-desktop
         :active-filter-count="availability === 'all' ? 0 : 1" :can-reset="availability !== 'all'" @reset="availability = 'all'">
         <template #filters>
@@ -206,6 +241,37 @@ watch(viewMode, () => { currentPage.value = 1 })
 
 <style scoped src="./inventory-query.css"></style>
 <style scoped>
+.bundle-sync-group {
+  display: flex;
+  align-items: stretch;
+}
+
+.bundle-sync {
+  flex: 1;
+  min-width: 108px;
+  border-start-end-radius: 0;
+  border-end-end-radius: 0;
+}
+
+.bundle-sync-arrow {
+  display: grid;
+  place-items: center;
+  width: var(--control-height-default);
+  align-self: stretch;
+  border-inline-start: 1px solid color-mix(in srgb, var(--color-on-accent) 32%, transparent);
+  border-radius: 0 var(--radius-control) var(--radius-control) 0;
+  background: var(--color-primary);
+  transition: var(--transition-hover);
+}
+
+.bundle-sync-arrow .bi {
+  color: var(--color-on-accent);
+}
+
+.bundle-sync-arrow:hover {
+  background: var(--color-primary-hover);
+}
+
 .bundle-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
