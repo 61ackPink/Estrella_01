@@ -63,6 +63,7 @@ def get_product_list(*, connection_id: int, credential_version: str, credentials
     count, rows = read_all_pages(
         get_product_page,
         page_size=PRODUCT_PAGE_SIZE,
+        max_workers=http_config.CONCURRENT_WORKERS.get("product_page"),
         connection_id=connection_id,
         credential_version=credential_version,
         credentials=credentials,

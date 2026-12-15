@@ -5,6 +5,7 @@
 """
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 from apps.integrations.warehouse.yc.common.http import YcRequestsError
 
@@ -43,17 +44,22 @@ def validate_page(data: object, *, page: int, page_size: int) -> dict:
     return data
 
 
-def read_all_pages(get_page: Callable[..., dict], *, page_size: int, **query,) -> tuple[int, list[dict]]:
+def read_all_pages(get_page: Callable[..., dict], *, page_size: int, max_workers: int = 1, **query,) -> tuple[int, list[dict]]:
     """
-    逐页读取数据，返回总条数和合并后的原始明细
+    先读取首页，再按配置读取后续页，按页码顺序合并明细。
     Args:
         get_page: 获取单页数据的方法
         page_size: 单页最大值
-        **query: 凭据，那些
+        max_workers: 每次查询最多同时请求的页数，默认串行。
+        **query: 传给单页查询函数的业务参数。
 
     Returns:
 
+        首页报告的总条数和全部原始明细。
     """
+    if type(max_workers) is not int or max_workers < 1:
+        raise ValueError("分页并发数必须是正整数。")
+
     # 1. 读取首页，核对条数并计算总页数。
     first_page = get_page(page=1, **query)
     count = first_page["total"]
@@ -62,11 +68,10 @@ def read_all_pages(get_page: Callable[..., dict], *, page_size: int, **query,) -
     if len(rows) != min(count, page_size):
         raise YcRequestsError("yc_invalid_response", "元仓返回的首页条数不正确。")
 
-    # 计算出总页数
     total_pages = (count + page_size - 1) // page_size
 
-    # 2. 读取后续页，核对总数和当前页条数。
-    for page in range(2, total_pages + 1):
+    # 2. 串行和并发共用同一套完整性检查。
+    def read_page(page: int) -> list[dict]:
         current_page = get_page(page=page, **query)
 
         if current_page["total"] != count:
@@ -78,7 +83,19 @@ def read_all_pages(get_page: Callable[..., dict], *, page_size: int, **query,) -
         if len(page_rows) != expected_rows:
             raise YcRequestsError("yc_invalid_response", f"元仓返回的第 {page} 页条数不正确。")
 
-        rows.extend(page_rows)
+        return page_rows
 
-    # 3. 全部页读齐后返回。
+    # 3. 最多只剩一页时，直接在当前线程读取。
+    if max_workers == 1 or total_pages <= 2:
+        for page in range(2, total_pages + 1):
+            rows.extend(read_page(page))
+        return count, rows
+
+    # 4. 每批只提交并发上限内的页数。map 按传入顺序返回，失败时停止后续批次。
+    with ThreadPoolExecutor(max_workers=max_workers, thread_name_prefix="yc-page") as pool:
+        for start in range(2, total_pages + 1, max_workers):
+            pages = range(start, min(start + max_workers, total_pages + 1))
+            for page_rows in pool.map(read_page, pages):
+                rows.extend(page_rows)
+
     return count, rows

@@ -81,6 +81,7 @@ def get_stock(*, connection_id: int, credential_version: str, credentials: dict,
     count, rows = read_all_pages(
         get_stock_page,
         page_size=STOCK_PAGE_SIZE,
+        max_workers=http_config.CONCURRENT_WORKERS.get("stock_page"),
         connection_id=connection_id,
         credential_version=credential_version,
         credentials=credentials,

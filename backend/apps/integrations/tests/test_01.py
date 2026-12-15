@@ -11,6 +11,10 @@ import django
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings.development")
 django.setup()
+from time import perf_counter
+from unittest.mock import patch
+
+from apps.integrations.warehouse.yc.config import http_config
 from apps.integrations.services.connections import load_connection_access
 from apps.integrations.warehouse.yc.stock import get_stock
 from apps.integrations.warehouse.yc.products import get_product_page, get_product_list
@@ -159,6 +163,34 @@ def test_get_stock():
     # print(response)
 
 
+def test_stock_concurrency():
+    """对比元仓库存串行与并发查询的实际耗时。"""
+
+    connection_id = 7
+    code = "055"
+
+    # 临时将每页数量改为 2 条，模拟多页库存查询。
+    with patch("apps.integrations.warehouse.yc.stock.STOCK_PAGE_SIZE", 2):
+
+        for workers in (1, 2, 3, 4, 5):
+            with patch.dict(http_config.CONCURRENT_WORKERS, {"stock_page": workers}):
+
+                # 1. 记录开始时间。
+                start_time = perf_counter()
+
+                # 2. 查询整仓库存。
+                _, stock = query.get_stock(connection_id, code)
+
+                # 3. 计算耗时。
+                elapsed_ms = (perf_counter() - start_time) * 1000
+
+                # 4. 输出测试结果。
+                print(f"并发数量：{workers}")
+                print(f"库存总数：{stock['count']}")
+                print(f"实际获取：{len(stock['results'])}")
+                print(f"查询耗时：{elapsed_ms:.2f}ms")
+                print("=" * 40)
+
 if __name__ == '__main__':
     # test_get_stock()
     # test_get_product_list()
@@ -167,5 +199,7 @@ if __name__ == '__main__':
     # test_get_bundle_page()
     # test_get_bundle_list()
 
-    test_get_stock()
+    # test_get_stock()
+    test_stock_concurrency()
     pass
+

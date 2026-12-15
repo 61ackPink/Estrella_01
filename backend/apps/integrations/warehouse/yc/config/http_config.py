@@ -20,3 +20,11 @@ MAX_PAGE_SIZE = 100
 
 # 请求数据，最大天数
 MAX_RANGE_DAYS = 90
+
+# 并发配置
+CONCURRENT_WORKERS = {
+    # 单次整仓查询的后续分页并发数，设为 1 时逐页读取。
+    "stock_page": 4,
+    # 商品列表只在缓存未命中时读取。
+    "product_page": 3
+}
