@@ -20,7 +20,7 @@ from apps.integrations.warehouse.yc.bundles import get_bundle_page
 from apps.integrations.warehouse.yc.web.auth import login
 
 
-def test_get_stock():
+def test_get_stock_1():
     """
     获取所有库存测试
     Returns:
@@ -151,12 +151,21 @@ def test_get_bundle_list():
     assert count == actual_count, f"组合条数不一致，预期 {count} 条，实际 {actual_count} 条。"
     print(result.get("results", [])[:5])
 
+
+def test_get_stock():
+    connection_id = 7
+    code = "055"
+    response = query.get_stock(connection_id=connection_id, code=code)
+    # print(response)
+
+
 if __name__ == '__main__':
     # test_get_stock()
     # test_get_product_list()
     # test_get_product()
 
     # test_get_bundle_page()
-    test_get_bundle_list()
+    # test_get_bundle_list()
 
+    test_get_stock()
     pass
