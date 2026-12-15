@@ -30,6 +30,10 @@ class BundleMapping(models.Model):
     source_created_at = models.DateTimeField("来源创建时间", null=True, blank=True)
     source_updated_at = models.DateTimeField("来源更新时间", null=True, blank=True)
 
+    # 本地同步状态。
+    is_active = models.BooleanField("是否有效", default=True)
+    last_synced_at = models.DateTimeField("最后同步时间", null=True, blank=True)
+
     class Meta:
         db_table = "inventory_bundle_mapping"
         verbose_name = "组合关系"

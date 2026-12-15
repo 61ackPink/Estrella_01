@@ -197,6 +197,7 @@ FIELD_NAMES = {
     "added_count": "新增数量",
     "created_count": "新增数量",
     "updated_count": "更新数量",
+    "deactivated_count": "失效组合数量",
     "unchanged_count": "未变化数量",
     "missing_count": "本次未返回数量",
     "warehouse_count": "同步后开通仓库数",

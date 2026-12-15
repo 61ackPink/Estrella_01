@@ -42,7 +42,7 @@ BUNDLE_SYNC_ERRORS = {
         status.HTTP_400_BAD_REQUEST, "请检查该服务商是否支持组合查询，以及网页凭据是否已配置完整。",
     ),
     "bundle_sync_conflict": (
-        status.HTTP_409_CONFLICT, "连接在组合采集期间已变更，请重新同步。",
+        status.HTTP_409_CONFLICT, "采集期间连接或组合数据已变更，请重新同步。",
     ),
     "bundle_sync_crypto_unavailable": (
         status.HTTP_503_SERVICE_UNAVAILABLE, "暂时无法读取连接凭据，请联系管理员。",

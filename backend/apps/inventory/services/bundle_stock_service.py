@@ -40,7 +40,7 @@ def get_warehouse_bundle_stock(*, connection_id: int, warehouse_id: int, ) -> di
 
     # 3. 读取当前连接下的组合，并一次预取所有关联子件。
     bundles = (
-        BundleMapping.objects.filter(connection_id=connection_id)
+        BundleMapping.objects.filter(connection_id=connection_id, is_active=True)
         .prefetch_related("items")
         .order_by("bundle_sku", "id")
     )

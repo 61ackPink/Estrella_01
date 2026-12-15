@@ -92,6 +92,9 @@ class BundleAPITests(APITestCase):
 
     def test_bundle_available_sets(self):
         """验证组合商品的可组套数计算。"""
+        BundleMapping.objects.create(
+            connection=self.connection, external_id="002", bundle_sku="SET-002", is_active=False,
+        )
 
         # 1. 模拟整仓库存查询返回的数据。
         stock = {

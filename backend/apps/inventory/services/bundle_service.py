@@ -5,7 +5,7 @@
 @Time : 2026/12/12 17:34
 @Desc : 比较并保存第三方连接下的组合和子商品，记录同步结果
 """
-from datetime import datetime
+from datetime import date, datetime, time, timedelta
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
@@ -120,14 +120,15 @@ def _prepare_bundle(row: dict, existing_bundles: dict[str, BundleMapping], ) -> 
     external_id = external_id.strip()
     bundle = existing_bundles.get(external_id)
 
-    # 2. 元仓明确返回更早的版本时，保留数据库中的版本。
+    # 2. 再次采集到的组合恢复有效，旧版本只能恢复状态，不能覆盖本地资料。
+    restore = bundle is not None and not bundle.is_active
     if (
             bundle is not None
             and source_updated_at is not None
             and bundle.source_updated_at is not None
             and source_updated_at < bundle.source_updated_at
     ):
-        return external_id, {}, None
+        return external_id, {"is_active": True} if restore else {}, None
 
     # 3. 新组合保留全部字段，已有组合只保留发生变化的字段。
     if bundle is not None:
@@ -135,6 +136,8 @@ def _prepare_bundle(row: dict, existing_bundles: dict[str, BundleMapping], ) -> 
             field: value for field, value in values.items()
             if getattr(bundle, field) != value
         }
+        if restore:
+            values["is_active"] = True
 
     # 4. 按 SKU 比较完整子件清单，接口返回顺序变化也能正确比较。
     incoming_items = {
@@ -282,14 +285,43 @@ def _save_conflicting_bundles(connection, bundles, existing_bundles, new_bundles
     return created_count
 
 
+def _sync_bundle_status(connection_id: int, seen_ids: set[str], complete_range: tuple[date, date] | None) -> int:
+    """记录本次采集时间，仅在完整日期范围内标记缺失组合，返回失效数量。"""
+    local = BundleMapping.objects.filter(connection_id=connection_id)
+    synced_at = timezone.now()
+    external_ids = list(seen_ids)
+    for start in range(0, len(external_ids), BUNDLE_BATCH_SIZE):
+        batch = external_ids[start:start + BUNDLE_BATCH_SIZE]
+        local.filter(external_id__in=batch).update(last_synced_at=synced_at)
+
+    # 单独保存部分记录时，无法根据缺失判断其他组合是否有效。
+    if complete_range is None:
+        return 0
+
+    # 使用来源创建时间和本地时区，包含结束日全天，跳过创建时间未知的组合。
+    start_date, end_date = complete_range
+    tz = timezone.get_default_timezone()
+    start_at = timezone.make_aware(datetime.combine(start_date, time.min), tz)
+    end_at = timezone.make_aware(datetime.combine(end_date + timedelta(days=1), time.min), tz)
+    return local.filter(
+        is_active=True,
+        source_created_at__gte=start_at,
+        source_created_at__lt=end_at,
+    ).exclude(external_id__in=external_ids).update(is_active=False)
+
+
 @transaction.atomic
-def save_bundles(connection_id: int, bundles: list[dict], *, operator=None, audit_context=None, ) -> dict[str, int]:
+def save_bundles(
+        connection_id: int, bundles: list[dict], *, complete_range: tuple[date, date] | None = None,
+        operator=None, audit_context=None,
+) -> dict[str, int]:
     """
     保存一条连接采集到的整批组合关系
 
     Args:
         connection_id: 第三方连接 ID。
         bundles: 采集结果中已经转换好的 results 列表。
+        complete_range: 已完整采集的创建日期范围，包含起止日。部分保存时留空。
         operator: 发起同步的操作人。
         audit_context: 操作日志需要的请求上下文。
 
@@ -338,6 +370,7 @@ def save_bundles(connection_id: int, bundles: list[dict], *, operator=None, audi
 
     # 5. 统一更新已有组合，只有子商品变化时也算一次更新。
     _update_bundles(changes)
+    inactive_count = _sync_bundle_status(connection_id, seen_ids, complete_range)
     counts = {
         "created_count": created_count,
         "updated_count": len(changes),
@@ -353,7 +386,7 @@ def save_bundles(connection_id: int, bundles: list[dict], *, operator=None, audi
         target_type="integration_connection",
         target_id=connection.pk,
         target_name=connection.name,
-        changes=counts,
+        changes={**counts, "deactivated_count": inactive_count} if complete_range else counts,
         audit_context=audit_context,
     )
     return counts

@@ -1,5 +1,6 @@
 """验证组合入库的操作日志和事务回滚。"""
 
+from datetime import date
 from unittest.mock import patch
 
 from django.core.exceptions import ValidationError
@@ -13,8 +14,10 @@ from apps.audit.services.operation_log_presentation import (
     get_operation_log_module_name,
 )
 from apps.integrations.models import IntegrationConnection
+from apps.integrations.warehouse.error import BundleQueryError
 from apps.inventory.models import BundleMapping, BundleMappingItem
 from apps.inventory.services.bundle_service import save_bundles
+from apps.inventory.services.bundle_sync_service import BundleSyncConflictError, sync_bundles
 from apps.users.models import User
 
 
@@ -107,8 +110,13 @@ class BundleServiceTests(TestCase):
             query["sql"].split()[0] for query in queries
             if "inventory_bundle_mapping" in query["sql"]
         ]
-        # 三条名称和状态变化分两批，另一个 SKU 单独更新。
-        self.assertEqual(writes.count("UPDATE"), 3)
+        # 三次资料更新，六条记录按每批两条另外更新时间。
+        self.assertEqual(writes.count("UPDATE"), 6)
+        time_updates = [
+            query for query in queries
+            if query["sql"].startswith("UPDATE") and "last_synced_at" in query["sql"]
+        ]
+        self.assertEqual(len(time_updates), 3)
         self.assertEqual(writes.count("DELETE"), 2)
         self.assertEqual(writes.count("INSERT"), 1)
         current_ids = dict(items.values_list("bundle__external_id", "pk"))
@@ -130,6 +138,58 @@ class BundleServiceTests(TestCase):
         with self.assertRaises(ValidationError):
             save_bundles(self.connection.pk, [row, changed])
         self.assertEqual(BundleMapping.objects.get(external_id="ABC").bundle_name, "已修改")
+
+    def test_complete_sync_deactivates_only_missing_in_range_and_restores(self):
+        """完整空清单只影响同一连接和采集区间，重新出现时恢复原记录。"""
+        day = date(2026, 12, 12)
+        row = {**self.row, "create_at": "2026-12-12 23:59:59"}
+        rows = [
+            row,
+            {**self.row, "bundle_id": "002", "create_at": "2026-12-13 00:00:00"},
+            {**self.row, "bundle_id": "003"},
+            {**self.row, "bundle_id": "004", "create_at": "2026-12-12 00:00:00"},
+        ]
+        other = IntegrationConnection.objects.create(name="其他连接", provider_code="yc", credential_ciphertext="test")
+        save_bundles(other.pk, [row])
+        save_bundles(self.connection.pk, rows)
+        local = BundleMapping.objects.filter(connection=self.connection)
+        bundle = local.get(external_id="001")
+        previous = bundle.last_synced_at
+        self.assertIsNotNone(previous)
+        with patch("apps.inventory.services.bundle_sync_service.get_bundles") as fetch:
+            fetch.return_value = self.connection, {"count": 0, "results": []}
+            sync_bundles(self.connection.pk, start_date=day, end_date=day)
+            self.assertCountEqual(local.filter(is_active=False).values_list("external_id", flat=True), ["001", "004"])
+            self.assertTrue(BundleMapping.objects.get(connection=other).is_active)
+            bundle.refresh_from_db()
+            self.assertEqual(bundle.last_synced_at, previous)
+            self.assertEqual(OperationLog.objects.latest("pk").changes["deactivated_count"], 2)
+
+            fetch.return_value = self.connection, {"count": 1, "results": [row]}
+            counts = sync_bundles(self.connection.pk, start_date=day, end_date=day)
+            self.assertEqual(counts["updated_count"], 1)
+            bundle.refresh_from_db()
+            self.assertTrue(bundle.is_active)
+            self.assertGreater(bundle.last_synced_at, previous)
+            self.assertEqual(sync_bundles(self.connection.pk, start_date=day, end_date=day)["unchanged_count"], 1)
+
+    def test_incomplete_or_overlapping_sync_cannot_deactivate_bundles(self):
+        day = date(2026, 12, 12)
+        row = {**self.row, "create_at": "2026-12-12 12:00:00"}
+        save_bundles(self.connection.pk, [row])
+
+        def finish_other_sync(*args, **kwargs):
+            save_bundles(self.connection.pk, [row])
+            return self.connection, {"count": 0, "results": []}
+
+        with patch("apps.inventory.services.bundle_sync_service.get_bundles") as fetch:
+            fetch.return_value = self.connection, {"count": 1, "results": []}
+            with self.assertRaises(BundleQueryError):
+                sync_bundles(self.connection.pk, start_date=day, end_date=day)
+            fetch.side_effect = finish_other_sync
+            with self.assertRaises(BundleSyncConflictError):
+                sync_bundles(self.connection.pk, start_date=day, end_date=day)
+        self.assertTrue(BundleMapping.objects.get(connection=self.connection).is_active)
 
     def test_log_failure_rolls_back_new_and_existing_bundles(self):
         save_bundles(self.connection.pk, [self.row])
