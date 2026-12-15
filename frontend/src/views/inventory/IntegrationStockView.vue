@@ -1,11 +1,23 @@
 <script setup lang="ts">
 // 新版库存按仓读取一次，搜索、筛选和翻页在浏览器内完成。
-import { computed } from 'vue'
+import { computed, ref, shallowRef, watch } from 'vue'
+import { usePermissionStore } from '@/stores/permission'
+import { useMessage } from '@/composables/useMessage'
 import { getIntegrationStock } from '@/modules/inventory/api'
-import type { IntegrationStockRow } from '@/modules/inventory/types'
+import type { IntegrationStockRow, ProductMapping, StockMappingFields } from '@/modules/inventory/types'
 import { useInventoryQuery } from '@/modules/inventory/useInventoryQuery'
 import InventoryThumbnail from './InventoryThumbnail.vue'
 import InventoryWarehouseFilters from './InventoryWarehouseFilters.vue'
+import InventoryMappingDialog from './InventoryMappingDialog.vue'
+
+const permissions = usePermissionStore()
+const message = useMessage()
+const mappingFilter = ref('all')
+const mappingOptions = [
+  { label: '全部关联状态', value: 'all' },
+  { label: '已关联', value: 'mapped' },
+  { label: '未关联', value: 'unmapped' },
+]
 
 const {
   canView, denied, error, loading, connectionId, warehouseCode, selectedWarehouseId,
@@ -21,9 +33,12 @@ const {
   fetchStock: getIntegrationStock,
   nameOf: (row) => row.product_name || row.product_name_en || row.product_sku,
   quantityOf: (row) => row.available_quantity,
-  /** 按 SKU 和中英文名称搜索，数量未知的商品只在全部库存中展示。 */
+  /** 海外仓和内部商品都能搜到，关联状态和库存状态同时生效。 */
   matches(item, term, status) {
+    if (mappingFilter.value !== 'all' && item.is_mapped !== (mappingFilter.value === 'mapped')) return false
     const matches = item.product_sku.toLowerCase().includes(term) ||
+      (item.internal_sku ?? '').toLowerCase().includes(term) ||
+      (item.internal_name ?? '').toLowerCase().includes(term) ||
       (item.product_name ?? '').toLowerCase().includes(term) ||
       (item.product_name_en ?? '').toLowerCase().includes(term)
     if (!matches) return false
@@ -32,6 +47,44 @@ const {
     return true
   },
 })
+
+const mappingTarget = shallowRef<IntegrationStockRow | null>(null)
+const canManage = computed(() => permissions.hasPermission('inventory.product_mapping.manage'))
+const siteCode = computed(() => snapshot.value?.warehouse.site_code?.trim() || '')
+const filterCount = computed(() => Number(availability.value !== 'all') + Number(mappingFilter.value !== 'all'))
+
+watch(mappingFilter, () => { currentPage.value = 1 })
+watch([connectionId, warehouseCode], () => { mappingFilter.value = 'all' })
+// 换仓或权限变化时关闭关联弹窗，避免操作旧仓里的商品。
+watch([snapshot, canManage], () => { mappingTarget.value = null })
+
+/** 手机筛选弹窗一次重置两项状态，保留当前仓库。 */
+function resetFilters() {
+  availability.value = 'all'
+  mappingFilter.value = 'all'
+}
+
+/** 当前快照只属于一个连接和站点，所有相同海外仓 SKU 的行一起更新。 */
+function applyMapping(mapping: ProductMapping | null) {
+  const stock = snapshot.value
+  const row = mappingTarget.value
+  if (!stock || !row || !canManage.value) return
+  // 保存响应里的 product_name 是内部商品名，不能覆盖海外仓原名。
+  const fields: StockMappingFields = {
+    is_mapped: !!mapping,
+    mapping_id: mapping?.id ?? null,
+    product_id: mapping?.product_id ?? null,
+    internal_sku: mapping?.internal_sku ?? null,
+    internal_name: mapping?.product_name ?? null,
+  }
+  // 与后端匹配规则一致，只在比较时去掉首尾空格，不改显示、复制和提交的原值。
+  const sku = row.product_sku.trim()
+  const results = stock.results.map(item => item.product_sku.trim() === sku ? { ...item, ...fields } : item)
+  snapshot.value = { ...stock, results }
+  // 关联状态变化后，原来的最后一页可能已经没有匹配项。
+  currentPage.value = Math.min(currentPage.value, totalPages.value)
+  message.success(mapping ? '商品关联已保存' : '已解除商品关联')
+}
 
 const availabilityOptions = [
   { label: '全部库存', value: 'all' },
@@ -53,7 +106,7 @@ const statistics = computed(() => [
 ])
 const emptyTitle = computed(() => selectionEmptyTitle.value ||
   (!warehouseCode.value ? '请选择仓库查看实时库存'
-    : keyword.value || availability.value !== 'all' ? '没有匹配的库存明细' : '该仓暂无库存明细'))
+    : keyword.value || filterCount.value ? '没有匹配的库存明细' : '该仓暂无库存明细'))
 </script>
 
 <template>
@@ -62,10 +115,10 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
       <header class="inventory-header">
         <AppStatGroup :items="statistics" aria-label="库存统计" />
         <AppSearchInput v-model="keyword" class="inventory-search" :disabled="!snapshot"
-          placeholder="搜索 SKU 或商品名" aria-label="搜索库存 SKU 或商品名" />
+          placeholder="搜索海外仓或内部商品的 SKU、名称" aria-label="搜索库存 SKU 或商品名" />
       </header>
       <AppResponsiveFilterBar mobile-filter-label="库存筛选" wrap-on-desktop
-        :active-filter-count="availability === 'all' ? 0 : 1" :can-reset="availability !== 'all'" @reset="availability = 'all'">
+        :active-filter-count="filterCount" :can-reset="filterCount > 0" @reset="resetFilters">
         <template #filters>
           <InventoryWarehouseFilters :connection-id="connectionId" :warehouse-code="warehouseCode"
             :connection-options="connectionOptions" :warehouse-options="warehouseOptions"
@@ -73,6 +126,10 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
           <AppFilterField label="库存状态">
             <AppSelect v-model="availability" class="inventory-availability" :options="availabilityOptions"
               :disabled="!snapshot" aria-label="库存状态" />
+          </AppFilterField>
+          <AppFilterField label="关联状态">
+            <AppSelect v-model="mappingFilter" class="inventory-availability" :options="mappingOptions"
+              :disabled="!snapshot" aria-label="关联状态" />
           </AppFilterField>
           <time v-if="snapshot" data-desktop-filter-only class="inventory-meta inventory-filter-time"
             :datetime="snapshot.fetched_at" :title="`库存读取时间 ${readTime}`">
@@ -103,7 +160,7 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
 
     <AppDataRegion class="inventory-data" :loading="loading && !snapshot" :updating="loading && !!snapshot"
       :error="canView ? error : '当前账号没有库存查看权限。'" :empty="!visibleRows.length"
-      :content-key="`${version}-${viewMode}-${pageSize}-${currentPage}-${keyword}-${availability}-${sortOrder}`"
+      :content-key="`${version}-${viewMode}-${pageSize}-${currentPage}-${keyword}-${availability}-${mappingFilter}-${sortOrder}`"
       aria-label="单仓实时库存" loading-title="正在读取库存数据" error-title="库存数据读取失败"
       :empty-title="emptyTitle"
       :retry-text="canView && !denied ? '重新加载' : ''" @retry="retry">
@@ -113,12 +170,26 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
           <div class="inventory-product">
             <InventoryThumbnail :src="item.image_url" />
             <div>
-              <button type="button" class="app-data-trigger" aria-haspopup="dialog"
-                :aria-label="`查看 ${item.product_sku} 商品详情`">
-                {{ item.product_name || item.product_name_en || '未提供商品名称' }}
-              </button>
+              <div class="stock-title">
+                <button type="button" class="app-data-trigger" aria-haspopup="dialog"
+                  :aria-label="`查看 ${item.product_sku} 商品详情`">
+                  {{ item.product_name || item.product_name_en || '未提供商品名称' }}
+                </button>
+                <!-- 关联操作单独打开，不触发整行的商品详情。 -->
+                <AppIconButton v-if="canManage && siteCode" class="mapping-trigger" size="small"
+                  :label="(item.is_mapped ? '修改关联' : '建立关联') + ' · ' + item.product_sku"
+                  aria-haspopup="dialog" :disabled="loading" @click.stop="mappingTarget = item">
+                  <i class="bi bi-link-45deg" :class="{ 'is-mapped': item.is_mapped }" aria-hidden="true"></i>
+                </AppIconButton>
+              </div>
               <AppCopyText :text="item.product_sku" :label="`复制 SKU ${item.product_sku}`" />
             </div>
+          </div>
+          <div class="stock-mapping">
+            <AppStatusBadge :variant="item.is_mapped ? 'success' : 'neutral'" compact>
+              {{ item.is_mapped ? '已关联' : '未关联' }}
+            </AppStatusBadge>
+            <span v-if="item.is_mapped">{{ item.internal_sku || item.internal_name }}</span>
           </div>
           <dl class="inventory-quantities">
             <div class="quantity-available"><dt>可用库存</dt>
@@ -148,6 +219,10 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
           </div>
         </div>
         <AppDetailFields>
+          <div><dt>关联状态</dt><dd>{{ selectedProduct.is_mapped ? '已关联' : '未关联' }}</dd></div>
+          <div><dt>仓库站点</dt><dd>{{ siteCode || '缺少站点编码，无法关联' }}</dd></div>
+          <div><dt>内部商品名称</dt><dd>{{ selectedProduct.internal_name || '—' }}</dd></div>
+          <div><dt>内部 SKU</dt><dd>{{ selectedProduct.internal_sku || '—' }}</dd></div>
           <div><dt>英文名称</dt><dd>{{ selectedProduct.product_name_en || '—' }}</dd></div>
           <div><dt>ERP SKU</dt><dd>{{ selectedProduct.erp_sku || '—' }}</dd></div>
           <div><dt>当前仓库</dt><dd>{{ selectedWarehouseLabel }}（{{ snapshot.warehouse.warehouse_code }}）</dd></div>
@@ -159,6 +234,11 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
         </AppDetailFields>
       </template>
     </AppModal>
+    <!-- 同一仓内保留公共弹窗，让它自己播放打开和关闭动画。 -->
+    <InventoryMappingDialog v-if="snapshot && canManage" :key="`${snapshot.connection_id}-${snapshot.warehouse.id}`"
+      :row="mappingTarget" :connection-id="snapshot.connection_id"
+      :warehouse-id="snapshot.warehouse.id" :site-code="siteCode"
+      @close="mappingTarget = null" @saved="applyMapping" />
   </section>
 </template>
 
@@ -168,7 +248,7 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
   cursor: pointer;
   position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 3fr);
   align-items: center;
   gap: var(--space-4);
   padding: var(--space-3) var(--space-4);
@@ -184,6 +264,39 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
   align-content: start;
   gap: var(--space-3);
   padding: var(--space-3);
+}
+
+.stock-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+}
+
+.stock-title .app-data-trigger {
+  min-width: 0;
+}
+
+.mapping-trigger {
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+}
+
+.mapping-trigger i {
+  color: var(--color-danger);
+  font-size: var(--font-size-section-title);
+}
+
+.mapping-trigger .is-mapped {
+  color: var(--color-success);
+}
+
+.stock-mapping {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  font-size: var(--font-size-secondary);
+  color: var(--color-text-secondary);
 }
 
 .inventory-product {
@@ -316,7 +429,7 @@ const emptyTitle = computed(() => selectionEmptyTitle.value ||
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 820px) {
   .is-list .inventory-row {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-2) var(--space-3);

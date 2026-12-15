@@ -12,7 +12,40 @@ export interface InventoryWarehouse {
   site_code: string | null
 }
 
-export interface IntegrationStockRow {
+export interface StockMappingFields {
+  mapping_id: number | null
+  product_id: number | null
+  internal_sku: string | null
+  internal_name: string | null
+  is_mapped: boolean
+}
+
+export interface ProductMappingOption {
+  id: number
+  sku: string | null
+  name_zh: string
+  is_mapped: boolean
+}
+
+export interface ProductMappingPage {
+  count: number
+  page: number
+  page_size: number
+  total_pages: number
+  results: ProductMappingOption[]
+}
+
+export interface ProductMapping {
+  id: number
+  connection_id: number
+  site_code: string
+  product_sku: string
+  product_id: number
+  internal_sku: string | null
+  product_name: string
+}
+
+export interface IntegrationStockRow extends StockMappingFields {
   product_sku: string
   erp_sku: string | null
   product_name: string | null

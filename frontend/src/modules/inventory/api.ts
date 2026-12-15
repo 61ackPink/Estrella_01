@@ -1,8 +1,10 @@
-// 这个文件负责加载选仓数据、查询整仓库存和组合库存，以及同步组合关系。
+// 这个文件负责选仓、库存查询、商品关联和组合同步。
 
 import request from '@/api/request'
 import { readAllOptions } from '@/api/pagination'
-import type { BundleStockSnapshot, BundleSyncResult, IntegrationStockSnapshot } from '@/modules/inventory/types'
+import type {
+  BundleStockSnapshot, BundleSyncResult, IntegrationStockSnapshot, ProductMapping, ProductMappingPage,
+} from '@/modules/inventory/types'
 import type { ApiResponse } from '@/types/api'
 import {
   listIntegrations, listIntegrationWarehouses, readIntegrationDefaultWarehouse,
@@ -53,6 +55,45 @@ export async function getIntegrationStockWarehouses(connectionId: number) {
  */
 export async function getIntegrationStock(params: { connection_id: number; warehouse_id: number }) {
   return (await request.get<ApiResponse<IntegrationStockSnapshot>>('/inventory/stock/', { params })).data
+}
+
+// ============ 海外仓商品关联 ============
+type MappingScope = { connection_id: number; warehouse_id: number }
+
+/**
+ * 分页搜索内部商品，服务端按仓库所属站点标记已被占用的选项。
+ * 接口：GET /api/inventory/product-mappings/options/
+ * 权限：inventory.product_mapping.manage
+ */
+export async function getMappingOptions(params: MappingScope & { keyword: string; page: number; page_size: number }) {
+  return (await request.get<ApiResponse<ProductMappingPage>>('/inventory/product-mappings/options/', { params })).data
+}
+
+/**
+ * 建立关联，海外仓 SKU 原样传入，保留前导零。
+ * 接口：POST /api/inventory/product-mappings/
+ * 权限：inventory.product_mapping.manage
+ */
+export async function createProductMapping(body: MappingScope & { product_sku: string; product_id: number }) {
+  return (await request.post<ApiResponse<ProductMapping>>('/inventory/product-mappings/', body)).data
+}
+
+/**
+ * 只替换内部商品，原海外仓 SKU 由关联记录确定。
+ * 接口：PATCH /api/inventory/product-mappings/{mapping_id}/
+ * 权限：inventory.product_mapping.manage
+ */
+export async function updateProductMapping(mappingId: number, body: MappingScope & { product_id: number }) {
+  return (await request.patch<ApiResponse<ProductMapping>>(`/inventory/product-mappings/${mappingId}/`, body)).data
+}
+
+/**
+ * 按连接和关联记录解除关系，请求体留空。
+ * 接口：DELETE /api/inventory/connections/{connection_id}/product-mappings/{mapping_id}/
+ * 权限：inventory.product_mapping.manage
+ */
+export async function deleteProductMapping(connectionId: number, mappingId: number) {
+  await request.delete(`/inventory/connections/${connectionId}/product-mappings/${mappingId}/`)
 }
 
 // ============ 组合查询 ============
