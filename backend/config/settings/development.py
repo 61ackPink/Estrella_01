@@ -24,6 +24,13 @@ SECRET_KEY = env("DJANGO_SECRET_KEY")
 
 DEBUG = env.bool("DJANGO_DEBUG", default=True)
 
+# SQL 性能监控，仅在开发调试模式下启用。
+if DEBUG:
+    MIDDLEWARE = [
+        "common.database.middleware.SQLMonitorMiddleware",
+        *MIDDLEWARE,
+    ]
+
 ALLOWED_HOSTS = [
     "127.0.0.1",
     "localhost",
