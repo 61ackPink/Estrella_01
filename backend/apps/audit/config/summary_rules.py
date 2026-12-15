@@ -28,6 +28,20 @@ ACTION_SUMMARY_RULES = {
         "template": "同步了连接{target}的仓库清单",
         "failed_template": "同步连接{target}的仓库清单",
     },
+    "inventory.product_mapping.create": {
+        "template": "为海外仓商品{target}建立了商品关联",
+        "failed_template": "尝试为海外仓商品{target}建立商品关联",
+    },
+    "inventory.product_mapping.update": {
+        "failed_template": "尝试修改海外仓商品关联",
+    },
+    "inventory.product_mapping.delete": {
+        "template": "解除了海外仓商品{target}的商品关联",
+        "failed_template": "尝试解除海外仓商品关联",
+    },
+    "inventory.product_mapping.manage": {
+        "failed_template": "尝试管理海外仓商品关联",
+    },
     "inventory.sync_bundles": {
         "template": "同步了连接{target}的组合关系",
         "failed_template": "同步连接{target}的组合关系",
@@ -253,6 +267,10 @@ FIELD_NAMES = {
     "requested_product_count": "请求商品数量",
     "filter_fields": "筛选字段",
     "product_id": "商品编号",
+    "connection_id": "第三方连接编号",
+    "site_code": "站点编码",
+    "product_sku": "海外仓商品 SKU",
+    "internal_sku": "内部商品 SKU",
     "source_type": "附件来源",
     "attachment_type": "附件类型",
     "access_type": "附件交付方式",

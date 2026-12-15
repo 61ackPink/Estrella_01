@@ -415,6 +415,12 @@ INITIAL_PERMISSIONS = {
                         "name": "查看库存",
                         "description": "查看已启用仓库的实时库存。",
                     },
+                    # 建立、修改和解除商品关联共用管理权限，查看库存不自动获得此权限。
+                    "inventory.product_mapping.manage": {
+                        "audit_denial": True,
+                        "name": "商品关联管理",
+                        "description": "允许建立、修改和解除海外仓商品与内部商品主档的关联。",
+                    },
                 },
             },
             "inventory_bundles": {

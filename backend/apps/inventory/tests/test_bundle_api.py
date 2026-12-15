@@ -163,6 +163,7 @@ class BundleAPITests(APITestCase):
         ) as mock_stock:
             # 3. 请求组合库存查询接口。
             response = self.client.get(self.url, self.params)
+            mock_stock.assert_called_once_with(**self.params, include_mappings=False)
 
             # 4. 验证接口请求成功。
             self.assertEqual(response.status_code, 200)

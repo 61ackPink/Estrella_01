@@ -20,6 +20,7 @@ from apps.integrations.warehouse.query import (
     get_products,
     get_stock
 )
+from apps.inventory.services.product_mapping_service import get_mappings
 from apps.warehouse.models import Warehouse
 
 logger = logging.getLogger(__name__)
@@ -62,13 +63,55 @@ def add_fields(rows: list[dict], *, match_field: str, values_by_key: dict, field
     return rows
 
 
-def get_warehouse_stock(*, connection_id: int, warehouse_id: int, ) -> dict:
+def _add_product_mappings(rows: list[dict], *, connection_id: int, site_code: str | None) -> list[dict]:
+    """批量补充内部商品信息，未关联的库存明细保留原始数据。"""
+    # 1. 按连接和站点批量查询本地关联，不依赖服务商商品列表是否读取成功。
+    with timer(logger, "查询本地商品关联"):
+        product_skus = {row["product_sku"] for row in rows}
+        mappings = get_mappings(
+            connection_id=connection_id,
+            site_code=site_code,
+            product_skus=product_skus,
+        )
+
+    # 2. 匹配时忽略首尾空格，返回时保留海外仓原始 SKU 和商品名称。
+    with timer(logger, "补充商品关联字段"):
+        mappings_by_sku = {}
+        for sku in product_skus:
+            mapping = mappings.get(sku.strip())
+            if mapping is None:
+                continue
+
+            mappings_by_sku[sku] = {
+                "mapping_id": mapping.pk,
+                "product_id": mapping.product_id,
+                "internal_sku": mapping.product.sku,
+                "internal_name": mapping.product.name_zh,
+                "is_mapped": True,
+            }
+
+        return add_fields(
+            rows,
+            match_field="product_sku",
+            values_by_key=mappings_by_sku,
+            field_defaults={
+                "mapping_id": None,
+                "product_id": None,
+                "internal_sku": None,
+                "internal_name": None,
+                "is_mapped": False,
+            },
+        )
+
+
+def get_warehouse_stock(*, connection_id: int, warehouse_id: int, include_mappings: bool = True) -> dict:
     """
     获取一条连接下指定仓库的全部库存，并补充商品信息。
 
     Args:
         connection_id: 第三方连接 ID。
         warehouse_id: 系统本地仓库 ID。
+        include_mappings: 是否补充内部商品关联信息。
 
     Returns:
         包含连接 ID、仓库信息、库存总数、
@@ -144,7 +187,11 @@ def get_warehouse_stock(*, connection_id: int, warehouse_id: int, ) -> dict:
                     },
                 )
 
-    # 9. 返回整理完成的仓库库存数据。
+    # 9. 组合库存只使用外部 SKU 和数量，跳过本地商品关联查询。
+    if include_mappings and results:
+        results = _add_product_mappings(results, connection_id=connection.pk, site_code=warehouse.site_code)
+
+    # 10. 返回整理完成的仓库库存数据。
     return {
         "connection_id": connection.pk,
         "warehouse": {

@@ -15,6 +15,7 @@ from django.core.management import call_command
 from django.db import connection
 from django.test import TestCase
 
+from apps.rbac.config.initial_permissions import AUDIT_DENIAL_PERMISSION_CODES
 from apps.rbac.models import Page, Permission, Role
 from apps.rbac.services.user_access_service import get_user_access_data
 
@@ -37,7 +38,7 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
         credentials = Permission.objects.get(code="integrations.connection.credentials")
         self.assertEqual(credentials.page.code, "integrations_connection")
         self.assertTrue(credentials.is_active)
@@ -62,6 +63,12 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(inventory_page.is_visible)
         self.assertEqual(inventory_page.route_path, "/inventory/stock")
         self.assertEqual(inventory_page.component_key, "inventory-query")
+        mapping = Permission.objects.get(code="inventory.product_mapping.manage")
+        self.assertEqual(mapping.page_id, inventory_page.pk)
+        self.assertEqual(mapping.name, "商品关联管理")
+        self.assertTrue(mapping.is_active)
+        self.assertTrue(mapping.is_system)
+        self.assertIn(mapping.code, AUDIT_DENIAL_PERMISSION_CODES)
         bundle_page = Page.objects.get(code="inventory_bundles")
         self.assertEqual(bundle_page.parent_id, warehouse_directory.pk)
         self.assertTrue(bundle_page.parent.is_visible)
@@ -207,7 +214,7 @@ class InitPermissionsTests(TestCase):
         )
 
         self.assertIn("页面新增15项", output)
-        self.assertIn("权限新增48项", output)
+        self.assertIn("权限新增49项", output)
 
     def test_permissions_are_linked_to_correct_pages(self):
         """页面权限应关联到对应页面，独立权限没有页面。"""
@@ -273,7 +280,7 @@ class InitPermissionsTests(TestCase):
         old_permission.refresh_from_db()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
         self.assertEqual(old_page.name, "用户管理")
         self.assertEqual(old_page.page_type, Page.Type.PAGE)
         self.assertEqual(old_page.parent.code, "system")
@@ -289,7 +296,7 @@ class InitPermissionsTests(TestCase):
         self.assertTrue(old_permission.is_system)
         self.assertTrue(old_permission.is_active)
         self.assertIn("页面新增14项、更新1项", output)
-        self.assertIn("权限新增47项、更新1项", output)
+        self.assertIn("权限新增48项、更新1项", output)
 
     def test_command_can_be_run_repeatedly(self):
         """重复初始化保留新版菜单的可见性设置，隐藏旧版入口。"""
@@ -300,12 +307,12 @@ class InitPermissionsTests(TestCase):
         output = self.run_command()
 
         self.assertEqual(Page.objects.count(), 15)
-        self.assertEqual(Permission.objects.count(), 48)
+        self.assertEqual(Permission.objects.count(), 49)
         self.assertFalse(Page.objects.get(code="integrations_connection").is_visible)
         self.assertFalse(Page.objects.get(code="overseas_warehouse").is_visible)
         self.assertFalse(Page.objects.get(code="inventory_bundles").is_visible)
         self.assertIn("页面新增0项、更新15项", output)
-        self.assertIn("权限新增0项、更新48项", output)
+        self.assertIn("权限新增0项、更新49项", output)
 
     def test_inventory_menu_move_preserves_existing_role_access(self):
         """移动库存页面后，原有角色能看到仓库目录，其他角色不会拿到授权。"""

@@ -13,6 +13,7 @@ from rest_framework.settings import api_settings
 class StockQuerySerializer(serializers.Serializer):
     """校验整仓库存查询的连接编号和本地仓库 ID。"""
 
+    unknown_field_message = "整仓库存查询只支持连接和仓库。"
     connection_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
     warehouse_id = serializers.IntegerField(min_value=1, max_value=2**63 - 1)
 
@@ -27,6 +28,6 @@ class StockQuerySerializer(serializers.Serializer):
         if isinstance(data, dict) and data.keys() - self.fields.keys():
             # 参数整体报错也要给序列化器一个字典，才能按项目格式返回 400。
             raise serializers.ValidationError({
-                api_settings.NON_FIELD_ERRORS_KEY: ["整仓库存查询只支持连接和仓库。"],
+                api_settings.NON_FIELD_ERRORS_KEY: [self.unknown_field_message],
             })
         return super().to_internal_value(data)

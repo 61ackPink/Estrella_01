@@ -7,11 +7,15 @@
 
 from unittest.mock import patch
 
+from django.db import connection
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from rest_framework.test import APITestCase
 
 from apps.integrations.models import IntegrationConnection
-from apps.integrations.warehouse.error import StockQueryError
+from apps.integrations.warehouse.error import ProductQueryError, StockQueryError
+from apps.inventory.models import ProductMapping
+from apps.products.models import Product
 from apps.rbac.models import Permission, Role
 from apps.users.models import User
 from apps.users.services import create_access_token
@@ -72,9 +76,54 @@ class StockAPITests(APITestCase):
             "pending_quantity": None,
             "occupied_quantity": None,
             "image_url": "https://example.com/a.jpg",
+            "mapping_id": None,
+            "product_id": None,
+            "internal_sku": None,
+            "internal_name": None,
+            "is_mapped": False,
         })
         self.assertIsNone(data["results"][1]["image_url"])
         self.assertEqual(data["results"][1]["available_quantity"], 0)
+
+    def test_stock_reads_local_mappings_once_even_if_product_query_fails(self):
+        self.role.permissions.add(self.permission)
+        self.warehouse.site_code = "TH"
+        self.warehouse.save(update_fields=["site_code"])
+        for sku in ("A", "B"):
+            product = Product.objects.create(sku=f"P-{sku}", name_zh=f"内部商品{sku}", status=Product.Status.ACTIVE)
+            ProductMapping.objects.create(connection=self.connection, site_code="TH", product_sku=sku, product=product)
+        first = ProductMapping.objects.get(product_sku="A")
+        ProductMapping.objects.create(connection=self.connection, site_code="VN", product_sku="C", product=first.product)
+        rows = [
+            {"warehouseCode": "055", "customerSku": sku, "customerSkuName": "外部商品", "available": 1}
+            for sku in ("A", "B", " A ", "C")
+        ]
+        with (
+            patch("apps.integrations.warehouse.query.load_connection_access", return_value=(self.connection, {}, "test")),
+            patch("apps.integrations.warehouse.yc.stock.STOCK_PAGE_SIZE", 4),
+            patch("apps.integrations.warehouse.yc.stock.YcClient.auth_post", return_value={
+                "data": {"page": 1, "prePage": 4, "total": 4, "list": rows},
+            }) as post,
+            patch("apps.inventory.services.stock_service.get_products", side_effect=ProductQueryError("product_query_timeout")) as fetch,
+            CaptureQueriesContext(connection) as queries,
+        ):
+            response = self.client.get(self.url, self.params)
+
+        self.assertEqual(response.status_code, 200)
+        post.assert_called_once()
+        fetch.assert_called_once_with(self.connection.pk)
+        self.assertEqual(sum(ProductMapping._meta.db_table in q["sql"] for q in queries), 1)
+        self.assertEqual(sum(Product._meta.db_table in q["sql"] for q in queries), 1)
+        results = response.json()["data"]["results"]
+        self.assertEqual([row["is_mapped"] for row in results], [True, True, True, False])
+        self.assertEqual([row["internal_sku"] for row in results], ["P-A", "P-B", "P-A", None])
+        self.assertEqual(results[0]["mapping_id"], first.pk)
+        self.assertEqual(results[0]["product_id"], first.product_id)
+        self.assertEqual(results[0]["internal_name"], "内部商品A")
+        self.assertEqual(results[0]["product_name"], "外部商品")
+        self.assertEqual(results[2]["product_sku"], " A ")
+        self.assertIsNone(results[3]["mapping_id"])
+        self.assertNotIn("purchase_cost", results[0])
 
     def test_permission_and_parameter_checks_stop_before_stock_query(self):
         with patch("apps.inventory.services.stock_service.get_stock") as read:

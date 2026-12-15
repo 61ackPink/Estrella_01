@@ -26,6 +26,7 @@ def get_warehouse_bundle_stock(*, connection_id: int, warehouse_id: int, ) -> di
     stock = get_warehouse_stock(
         connection_id=connection_id,
         warehouse_id=warehouse_id,
+        include_mappings=False,
     )
 
     # 2. 按商品 SKU 汇总可用库存，方便后面按子件 SKU 查找。
